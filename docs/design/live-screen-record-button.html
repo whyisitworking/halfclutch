@@ -15,7 +15,7 @@ h2{font:600 24px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margi
 .btns button{font:600 16px Barlow,"Avenir Next",sans-serif;min-height:44px;padding:0 15px;border:1px solid #666c65;border-radius:4px;background:none;color:inherit;cursor:pointer}
 .btns button:hover{border-color:#14181a}.btns button[aria-pressed=true]{background:#14181a;color:#fff;border-color:#14181a}
 :focus-visible{outline:3px solid #c92f16;outline-offset:2px}
-.ph{--paper:#ece7db;--ink:#14181a;--soft:#48483f;--red:#d9381e;width:100%;max-width:390px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:15px;font-variant-numeric:tabular-nums}
+.ph{--paper:#f3efe6;--ink:#14181a;--soft:#48483f;--red:#d9381e;width:100%;max-width:390px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:15px;font-variant-numeric:tabular-nums}
 .ph.night{--paper:#121617;--ink:#dfe2d8;--soft:#a3aba6;--red:#f0553a}
 .top{display:flex;justify-content:space-between;align-items:center;padding:22px 22px 8px;font-weight:500}
 .rec{display:flex;align-items:center;gap:8px}.rec i{width:10px;height:10px;border:1.5px solid var(--ink)}.on .rec i{background:var(--red);border-color:var(--red)}
@@ -40,10 +40,6 @@ canvas{display:block;flex:0 0 100%;width:100%;aspect-ratio:390/500;scroll-snap-a
 .on .stop{width:72px;margin-left:10px;border-width:2px;visibility:visible}
 @media(prefers-reduced-motion:reduce){.stop{transition:none}}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:16px 12px 40px;gap:28px}.ph{margin:0 auto}}
-.ph{position:relative}
-/* paper grain, light theme only */
-.ph::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;mix-blend-mode:multiply;opacity:.3;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .55' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .31 0 0 0 0 .22 0 0 0 .9 -.33'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23a)'/%3E%3C/svg%3E")}
-.ph.night::after,.night .ph::after{display:none}
 </style></head><body><main>
 <div class="ph" id="ph"><div class="top"><span class="rec"><i></i><span id="st">Not recording</span></span><span id="clk"></span></div>
 <div class="pages" id="pages"><canvas id="c0" role="img" aria-label="A moving cutaway of a four-cylinder engine. Below it, one line traces engine speed and turns red as the engine works harder."></canvas><canvas id="c1" role="img" aria-label="A chart recorder with the engine line on top and one row for each of the car’s 17 message types."></canvas></div>
@@ -63,7 +59,7 @@ canvas{display:block;flex:0 0 100%;width:100%;aspect-ratio:390/500;scroll-snap-a
 const $=i=>document.getElementById(i),TAU=Math.PI*2,W=390,H=500,DPR=Math.max(2,devicePixelRatio||1);
 const CT=['c0','c1'].map(i=>{const v=$(i);v.width=W*DPR;v.height=H*DPR;const x=v.getContext('2d');x.scale(DPR,DPR);return x});let c=CT[0];
 const L=(a,b,k)=>a+(b-a)*k,C=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),S=k=>{k=C(k);return k*k*(3-2*k)};
-const DAY={paper:'#ece7db',ink:'#14181a',soft:'#48483f',rule:'#b8b2a2',metal:'#cfc9b9',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',pr:[236,231,219],ir:[20,24,26],rr:[217,56,30]},
+const DAY={paper:'#f3efe6',ink:'#14181a',soft:'#48483f',rule:'#bdb8aa',metal:'#d8d3c6',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',pr:[243,239,230],ir:[20,24,26],rr:[217,56,30]},
  NIGHT={paper:'#121617',ink:'#dfe2d8',soft:'#a3aba6',rule:'#363d3e',metal:'#283032',red:'#f0553a',air:'#7fa9c2',rgb:'240,85,58',pr:[18,22,23],ir:[223,226,216],rr:[240,85,58]};let P=DAY;
 const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(L(v,b[i],C(k))))})`,heat=e=>S((e-.38)/.5); // 0 at an easy cruise, 1 at full effort
 // message ids and measured periods (ms)

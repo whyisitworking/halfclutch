@@ -512,7 +512,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Decision (the user's):** The light theme has a paper-like background, not an absolutely bright white.
 
-**As drawn:** warm paper (#ece7db) with a faint, still grain, on every screen. The night theme is unchanged.
+**Clarified by the user the same day:** "By paper I didn't mean paper texture. I meant a warmish off white background." So it is a plain colour, #f3efe6, with no grain, on every screen. The night theme is unchanged.
 
 **Status:** Applied to [design/live-screen-record-button.html](design/live-screen-record-button.html) and [design/app-screens.html](design/app-screens.html), awaiting the user's reaction. Not built.
 

@@ -21,6 +21,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.zip.GZIPInputStream
 
+/** Recorded traffic for the demo, gzipped. */
+internal const val DEMO_TRAFFIC = "demo.canlog"
+
 /** Holds what must outlive the screens: the recorder, the drives and the board. */
 class CardiagApp : Application() {
     private val scope: CoroutineScope = MainScope()
@@ -65,7 +68,7 @@ class CardiagApp : Application() {
 
     fun startDemo() {
         scope.launch {
-            val lines = withContext(Dispatchers.IO) { GZIPInputStream(assets.open("demo.log.gz")).use { readCanlog(it) } }
+            val lines = withContext(Dispatchers.IO) { GZIPInputStream(assets.open(DEMO_TRAFFIC)).use { readCanlog(it) } }
             recorder.attach(SimBoard(lines, SystemClock::elapsedRealtime), demo = true)
         }
     }

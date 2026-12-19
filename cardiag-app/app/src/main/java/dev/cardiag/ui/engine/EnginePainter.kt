@@ -1,12 +1,8 @@
 package dev.cardiag.ui.engine
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
 import dev.cardiag.live.LiveSnapshot
@@ -40,7 +36,6 @@ class Flag(val tMs: Long, val label: String, val byYou: Boolean)
  */
 class EnginePainter(
     private val colors: PaperColors,
-    tile: Bitmap?,
     medium: Typeface,
     semibold: Typeface,
     condensed: Typeface,
@@ -54,13 +49,11 @@ class EnginePainter(
     private val paperColor = colors.paper.toArgb()
     private val air = colors.air.toArgb()
 
-    private val shader = tile?.let { BitmapShader(it, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
-    private val shaderMatrix = Matrix()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paperColor; shader = this@EnginePainter.shader }
+    private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paperColor }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
-    private val paperStroke = Paint(stroke).apply { color = paperColor; shader = this@EnginePainter.shader }
+    private val paperStroke = Paint(stroke).apply { color = paperColor }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = 2.9f }
     private val label = text(medium, 13f * textScale)
     private val lineLabel = text(medium, 15f * textScale)
@@ -98,12 +91,6 @@ class EnginePainter(
         val random = Random(3)
         for (c in 0..3) for (i in 0 until GAS) { gasX[c][i] = random.nextFloat() * 2 - 1; gasY[c][i] = random.nextFloat() }
         hatching = hatch()
-    }
-
-    /** [scale] is pixels per drawing unit; keeps the grain the size it has on the page around the drawing. */
-    fun setScale(scale: Float) {
-        shaderMatrix.setScale(1 / scale, 1 / scale)
-        shader?.setLocalMatrix(shaderMatrix)
     }
 
     private fun hatch(): FloatArray {

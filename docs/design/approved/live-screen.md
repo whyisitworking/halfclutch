@@ -49,7 +49,7 @@ Barlow for text (500 and 600), Barlow Condensed for the numbers (600, 36) and me
 
 - D31 replaces items 1 and 6 of the layout: a Record button first, then "Something felt off" with a stop button. Included in the latest approved version.
 
-- D32 replaces the day colours: warm grained paper instead of near-white. Current values are in the design document, section 8a.
+- D32 replaces the day colours: a plain warm off-white, #f3efe6. The frozen HTML files still show a grain; the user did not want it, so ignore it. Current values are in the design document, section 8a.
 
 ## To adjust later
 

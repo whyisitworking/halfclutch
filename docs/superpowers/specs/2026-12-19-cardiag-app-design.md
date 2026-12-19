@@ -224,7 +224,7 @@ Demo drives are labelled as demo on screen and in the package.
   - the user's marks are solid black flags and the app's rare surprises are outlined flags, on both pages;
   - a night version uses the same drawing in light ink on dark.
 - **Record button (D31):** approved and frozen in [live-screen-paper-2026-12-19.html](../../design/approved/live-screen-paper-2026-12-19.html) (D33). The status at the top reads "Not recording" with an empty square, then "Recording" with a red one and the elapsed time. After stopping it reads "Saved" with the length for 4 seconds. Nothing else in the approved design changes.
-- **Paper (D32):** the light theme has a warm paper background with a faint grain, not bright white. Paper #ece7db, secondary text #48483f, rules #b8b2a2, crankshaft fill #cfc9b9. The grain is a still, tiled texture at 30 % strength. Night is unchanged.
+- **Paper (D32):** the light theme has a plain, warm off-white background, not bright white, and no texture (the user, 2026-12-19). Background #f3efe6, secondary text #48483f, rules #bdb8aa, crankshaft fill #d8d3c6. Night is unchanged.
 - **The remaining screens** are approved and frozen in [app-screens-2026-12-19.html](../../design/approved/app-screens-2026-12-19.html) (D33):
   - **Home:** the same engine at rest until the board is connected, then Past drives and Scan for codes. System Back from the live screen leads here. Scanning is unavailable, with the reason shown, until connected.
   - **Scan:** one space per code on recorder paper. Tick height is the length of the answer, a dot is a refusal, a ring is an unclear answer. One button: Start, Pause, Continue. The answered codes are also shown as a list with full-size touch targets.
@@ -248,7 +248,7 @@ Rules for the build:
 3. Dots are drawn in one batch per colour. Fixed parts (walls, hatching, pipes) are cached and redrawn only when the theme or size changes.
 4. The recorder paper is drawn once and slid along; only the newest strip is drawn each frame.
 5. Paths, paints and arrays are reused, so drawing allocates nothing per frame. Text is measured once.
-6. The paper grain is one small tiled image used as the paper itself, not a blended layer over the screen.
+6. The background is a plain colour. There is no texture.
 7. At most 60 frames a second, even on a 120 Hz screen. Nothing is drawn when the live page is not visible. Recording does not depend on drawing.
 
 **Gate, on the user's phone with the simulated board at 2,000 frames a second:** a release build, ten minutes, at most 1 % late frames at 60 a second and no lost car messages; battery use is recorded. If it fails after rules 1-7, the same drawing code moves to a `SurfaceView` with its own thread. OpenGL, Vulkan and pre-made animation formats are not planned: the scene is small and flat, and its motion must follow live values.

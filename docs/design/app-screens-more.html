@@ -17,7 +17,7 @@ header p{max-width:66ch;margin:12px 0 18px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),390px));gap:44px 40px;justify-content:center;max-width:1280px;margin:0 auto}
 figure{min-width:0;scroll-margin-top:16px}figcaption{padding:16px 6px 0;max-width:46ch}
 figcaption b{display:block;font:600 24px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin-bottom:2px}
-.ph{--paper:#ece7db;--ink:#14181a;--soft:#48483f;--rule:#b8b2a2;--red:#d9381e;width:100%;min-height:844px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:16px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;padding:0 22px 18px}
+.ph{--paper:#f3efe6;--ink:#14181a;--soft:#48483f;--rule:#bdb8aa;--red:#d9381e;width:100%;min-height:844px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:16px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;padding:0 22px 18px}
 .night .ph{--paper:#121617;--ink:#dfe2d8;--soft:#a3aba6;--rule:#363d3e;--red:#f0553a}
 .ph button{font:inherit;color:inherit;cursor:pointer}
 .bar{display:flex;align-items:center;min-height:64px;padding-top:12px;gap:6px}
@@ -59,10 +59,6 @@ canvas{display:block}
 h3{font:600 20px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin:18px 0 6px}.in{padding:0;list-style:none}.in li{padding:3px 0 3px 22px;position:relative;line-height:1.4}.in li::before{content:"";position:absolute;left:0;top:10px;width:9px;height:9px;background:var(--ink)}.in.out li::before{background:none;border:1.5px solid var(--ink)}
 .read{width:100%;text-align:left;border:0;padding:0;background:none;min-height:48px;margin-top:6px;font-weight:600!important;text-decoration:underline;text-underline-offset:4px}
 .file{font:400 14px/1.5 Barlow,"Avenir Next",sans-serif;border-left:1px solid var(--ink);padding-left:12px;white-space:pre-line}
-.ph{position:relative}
-/* paper grain, light theme only */
-.ph::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;mix-blend-mode:multiply;opacity:.3;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .55' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .31 0 0 0 0 .22 0 0 0 .9 -.33'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23a)'/%3E%3C/svg%3E")}
-.ph.night::after,.night .ph::after{display:none}
 /* this page */
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.chips button{font:500 15px Barlow,"Avenir Next",sans-serif;min-height:48px;padding:0 13px;border:1px solid #666c65;border-radius:4px;background:none;color:inherit;cursor:pointer}.chips button[aria-pressed=true]{background:#14181a;color:#fff}
 .lead{margin:8px 0 18px;color:var(--soft);line-height:1.45}
@@ -129,7 +125,7 @@ h3{font:600 20px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margi
 </div><script>
 const $=i=>document.getElementById(i),TAU=Math.PI*2,DPR=Math.max(2,devicePixelRatio||1),still=matchMedia('(prefers-reduced-motion: reduce)').matches;let c,crank=.1;
 const L=(a,b,k)=>a+(b-a)*k,C=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),S=k=>{k=C(k);return k*k*(3-2*k)};
-const DAY={paper:'#ece7db',ink:'#14181a',soft:'#48483f',rule:'#b8b2a2',metal:'#cfc9b9',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',pr:[236,231,219],ir:[20,24,26],rr:[217,56,30]},
+const DAY={paper:'#f3efe6',ink:'#14181a',soft:'#48483f',rule:'#bdb8aa',metal:'#d8d3c6',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',pr:[243,239,230],ir:[20,24,26],rr:[217,56,30]},
  NIGHT={paper:'#121617',ink:'#dfe2d8',soft:'#a3aba6',rule:'#363d3e',metal:'#283032',red:'#f0553a',air:'#7fa9c2',rgb:'240,85,58',pr:[18,22,23],ir:[223,226,216],rr:[240,85,58]};let P=DAY;
 const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(L(v,b[i],C(k))))})`,heat=e=>S((e-.38)/.5); // 0 at an easy cruise, 1 at full effort
 // ---- engine geometry

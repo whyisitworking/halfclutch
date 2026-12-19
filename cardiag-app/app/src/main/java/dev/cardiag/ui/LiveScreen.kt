@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -177,7 +178,7 @@ private fun Buttons(text: LiveText, onRecord: () -> Unit, onMark: () -> Unit, on
                 Box(Modifier.size(18.dp).clip(CircleShape).background(paper.red))
                 Spacer(Modifier.width(12.dp))
             }
-            AnimatedContent(if (text.stopVisible && justMarked) "Moment saved" else text.mainButton, transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(80)) }, label = "main button") {
+            AnimatedContent(if (text.stopVisible && justMarked) "Moment saved" else text.mainButton, transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(80)) using SizeTransform(clip = false) }, label = "main button") {
                 Box(Modifier.semantics { if (it == "Moment saved") liveRegion = LiveRegionMode.Polite }) { ButtonText(it) }
             }
         }

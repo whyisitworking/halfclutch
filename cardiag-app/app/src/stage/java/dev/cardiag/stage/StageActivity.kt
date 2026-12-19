@@ -1,7 +1,9 @@
 package dev.cardiag.stage
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,8 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import dev.cardiag.app.CardiagApp
+import dev.cardiag.app.MainActivity
+import dev.cardiag.board.SimBoard
+import dev.cardiag.board.readCanlog
 import dev.cardiag.live.DemoDrive
 import dev.cardiag.ui.CardiagTheme
+import dev.cardiag.ui.LiveScreen
 import dev.cardiag.ui.RecorderStrip
 import dev.cardiag.ui.engine.EngineCanvas
 import dev.cardiag.ui.engine.EngineState
@@ -22,12 +29,38 @@ import dev.cardiag.ui.engine.LineHistory
 import dev.cardiag.ui.engine.RecorderCanvas
 import dev.cardiag.ui.engine.RunEngine
 import dev.cardiag.ui.paperBackground
+import java.util.zip.GZIPInputStream
 
 /** `am start -n dev.cardiag/dev.cardiag.stage.StageActivity --ef t 40 --ez recorder true --ez run true` */
 class StageActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("listen", false)) {
+            val lines = GZIPInputStream(assets.open("demo.canlog")).use { readCanlog(it) }.map {
+                // the recorded traffic with the engine turned over: 1,500 rpm in message 316
+                if (it.text.startsWith("t316")) it.copy(text = it.text.take(9) + "7017" + it.text.drop(13)) else it
+            }
+            (application as CardiagApp).recorder.attach(SimBoard(lines, SystemClock::elapsedRealtime, speed = intent.getFloatExtra("speed", 1f)))
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+            return
+        }
+        if (intent.getBooleanExtra("bench", false)) {
+            // the whole live screen with full data, fed twice as fast as the car, screen kept on
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            val recorder = (application as CardiagApp).recorder
+            val lines = GZIPInputStream(assets.open("demo.canlog")).use { readCanlog(it) }
+            if (savedInstanceState == null) recorder.attach(SimBoard(lines, SystemClock::elapsedRealtime, speed = 2f), demo = true)
+            setContent {
+                CardiagTheme {
+                    val engine = remember { EngineState(recorder::snapshot, SystemClock::elapsedRealtime) }
+                    RunEngine(engine)
+                    LiveScreen(recorder, engine, SystemClock::elapsedRealtime, onRecord = recorder::record)
+                }
+            }
+            return
+        }
         val start = intent.getFloatExtra("t", 40f)
         val recorder = intent.getBooleanExtra("recorder", false)
         val run = intent.getBooleanExtra("run", false)

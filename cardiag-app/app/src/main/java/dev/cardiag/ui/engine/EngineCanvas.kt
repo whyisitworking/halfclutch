@@ -22,7 +22,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.cardiag.R
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.ui.LocalPaper
-import dev.cardiag.ui.LocalPaperTile
 import dev.cardiag.ui.RecorderStrip
 import kotlinx.coroutines.delay
 import kotlin.math.min
@@ -78,11 +77,10 @@ fun RunEngine(state: EngineState) {
 private fun rememberPainter(): EnginePainter {
     val context = LocalContext.current
     val colors = LocalPaper.current
-    val tile = LocalPaperTile.current
     val fontScale = LocalDensity.current.fontScale
-    return remember(colors, tile, fontScale) {
+    return remember(colors, fontScale) {
         fun face(id: Int) = ResourcesCompat.getFont(context, id)!!
-        EnginePainter(colors, tile, face(R.font.barlow_medium), face(R.font.barlow_semibold), face(R.font.barlow_condensed_medium), fontScale.coerceIn(1f, 1.25f))
+        EnginePainter(colors, face(R.font.barlow_medium), face(R.font.barlow_semibold), face(R.font.barlow_condensed_medium), fontScale.coerceIn(1f, 1.25f))
     }
 }
 
@@ -100,7 +98,6 @@ fun EngineCanvas(state: EngineState, history: LineHistory, flags: () -> List<Fla
             canvas.save()
             canvas.translate(shift, 0f)
             canvas.scale(scale, scale)
-            painter.setScale(scale)
             painter.engine(canvas, state.latest, state.crank, state.dots, leftEdge = -shift / scale)
             if (withLine) painter.speedLine(canvas, state.latest, history, state.timeMs, flags())
             canvas.restore()
@@ -119,7 +116,6 @@ fun RecorderCanvas(state: EngineState, strip: RecorderStrip, history: LineHistor
             canvas.save()
             canvas.translate((size.width - EnginePainter.WIDTH * scale) / 2, 0f)
             canvas.scale(scale, scale)
-            painter.setScale(scale)
             painter.recorder(canvas, strip, history, state.timeMs, flags())
             canvas.restore()
         }
