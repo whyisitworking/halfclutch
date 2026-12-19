@@ -562,13 +562,21 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - One screen. It is grey and dull when nothing is connected and comes alive when connected. The status reads "Not connected", "Connected" or "Recording". There is no Home screen. Past drives are a third page beside Engine and Recorder.
 - Parts of the real drives are the demo. They are kept in `samples/` and in the private GitHub repository.
 
-**Engine speed is confirmed:** the user compared the app's line with the rev counter and it followed closely. Speed, temperature and effort stay "likely" and are labelled so.
+**Engine speed is confirmed:** the user compared the app's line with the rev counter and it followed closely. Speed, temperature and effort stay "likely". The screen does not label them, because the user wants it exactly like the website; `signals.json` in every shared drive says how sure each one is.
 
 **This changes the frozen live-screen design** (D28, D33) and the rule that a likely value is never shown as a number.
 
 **Added by the user while it was being built (2026-12-20):**
 - The app must look and feel exactly like the website, which is therefore the reference.
 - The car's model, engine size and fuel stand at the top instead of "Connected".
-- The pistons are centred, the loop on the right reaches a little further, and the crankshaft has a flange at both ends.
+- The pistons stand just left of centre, the loop on the right reaches a little further, and the crankshaft has a flange at both ends.
 - The screen stays on while recording.
 - Past drives can be used and shared when nothing is connected.
+
+**Decided while fixing the second strict review (2026-12-20):**
+- A shared drive holds only the message types the car broadcasts by itself (the ids in `verna.json`). Answers to another tester could hold the car's identity, so they stay on the phone, and `raw.log` says they were left out.
+- The real adapter takes the place of a running sample, unless the sample is being recorded.
+- A drive that ends in silence is as long as its last message.
+- The release build is shrunk by R8.
+
+**Status:** built, and the look approved by the user on 2026-12-20. This version has not been tried in the car.

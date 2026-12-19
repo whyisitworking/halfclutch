@@ -2,7 +2,7 @@
 
 The latest state is at the top. Each dated block lists what happened, linking to [DECISIONS.md](DECISIONS.md) entries by number. Update "Now" and "Next" whenever something changes.
 
-## Now (as of 2026-12-19)
+## Now (as of 2026-12-20)
 
 - **ELM Check** (`elm-check/`) is built, unit-tested (31 tests pass) and installed on the user's phone. It has been run four times on the car with the ₹200 clone (2026-12-12). Neither its six retry settings nor manual flow control (D15) gets a full Mode 21 block through. It now also has a **Scan** (D16), run on the car once (2026-12-12), and a **Watch** (D17), run on the car once (2026-12-12).
 - **The car, as measured (D13):** ISO 15765-4 CAN, 11-bit, 500 kbit/s; only the engine ECU (7E8) answers. It speaks KWP2000 on CAN: Mode 21 local IDs 01–05 and service 1A 90 reply; Mode 22 is refused as "service not supported".
@@ -19,7 +19,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 - **RP2350 kept for now (2026-12-19; D26):** the user ordered a Waveshare SN65HVD230 CAN Board from Amazon.in to replace the faulty transceiver module. It keeps its pin headers and plugs upright into a 4-way socket on a new 8 × 14 perfboard, past the end of the RP2350; the layout is drawn in [perfboard-waveshare.png](perfboard-waveshare.png). Not delivered, not built. The ESP32-S3-Zero prototype below is put off, not cancelled.
 - **Next adapter decided (2026-12-19; D23, D24, D25):** wireless, on a Waveshare ESP32-S3-Zero, with a perfboard prototype first and a PCB after it works. Recommended prototype transceiver board: Adafruit CAN Pal (TJA1051T/3), not yet confirmed by the user. Nothing is bought and no ESP32 firmware exists yet. The RP2350 adapter stays as built, with its faulty transceiver.
 - **Mac logger (D19):** `tools/canlog.py` is written and its 17 tests pass, including a capture over a fake serial port. It has never run against the real adapter.
-- **New Android app being designed (D27, 2026-12-19):** records real drives over USB and shares them with an LLM for diagnosis. Design drafted in [superpowers/specs/2026-12-19-cardiag-app-design.md](superpowers/specs/2026-12-19-cardiag-app-design.md), approved by the user with all its screens (D28, D31-D35). The first of five parts is built (D36): [roadmap](superpowers/plans/2026-12-19-cardiag-roadmap.md), [how to build and run it](../cardiag-app/README.md). The real board connects to the phone and is recognised; a car has not been tried.
+- **Cardiag, the Android app (D27, D36, D37):** the first of five parts is built ([roadmap](superpowers/plans/2026-12-19-cardiag-roadmap.md), [how to build and run it](../cardiag-app/README.md)). An earlier build recorded three real drives in the car without a loss. The single-screen version that replaced it looks as the user wants, but has only played recordings: it has not been in the car.
 - **The Vgate was never ordered.** The Vgate iCar Pro BT3.0 was never ordered (the user corrected this on 2026-12-12; D6 had recorded it as ordered).
 - **DIY adapter:** Waveshare RP2350-LCD-1.47 + SN65HVD230 + can2040, connected over USB (D10), with the transmit line wired and listen-only enforced by firmware (D12). Listen-only firmware in `firmware/`, with an LCD status screen on the second core (D11), compiles for the RP2350 and its core passes host tests; it has never run on the board. No hardware is built yet. The ESP32-S3 plan (D9) is shelved.
 
@@ -52,10 +52,11 @@ The latest state is at the top. Each dated block lists what happened, linking to
    - port the firmware: `firmware/core/` unchanged, new board code on the ESP32-S3's TWAI controller, first over USB serial with `canlog.py`, then Wi-Fi;
    - bench-test the transmit path (TWAI self-test with loopback) before the car;
    - then the PCB (D25).
-9. Cardiag Android app (D27), while the transceiver module is on its way: part 1 is built (D36). Next: plug the real board into the phone without a car, then listen in the car once the new board can receive; then plans 2 and 3. Record a short drive on the phone with sets of three and four taps, spoken notes, music and bumps, to test tap detection and voice to text (D29, D30).
+9. Cardiag Android app (D27): try the single-screen version in the car, compare speed and temperature with the dashboard, and pull and replug the cable a few times. Then plan 2 (taps and speech) and plan 3 (a drive's details and the file for an LLM). Record a short drive on the phone with sets of three and four taps, spoken notes, music and bumps, to test tap detection and voice to text (D29, D30).
 
 ## 2026-12-20
 
+- **Second strict review of the app, and its fixes.** An independent reviewer graded the code B on the whole (architecture B+, drawing A-, Compose and documentation B-), with no critical fault, 13 important ones and 19 minor ones. Fixed since, among others: damaged lines are now counted in the drive, an adapter that hangs is reopened, a failed share says so, a continued drive gets a new line, a missing permission is named, colours no longer rebuild the screen, and storage is written in larger pieces. 179 tests pass. The fixes have not had a third review.
 - **First real drives recorded with Cardiag.** Three recordings (14.7, 7.5 and 5.2 minutes) through the RP2350 adapter and the phone: 1,750,187 messages, 17 types, no damaged lines, no gaps, at most 20 ms between messages. The phone path, the re-soldered CAN wires and the app all work in the car. Copied to `captures/phone-drives/` (not in git).
 - **Several values can be read by listening alone.** The bytes fit the layout Hyundai commonly uses on this bus (recalled, not looked up), and fit each other:
 

@@ -79,7 +79,7 @@ class EngineState(private val snapshot: () -> LiveSnapshot, private val isConnec
     internal fun advance(dtSeconds: Float, nowMs: Long, still: Boolean = false) {
         connected = isConnected()
         latest = if (connected) snapshot() else LiveSnapshot.Empty
-        timeMs = nowMs
+        if (connected || timeMs == 0L) timeMs = nowMs // the paper stops where it was
         seconds += dtSeconds
         val goal = if (connected) 1f else 0f
         waking = if (still) goal else waking + (goal - waking) * (1 - exp(-dtSeconds * if (connected) WAKES else FALLS_ASLEEP))
@@ -150,7 +150,7 @@ internal fun EngineCanvas(state: EngineState, painter: EnginePainter, car: LiveS
 @Composable
 internal fun RecorderCanvas(state: EngineState, painter: EnginePainter, car: LiveSource, modifier: Modifier = Modifier) {
     Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
-        inDrawingUnits(state, painter) { canvas, _ -> painter.recorder(canvas, car.strip, car.history, state.timeMs, car.flags()) }
+        inDrawingUnits(state, painter) { canvas, _ -> painter.recorder(canvas, car.strip, car.history, state.timeMs, car.flags(), state.connected) }
     }
 }
 

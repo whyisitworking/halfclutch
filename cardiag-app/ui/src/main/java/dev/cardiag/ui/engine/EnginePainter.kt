@@ -390,7 +390,7 @@ internal class EnginePainter(
     }
 
     /** The recorder page: the engine line above one row for each message type. */
-    fun recorder(canvas: Canvas, strip: RecorderStrip, history: LineHistory, nowMs: Long, flags: List<Flag>) {
+    fun recorder(canvas: Canvas, strip: RecorderStrip, history: LineHistory, nowMs: Long, flags: List<Flag>, connected: Boolean) {
         val x0 = 56f
         var t = nowMs - nowMs % 1000
         while (t > 0) {
@@ -426,7 +426,7 @@ internal class EnginePainter(
         canvas.drawLines(thin, 0, nThin, upright)
         upright.strokeWidth = 2f
         canvas.drawLines(thick, 0, nThick, upright)
-        val y = trace(canvas, history, nowMs, x0, 30f, 86f, wash = false)
+        val y = if (connected) trace(canvas, history, nowMs, x0, 30f, 86f, wash = false) else 86f
         flags(canvas, flags, nowMs, x0, 4f, 4f)
         nib(canvas, y, 4f)
     }

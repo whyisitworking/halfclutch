@@ -8,7 +8,7 @@ The app is built as five plans. Each ends with something that works on the phone
 |---|---|---|
 | **1. Listen and record** ([plan](2026-12-19-cardiag-1-listen-and-record.md)) | Plug in the board, watch the live engine, press Record, drive, and keep the whole recording. Also a demo drive. | Nothing to build and test. Use in the car needs a working receive path on the new board. |
 | **2. Taps and words** | Three taps mark, four taps record your words and turn them into text. Automatic marks. Teaching taps, setup, settings. | Its first task needs the user's test-drive sound recording |
-| **3. Drives and sharing** | Past drives, one drive, notes, deleting, phases and statistics, the AI file and the full recording | Plan 1 |
+| **3. Drives and sharing** | One drive, notes, deleting, phases and statistics, the AI file | Plan 1 (which already lists past drives and shares the full recording) |
 | **4. Asking the car** | Parked check, load and temperature live, trouble codes, scan, recording an area closely | Plan 1; proving it needs the new transceiver (D26) |
 | **5. Firmware additions** | Board timestamps; the board goes silent if the app dies | Plan 1 |
 

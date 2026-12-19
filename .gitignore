@@ -1,4 +1,4 @@
-# The car's VIN and raw traffic never enter git
+# These can hold the car's VIN, so they never enter git. Drives checked to be free of it are in samples/.
 captures/
 docs/reports/
 

@@ -24,9 +24,9 @@ In `:core`:
 |---|---|
 | `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`), a pretend one (`SimBoard`) |
 | `car` | What the bytes of one car mean, read from [`verna.json`](core/src/main/resources/verna.json) |
-| `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore`, `DriveWriter`) |
+| `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
 | `live` | The newest values (`LiveStats`), the engine line and the recorder paper |
-| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open |
+| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines |
 
 ## How a message travels
 
@@ -36,17 +36,17 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 ```
 
 - **The reader thread** owns the adapter. It never touches storage or the screen.
-- **The clerk thread** owns the drive. Everything that decides about a drive reaches it, in order, through one queue, so it needs no locks. If storage falls about 20 seconds behind, messages are given up and the gap is written into the drive.
+- **The clerk thread** owns the drive. Everything that decides about a drive reaches it, in order, through one queue, so it needs no locks. It rests 50 ms between handfuls of messages instead of waking for each. If storage falls about 20 seconds behind, messages are given up and the gap is written into the drive.
 - **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.
-- **The screen never hears of a single message.** `EngineState` takes one snapshot per frame and is read only while drawing, so a frame recomposes and lays out nothing. Words are refreshed five times a second.
+- **The screen never hears of a single message.** `EngineState` takes one snapshot per frame and is read only while drawing, so a frame recomposes and lays out nothing. Words are looked at five times a second, and each piece of the screen is rebuilt only when its own words change. Colours are read only while drawing.
 
-`EnginePainter` draws on a plain Android canvas and allocates nothing per frame. Dots, ticks and hatching go out in batches, and the cylinder walls are drawn once and reused.
+`EnginePainter` draws on a plain Android canvas and reuses its paints, paths and arrays. Dots and ticks go out in batches, and the cylinder walls and their hatching are drawn once and reused.
 
 ## Drives on storage
 
 One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` (more after a pause), `marks.jsonl`, `motion.csv`, and `shape.bin`, which can always be made again. The raw log is in `tools/canlog.py`'s format. Everything reaches storage every five seconds. After a crash the app reads a log up to its last flush and closes the drive properly on the next start.
 
-**Sharing** packs a drive into one zip: the whole raw log, the notes, the motion readings, and `signals.json`, which says what the bytes mean and how sure that is.
+**Sharing** packs a drive into one zip: every message the car broadcasts by itself, the notes, the motion readings, and `signals.json`, which says what the bytes mean and how sure that is.
 
 ## Build and test
 
@@ -75,4 +75,5 @@ Add a second profile beside `verna.json` and choose between them in `CardiagApp`
 - Only engine speed is confirmed. Speed, effort, pedal, temperature and voltage are likely; `verna.json` says why.
 - The car's name comes from the profile. The app cannot read it from the car while it only listens.
 - Timed on one fast phone: no late frame in 4,164 at 90 Hz. The app asks for 120 Hz, but that phone (CPH2649) allows it 90.
+- Those timings are from before the second review's fixes.
 - With a font size above 125 %, the words inside the drawing stop growing.

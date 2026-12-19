@@ -7,7 +7,7 @@
 android
 
 ## Stack
-Native Kotlin and Jetpack Compose, sharing ELM Check's toolchain. New project in `cardiag-app/` (not created yet).
+Native Kotlin and Jetpack Compose, sharing ELM Check's toolchain. It lives in `cardiag-app/`.
 
 ## Users
 Ordinary drivers, not mechanics. The first is the user, driving their own Hyundai Verna 1.6 CRDi, often one-handed. The technician is a second reader: they see the finished report, never the app.
@@ -34,13 +34,14 @@ Service centres have the tools but test a parked car in a garage. Cardiag record
 
 ## Brand Commitments
 - Working name: Cardiag.
-- The live screen design is approved and frozen: `docs/design/approved/live-screen.md` (D28, D31).
+- The look is defined by `website/page.html` (D37). The earlier frozen design is in `docs/design/approved/`.
 - Live presence is quiet, with rare surprises.
 
 ## Evidence on Hand
 - Real scan of the Verna: `docs/reports/2026-12-12-scan1.csv`.
 - Real bus captures: `captures/`.
-- No real recorded drives, spoken notes or reports exist yet. Mock-ups label theirs as invented.
+- Three real recorded drives: `samples/drives/`.
+- No spoken notes or reports exist yet. Mock-ups label theirs as invented.
 
 ## Product Principles
 1. The driver should never need to look at or reach for the phone.
