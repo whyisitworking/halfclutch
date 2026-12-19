@@ -36,7 +36,7 @@
 Approving this plan approves these three things:
 - **Local git:** `git init` in the project folder, so each task can be committed and reviewed. Nothing is pushed anywhere. `captures/`, `*/build/` and `local.properties` are ignored. The car's VIN must never enter git. It is in `docs/reports/2026-12-12-scan1.csv`, `-scan1.txt` and `-clone-run2` to `-run4.txt`, so `docs/reports/` is ignored too, and in `tools/test_canlog.py`, where it is replaced with a made-up one before the first commit. Search for it again before that commit, and never print it.
 - **Fonts:** downloading Barlow (400, 500, 600) and Barlow Condensed (500, 600), five `.ttf` files of roughly 100 KB each, and their licence (SIL Open Font License) from `github.com/google/fonts`. They are bundled because the app has no internet.
-- **Installing** test builds of `dev.cardiag` on the user's connected phone. ELM Check is not touched.
+- ~~**Installing** test builds of `dev.cardiag` on the user's connected phone. ELM Check is not touched.~~ **Withdrawn by the user on 2026-12-19: do not use the phone.** Phone steps run on an emulator; the speed test and real-board checks stay open until the user allows the phone again.
 
 ## Files
 
