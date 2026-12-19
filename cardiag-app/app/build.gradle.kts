@@ -23,6 +23,18 @@ android {
         release {
             isMinifyEnabled = false
         }
+        // As fast as a release build, but installable for timing.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+    sourceSets {
+        for (type in listOf("debug", "benchmark")) getByName(type) {
+            java.srcDir("src/stage/java")
+            manifest.srcFile("src/stage/AndroidManifest.xml")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

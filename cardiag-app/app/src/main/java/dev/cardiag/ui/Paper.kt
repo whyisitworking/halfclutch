@@ -66,7 +66,7 @@ fun mix(a: Color, b: Color, amount: Float): Color {
 /** One [size] x [size] tile of grained paper that repeats without a seam. Always the same for the same colour. */
 internal fun grainPixels(paper: Color, size: Int): IntArray {
     val random = Random(7)
-    val octaves = listOf(size / 8 to .4f, size / 4 to .35f, size / 2 to .25f).map { (cells, weight) ->
+    val octaves = listOf(size / 4 to .45f, size / 2 to .3f, size to .25f).map { (cells, weight) ->
         Triple(cells, weight, FloatArray(cells * cells) { random.nextFloat() })
     }
     fun noise(x: Int, y: Int): Float {
@@ -95,6 +95,9 @@ val LocalPaper: ProvidableCompositionLocal<PaperColors> = staticCompositionLocal
 /** Paints paper, grain included. Drawings use it to cover things the way paper would. */
 val LocalPaperBrush: ProvidableCompositionLocal<Brush> = staticCompositionLocalOf { SolidColor(Day.paper) }
 
+/** The grain tile itself, for drawings made outside Compose. Null when the paper has no grain. */
+val LocalPaperTile: ProvidableCompositionLocal<Bitmap?> = staticCompositionLocalOf { null }
+
 val Barlow = FontFamily(
     Font(R.font.barlow_regular, FontWeight.Normal),
     Font(R.font.barlow_medium, FontWeight.Medium),
@@ -108,10 +111,12 @@ val BarlowCondensed = FontFamily(
 @Composable
 fun CardiagTheme(night: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colors = if (night) Night else Day
-    val brush = remember(colors) {
-        if (!colors.grain) return@remember SolidColor(colors.paper)
-        val tile = Bitmap.createBitmap(grainPixels(colors.paper, TILE), TILE, TILE, Bitmap.Config.ARGB_8888)
-        ShaderBrush(ImageShader(tile.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+    val tile = remember(colors) {
+        if (colors.grain) Bitmap.createBitmap(grainPixels(colors.paper, TILE), TILE, TILE, Bitmap.Config.ARGB_8888) else null
+    }
+    val brush = remember(tile, colors) {
+        if (tile == null) SolidColor(colors.paper)
+        else ShaderBrush(ImageShader(tile.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
     }
     val base = if (night) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
@@ -127,7 +132,7 @@ fun CardiagTheme(night: Boolean = isSystemInDarkTheme(), content: @Composable ()
             titleLarge = titleLarge.barlow(), titleMedium = titleMedium.barlow(), titleSmall = titleSmall.barlow(),
         )
     }
-    CompositionLocalProvider(LocalPaper provides colors, LocalPaperBrush provides brush) {
+    CompositionLocalProvider(LocalPaper provides colors, LocalPaperBrush provides brush, LocalPaperTile provides tile) {
         MaterialTheme(colorScheme = scheme, typography = type, content = content)
     }
 }

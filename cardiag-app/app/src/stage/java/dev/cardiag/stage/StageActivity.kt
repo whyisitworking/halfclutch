@@ -1,0 +1,62 @@
+package dev.cardiag.stage
+
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import dev.cardiag.live.DemoDrive
+import dev.cardiag.ui.CardiagTheme
+import dev.cardiag.ui.RecorderStrip
+import dev.cardiag.ui.engine.EngineCanvas
+import dev.cardiag.ui.engine.EngineState
+import dev.cardiag.ui.engine.Flag
+import dev.cardiag.ui.engine.LineHistory
+import dev.cardiag.ui.engine.RecorderCanvas
+import dev.cardiag.ui.engine.RunEngine
+import dev.cardiag.ui.paperBackground
+
+/** `am start -n dev.cardiag/dev.cardiag.stage.StageActivity --ef t 40 --ez recorder true --ez run true` */
+class StageActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val start = intent.getFloatExtra("t", 40f)
+        val recorder = intent.getBooleanExtra("recorder", false)
+        val run = intent.getBooleanExtra("run", false)
+        val demo = DemoDrive()
+        val history = LineHistory()
+        val strip = RecorderStrip(PERIODS.keys.toList())
+        for (ms in 0..(start * 1000).toLong() step 20) demo.at(ms / 1000f).let { history.add(ms, it.engineRpm!!, it.load) }
+        for ((id, period) in PERIODS) for (ms in 0..(start * 1000).toLong() step period) strip.onFrame(id, (ms / period % 24).toInt(), ms)
+        val opened = SystemClock.elapsedRealtime()
+        val now = { (start * 1000).toLong() + if (run) SystemClock.elapsedRealtime() - opened else 0L }
+        val flags = listOf(Flag(38_600, "Felt off", true), Flag(30_000, "Fully warm", false))
+        setContent {
+            CardiagTheme {
+                val state = remember {
+                    EngineState({ demo.at(now() / 1000f) }, now).apply { repeat(240) { advance(.016f) } }
+                }
+                if (run) RunEngine(state)
+                Box(Modifier.fillMaxSize().paperBackground().statusBarsPadding()) {
+                    val shape = Modifier.fillMaxWidth().aspectRatio(390f / 500f)
+                    if (recorder) RecorderCanvas(state, strip, history, { flags }, shape) else EngineCanvas(state, history, { flags }, shape)
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val PERIODS = linkedMapOf(
+            0x0A0 to 10L, 0x0A1 to 10L, 0x18F to 10L, 0x260 to 10L, 0x2A0 to 10L, 0x2C0 to 10L, 0x316 to 10L, 0x329 to 10L,
+            0x545 to 10L, 0x350 to 20L, 0x4F0 to 20L, 0x580 to 20L, 0x5E4 to 100L, 0x690 to 100L, 0x5A0 to 1000L, 0x5A1 to 1005L, 0x5A2 to 1000L,
+        )
+    }
+}

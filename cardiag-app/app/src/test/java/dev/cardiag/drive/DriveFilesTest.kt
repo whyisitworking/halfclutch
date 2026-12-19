@@ -1,0 +1,147 @@
+package dev.cardiag.drive
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class DriveFilesTest {
+    @get:Rule val folder = TemporaryFolder()
+    private var free = 10_000_000_000L
+    private fun store() = DriveStore(folder.root, appVersion = "0.1") { free }
+    private val line = "t2C080100000000000000".toByteArray()
+    private fun DriveWriter.frame(tMs: Long) = frame(tMs, line, line.size)
+    private fun DriveStore.rawLines(id: String) = buildList { readRaw(id) { tMs, text -> add("$tMs $text") } }
+
+    @Test fun canlogCanReadIt() {
+        val store = store()
+        val writer = store.create(1_797_616_209_055, boardVersion = 1011, demo = false)
+        writer.frame(0)
+        writer.close()
+        val text = java.util.zip.GZIPInputStream(File(folder.root, "${writer.id}/raw-0.log.gz").inputStream()).reader().readText()
+        assertEquals("# start_epoch_ms=1797616209055 port=usb\n0 t2C080100000000000000\n", text)
+    }
+
+    @Test fun closedDriveIsListed() {
+        val store = store()
+        store.create(1_000, 1011, demo = false).apply { frame(0); frame(4_000); close() }
+        val info = store.list().single()
+        assertEquals(4_000, info.lengthMs)
+        assertEquals(2, info.frames)
+        assertTrue(info.ended)
+        assertEquals(1011, info.boardVersion)
+        assertNull(info.rawStoppedAtMs)
+    }
+
+    @Test fun killedMidDrive() {
+        val writer = store().create(1_000, 1011, demo = false)
+        for (i in 0 until 1_000) writer.frame(i * 5L)
+        writer.tick(5_001)
+        for (i in 1_000 until 1_100) writer.frame(i * 5L)
+        // the app dies here: nothing is closed
+        val after = store()
+        assertFalse(after.list().single().ended)
+        after.recover()
+        val info = after.list().single()
+        assertTrue(info.ended)
+        assertTrue("${info.frames}", info.frames >= 1_000)
+        val lines = after.rawLines(info.id)
+        assertEquals(info.frames, lines.size.toLong())
+        assertEquals(lines.last().substringBefore(' ').toLong(), info.lengthMs)
+    }
+
+    @Test fun diedBeforeTheFirstFlush() {
+        store().create(1_000, 1011, demo = false).frame(0)
+        val after = store()
+        after.recover()
+        assertTrue(after.list().single().ended)
+    }
+
+    @Test fun flushesEveryFiveSeconds() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false)
+        writer.frame(10)
+        writer.tick(4_999)
+        assertEquals(0, store.rawLines(writer.id).size)
+        writer.tick(5_000)
+        assertEquals(1, store.rawLines(writer.id).size)
+        writer.frame(5_010)
+        writer.tick(9_000)
+        assertEquals(1, store.rawLines(writer.id).size)
+        writer.tick(10_000)
+        assertEquals(2, store.rawLines(writer.id).size)
+    }
+
+    @Test fun nearlyFullKeepsMarksAndMotion() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false)
+        writer.frame(0)
+        free = 499_999_999
+        writer.tick(5_000)
+        writer.frame(6_000)
+        writer.mark(Mark(6_500, "you", "button"))
+        writer.motion("6600,0,0,9.8,0,0,0,")
+        writer.close()
+        assertEquals(1, store.rawLines(writer.id).size)
+        assertEquals(5_000L, store.list().single().rawStoppedAtMs)
+        assertEquals(listOf(Mark(6_500, "you", "button")), store.marks(writer.id))
+        assertTrue(File(folder.root, "${writer.id}/motion.csv").readText().endsWith("6600,0,0,9.8,0,0,0,\n"))
+    }
+
+    @Test fun roomAgainResumesTheRawLog() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false)
+        free = 1
+        writer.tick(5_000)
+        free = 10_000_000_000
+        writer.tick(10_000)
+        writer.frame(10_001)
+        writer.close()
+        assertEquals(1, store.rawLines(writer.id).size)
+        assertTrue(store.list().single().gaps.any { it.why == "full" })
+    }
+
+    @Test fun reopenAddsAGap() {
+        val store = store()
+        val first = store.create(1_000, 1011, demo = false).apply { frame(0); frame(1_000); close() }
+        store.reopen(first.id).apply { gap(Gap(1_000, 11_000, "cable")); frame(11_000); close() }
+        assertEquals(listOf("0", "1000", "11000"), store.rawLines(first.id).map { it.substringBefore(' ') })
+        val info = store.list().single()
+        assertEquals(listOf(Gap(1_000, 11_000, "cable")), info.gaps)
+        assertEquals(3, info.frames)
+        assertEquals(11_000, info.lengthMs)
+    }
+
+    @Test fun damagedInfoFileIsRebuilt() {
+        val store = store()
+        val writer = store.create(5_000, 1011, demo = false).apply { frame(0); frame(700); mark(Mark(300, "you", "button")); close() }
+        File(folder.root, "${writer.id}/drive.json").writeText("")
+        val after = store()
+        after.recover()
+        val info = after.list().single()
+        assertEquals(700, info.lengthMs)
+        assertEquals(5_000, info.startedAtMs)
+        assertEquals(2, info.frames)
+        assertEquals(1, after.marks(info.id).size)
+    }
+
+    @Test fun halfWrittenMarkIsSkipped() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false).apply { mark(Mark(1, "you", "button")); close() }
+        File(folder.root, "${writer.id}/marks.jsonl").appendText("{\"tMs\":5,\"by")
+        assertEquals(1, store.marks(writer.id).size)
+    }
+
+    @Test fun newestFirstAndTwoInTheSameSecond() {
+        val store = store()
+        store.create(1_000, 1011, demo = false).close()
+        store.create(1_000, 1011, demo = true).close()
+        store.create(90_000, 1011, demo = false).close()
+        assertEquals(listOf(90_000L, 1_000L, 1_000L), store.list().map { it.startedAtMs })
+        assertEquals(3, store.list().map { it.id }.toSet().size)
+    }
+}

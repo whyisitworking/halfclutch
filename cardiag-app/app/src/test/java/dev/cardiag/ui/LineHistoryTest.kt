@@ -1,0 +1,35 @@
+package dev.cardiag.ui
+
+import dev.cardiag.ui.engine.LineHistory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LineHistoryTest {
+    private val out = LineHistory.Window(64)
+
+    @Test fun returnsTheWindowOldestFirst() {
+        val h = LineHistory(64)
+        for (i in 0..9) h.add(i * 100L, i * 10f, i / 10f)
+        h.read(fromMs = 500, into = out)
+        // one point before the window, so the line reaches the edge
+        assertEquals(listOf(400L, 500L, 600L, 700L, 800L, 900L), out.tMs.take(out.count))
+        assertEquals(90f, out.rpm[out.count - 1], 0f)
+    }
+
+    @Test fun keepsOnlyTheNewest() {
+        val h = LineHistory(8)
+        for (i in 0..99) h.add(i * 100L, i.toFloat(), null)
+        h.read(0, out)
+        assertEquals(8, out.count)
+        assertEquals(9_900L, out.tMs[7])
+        assertTrue(out.load[7].isNaN())
+    }
+
+    @Test fun thinsOutFastSamples() {
+        val h = LineHistory(64)
+        for (i in 0..99) h.add(i * 10L, 1f, null)
+        h.read(0, out)
+        assertTrue("${out.count}", out.count in 30..51)
+    }
+}
