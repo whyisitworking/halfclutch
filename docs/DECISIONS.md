@@ -537,3 +537,16 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Decision (the user's):** The [design document](superpowers/specs/2026-12-19-cardiag-app-design.md) is approved as a whole, after the 14 most important of Claude's choices were listed to the user. This settles D27's open status.
 
 **Status:** Approved. The build plan comes next. Nothing built.
+
+## D36. Part 1 of the app: how it is built (2026-12-19)
+
+**The user's:** no more lines on the Recorder page than in the approved picture, because more of them flicker. Use the user's phone for testing (first forbidden, then allowed the same day).
+
+**As Claude's calls, after an independent strict review (architecture C+, coding B-, "not ready to merge"; all serious findings then fixed):**
+- The drawing uses Compose Canvas. Measured on the user's phone, drawing is the main cost and the movement maths is about 1 ms a frame.
+- `BoardKeeper` alone decides when the board is open: while the app is in front or a drive is being recorded, never twice, never during a demo, and again by itself if it stops answering while still plugged in.
+- `DriveClerk` alone writes drives. If storage falls far behind, messages are given up and the gap is written into the drive; nothing waits.
+- A demo and a real drive are never joined into one.
+- The live screen stays upright.
+
+**Status:** Built on branch `cardiag-app` in a local git repository, never pushed. Not yet run with the real board or a car.

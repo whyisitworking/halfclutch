@@ -245,11 +245,11 @@ Measured on the mock-up, per frame: the Engine page makes about 570 drawing call
 Rules for the build:
 1. The frame clock is read only inside the draw block, so a frame runs neither composition nor layout ([Compose phases](https://developer.android.com/develop/ui/compose/phases)).
 2. Frames from the car never touch the screen directly. The service keeps one latest snapshot; the screen reads it once per drawn frame.
-3. Dots are drawn in one batch per colour. Fixed parts (walls, hatching, pipes) are cached and redrawn only when the theme or size changes.
-4. The recorder paper is drawn once and slid along; only the newest strip is drawn each frame.
+3. Dots are drawn in one batch per colour. The walls and their hatching are drawn once and reused as a picture.
+4. Recorder lines go out in one batch. They are never closer than in the approved picture (one every 60 ms), however busy the car is, and the paper moves by whole pixels as one piece: more or uneven lines flicker (the user, 2026-12-19).
 5. Paths, paints and arrays are reused, so drawing allocates nothing per frame. Text is measured once.
 6. The background is a plain colour. There is no texture.
-7. At most 60 frames a second, even on a 120 Hz screen. Nothing is drawn when the live page is not visible. Recording does not depend on drawing.
+7. At most 60 frames a second, and the screen is asked for 60 Hz while the live drawing shows. Nothing is drawn when the live page is not visible. Recording does not depend on drawing.
 
 **Gate, on the user's phone with the simulated board at 2,000 frames a second:** a release build, ten minutes, at most 1 % late frames at 60 a second and no lost car messages; battery use is recorded. If it fails after rules 1-7, the same drawing code moves to a `SurfaceView` with its own thread. OpenGL, Vulkan and pre-made animation formats are not planned: the scene is small and flat, and its motion must follow live values.
 

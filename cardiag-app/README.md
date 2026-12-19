@@ -27,6 +27,7 @@ One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` 
 
 ## Known limits
 
+- It has been timed on one fast phone only; a cheaper one may struggle.
 - It has never been connected to the real board or a car.
 - Engine speed comes from message 316 and is only likely. It moves the drawing but is never shown as a number.
 - Load, rail pressure and temperature appear only in the demo until the app may ask the car (plan 4).
