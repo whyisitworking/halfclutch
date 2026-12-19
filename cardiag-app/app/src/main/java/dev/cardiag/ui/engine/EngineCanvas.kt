@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -49,11 +50,23 @@ class EngineState(private val snapshot: () -> LiveSnapshot, private val nowMs: (
         val rpm = latest.engineRpm ?: 0f
         crank += dtSeconds * rpm / 60 / EngineMotion.SLOWED
         dots.step(dtSeconds, rpm, latest.egr ?: 0f, crank)
-        frame++
+        val turning = rpm >= GasDots.RUNNING
+        if (turning || wasTurning || paperMoves) frame++
+        wasTurning = turning
     }
+
+    private var wasTurning = true
+
+    /** The recorder paper is on screen, so there is something to draw even with the engine off. */
+    var paperMoves = true
+
+    internal val moving get() = wasTurning || paperMoves
 }
 
-/** Moves [state] at most 60 times a second, only while the app is in front. */
+/**
+ * Moves [state] at most 60 times a second, only while the app is in front, and looks only now and
+ * then when nothing in the drawing moves.
+ */
 @Composable
 fun RunEngine(state: EngineState) {
     val owner = LocalLifecycleOwner.current
@@ -64,6 +77,7 @@ fun RunEngine(state: EngineState) {
             if (still) while (true) { state.advance(0f); delay(1_000) }
             var last = withFrameNanos { it }
             while (true) {
+                if (!state.moving) { delay(IDLE_MS); state.advance(0f) }
                 withFrameNanos { now ->
                     if (now - last >= FRAME_NANOS) {
                         state.advance(((now - last) / 1e9f).coerceAtMost(.05f))
@@ -90,7 +104,8 @@ private fun rememberPainter(): EnginePainter {
 @Composable
 fun EngineCanvas(state: EngineState, history: LineHistory, flags: () -> List<Flag>, modifier: Modifier = Modifier, withLine: Boolean = true) {
     val painter = rememberPainter()
-    Canvas(modifier) {
+    // the screen need not refresh faster than the drawing changes; a finger still gets its full rate
+    Canvas(modifier.preferredFrameRate(60f)) {
         state.frame
         val height = if (withLine) EnginePainter.HEIGHT else ENGINE_ONLY_HEIGHT
         val scale = min(size.width / EnginePainter.WIDTH, size.height / height)
@@ -100,6 +115,7 @@ fun EngineCanvas(state: EngineState, history: LineHistory, flags: () -> List<Fla
             canvas.save()
             canvas.translate(shift, 0f)
             canvas.scale(scale, scale)
+            painter.prepare(scale)
             painter.engine(canvas, state.latest, state.crank, state.dots, leftEdge = -shift / scale)
             if (withLine) painter.speedLine(canvas, state.latest, history, state.timeMs, flags())
             canvas.restore()
@@ -110,7 +126,7 @@ fun EngineCanvas(state: EngineState, history: LineHistory, flags: () -> List<Fla
 @Composable
 fun RecorderCanvas(state: EngineState, strip: RecorderStrip, history: LineHistory, flags: () -> List<Flag>, modifier: Modifier = Modifier) {
     val painter = rememberPainter()
-    Canvas(modifier) {
+    Canvas(modifier.preferredFrameRate(60f)) {
         state.frame
         val scale = min(size.width / EnginePainter.WIDTH, size.height / EnginePainter.HEIGHT)
         drawIntoCanvas {
@@ -125,4 +141,5 @@ fun RecorderCanvas(state: EngineState, strip: RecorderStrip, history: LineHistor
 }
 
 private const val ENGINE_ONLY_HEIGHT = 342f
+private const val IDLE_MS = 200L
 private const val FRAME_NANOS = 15_500_000L

@@ -1,8 +1,10 @@
 package dev.cardiag.ui.engine
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
 import dev.cardiag.live.Flag
@@ -19,6 +21,7 @@ import dev.cardiag.ui.engine.GasDots.Companion.INTAKE_Y
 import dev.cardiag.ui.mix
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
@@ -74,6 +77,11 @@ class EnginePainter(
     private val shape = Path()
     private val hatching: FloatArray
     private val points = FloatArray(GAS * 2)
+
+    /** The walls and their hatching never move, so they are drawn once and reused as a picture. */
+    private var walls: Bitmap? = null
+    private var wallsScale = 0f
+    private val wallsAt = RectF(0f, WALLS_TOP, WIDTH, WALLS_BOTTOM)
     private val window = LineHistory.Window()
     private val ticks = RecorderStrip.Ticks()
     /** Room for every tick of every row, so a busy car can never push the lower rows off the paper. */
@@ -119,6 +127,25 @@ class EnginePainter(
         for (x in CYLINDER_X) {
             exhaustPipe.moveTo(x + 14, EXHAUST_Y); exhaustPipe.lineTo(x + 14, HEAD)
             intakePipe.moveTo(x - 14, INTAKE_Y); intakePipe.lineTo(x - 14, HEAD)
+        }
+    }
+
+    /** Call before drawing, with the pixels per drawing unit. Makes the picture of the walls when that changes. */
+    fun prepare(scale: Float) {
+        if (scale == wallsScale || scale <= 0) return
+        wallsScale = scale
+        val w = ceil(WIDTH * scale).toInt()
+        val h = ceil((WALLS_BOTTOM - WALLS_TOP) * scale).toInt()
+        walls = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { picture ->
+            val canvas = Canvas(picture)
+            canvas.scale(w / WIDTH, h / (WALLS_BOTTOM - WALLS_TOP))
+            canvas.translate(0f, -WALLS_TOP)
+            stroke.strokeWidth = .7f
+            stroke.color = soft
+            canvas.drawLines(hatching, stroke)
+            stroke.strokeWidth = 1.3f
+            stroke.color = ink
+            for (x in CYLINDER_X) for (x0 in floatArrayOf(x - BORE - WALL_WIDTH, x + BORE)) canvas.drawRect(x0, HEAD, x0 + WALL_WIDTH, HEAD + WALL, stroke)
         }
     }
 
@@ -186,9 +213,7 @@ class EnginePainter(
         for (c in 0..2) canvas.box(CYLINDER_X[c] + 23, CRANK_Y - 6, 30f, 12f)
         canvas.box(CYLINDER_X[3] + 23, CRANK_Y - 6, 26f, 12f)
         canvas.box(CYLINDER_X[3] + 49, CRANK_Y - 20, 9f, 40f)
-        stroke.strokeWidth = .7f
-        stroke.color = soft
-        canvas.drawLines(hatching, stroke)
+        walls?.let { canvas.drawBitmap(it, null, wallsAt, null) }
         for (c in 0..3) cylinder(canvas, c, EngineMotion.firing(crank, c), on, load, hot)
 
         if (!on) return
@@ -207,11 +232,6 @@ class EnginePainter(
         val pinY = EngineMotion.crankPinY(f)
         val wristY = EngineMotion.pistonPinY(f)
         val crown = EngineMotion.crownY(f)
-        stroke.strokeWidth = 1.3f
-        stroke.color = ink
-        canvas.drawRect(x - BORE - WALL_WIDTH, HEAD, x - BORE, HEAD + WALL, stroke)
-        canvas.drawRect(x + BORE, HEAD, x + BORE + WALL_WIDTH, HEAD + WALL, stroke)
-
         // the same dots are squeezed by the piston, so compression can be seen
         val burn = if (on && f < .25f) exp(-f * (12 - 6 * hot)) * (.3f + .7f * load) else 0f
         if (burn > .004f) {
@@ -428,6 +448,8 @@ class EnginePainter(
         private const val BORE = 29f
         private const val WALL = 108f
         private const val WALL_WIDTH = 7f
+        private const val WALLS_TOP = HEAD - 2
+        private const val WALLS_BOTTOM = HEAD + WALL + 2
         private const val EGR_Y = 54f
         private const val GAS = 22
         private const val PEN_X = 370f

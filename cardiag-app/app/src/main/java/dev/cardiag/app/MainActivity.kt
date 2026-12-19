@@ -80,8 +80,9 @@ class MainActivity : ComponentActivity() {
         val recorder = app.recorder
         val state by recorder.state.collectAsStateWithLifecycle()
         val engine = remember { EngineState(recorder::snapshot, SystemClock::elapsedRealtime) }
-        RunEngine(engine)
         var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+        engine.paperMoves = screen == Screen.LIVE
+        if (screen != Screen.DRIVES) RunEngine(engine)
         val drives by produceState(emptyList<DriveInfo>(), state.drives, state.driveId) {
             value = withContext(Dispatchers.IO) { app.store.list().filter { it.id != state.driveId } }
         }
