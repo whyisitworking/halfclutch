@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 enum class Status { @SerialName("confirmed") CONFIRMED, @SerialName("likely") LIKELY, @SerialName("unknown") UNKNOWN }
 
 @Serializable
-data class Broadcast(val id: String, val start: Int, val length: Int, val littleEndian: Boolean, val scale: Float)
+data class Broadcast(val id: String, val start: Int, val length: Int, val littleEndian: Boolean, val scale: Float, val offset: Float = 0f)
 
 @Serializable
 data class Signal(
@@ -21,6 +21,22 @@ data class Signal(
     val broadcast: Broadcast? = null,
     val note: String = "",
 )
+
+/** Reads one signal out of the message that carries it. */
+class Decoder(val key: String, val likely: Boolean, private val from: Broadcast) {
+    val id: Int = from.id.toInt(16)
+
+    /** Null if the message is too short to hold it. */
+    fun read(data: ByteArray, length: Int): Float? {
+        if (length < from.start + from.length) return null
+        var value = 0
+        for (i in 0 until from.length) {
+            val at = if (from.littleEndian) from.start + from.length - 1 - i else from.start + i
+            value = (value shl 8) or (data[at].toInt() and 0xFF)
+        }
+        return value * from.scale + from.offset
+    }
+}
 
 /** Everything specific to one car, read from a file. A second car is a second file. */
 class CarProfile private constructor(private val file: ProfileFile) {
@@ -43,22 +59,8 @@ class CarProfile private constructor(private val file: ProfileFile) {
     val ids: List<Int> = file.ids.map { it.toInt(16) }
     val signals: List<Signal> get() = file.signals
 
-    private val speed = file.signals.firstOrNull { it.key == "engine_speed" }?.broadcast
-    private val speedId = speed?.id?.toInt(16) ?: -1
-    val speedIsLikely = file.signals.firstOrNull { it.key == "engine_speed" }?.status != Status.CONFIRMED
-
-    /** Engine speed in rpm if this message carries it, else null. */
-    fun engineSpeed(id: Int, data: ByteArray, length: Int): Float? {
-        if (id != speedId) return null
-        val b = speed ?: return null
-        if (length < b.start + b.length) return null
-        var value = 0
-        for (i in 0 until b.length) {
-            val at = if (b.littleEndian) b.start + b.length - 1 - i else b.start + i
-            value = (value shl 8) or (data[at].toInt() and 0xFF)
-        }
-        return value * b.scale
-    }
+    /** Every signal that can be read by listening. */
+    val decoders: List<Decoder> = file.signals.mapNotNull { s -> s.broadcast?.let { Decoder(s.key, s.status != Status.CONFIRMED, it) } }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

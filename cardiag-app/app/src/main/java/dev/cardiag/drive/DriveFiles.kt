@@ -99,6 +99,20 @@ class DriveStore(private val root: File, private val appVersion: String, private
         }
     }
 
+    /** Like [readRaw], but hands over the bytes, which is far quicker for a long drive. The buffer is reused. */
+    fun readRawBytes(id: String, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) {
+        for (part in parts(File(root, id))) forEachRow(part) { bytes, length ->
+            val t = timeOf(bytes, length)
+            if (t < 0) return@forEachRow
+            var from = 0
+            while (bytes[from] != ' '.code.toByte()) from++
+            each(t, bytes, from + 1, length - from - 1)
+        }
+    }
+
+    /** A file kept beside a drive that can always be worked out again. */
+    fun notesFile(id: String, name: String) = File(File(root, id), name)
+
     private fun ids() = root.listFiles { f -> f.isDirectory }.orEmpty().map { it.name }
 
     private fun read(id: String): DriveInfo? = try {

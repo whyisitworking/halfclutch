@@ -12,31 +12,22 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.cardiag.drive.DriveInfo
 import dev.cardiag.ui.CardiagTheme
-import dev.cardiag.ui.DrivesScreen
-import dev.cardiag.ui.HomeAction
-import dev.cardiag.ui.HomeScreen
 import dev.cardiag.ui.LiveScreen
+import dev.cardiag.ui.MainAction
+import dev.cardiag.ui.PastDrive
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.ui.engine.RunEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as CardiagApp
@@ -47,7 +38,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { CardiagTheme { Screens() } }
+        setContent { Screen() }
     }
 
     override fun onStart() {
@@ -76,46 +67,37 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Screens() {
+    private fun Screen() {
         val recorder = app.recorder
         val state by recorder.state.collectAsStateWithLifecycle()
         val engine = remember { EngineState(recorder::snapshot, SystemClock::elapsedRealtime) }
-        var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
-        engine.paperMoves = screen == Screen.LIVE
-        if (screen != Screen.DRIVES) RunEngine(engine)
-        val drives by produceState(emptyList<DriveInfo>(), state.drives, state.driveId) {
-            value = withContext(Dispatchers.IO) { app.store.list().filter { it.id != state.driveId } }
-        }
-        // plugging in opens the live screen; losing the board leads home, where the next step is explained
-        val connected = state.link == Link.LISTENING || state.link == Link.SILENT
-        var wasConnected by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(connected) {
-            if (connected && !wasConnected) screen = Screen.LIVE
-            if (!connected && screen == Screen.LIVE) screen = Screen.HOME
-            wasConnected = connected
-        }
-        BackHandler(enabled = screen != Screen.HOME) {
-            // a demo that is not being recorded ends when its screen is left
-            if (screen == Screen.LIVE && state.demo && !state.recording) app.stopDemo()
-            screen = Screen.HOME
-        }
-        AnimatedContent(screen, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "screen") {
-            when (it) {
-                Screen.HOME -> HomeScreen(recorder, engine, drives, onAction = { action ->
-                    when (action) {
-                        HomeAction.DEMO -> app.startDemo()
-                        HomeAction.LIVE -> screen = Screen.LIVE
-                        HomeAction.END_DRIVE -> recorder.stop()
-                        HomeAction.ALLOW -> app.boards.ask()
-                    }
-                }, onDrives = { screen = Screen.DRIVES })
-                Screen.LIVE -> LiveScreen(recorder, engine, SystemClock::elapsedRealtime, onRecord = ::record, onMark = recorder::mark, onStop = recorder::stop)
-                Screen.DRIVES -> DrivesScreen(drives) { screen = Screen.HOME }
+        engine.connected = state.link == Link.LISTENING || state.link == Link.SILENT
+        RunEngine(engine)
+        // the drawing wakes smoothly; the words follow in twenty steps, not with every frame
+        val alive by remember { derivedStateOf { (engine.alive * 20).roundToInt() / 20f } }
+        val drives by produceState(emptyList<PastDrive>(), state.drives, state.driveId) {
+            val infos = withContext(Dispatchers.IO) { app.store.list().filter { it.id != state.driveId } }
+            val known = value.associate { it.info.id to it.shape }
+            value = infos.map { PastDrive(it, known[it.id]) }
+            for (info in infos) if (known[info.id] == null) {
+                val shape = withContext(Dispatchers.IO) { app.shapes.of(info) }
+                value = value.map { if (it.info.id == info.id) PastDrive(info, shape) else it }
             }
+        }
+        // a sample that is not being recorded ends with Back; otherwise Back leaves the app as usual
+        BackHandler(enabled = state.demo && !state.recording) { app.stopSample() }
+        CardiagTheme(alive = alive) {
+            LiveScreen(recorder, engine, SystemClock::elapsedRealtime, drives, onAction = ::act, onStop = recorder::stop, onEndSample = app::stopSample)
         }
     }
 
-    private enum class Screen { HOME, LIVE, DRIVES }
+    private fun act(action: MainAction) = when (action) {
+        MainAction.SAMPLE -> app.startSample()
+        MainAction.ALLOW -> app.boards.ask()
+        MainAction.RECORD -> record()
+        MainAction.MARK -> app.recorder.mark()
+        MainAction.END_DRIVE -> app.recorder.stop()
+    }
 
     private companion object { const val ASKED = "asked_for_notifications" }
 }

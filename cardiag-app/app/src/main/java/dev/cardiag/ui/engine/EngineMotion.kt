@@ -2,6 +2,7 @@ package dev.cardiag.ui.engine
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -16,8 +17,8 @@ object EngineMotion {
     const val EXHAUST_OPENS = .25f
     const val INTAKE_OPENS = .5f
 
-    /** Shown this many times slower than the real engine, so the eye can follow it. */
-    const val SLOWED = 22f
+    /** A quarter of the real engine's speed, as the user chose: lively, yet every stroke can be followed. */
+    const val SLOWED = 4f
 
     private val ORDER = intArrayOf(0, 3, 1, 2) // position of each cylinder in the firing order 1-3-4-2
 
@@ -46,9 +47,27 @@ object EngineMotion {
     fun lift(firing: Float, opensAt: Float): Float =
         if (firing > opensAt && firing < opensAt + .25f) sin((firing - opensAt) * 4 * PI.toFloat()) else 0f
 
-    /** How red the engine looks: 0 up to an easy cruise (38 % load), 1 from 88 %. */
-    fun heat(load: Float): Float {
-        val k = ((load - .38f) / .5f).coerceIn(0f, 1f)
+    /** How red the engine looks: 0 while idling, 1 from half effort. Set from the user's real drives. */
+    fun heat(effort: Float): Float = smooth((effort - .08f) / .42f)
+
+    fun smooth(x: Float): Float {
+        val k = x.coerceIn(0f, 1f)
         return k * k * (3 - 2 * k)
+    }
+}
+
+/** Heat as metal has it: it comes at once and goes slowly. */
+class Glow {
+    var heat = 0f
+        private set
+
+    fun step(dtSeconds: Float, towards: Float) {
+        heat += (towards - heat) * (1 - exp(-dtSeconds * if (towards > heat) COMES else GOES))
+        if (heat < .0005f) heat = 0f
+    }
+
+    private companion object {
+        const val COMES = 14f
+        const val GOES = 1.6f
     }
 }

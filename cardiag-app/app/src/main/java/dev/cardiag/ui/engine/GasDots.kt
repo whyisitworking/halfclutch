@@ -45,7 +45,7 @@ class GasDots(seed: Int) {
     fun step(dtSeconds: Float, rpm: Float, egr: Float, crankTurns: Double) {
         if (rpm < RUNNING) return
         val dt = dtSeconds.coerceIn(0f, .05f)
-        val speed = 40 + rpm / 2600 * 150
+        val speed = (40 + rpm / 2600 * 150) * 2.1f
         for (i in 0 until COUNT) {
             if (leg[i] != IN && travelled[i] <= 0 && open(crankTurns, cylinder[i], EngineMotion.EXHAUST_OPENS) < .2f) continue
             val path = PATHS[leg[i]][cylinder[i]]

@@ -33,9 +33,23 @@ class LiveStatsTest {
         assertEquals(17, s.types)
         assertEquals(0, s.errors)
         assertTrue("${s.framesPerSecond}", s.framesPerSecond in 1_050..1_100)
-        assertTrue(s.likelySpeed)
-        assertEquals(0f, s.engineRpm!!, 0f)
-        assertNull(s.load); assertNull(s.railBar); assertNull(s.coolantC); assertNull(s.egr)
+        assertEquals(0f, s.engine!!.value, 0f)
+        assertEquals(false, s.engine.likely)
+        assertNull("not read from the bus", s.egr)
+    }
+
+    /** Fifteen seconds around the hardest pull of the first real drive. */
+    @Test fun aRealPull() {
+        play("/pull.log")
+        val s = stats.snapshot(clock.ms)
+        assertTrue("${s.speed}", s.speed!!.value in 50f..60f && s.speed.likely)
+        assertTrue("${s.coolant}", s.coolant!!.value in 80f..95f && s.coolant.likely)
+        val window = LineHistory.Window()
+        history.read(0, window)
+        val rpm = window.rpm.take(window.count); val effort = window.load.take(window.count)
+        assertTrue("${rpm.max()}", rpm.max() in 3_450f..3_550f)
+        assertTrue("${effort.max()}", effort.max() in .55f..1f)
+        assertTrue(effort.none { it.isNaN() })
     }
 
     @Test fun idlingCaptureMovesTheLine() {
@@ -52,7 +66,7 @@ class LiveStatsTest {
         play("/idling.log")
         val s = stats.snapshot(clock.ms + 1_500)
         assertEquals(0, s.framesPerSecond)
-        assertNull(s.engineRpm)
+        assertNull(s.engine); assertNull(s.speed); assertNull(s.effort)
         assertEquals(3_219, s.frames)
     }
 
@@ -65,6 +79,22 @@ class LiveStatsTest {
         play("/idling.log")
         stats.reset()
         val s = stats.snapshot(clock.ms)
-        assertEquals(0, s.frames); assertEquals(0, s.types); assertNull(s.engineRpm)
+        assertEquals(0, s.frames); assertEquals(0, s.types); assertNull(s.engine)
+    }
+
+    @Test fun saysOnceWhenTheEngineHasWarmedUp() {
+        fun coolant(c: Int) { clock.ms += 10; stats.onFrame(0x329, byteArrayOf(0, ((c + 48) / .75).toInt().toByte(), 0, 0, 0, 0, 0, 0), 8, ByteArray(0), 0) }
+        for (c in 40..84) coolant(c)
+        assertNull(stats.warmAtMs)
+        coolant(87)
+        val at = stats.warmAtMs
+        assertEquals(clock.ms, at)
+        coolant(60); coolant(90)
+        assertEquals(at, stats.warmAtMs)
+    }
+
+    @Test fun anEngineThatWasAlreadyWarmIsNoNews() {
+        for (c in listOf(86, 90, 84, 92)) { clock.ms += 10; stats.onFrame(0x329, byteArrayOf(0, ((c + 48) / .75).toInt().toByte(), 0, 0, 0, 0, 0, 0), 8, ByteArray(0), 0) }
+        assertNull(stats.warmAtMs)
     }
 }

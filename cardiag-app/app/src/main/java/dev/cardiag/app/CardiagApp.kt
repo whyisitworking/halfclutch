@@ -10,6 +10,7 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.drive.MotionLog
 import dev.cardiag.recording.BoardKeeper
+import dev.cardiag.recording.DriveShapes
 import dev.cardiag.recording.Recorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -21,8 +22,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.zip.GZIPInputStream
 
-/** Recorded traffic for the demo, gzipped. */
-internal const val DEMO_TRAFFIC = "demo.canlog"
+/** 77 seconds of a real drive, gzipped, cut where it ends as it begins (samples/README.md). */
+internal const val SAMPLE_DRIVE = "sample.canlog"
 
 /** Builds what must outlive the screens, and connects it to Android. */
 class CardiagApp : Application() {
@@ -33,6 +34,8 @@ class CardiagApp : Application() {
         private set
     lateinit var boards: BoardKeeper
         private set
+    lateinit var shapes: DriveShapes
+        private set
     private var leaving: Job? = null
 
     override fun onCreate() {
@@ -42,6 +45,7 @@ class CardiagApp : Application() {
         val profile = CarProfile.load(assets.open("verna.json").bufferedReader().use { it.readText() })
         // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
         recorder = Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis)
+        shapes = DriveShapes(store, profile)
         val usb = UsbBoards(this)
         boards = BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } }
         usb.watch(boards::check)
@@ -65,16 +69,17 @@ class CardiagApp : Application() {
     fun inBackground() {
         leaving = scope.launch {
             delay(LET_GO_AFTER_MS)
-            if (recorder.state.value.demo) stopDemo()
+            if (recorder.state.value.demo) stopSample()
             boards.inFront(false)
         }
     }
 
-    fun startDemo() = recorder.attach(demo = true) {
-        SimBoard(GZIPInputStream(assets.open(DEMO_TRAFFIC)).use { readCanlog(it) }, SystemClock::elapsedRealtime)
+    /** Plays a piece of a real drive through everything a car's messages go through. */
+    fun startSample() = recorder.attach(demo = true) {
+        SimBoard(GZIPInputStream(assets.open(SAMPLE_DRIVE)).use { readCanlog(it) }, SystemClock::elapsedRealtime)
     }
 
-    fun stopDemo() {
+    fun stopSample() {
         recorder.stop()
         recorder.detach()
     }

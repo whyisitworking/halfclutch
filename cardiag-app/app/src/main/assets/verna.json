@@ -1,14 +1,111 @@
 {
   "name": "Verna",
   "fullName": "Hyundai Verna 1.6 CRDi",
-  "bus": { "bitsPerSecond": 500000, "idBits": 11 },
-  "engineComputer": { "request": "7E0", "reply": "7E8" },
+  "bus": {
+    "bitsPerSecond": 500000,
+    "idBits": 11
+  },
+  "engineComputer": {
+    "request": "7E0",
+    "reply": "7E8"
+  },
   "ids": ["0A0", "0A1", "18F", "260", "2A0", "2C0", "316", "329", "545", "350", "4F0", "580", "5E4", "690", "5A0", "5A1", "5A2"],
   "signals": [
     {
-      "key": "engine_speed", "name": "Engine speed", "unit": "rpm", "area": "engine", "status": "likely",
-      "broadcast": { "id": "316", "start": 2, "length": 2, "littleEndian": true, "scale": 0.25 },
-      "note": "Reads 0 with the engine off and 789 to 793 at idle in the captures of 2026-12-18. To be confirmed against Mode 01."
+      "key": "engine_speed",
+      "name": "Engine speed",
+      "unit": "rpm",
+      "area": "engine",
+      "status": "confirmed",
+      "broadcast": {
+        "id": "316",
+        "start": 2,
+        "length": 2,
+        "littleEndian": true,
+        "scale": 0.25,
+        "offset": 0
+      },
+      "note": "The user compared it with the rev counter on 2026-12-20; it followed closely."
+    },
+    {
+      "key": "road_speed",
+      "name": "Road speed",
+      "unit": "km/h",
+      "area": "engine",
+      "status": "likely",
+      "broadcast": {
+        "id": "316",
+        "start": 6,
+        "length": 1,
+        "littleEndian": true,
+        "scale": 1,
+        "offset": 0
+      },
+      "note": "Its changes match what the phone felt (r 0.83 to 0.94) in three drives."
+    },
+    {
+      "key": "engine_torque",
+      "name": "Engine torque",
+      "unit": "%",
+      "area": "engine",
+      "status": "likely",
+      "broadcast": {
+        "id": "316",
+        "start": 1,
+        "length": 1,
+        "littleEndian": true,
+        "scale": 0.390625,
+        "offset": 0
+      },
+      "note": "Follows the pedal. Scale not checked."
+    },
+    {
+      "key": "pedal",
+      "name": "Accelerator pedal",
+      "unit": "%",
+      "area": "engine",
+      "status": "likely",
+      "broadcast": {
+        "id": "329",
+        "start": 6,
+        "length": 1,
+        "littleEndian": true,
+        "scale": 0.3906,
+        "offset": 0
+      },
+      "note": "0 when idling and coasting. Scale not checked."
+    },
+    {
+      "key": "coolant",
+      "name": "Coolant temperature",
+      "unit": "°C",
+      "area": "cooling",
+      "status": "likely",
+      "broadcast": {
+        "id": "329",
+        "start": 1,
+        "length": 1,
+        "littleEndian": true,
+        "scale": 0.75,
+        "offset": -48
+      },
+      "note": "Rose from 76 to 88 while warming; 82 to 94 when warm."
+    },
+    {
+      "key": "battery",
+      "name": "Battery voltage",
+      "unit": "V",
+      "area": "electrical",
+      "status": "likely",
+      "broadcast": {
+        "id": "545",
+        "start": 3,
+        "length": 1,
+        "littleEndian": true,
+        "scale": 0.1015625,
+        "offset": 0
+      },
+      "note": "12.9 with the engine off, 14.6 running. Scale not checked."
     }
   ]
 }

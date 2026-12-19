@@ -1,20 +1,26 @@
 package dev.cardiag.live
 
+/** A value read from the car. [likely] means its meaning has not been confirmed yet. */
+class Reading(val value: Float, val likely: Boolean)
+
 /** Everything the screen shows at one moment. Null means "not known", never zero. */
 class LiveSnapshot(
     val frames: Long,
     val framesPerSecond: Int,
     val types: Int,
     val errors: Int,
-    val engineRpm: Float?,
-    val load: Float?,
+    /** rpm */
+    val engine: Reading?,
+    /** km/h */
+    val speed: Reading?,
+    /** How hard the engine works, 0 to 1. */
+    val effort: Reading?,
+    /** °C */
+    val coolant: Reading?,
+    /** How far the EGR valve is open, 0 to 1. */
     val egr: Float?,
-    val railBar: Int?,
-    val coolantC: Int?,
-    /** [engineRpm] comes from a byte whose meaning is only likely: it may move the drawing, never be printed. */
-    val likelySpeed: Boolean,
 ) {
     companion object {
-        val Empty = LiveSnapshot(0, 0, 0, 0, null, null, null, null, null, likelySpeed = true)
+        val Empty = LiveSnapshot(0, 0, 0, 0, null, null, null, null, null)
     }
 }

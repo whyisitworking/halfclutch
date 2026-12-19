@@ -248,15 +248,11 @@ class RecorderTest {
         eventually("repaired") { store.list().single().ended }
     }
 
-    @Test fun demoHasFullDataAndIsLabelled() {
-        attach(sim(), demo = true); record(); pass(40_000)
-        val s = recorder.snapshot()
-        assertTrue("${s.load}", s.load!! > .9f)
-        assertFalse(s.likelySpeed)
-        assertTrue(recorder.flags().any { it.label == "Fully warm" && !it.byYou })
+    @Test fun theSampleIsLabelledOnStorageToo() {
+        attach(sim(), demo = true); record(); pass(2_000)
+        assertTrue(recorder.state.value.demo && recorder.state.value.demoDrive)
         stop()
         assertTrue(store.list().single().demo)
-        assertNull(store.list().single().rawStoppedAtMs)
     }
 
     @Test fun boardErrorWhileWritingIsAnUnplug() {

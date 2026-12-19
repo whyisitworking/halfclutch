@@ -6,7 +6,6 @@ import dev.cardiag.board.BoardSession
 import dev.cardiag.board.OpenResult
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
-import dev.cardiag.live.DemoDrive
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.RecorderStrip
@@ -34,7 +33,6 @@ class Recorder(
     override val strip = RecorderStrip(profile.ids)
     override val history = LineHistory()
     private val stats = LiveStats(profile, strip, history, now)
-    private val demo = DemoDrive()
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
@@ -48,25 +46,21 @@ class Recorder(
     private var reader: Reader? = null
     /** The newest reading thread, kept even after its board was let go: the next one waits for it to end. */
     private var lastThread: Thread? = null
-    @Volatile private var demoSince = -1L
 
     init { clerk.start() }
 
     override fun snapshot(): LiveSnapshot = stats.snapshot(now())
 
     override fun flags(): List<Flag> {
-        val since = demoSince
-        if (since < 0) return clerk.flags
-        val lap = (demo.lengthSeconds * 1000).toLong()
-        val warm = since + (now() - since) / lap * lap + (DemoDrive.WARM_AT * 1000).toLong()
+        val warm = stats.warmAtMs ?: return clerk.flags
         // asked for on every frame, so a new list is made only when something changed
-        val kept = demoFlags
-        if (kept.warm == warm && kept.marks === clerk.flags) return kept.all
-        return DemoFlags(warm, clerk.flags).also { demoFlags = it }.all
+        val kept = withWarmth
+        if (kept.atMs == warm && kept.marks === clerk.flags) return kept.all
+        return WithWarmth(warm, clerk.flags).also { withWarmth = it }.all
     }
 
-    private class DemoFlags(val warm: Long, val marks: List<Flag>) { val all = marks + Flag(warm, "Fully warm", byYou = false) }
-    private var demoFlags = DemoFlags(-1, emptyList())
+    private class WithWarmth(val atMs: Long, val marks: List<Flag>) { val all = marks + Flag(atMs, "Fully warm", byYou = false) }
+    private var withWarmth = WithWarmth(-1, emptyList())
 
     fun record() = clerk.record()
     fun stop() = clerk.stop()
@@ -131,8 +125,6 @@ class Recorder(
         }
         if (me.replaced) return
         if (!state.value.recording) { stats.reset(); clerk.clearFlags() }
-        demoSince = if (isDemo) now() else -1
-        stats.playDemo(if (isDemo) demo else null, now())
         show(me, Link.SILENT, isDemo)
         clerk.plugged(opened.version, isDemo)
         val ear = Ear(me, isDemo)

@@ -43,9 +43,23 @@ class EngineMotionTest {
         }
     }
 
-    @Test fun cruiseStaysCalm() {
-        assertEquals(0f, heat(.35f), 0f)
-        assertEquals(.5f, heat(.63f), .001f)
-        assertEquals(1f, heat(.9f), 0f)
+    /** Half the user's driving is below 13 % effort; that stays calm, and a firm push goes fully red. */
+    @Test fun ordinaryDrivingStaysCalmAndAPushGoesRed() {
+        assertTrue(heat(.12f) < .05f)
+        assertTrue(heat(.29f) in .45f..1f)
+        assertEquals(1f, heat(.5f), 0f)
     }
+
+    @Test fun heatComesFastAndGoesSlowly() {
+        val glow = Glow()
+        repeat(12) { glow.step(1 / 120f, 1f) }
+        assertTrue("${glow.heat}", glow.heat > .7f)
+        repeat(60) { glow.step(1 / 120f, 0f) }
+        assertTrue("half a second later it still glows", glow.heat > .3f)
+        repeat(1_200) { glow.step(1 / 120f, 0f) }
+        assertEquals(0f, glow.heat, .001f)
+    }
+
+    /** The user chose a quarter of real speed. */
+    @Test fun pistonsMoveAtAQuarterOfRealSpeed() = assertEquals(4f, EngineMotion.SLOWED, 0f)
 }

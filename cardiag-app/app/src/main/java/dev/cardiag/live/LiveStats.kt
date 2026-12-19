@@ -3,13 +3,14 @@ package dev.cardiag.live
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.BoardSession
 import dev.cardiag.car.CarProfile
+import dev.cardiag.car.Decoder
 
 /**
  * Counts the car's messages and keeps the newest values. Written by the board's thread; the screen
  * takes one [snapshot] per drawn frame and never hears of single messages.
  */
 class LiveStats(
-    private val profile: CarProfile,
+    profile: CarProfile,
     private val strip: RecorderStrip,
     private val history: LineHistory,
     private val now: () -> Long,
@@ -22,10 +23,22 @@ class LiveStats(
     private var frames = 0L
     private var types = 0
     private var errors = 0
-    private var rpm = Float.NaN
-    private var rpmAt = 0L
-    private var demo: DemoDrive? = null
-    private var demoAt = 0L
+    /** The newest value of each signal, beside the decoder that reads it. */
+    private class Value(val decoder: Decoder) { var now = Float.NaN; var at = 0L }
+
+    private val values = profile.decoders.map { Value(it) }
+    private val byId = values.groupBy { it.decoder.id }
+    private val engine = value("engine_speed")
+    private val speed = value("road_speed")
+    private val torque = value("engine_torque")
+    private val coolant = value("coolant")
+    private var coldest = Float.NaN
+
+    private fun value(key: String) = values.firstOrNull { it.decoder.key == key }
+
+    /** When the engine reached full warmth in this connection; null if it has not, or already was warm. */
+    @Volatile var warmAtMs: Long? = null
+        private set
 
     /** When the last message came. */
     @Volatile var lastFrameAt = 0L
@@ -49,17 +62,21 @@ class LiveStats(
         if (!seen[id]) { seen[id] = true; types++ }
         last[id] = bits
         strip.onFrame(id, changed, t)
-        val trip = demo
-        if (trip != null) {
-            if (frames % 16 == 0L) trip.at((t - demoAt) / 1000f).let { history.add(t, it.engineRpm ?: 0f, it.load) }
-            return
-        }
-        profile.engineSpeed(id, data, length)?.let {
-            rpm = it
-            rpmAt = t
-            history.add(t, it, null)
-        }
+        val carried = byId[id] ?: return
+        for (v in carried) v.decoder.read(data, length)?.let { v.now = it; v.at = t }
+        if (engine?.decoder?.id == id) history.add(t, engine.now, fresh(torque, t)?.let { it / 100 })
+        if (coolant?.decoder?.id == id) noticeWarmth(coolant.now, t)
     }
+
+    private fun noticeWarmth(celsius: Float, tMs: Long) {
+        if (coldest.isNaN() || celsius < coldest) coldest = celsius
+        if (warmAtMs == null && coldest < STILL_COLD && celsius >= WARM) warmAtMs = tMs
+    }
+
+    /** The value, unless it is unknown or has not been heard for a while. */
+    private fun fresh(v: Value?, tMs: Long): Float? = if (v == null || v.now.isNaN() || tMs - v.at > STALE_MS) null else v.now
+
+    private fun reading(v: Value?, tMs: Long, scale: Float = 1f) = fresh(v, tMs)?.let { Reading(it * scale, v!!.decoder.likely) }
 
     override fun onReply(text: String) = Unit
 
@@ -76,24 +93,19 @@ class LiveStats(
         var rate = 0
         // the ten whole tenths before this one, so the number does not sag while a tenth fills up
         for (i in 0 until BUCKETS) if (bucketOf[i] in current - 10 until current) rate += buckets[i]
-        demo?.at((tMs - demoAt) / 1000f)?.let { return LiveSnapshot(frames, rate, types, errors, it.engineRpm, it.load, it.egr, it.railBar, it.coolantC, likelySpeed = false) }
         return LiveSnapshot(
             frames, rate, types, errors,
-            engineRpm = if (rpm.isNaN() || tMs - rpmAt > STALE_MS) null else rpm,
-            load = null, egr = null, railBar = null, coolantC = null,
-            likelySpeed = profile.speedIsLikely,
+            engine = reading(engine, tMs), speed = reading(speed, tMs), effort = reading(torque, tMs, 1 / 100f), coolant = reading(coolant, tMs),
+            egr = null, // only the engine computer can say, once it may be asked
         )
-    }
-
-    /** From now on the values come from the made-up trip, over replayed messages. Null ends it. */
-    @Synchronized fun playDemo(trip: DemoDrive?, atMs: Long) {
-        demo = trip
-        demoAt = atMs
     }
 
     @Synchronized fun reset() {
         seen.fill(false); strangers.clear(); buckets.fill(0); bucketOf.fill(-1)
-        frames = 0; types = 0; errors = 0; rpm = Float.NaN
+        frames = 0; types = 0; errors = 0
+        values.forEach { it.now = Float.NaN }
+        coldest = Float.NaN
+        warmAtMs = null
         strip.clear(); history.clear()
     }
 
@@ -101,5 +113,7 @@ class LiveStats(
         const val BUCKET_MS = 100L
         const val BUCKETS = 12
         const val STALE_MS = 1_000L
+        const val STILL_COLD = 75f
+        const val WARM = 85f
     }
 }

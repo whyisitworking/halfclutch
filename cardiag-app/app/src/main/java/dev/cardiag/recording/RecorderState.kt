@@ -15,7 +15,7 @@ enum class Link { NONE, NEEDS_PERMISSION, CONNECTING, NOT_OUR_BOARD, TOO_OLD, SI
  */
 data class RecorderState(
     val link: Link = Link.NONE,
-    /** What is being shown is the made-up trip, not a car. */
+    /** What is being shown is the sample drive, not the car. */
     val demo: Boolean = false,
     val recording: Boolean = false,
     /** The drive being recorded is a demo, whatever has become of the link since. */

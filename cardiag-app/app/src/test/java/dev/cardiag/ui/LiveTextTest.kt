@@ -1,9 +1,9 @@
 package dev.cardiag.ui
 
+import dev.cardiag.live.LiveSnapshot
+import dev.cardiag.live.Reading
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
-import dev.cardiag.live.DemoDrive
-import dev.cardiag.live.LiveSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,54 +11,87 @@ import org.junit.Test
 import java.util.Locale
 
 class LiveTextTest {
-    private val listening = LiveSnapshot(25_430, 1073, 17, 0, 790f, null, null, null, null, likelySpeed = true)
-    private val idle = RecorderState(link = Link.LISTENING)
-    private val recording = idle.copy(recording = true, sinceMs = 10_000)
-    private fun text(state: RecorderState, s: LiveSnapshot = listening, nowMs: Long = 52_000) = liveText(state, s, nowMs, Locale.US)
+    private fun car(rpm: Float = 1_452f, speed: Float = 38f, effort: Float = .12f, errors: Int = 0) = LiveSnapshot(
+        25_430, 1073, 17, errors, Reading(rpm, false), Reading(speed, true), Reading(effort, true), Reading(88.5f, true), null,
+    )
+    private val connected = RecorderState(link = Link.LISTENING)
+    private val recording = connected.copy(recording = true, sinceMs = 10_000)
+    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText(state, s, nowMs, Locale.US)
 
-    @Test fun beforeRecording() = text(idle).let {
-        assertEquals("Not recording", it.status); assertEquals("", it.clock)
-        assertEquals("Record", it.mainButton); assertFalse(it.stopVisible)
+    @Test fun theThreeStates() {
+        assertEquals("Not connected", text(RecorderState()).status)
+        assertEquals("Connected", text(connected).status)
+        assertEquals("Recording", text(recording).status)
+        assertEquals("the ignition may be off, but the adapter is there", "Connected", text(RecorderState(Link.SILENT)).status)
     }
 
+    @Test fun asleepOnlyWithoutABoard() {
+        for (link in Link.entries) assertEquals(link.name, link == Link.LISTENING || link == Link.SILENT, text(RecorderState(link)).awake)
+    }
+
+    @Test fun asleepShowsNoNumbers() = text(RecorderState()).let {
+        assertEquals(listOf("–" to "rpm", "–" to "km/h", "–" to "°C coolant"), it.numbers)
+        assertEquals("Plug in the adapter to wake the engine.", it.sentence)
+        assertEquals("Then switch on the ignition.", it.detail)
+        assertEquals("Watch a sample drive", it.button); assertEquals(MainAction.SAMPLE, it.action)
+        assertFalse(it.stopVisible)
+    }
+
+    @Test fun theNumbersOfTheReferencePage() = assertEquals(
+        listOf("1,450" to "rpm", "38" to "km/h", "89" to "°C coolant"), text(connected).numbers,
+    )
+
+    @Test fun aCarWhoseBytesAreUnknownShowsItsMessages() = assertEquals(
+        listOf("1,073" to "messages a second", "17" to "types", "0" to "errors"),
+        text(connected, LiveSnapshot(9, 1073, 17, 0, null, null, null, null, null)).numbers,
+    )
+
     @Test fun whileRecording() = text(recording).let {
-        assertEquals("Recording", it.status); assertEquals("00:42", it.clock)
-        assertEquals("Something felt off", it.mainButton); assertTrue(it.stopVisible)
+        assertEquals("00:42", it.clock); assertEquals("Something felt off", it.button)
+        assertEquals(MainAction.MARK, it.action); assertTrue(it.stopVisible)
     }
 
     @Test fun longDrivesShowHours() = assertEquals("1:02:05", text(recording, nowMs = 10_000 + 3_725_000).clock)
 
-    @Test fun afterStopping() = assertEquals("Saved, 00:42", text(idle.copy(savedMs = 42_000)).status)
+    @Test fun afterStopping() = assertEquals("Saved, 00:42", text(connected.copy(savedMs = 42_000)).status)
 
     @Test fun recordingChangesNothingElse() {
-        val a = text(idle); val b = text(recording)
+        val a = text(connected); val b = text(recording)
         assertEquals(a.numbers, b.numbers); assertEquals(a.sentence, b.sentence); assertEquals(a.detail, b.detail)
     }
 
-    @Test fun listeningOnly() = text(idle).let {
-        assertEquals(listOf("1,073" to "messages a second", "17" to "types", "0" to "errors"), it.numbers)
-        assertEquals("Listening only.", it.sentence)
-        assertEquals("The parked check unlocks the rest.", it.detail)
+    @Test fun whatTheCarIsDoing() {
+        assertEquals("The ignition is on and the engine is off.", text(connected, car(rpm = 0f, speed = 0f)).sentence)
+        assertEquals("Idling, steady.", text(connected, car(rpm = 780f, speed = 0f)).sentence)
+        assertEquals("Cruising.", text(connected).sentence)
+        assertEquals("Pulling.", text(connected, car(effort = .3f)).sentence)
+        assertEquals("Working hard.", text(connected, car(effort = .6f)).sentence)
+        assertEquals("25,430 messages, 17 types, 2 errors", text(connected, car(errors = 2)).detail)
     }
 
-    @Test fun likelySpeedIsNeverANumber() = assertFalse("790" in text(idle).toString())
-
-    @Test fun oneError() = assertEquals("1" to "error", text(idle, LiveSnapshot(5, 1, 1, 1, null, null, null, null, null, true)).numbers.last())
-
-    @Test fun fullData() = text(idle.copy(demo = true), DemoDrive().at(40f)).let {
-        assertEquals(listOf("2,430" to "rpm", "1,175" to "bar, fuel rail", "89" to "°C coolant"), it.numbers)
-        assertEquals("Working hard.", it.sentence)
-        assertEquals("42,598 messages, 17 types, no errors", it.detail)
-        assertTrue(it.demo)
+    @Test fun theSampleIsNeverTakenForTheCar() = text(connected.copy(demo = true)).let {
+        assertEquals("Sample drive", it.status); assertTrue(it.sample)
+        assertEquals("Recording sample", text(recording.copy(demo = true, demoDrive = true)).status)
     }
 
-    @Test fun idlingWithFullData() = assertEquals("Idling, steady.", text(idle, DemoDrive().at(11f)).sentence)
+    @Test fun permission() = text(RecorderState(Link.NEEDS_PERMISSION)).let {
+        assertEquals("Allow Cardiag to use the adapter.", it.sentence)
+        assertEquals("Ask Android", it.button); assertEquals(MainAction.ALLOW, it.action)
+    }
 
-    @Test fun problemsAreSaid() {
-        assertEquals("The car has gone quiet.", text(recording.copy(link = Link.SILENT)).sentence)
-        assertEquals("The cable came out.", text(recording.copy(link = Link.NONE, paused = true)).sentence)
-        assertEquals("Recording paused", text(recording.copy(link = Link.NONE, paused = true)).status)
+    @Test fun cableOut() = text(recording.copy(link = Link.NONE, paused = true)).let {
+        assertEquals("Recording paused", it.status); assertFalse(it.awake)
+        assertEquals("The cable came out.", it.sentence)
+        assertEquals("End the drive now", it.button); assertEquals(MainAction.END_DRIVE, it.action)
+        assertFalse("one way to end it is enough", it.stopVisible)
+    }
+
+    @Test fun otherProblems() {
+        assertEquals("The car has gone quiet.", text(RecorderState(Link.SILENT)).sentence)
+        assertEquals("This isn’t a Cardiag adapter.", text(RecorderState(Link.NOT_OUR_BOARD)).sentence)
+        assertEquals("This adapter needs newer software.", text(RecorderState(Link.TOO_OLD)).sentence)
+        assertEquals("Connecting", text(RecorderState(Link.CONNECTING)).status)
         assertEquals("Less than 500 MB left.", text(recording.copy(storageLow = true)).sentence)
-        assertEquals("The drive could not be saved.", text(idle.copy(storageFailed = true)).sentence)
+        assertEquals("The drive could not be saved.", text(connected.copy(storageFailed = true)).sentence)
     }
 }
