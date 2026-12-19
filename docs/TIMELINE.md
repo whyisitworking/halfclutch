@@ -54,6 +54,23 @@ The latest state is at the top. Each dated block lists what happened, linking to
    - then the PCB (D25).
 9. Cardiag Android app (D27), while the transceiver module is on its way: part 1 is built (D36). Next: plug the real board into the phone without a car, then listen in the car once the new board can receive; then plans 2 and 3. Record a short drive on the phone with sets of three and four taps, spoken notes, music and bumps, to test tap detection and voice to text (D29, D30).
 
+## 2026-12-20
+
+- **First real drives recorded with Cardiag.** Three recordings (14.7, 7.5 and 5.2 minutes) through the RP2350 adapter and the phone: 1,750,187 messages, 17 types, no damaged lines, no gaps, at most 20 ms between messages. The phone path, the re-soldered CAN wires and the app all work in the car. Copied to `captures/phone-drives/` (not in git).
+- **Several values can be read by listening alone.** The bytes fit the layout Hyundai commonly uses on this bus (recalled, not looked up), and fit each other:
+
+  | Value | Message and bytes | Evidence |
+  |---|---|---|
+  | Engine speed | 316, bytes 2-3 little-endian / 4 | 0 with the engine off, about 780 at idle, up to 3,512 |
+  | Road speed, km/h | 316, byte 6 | its changes match what the phone's motion sensor felt (r = 0.94, 0.83, 0.91); engine speed / road speed falls into the same steps in different drives (28.3, 40.6, 67.8 rpm per km/h) |
+  | Engine torque, % | 316, byte 1 x 0.390625 | follows the pedal (r = 0.73 to 0.89) |
+  | Accelerator pedal, % | 329, byte 6 x 0.3906 | 0 when idling and coasting |
+  | Coolant, deg C | 329, byte 1 x 0.75 - 48 | rose from 76 to 88 in the third recording, then held 82 to 94 when warm |
+  | Battery, volts | 545, byte 3 x 0.1015625 | 12.9 engine off, 14.6 running |
+
+  All are **likely** until checked against the dashboard or Mode 01. The scale of torque, pedal and voltage has no independent check yet.
+- After the key is turned off, only the engine computer's messages go on for about 19 s; the others (2C0, 350, 4F0, 580, 690, 5A0-5A2) stop.
+
 ## 2026-12-19
 
 - **New Android app discussed and designed (D27).** The user described an app that wakes when the board is plugged in, records real drives, scans for codes and hands the data to an LLM for a technician report. Design written; not yet approved.
