@@ -20,4 +20,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Cardiag"
-include(":app")
+// app wires ui and core to Android; ui draws what core knows; core knows nothing of either
+include(":core", ":ui", ":app")

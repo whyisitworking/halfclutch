@@ -1,0 +1,120 @@
+package dev.cardiag.ui
+
+import dev.cardiag.live.LiveSnapshot
+import dev.cardiag.recording.Link
+import dev.cardiag.recording.RecorderState
+import dev.cardiag.ui.engine.EngineMotion
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** What the big button does. */
+enum class MainAction { SAMPLE, ALLOW, RECORD, MARK, END_DRIVE }
+
+/** Every word on the screen at one moment. */
+data class LiveText(
+    val status: String,
+    val clock: String,
+    /** Connected, so in full colour; otherwise grey and dull. */
+    val awake: Boolean,
+    /** Showing the sample drive, not the car. */
+    val sample: Boolean,
+    val numbers: List<Pair<String, String>>,
+    val sentence: String,
+    val detail: String,
+    val button: String,
+    val action: MainAction,
+    val stopVisible: Boolean,
+)
+
+/** Recording changes the status, the clock and the buttons, and nothing else (D31). */
+fun liveText(state: RecorderState, s: LiveSnapshot, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
+    val number = NumberFormat.getIntegerInstance(locale)
+    val awake = state.link == Link.LISTENING || state.link == Link.SILENT
+    val (sentence, detail) = words(state, s, number)
+    val action = when {
+        state.paused -> MainAction.END_DRIVE
+        state.recording -> MainAction.MARK
+        awake -> MainAction.RECORD
+        state.link == Link.NEEDS_PERMISSION -> MainAction.ALLOW
+        else -> MainAction.SAMPLE
+    }
+    return LiveText(
+        status = status(state, awake),
+        clock = if (state.recording) clock(nowMs - state.sinceMs) else "",
+        awake = awake,
+        sample = state.demo,
+        numbers = numbers(awake, s, number),
+        sentence = sentence,
+        detail = detail,
+        button = when (action) {
+            MainAction.SAMPLE -> "Watch a sample drive"
+            MainAction.ALLOW -> "Ask Android"
+            MainAction.RECORD -> "Record"
+            MainAction.MARK -> "Something felt off"
+            MainAction.END_DRIVE -> "End the drive now"
+        },
+        action = action,
+        stopVisible = action == MainAction.MARK,
+    )
+}
+
+private fun status(state: RecorderState, awake: Boolean, saved: Long? = state.savedMs) = when {
+    state.paused -> "Recording paused"
+    state.recording -> if (state.demoDrive) "Recording sample" else "Recording"
+    saved != null -> "Saved, ${clock(saved)}"
+    state.demo -> "Sample drive"
+    awake -> "Connected"
+    state.link == Link.CONNECTING -> "Connecting"
+    else -> "Not connected"
+}
+
+private fun numbers(awake: Boolean, s: LiveSnapshot, number: NumberFormat): List<Pair<String, String>> = when {
+    awake && s.engine == null && s.speed == null && s.coolant == null && s.framesPerSecond > 0 -> listOf(
+        number.format(s.framesPerSecond) to "messages a second",
+        "${s.types}" to "types",
+        number.format(s.errors) to if (s.errors == 1) "error" else "errors",
+    )
+    else -> listOf(
+        (s.engine?.takeIf { awake }?.let { number.format((it.value / 10).roundToInt() * 10) } ?: "–") to "rpm",
+        (s.speed?.takeIf { awake }?.let { "${it.value.roundToInt()}" } ?: "–") to "km/h",
+        (s.coolant?.takeIf { awake }?.let { "${it.value.roundToInt()}" } ?: "–") to "°C coolant",
+    )
+}
+
+private fun words(state: RecorderState, s: LiveSnapshot, number: NumberFormat): Pair<String, String> {
+    val counted = "${number.format(s.frames)} messages, ${s.types} types, ${errors(s.errors)}"
+    val rpm = s.engine?.value
+    val heat = EngineMotion.heat(s.effort?.value ?: 0f)
+    return when {
+        state.paused -> "The cable came out." to "Plug it back in within a minute to carry on."
+        state.storageFailed -> "The drive could not be saved." to "Check the space on this phone, then record again."
+        state.storageLow -> "Less than 500 MB left." to "Marks are still saved, but not every message."
+        else -> when (state.link) {
+            Link.NONE -> "Plug in the adapter to wake the engine." to "Then switch on the ignition."
+            Link.NEEDS_PERMISSION -> "Allow Cardiag to use the adapter." to "Tick “always” and Android asks only once."
+            Link.CONNECTING -> "Meeting the adapter." to "This takes a moment."
+            Link.NOT_OUR_BOARD -> "This isn’t a Cardiag adapter." to "The app has left it alone."
+            Link.TOO_OLD -> "This adapter needs newer software." to "Update it, then plug it in again."
+            Link.SILENT -> "The car has gone quiet." to "This is normal when the ignition is off."
+            Link.LISTENING -> when {
+                rpm == null -> "Hearing your car."
+                rpm < RUNNING_RPM -> "The ignition is on and the engine is off."
+                (s.speed?.value ?: 1f) < 1 -> "Idling, steady."
+                heat > .6f -> "Working hard."
+                heat > .25f -> "Pulling."
+                else -> "Cruising."
+            } to counted
+        }
+    }
+}
+
+private fun errors(n: Int) = when (n) { 0 -> "no errors"; 1 -> "1 error"; else -> "$n errors" }
+
+/** 00:42, or 1:02:05 from an hour on. */
+internal fun clock(ms: Long): String {
+    val s = ms.coerceAtLeast(0) / 1000
+    return if (s < 3600) "%02d:%02d".format(Locale.ROOT, s / 60, s % 60) else "%d:%02d:%02d".format(Locale.ROOT, s / 3600, s / 60 % 60, s % 60)
+}
+
+internal const val RUNNING_RPM = 40f

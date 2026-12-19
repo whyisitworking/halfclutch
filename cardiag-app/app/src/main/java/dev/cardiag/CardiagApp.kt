@@ -1,0 +1,88 @@
+package dev.cardiag
+
+import android.app.Application
+import dev.cardiag.usb.UsbBoards
+import android.os.StatFs
+import android.os.SystemClock
+import dev.cardiag.board.SimBoard
+import dev.cardiag.board.readCanlog
+import dev.cardiag.car.CarProfile
+import dev.cardiag.drive.DriveStore
+import dev.cardiag.motion.MotionLog
+import dev.cardiag.recording.BoardKeeper
+import dev.cardiag.recording.DriveShapes
+import dev.cardiag.recording.Recorder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.zip.GZIPInputStream
+
+/** 77 seconds of a real drive, gzipped, cut where it ends as it begins (samples/README.md). */
+internal const val SAMPLE_DRIVE = "sample.canlog"
+
+/** Builds what must outlive the screens, and connects it to Android. */
+class CardiagApp : Application() {
+    private val scope: CoroutineScope = MainScope()
+    lateinit var store: DriveStore
+        private set
+    lateinit var recorder: Recorder
+        private set
+    lateinit var boards: BoardKeeper
+        private set
+    lateinit var shapes: DriveShapes
+        private set
+    private var leaving: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val drives = File(filesDir, "drives").apply { mkdirs() }
+        store = DriveStore(drives, BuildConfig.VERSION_NAME) { StatFs(drives.path).availableBytes }
+        val profile = CarProfile.verna()
+        // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
+        recorder = Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis)
+        shapes = DriveShapes(store, profile)
+        val usb = UsbBoards(this)
+        boards = BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } }
+        usb.watch(boards::check)
+        scope.launch { recorder.state.collect { boards.check() } }
+        val motion = MotionLog(this, recorder::motion)
+        scope.launch {
+            recorder.state.map { it.recording }.distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
+        }
+        scope.launch {
+            // Android allows this kind of service only with a real device, so a demo records only while the app is open
+            recorder.state.map { it.recording && !it.demoDrive }.distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
+        }
+    }
+
+    fun inFront() {
+        leaving?.cancel()
+        boards.inFront(true)
+    }
+
+    /** Turning the phone or a quick look elsewhere should not stop anything, so this waits a moment. */
+    fun inBackground() {
+        leaving = scope.launch {
+            delay(LET_GO_AFTER_MS)
+            if (recorder.state.value.demo) stopSample()
+            boards.inFront(false)
+        }
+    }
+
+    /** Plays a piece of a real drive through everything a car's messages go through. */
+    fun startSample() = recorder.attach(demo = true) {
+        SimBoard(GZIPInputStream(assets.open(SAMPLE_DRIVE)).use { readCanlog(it) }, SystemClock::elapsedRealtime)
+    }
+
+    fun stopSample() {
+        recorder.stop()
+        recorder.detach()
+    }
+
+    private companion object { const val LET_GO_AFTER_MS = 5_000L }
+}

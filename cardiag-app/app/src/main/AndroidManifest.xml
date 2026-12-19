@@ -10,14 +10,14 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <application
-        android:name=".app.CardiagApp"
+        android:name=".CardiagApp"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Cardiag">
         <activity
-            android:name=".app.MainActivity"
+            android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="userPortrait">
@@ -33,7 +33,7 @@
                 android:resource="@xml/board_filter" />
         </activity>
         <service
-            android:name=".app.RecordingService"
+            android:name=".RecordingService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
     </application>
