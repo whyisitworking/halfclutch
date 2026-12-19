@@ -19,12 +19,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
 import java.io.File
 import java.io.IOException
 import java.util.Collections
 
 class RecorderTest {
     @get:Rule val folder = TemporaryFolder()
+    @get:Rule val noHanging: Timeout = Timeout.seconds(60)
     private val verna = CarProfile.load(File("src/main/assets/verna.json").readText())
     private val capture = javaClass.getResourceAsStream("/idling.log")!!.use { readCanlog(it) }
     private val clock = FakeClock(1_000_000)

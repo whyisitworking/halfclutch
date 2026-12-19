@@ -1,6 +1,7 @@
 package dev.cardiag.live
 
 import dev.cardiag.board.BoardListener
+import dev.cardiag.board.BoardSession
 import dev.cardiag.car.CarProfile
 import dev.cardiag.ui.RecorderStrip
 import dev.cardiag.ui.engine.LineHistory
@@ -66,8 +67,8 @@ class LiveStats(
 
     @Synchronized override fun onRefused() { errors++ }
 
-    /** The board's flags: bit 0 means it dropped messages since the last time. */
-    @Synchronized fun onStatus(flags: Int) { if (flags and 0x01 != 0) errors++ }
+    /** The board's answer to F. */
+    @Synchronized fun onStatus(flags: Int) { if (flags and BoardSession.DROPPED != 0) errors++ }
 
     /** Messages this app failed to store. */
     @Synchronized fun onLost() { errors++ }

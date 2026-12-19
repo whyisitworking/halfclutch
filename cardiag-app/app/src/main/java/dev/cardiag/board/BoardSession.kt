@@ -85,12 +85,15 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         return answer
     }
 
-    private companion object {
-        const val NAME = "NCDG1"
-        const val OLDEST_VERSION = 1011
-        const val SETTLE_MS = 100
-        const val ANSWER_MS = 1_000
-        const val READ_MS = 100
-        const val POLL_MS = 1_000
+    companion object {
+        /** Flag in the board's status: it dropped messages since the last time it was asked. */
+        const val DROPPED = 0x01
+
+        private const val NAME = "NCDG1"
+        private const val OLDEST_VERSION = 1011
+        private const val SETTLE_MS = 100
+        private const val ANSWER_MS = 1_000
+        private const val READ_MS = 100
+        private const val POLL_MS = 1_000
     }
 }

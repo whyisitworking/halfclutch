@@ -5,12 +5,7 @@ import dev.cardiag.board.BoardPort
 import dev.cardiag.board.BoardSession
 import dev.cardiag.board.OpenResult
 import dev.cardiag.car.CarProfile
-import dev.cardiag.drive.DriveLifecycle
-import dev.cardiag.drive.DriveLifecycle.Effect
 import dev.cardiag.drive.DriveStore
-import dev.cardiag.drive.DriveWriter
-import dev.cardiag.drive.Gap
-import dev.cardiag.drive.Mark
 import dev.cardiag.live.DemoDrive
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
@@ -21,10 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.io.IOException
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 enum class Link { NONE, NOT_OUR_BOARD, TOO_OLD, SILENT, LISTENING }
@@ -46,63 +37,51 @@ data class RecorderState(
 )
 
 /**
- * Joins the board, the live numbers and the drive on storage. It outlives the screens.
- *
- * Two threads: the reader owns the board and never touches storage; the clerk owns the drive and
- * everything that decides about it, and takes all its work, in order, from one queue.
+ * What the screens talk to. It outlives them, reads the board on a thread of its own, keeps the live
+ * numbers, and hands everything about the drive to the [DriveClerk]. The reading thread never
+ * touches storage, so a slow phone cannot make the board wait without it being noticed.
  */
 class Recorder(
-    private val store: DriveStore,
+    store: DriveStore,
     val profile: CarProfile,
     private val now: () -> Long,
-    private val wallClock: () -> Long,
+    wallClock: () -> Long,
 ) {
-    private sealed interface Job {
-        val tMs: Long
-        class Frame(override val tMs: Long, val line: ByteArray) : Job
-        class Plugged(override val tMs: Long, val version: Int) : Job
-        class Unplugged(override val tMs: Long) : Job
-        class Record(override val tMs: Long) : Job
-        class Stop(override val tMs: Long) : Job
-        class MarkNow(override val tMs: Long) : Job
-        class Motion(override val tMs: Long, val values: String) : Job
-        class Lost(override val tMs: Long, val fromMs: Long) : Job
-        class Dropped(override val tMs: Long) : Job
-        class Settle(override val tMs: Long, val done: CountDownLatch) : Job
-        class Quit(override val tMs: Long) : Job
-    }
-
     val strip = RecorderStrip(profile.ids)
     val history = LineHistory()
     private val stats = LiveStats(profile, strip, history, now)
+    private val demo = DemoDrive()
     private val mutableState = MutableStateFlow(RecorderState())
     val state: StateFlow<RecorderState> = mutableState.asStateFlow()
+    private val clerk = DriveClerk(store, now, wallClock, mutableState)
 
-    private val jobs = ArrayBlockingQueue<Job>(QUEUE)
-    /** The clerk wants frames: a drive is being recorded. */
-    @Volatile private var wanted = false
-    @Volatile private var userFlags = emptyList<Flag>()
+    private class Reader(val port: BoardPort, val session: BoardSession) {
+        var thread: Thread? = null
+        /** Another board took its place, or the app let it go: it must no longer change the state. */
+        @Volatile var replaced = false
+    }
+
+    private var reader: Reader? = null
     @Volatile private var demoSince = -1L
 
-    private class Reader(val port: BoardPort, val session: BoardSession) { var thread: Thread? = null; @Volatile var replaced = false }
-    private var reader: Reader? = null
-
-    private val clerk = thread(name = "clerk") { clerkLoop() }
+    init { clerk.start() }
 
     /** Everything the screen needs for one drawn frame. */
     fun snapshot(): LiveSnapshot = stats.snapshot(now())
 
+    /** The flags on the paper: the user's marks, and what the app noticed by itself. */
     fun flags(): List<Flag> {
         val since = demoSince
-        if (since < 0) return userFlags
+        if (since < 0) return clerk.flags
         val lap = (demo.lengthSeconds * 1000).toLong()
         val warm = since + (now() - since) / lap * lap + (DemoDrive.WARM_AT * 1000).toLong()
-        return userFlags + Flag(warm, "Fully warm", byYou = false)
+        return clerk.flags + Flag(warm, "Fully warm", byYou = false)
     }
 
-    private val demo = DemoDrive()
-
-    // ---- board
+    fun record() = clerk.record()
+    fun stop() = clerk.stop()
+    fun mark() = clerk.mark()
+    fun motion(values: String) = clerk.motion(values)
 
     /** Starts reading [port]. Any earlier board is let go first, so there is never more than one reader. */
     @Synchronized fun attach(port: BoardPort, demo: Boolean = false) {
@@ -112,7 +91,7 @@ class Recorder(
         reader = next
         next.thread = thread(name = "board reader") {
             before?.thread?.join()
-            try { readLoop(next, demo) } finally { port.close() }
+            try { read(next, demo) } finally { port.close() }
         }
     }
 
@@ -120,7 +99,7 @@ class Recorder(
     @Synchronized fun detach() {
         reader?.letGo()
         reader = null
-        if (!wanted) mutableState.update { it.copy(link = Link.NONE, demo = false) }
+        mutableState.update { it.copy(link = Link.NONE, demo = false) }
     }
 
     private fun Reader.letGo() {
@@ -128,171 +107,66 @@ class Recorder(
         session.stop() // its own thread then closes the port
     }
 
-    private fun readLoop(me: Reader, isDemo: Boolean) {
+    private fun show(me: Reader, link: Link, demo: Boolean) {
+        if (!me.replaced) mutableState.update { it.copy(link = link, demo = demo) }
+    }
+
+    private fun read(me: Reader, isDemo: Boolean) {
         val opened = me.session.open()
-        if (me.replaced) return
         if (opened !is OpenResult.Ready) {
-            val link = when (opened) {
+            show(me, when (opened) {
                 is OpenResult.TooOld -> Link.TOO_OLD
                 OpenResult.NotOurBoard -> Link.NOT_OUR_BOARD
                 else -> Link.NONE
-            }
-            mutableState.update { it.copy(link = link, demo = false) }
+            }, demo = false)
             return
         }
-        if (!state.value.recording) { stats.reset(); userFlags = emptyList() }
+        if (me.replaced) return
+        if (!state.value.recording) { stats.reset(); clerk.clearFlags() }
         demoSince = if (isDemo) now() else -1
         stats.playDemo(if (isDemo) demo else null, now())
-        mutableState.update { it.copy(link = Link.SILENT, demo = isDemo) }
-        jobs.put(Job.Plugged(now(), opened.version))
-        var silent = true
-        var lostFrom = -1L
-        me.session.run(object : BoardListener by stats {
-            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-                stats.onFrame(id, data, length, line, lineLength)
-                if (silent) { silent = false; mutableState.update { it.copy(link = Link.LISTENING) } }
-                if (!wanted) return
-                val t = now()
-                if (lostFrom >= 0 && jobs.offer(Job.Lost(t, lostFrom))) lostFrom = -1
-                // waits for storage before giving a message up; the board buffers meanwhile
-                if (!jobs.offer(Job.Frame(t, line.copyOf(lineLength)), STORAGE_PATIENCE_MS, TimeUnit.MILLISECONDS)) {
-                    stats.onLost()
-                    if (lostFrom < 0) lostFrom = t
-                }
-            }
-        }) { boardFlags ->
-            stats.onStatus(boardFlags)
-            if (boardFlags and 0x01 != 0 && wanted) jobs.put(Job.Dropped(now()))
-            if (!silent && now() - stats.lastFrameAt > SILENT_AFTER_MS) {
-                silent = true
-                mutableState.update { it.copy(link = Link.SILENT) }
+        show(me, Link.SILENT, isDemo)
+        clerk.plugged(opened.version)
+        val ear = Ear(me, isDemo)
+        me.session.run(ear, ear::onStatus)
+        clerk.unplugged()
+        show(me, Link.NONE, demo = false)
+    }
+
+    /** Hears every message: counts it, and passes it on while a drive is being recorded. */
+    private inner class Ear(private val me: Reader, private val isDemo: Boolean) : BoardListener by stats {
+        private var silent = true
+        private var lostFrom = -1L
+
+        override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+            stats.onFrame(id, data, length, line, lineLength)
+            if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
+            if (!clerk.wantsFrames) return
+            val t = now()
+            if (lostFrom >= 0 && clerk.lost(lostFrom, t)) lostFrom = -1
+            if (!clerk.frame(t, line.copyOf(lineLength))) {
+                stats.onLost()
+                if (lostFrom < 0) lostFrom = t
             }
         }
-        jobs.put(Job.Unplugged(now()))
-        if (!me.replaced) mutableState.update { it.copy(link = Link.NONE, demo = false) }
+
+        fun onStatus(flags: Int) {
+            stats.onStatus(flags)
+            if (flags and BoardSession.DROPPED != 0) clerk.boardDroppedFrames()
+            if (!silent && now() - stats.lastFrameAt > SILENT_AFTER_MS) {
+                silent = true
+                show(me, Link.SILENT, isDemo)
+            }
+        }
     }
-
-    // ---- the user
-
-    fun record() = jobs.put(Job.Record(now()))
-    fun stop() = jobs.put(Job.Stop(now()))
-    fun mark() = jobs.put(Job.MarkNow(now()))
-
-    /** One row of motion readings, without its time. */
-    fun motion(values: String) { if (wanted) jobs.offer(Job.Motion(now(), values)) }
 
     /** Waits until everything asked so far is done. */
-    internal fun settle() {
-        val done = CountDownLatch(1)
-        jobs.put(Job.Settle(now(), done))
-        done.await()
-    }
+    internal fun settle() = clerk.settle()
 
     fun shutdown() {
         detach()
-        jobs.put(Job.Quit(now()))
-        clerk.join()
+        clerk.quit()
     }
 
-    // ---- the clerk: owns everything below
-
-    private val life = DriveLifecycle()
-    private var writer: DriveWriter? = null
-    private var zero = 0L
-    private var awayFrom = 0L
-    private var awayWhy = ""
-    private var lastId: String? = null
-    private var boardVersion = 0
-
-    private fun clerkLoop() {
-        store.recover()
-        while (true) {
-            // asleep unless something happens, except during a drive
-            val job = if (life.state == DriveLifecycle.State.Idle) jobs.take() else jobs.poll(200, TimeUnit.MILLISECONDS)
-            val t = job?.tMs ?: now()
-            if (job is Job.Quit) break
-            try {
-                if (job != null) handle(job, t)
-                act(life.tick(t), t)
-                writer?.let {
-                    it.tick(t - zero)
-                    if (it.storageLow != state.value.storageLow) mutableState.update { s -> s.copy(storageLow = it.storageLow) }
-                }
-            } catch (_: IOException) {
-                storageFailed()
-            }
-            if (job is Job.Settle) job.done.countDown()
-        }
-        try { writer?.close() } catch (_: IOException) { }
-    }
-
-    private fun handle(job: Job, t: Long) {
-        when (job) {
-            is Job.Frame -> {
-                life.traffic(t)
-                if (t >= zero) writer?.frame(t - zero, job.line, job.line.size)
-            }
-            is Job.Plugged -> { boardVersion = job.version; act(life.plugged(t), t) }
-            is Job.Unplugged -> act(life.unplugged(t), t)
-            is Job.Record -> if (state.value.link == Link.LISTENING || state.value.link == Link.SILENT) act(life.record(t), t)
-            is Job.Stop -> act(life.stop(t), t)
-            is Job.MarkNow -> writer?.let {
-                it.mark(Mark(t - zero, by = "you", kind = "button"))
-                userFlags = userFlags.takeLast(KEPT_FLAGS) + Flag(t, "Felt off", byYou = true)
-            }
-            is Job.Motion -> writer?.motion("${t - zero},${job.values}")
-            is Job.Lost -> writer?.gap(Gap(job.fromMs - zero, t - zero, "lost"))
-            is Job.Dropped -> writer?.boardDroppedFrames()
-            is Job.Settle, is Job.Quit -> Unit
-        }
-    }
-
-    private fun act(effect: Effect?, t: Long) {
-        when (effect) {
-            Effect.START -> {
-                zero = t
-                writer = store.create(wallClock(), boardVersion, state.value.demo).also { lastId = it.id }
-                showRecording()
-            }
-            Effect.CONTINUE -> {
-                val open = writer ?: store.reopen(lastId!!).also { writer = it }
-                open.gap(Gap(awayFrom - zero, t - zero, awayWhy))
-                showRecording()
-            }
-            Effect.PAUSE -> {
-                awayFrom = t
-                awayWhy = "cable"
-                mutableState.update { it.copy(paused = true) }
-            }
-            Effect.END -> {
-                awayFrom = t
-                awayWhy = "stopped"
-                wanted = false
-                writer?.close()
-                writer = null
-                mutableState.update { it.copy(recording = false, paused = false, savedMs = t - zero, storageLow = false) }
-            }
-            null -> Unit
-        }
-    }
-
-    private fun showRecording() {
-        wanted = true
-        mutableState.update { it.copy(recording = true, paused = false, sinceMs = zero, savedMs = null, storageFailed = false) }
-    }
-
-    private fun storageFailed() {
-        wanted = false
-        life.abandon()
-        try { writer?.close() } catch (_: IOException) { }
-        writer = null
-        mutableState.update { it.copy(recording = false, paused = false, storageFailed = true) }
-    }
-
-    private companion object {
-        const val QUEUE = 20_000
-        const val STORAGE_PATIENCE_MS = 2_000L
-        const val SILENT_AFTER_MS = 2_000L
-        const val KEPT_FLAGS = 50
-    }
+    private companion object { const val SILENT_AFTER_MS = 2_000L }
 }
