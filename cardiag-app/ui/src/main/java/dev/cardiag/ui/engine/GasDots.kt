@@ -6,7 +6,7 @@ import kotlin.math.hypot
 import kotlin.random.Random
 
 /** Points ready to draw in one go: x0, y0, x1, y1, … */
-class DotSet(capacity: Int) {
+internal class DotSet(capacity: Int) {
     val xy = FloatArray(capacity * 2)
     var count = 0
         internal set
@@ -22,7 +22,7 @@ class DotSet(capacity: Int) {
  * The gas in the pipes. Air waits at a closed intake valve; exhaust leaves only through an open one;
  * some of it turns back through the EGR valve when that is open.
  */
-class GasDots(seed: Int) {
+internal class GasDots(seed: Int) {
     /** Drawn over the exhaust pipe but under the intake pipe. */
     val exhaust = DotSet(COUNT)
     val egrBehind = DotSet(COUNT)
@@ -44,7 +44,7 @@ class GasDots(seed: Int) {
 
     /** Moves the dots on. With [rpm] 0 nothing moves. */
     fun step(dtSeconds: Float, rpm: Float, egr: Float, crankTurns: Double) {
-        if (rpm < RUNNING_RPM) return
+        if (rpm <= RUNNING_RPM) return
         val dt = dtSeconds.coerceIn(0f, .05f)
         val speed = (40 + rpm / 2600 * 150) * 2.1f
         for (i in 0 until COUNT) {
@@ -122,7 +122,7 @@ class GasDots(seed: Int) {
         const val EXHAUST_Y = 30f
         const val INTAKE_Y = 78f
         const val EGR_X = 363.5f
-        val CYLINDER_X = floatArrayOf(81f, 157f, 233f, 309f)
+        val CYLINDER_X = floatArrayOf(76f, 152f, 228f, 304f)
 
         private const val IN = 0
         private const val OUT = 1

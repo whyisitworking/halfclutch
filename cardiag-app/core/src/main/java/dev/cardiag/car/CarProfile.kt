@@ -4,26 +4,18 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** How sure we are of what a value means. Only confirmed values may be shown as numbers. */
+/** How sure we are of what a value means. It travels with every shared drive. */
 @Serializable
-enum class Status { @SerialName("confirmed") CONFIRMED, @SerialName("likely") LIKELY, @SerialName("unknown") UNKNOWN }
+internal enum class Status { @SerialName("confirmed") CONFIRMED, @SerialName("likely") LIKELY, @SerialName("unknown") UNKNOWN }
 
 @Serializable
-data class Broadcast(val id: String, val start: Int, val length: Int, val littleEndian: Boolean, val scale: Float, val offset: Float = 0f)
+internal data class Broadcast(val id: String, val start: Int, val length: Int, val littleEndian: Boolean, val scale: Float, val offset: Float = 0f)
 
 @Serializable
-data class Signal(
-    val key: String,
-    val name: String,
-    val unit: String,
-    val area: String,
-    val status: Status,
-    val broadcast: Broadcast? = null,
-    val note: String = "",
-)
+internal data class Signal(val key: String, val status: Status, val broadcast: Broadcast? = null)
 
 /** Reads one signal out of the message that carries it. */
-class Decoder(val key: String, val likely: Boolean, private val from: Broadcast) {
+class Decoder internal constructor(private val from: Broadcast) {
     val id: Int = from.id.toInt(16)
 
     /** Null if the message is too short to hold it. */
@@ -45,31 +37,45 @@ class CarProfile private constructor(
     val text: String,
 ) {
     @Serializable
-    private data class Computer(val request: String, val reply: String)
-
-    @Serializable
     private data class ProfileFile(
-        val name: String,
         val title: String,
-        val engineComputer: Computer,
+        val redLineRpm: Float,
+        val coldBelowCelsius: Float,
+        val warmFromCelsius: Float,
         val ids: List<String>,
         val signals: List<Signal>,
     )
 
-    val name: String get() = file.name
     /** Model, engine size and fuel, as the screen shows it. The app cannot read these from the car. */
     val title: String get() = file.title
 
+    /** Where the red zone of the rev counter starts. */
+    val redLineRpm: Float get() = file.redLineRpm
+    val coldBelowCelsius: Float get() = file.coldBelowCelsius
+    val warmFromCelsius: Float get() = file.warmFromCelsius
+
     /** Message types the car broadcasts, in the order the recorder page shows them. */
     val ids: List<Int> = file.ids.map { it.toInt(16) }
-    val signals: List<Signal> get() = file.signals
+    internal val signals: List<Signal> get() = file.signals
 
-    /** Every signal that can be read by listening. */
-    val decoders: List<Decoder> = file.signals.mapNotNull { s -> s.broadcast?.let { Decoder(s.key, s.status != Status.CONFIRMED, it) } }
+    /** rpm */
+    val engineSpeed = decoder("engine_speed")
+
+    /** km/h */
+    val roadSpeed = decoder("road_speed")
+
+    /** Percent. Means nothing while the engine stands still. */
+    val torque = decoder("engine_torque")
+
+    /** °C */
+    val coolant = decoder("coolant")
+
+    internal fun decoder(key: String): Decoder? = signals.firstOrNull { it.key == key }?.broadcast?.let { Decoder(it) }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
-        fun load(text: String) = CarProfile(json.decodeFromString<ProfileFile>(text), text)
+
+        private fun load(text: String) = CarProfile(json.decodeFromString<ProfileFile>(text), text)
 
         /** The user's car, the only one so far. */
         fun verna() = load(checkNotNull(CarProfile::class.java.getResource("/verna.json")).readText())

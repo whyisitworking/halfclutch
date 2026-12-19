@@ -15,7 +15,7 @@ class DriveFilesTest {
     private fun store() = DriveStore(folder.root, appVersion = "0.1") { free }
     private val line = "t2C080100000000000000".toByteArray()
     private fun DriveWriter.frame(tMs: Long) = frame(tMs, line, line.size)
-    private fun DriveStore.rawLines(id: String) = buildList { readRaw(id) { tMs, text -> add("$tMs $text") } }
+    private fun DriveStore.rawLines(id: String) = lines(id).map { (tMs, text) -> "$tMs $text" }
 
     @Test fun canlogCanReadIt() {
         val store = store()
@@ -153,5 +153,20 @@ class DriveFilesTest {
         try { store().recover() } finally { drive.setWritable(true) }
         store().recover()
         assertTrue("recovered once there is room", store().list().single().ended)
+    }
+
+    @Test fun aDriveThatCannotStartLeavesNothingBehind() {
+        folder.root.resolve("7").mkdirs()
+        folder.root.resolve("7/marks.jsonl").mkdirs() // in the way of the marks
+        folder.root.resolve("7/marks.jsonl").deleteRecursively(); folder.root.resolve("7").delete()
+        val broken = DriveStore(folder.root, "0.1") { throw java.io.IOException("storage gone") }
+        try { broken.create(7, 1011, demo = false) } catch (_: java.io.IOException) { }
+        assertEquals(emptyList<DriveInfo>(), store().list())
+        assertEquals(0, folder.root.list()!!.size)
+    }
+
+    @Test fun damagedLinesAreCounted() {
+        val writer = store().create(1, 1011, demo = false).apply { damaged(); damaged(); close() }
+        assertEquals(2, store().list().single { it.id == writer.id }.damagedLines)
     }
 }

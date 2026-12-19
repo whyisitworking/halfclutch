@@ -2,7 +2,9 @@ package dev.cardiag.board
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 
 /** Time that moves only when someone waits for it. */
 class FakeClock(@Volatile var ms: Long = 0) : () -> Long {
@@ -13,9 +15,11 @@ object Deaf : BoardListener {
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = Unit
     override fun onReply(text: String) = Unit
     override fun onRefused() = Unit
+    override fun onDamaged() = Unit
 }
 
 class BoardSessionTest {
+    @get:Rule val noHanging: Timeout = Timeout.seconds(30)
     private val clock = FakeClock()
     private val traffic = listOf(TimedLine(0, "t2C080100000000000000"), TimedLine(5, "t35080010637374000074"), TimedLine(10, "t2C080100000000000000"))
     private fun sim(version: String = "V1011") = SimBoard(traffic, clock, version = version, wait = { clock.ms += it })
@@ -105,6 +109,17 @@ class BoardSessionTest {
         }) {}
         // returning at all is the point
         assertTrue(clock.ms < end + 1_000)
+    }
+
+    /** A hung adapter must not pass for a quiet car: run ends, and the keeper opens it again. */
+    @Test fun anAdapterThatStopsAnsweringEndsRun() {
+        val board = sim().apply { silence(true) }
+        val session = BoardSession(board, clock)
+        session.open()
+        board.hang()
+        val from = clock.ms
+        session.run(Deaf) {}
+        assertTrue("${clock.ms - from}", clock.ms - from in 3_000..5_000)
     }
 
     @Test fun stopWorksOnASilentBus() {

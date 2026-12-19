@@ -8,6 +8,7 @@ class SlcanParserTest {
         val events = mutableListOf<String>()
         val ids = mutableSetOf<Int>()
         var frames = 0
+        var damaged = 0
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
             frames++
             ids += id
@@ -18,6 +19,7 @@ class SlcanParserTest {
         }
         override fun onReply(text: String) { events += "reply:$text" }
         override fun onRefused() { events += "refused" }
+        override fun onDamaged() { damaged++ }
     }
 
     private fun hear(text: String, chunk: Int = Int.MAX_VALUE): Heard {
@@ -48,7 +50,9 @@ class SlcanParserTest {
 
     @Test fun damagedLinesAreDropped() {
         val endless = "t".repeat(100)
-        assertEquals(listOf(aHeard), hear("t2C0801\rtXYZ80100000000000000\rt2C090100000000000000\r$endless\r$a\r").events)
+        val heard = hear("t2C0801\rtXYZ80100000000000000\rt2C090100000000000000\r$endless\r$a\r")
+        assertEquals(listOf(aHeard), heard.events)
+        assertEquals("and every one is counted", 4, heard.damaged)
     }
 
     @Test fun onlyTheGivenCountIsRead() {

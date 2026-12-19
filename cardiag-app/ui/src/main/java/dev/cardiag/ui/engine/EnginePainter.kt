@@ -7,12 +7,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import dev.cardiag.live.Flag
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
-import dev.cardiag.ui.PaperColors
+import dev.cardiag.ui.Inks
 import dev.cardiag.ui.PaperRange
 import dev.cardiag.live.RecorderStrip
 import dev.cardiag.ui.engine.EngineMotion.CRANK_Y
@@ -39,14 +38,17 @@ import kotlin.random.Random
 /**
  * Draws the live screen's two pages exactly as website/page.html does, on a plain Android canvas, so
  * the same code can move to a SurfaceView if Compose ever proves too slow. Everything is in drawing
- * units, 390 x 500. Nothing is allocated while drawing, and dots and ticks go out in batches.
+ * units, 390 x 500. Paints, paths and arrays are reused from frame to frame, and dots and ticks go
+ * out in batches.
  */
-class EnginePainter(
+internal class EnginePainter(
     private val range: PaperRange,
     medium: Typeface,
     semibold: Typeface,
     condensed: Typeface,
     textScale: Float,
+    /** The top of the speed line: the red zone of the car's rev counter. */
+    private val fullRpm: Float,
 ) {
     // the colours of this frame, from [dress]
     private var ink = 0
@@ -63,7 +65,7 @@ class EnginePainter(
     /** For the ticks: exactly upright, so smoothing their edges would cost time and show nothing. */
     private val upright = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE }
     private val paperStroke = Paint(stroke)
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = 2.9f }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val outline = Paint(Paint.FILTER_BITMAP_FLAG)
     private val label = text(medium, 13f * textScale)
     private val lineLabel = text(medium, 15f * textScale)
@@ -82,11 +84,14 @@ class EnginePainter(
     private val rod = Path()
     private val valve = Path()
     private val shape = Path()
+    private val piston = Path()
+    private val pistonCorners = floatArrayOf(1f, 1f, 1f, 1f, 3f, 3f, 3f, 3f)
     private val hatching: FloatArray
     private val points = FloatArray(GAS * 2)
 
-    /** The walls and their hatching never move, so they are drawn once and reused as a picture. */
+    // The walls and their hatching never move, so each is drawn once and reused as a mask that takes the colour of the moment.
     private var walls: Bitmap? = null
+    private var wallHatching: Bitmap? = null
     /** Pixels per drawing unit, from [prepare]. */
     private var scale = 1f
     private var wallsScale = 0f
@@ -111,17 +116,22 @@ class EnginePainter(
 
     /** Sets the colours for one frame: asleep to awake, and the whole paper warming with the engine. */
     fun dress(alive: Float, hot: Float) {
-        fun between(pick: (PaperColors) -> Color) = mix(pick(range.asleep), pick(range.awake), alive).toArgb()
-        ink = between { it.ink }; red = between { it.red }; rule = between { it.rule }; soft = between { it.soft }
-        metal = between { it.metal }; air = between { it.air }
-        paperColor = warmPaper(range, alive, hot).toArgb()
+        val asleep = range.asleep
+        val awake = range.awake
+        val redNow = mix(asleep.red, awake.red, alive)
+        ink = mix(asleep.ink, awake.ink, alive).toArgb()
+        red = redNow.toArgb()
+        rule = mix(asleep.rule, awake.rule, alive).toArgb()
+        soft = mix(asleep.soft, awake.soft, alive).toArgb()
+        metal = mix(asleep.metal, awake.metal, alive).toArgb()
+        air = mix(asleep.air, awake.air, alive).toArgb()
+        paperColor = mix(mix(asleep.paper, awake.paper, alive), redNow, hot * Inks.TINT).toArgb()
         paperFill.color = paperColor
         paperStroke.color = paperColor
         upright.color = ink
         label.color = ink
         lineLabel.color = ink
         idText.color = ink
-        outline.color = ink
     }
 
     private fun hatch(): FloatArray {
@@ -158,22 +168,34 @@ class EnginePainter(
         scale = pixelsPerUnit
     }
 
-    private fun drawWalls() {
+    private fun prepareWalls() {
         if (scale == wallsScale || scale <= 0) return
         wallsScale = scale
+        wallHatching = mask { canvas ->
+            stroke.strokeWidth = .7f
+            canvas.drawLines(hatching, stroke)
+        }
+        walls = mask { canvas ->
+            stroke.strokeWidth = 1.3f
+            for (x in CYLINDER_X) for (x0 in floatArrayOf(x - BORE - WALL_WIDTH, x + BORE)) canvas.drawRect(x0, HEAD, x0 + WALL_WIDTH, HEAD + WALL, stroke)
+        }
+    }
+
+    private fun mask(draw: (Canvas) -> Unit): Bitmap {
         val w = ceil(WIDTH * scale).toInt()
         val h = ceil((WALLS_BOTTOM - WALLS_TOP) * scale).toInt()
-        walls = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).also { picture ->
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).also { picture ->
             val canvas = Canvas(picture)
             canvas.scale(w / WIDTH, h / (WALLS_BOTTOM - WALLS_TOP))
             canvas.translate(0f, -WALLS_TOP)
-            stroke.strokeWidth = .7f
-            stroke.color = 0xB4000000.toInt()
-            canvas.drawLines(hatching, stroke)
-            stroke.strokeWidth = 1.3f
             stroke.color = 0xFF000000.toInt()
-            for (x in CYLINDER_X) for (x0 in floatArrayOf(x - BORE - WALL_WIDTH, x + BORE)) canvas.drawRect(x0, HEAD, x0 + WALL_WIDTH, HEAD + WALL, stroke)
+            draw(canvas)
         }
+    }
+
+    private fun Canvas.mask(picture: Bitmap?, color: Int) {
+        outline.color = color
+        picture?.let { drawBitmap(it, null, wallsAt, outline) }
     }
 
     private fun Canvas.line(x0: Float, y0: Float, x1: Float, y1: Float, width: Float, color: Int) {
@@ -192,6 +214,7 @@ class EnginePainter(
 
     private fun Canvas.dots(set: DotSet, color: Int) {
         dot.color = color
+        dot.strokeWidth = 2.9f
         drawPoints(set.xy, 0, set.count * 2, dot)
     }
 
@@ -200,12 +223,11 @@ class EnginePainter(
      * frame is averaged over several moments, as a camera would, so the motion stays smooth.
      * [leftEdge] is where the screen's left edge falls, so the pipes run off it.
      */
-    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, dots: GasDots, hot: Float, leftEdge: Float) {
+    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, dots: GasDots, hot: Float, leftEdge: Float, connected: Boolean) {
         buildPipes(leftEdge)
-        drawWalls()
-        val rpm = s.engine?.value ?: 0f
-        val on = rpm >= RUNNING_RPM
-        val effort = s.effort?.value ?: 0f
+        prepareWalls()
+        val on = (s.engine ?: 0f) > RUNNING_RPM
+        val effort = s.effort ?: 0f
         canvas.save()
         canvas.translate(shakeX, shakeY)
         val moments = ceil(turned * MOMENTS_PER_TURN).toInt().coerceIn(1, MOST_MOMENTS)
@@ -219,7 +241,7 @@ class EnginePainter(
             if (j > 0) canvas.restore()
         }
         canvas.restore()
-        if (!on) return
+        if (!connected) return
         canvas.drawText("Exhaust out", 18f, 15f, label)
         canvas.drawText("Air in", 18f, INTAKE_Y - 14, label)
     }
@@ -262,7 +284,8 @@ class EnginePainter(
         for (c in 0..2) canvas.box(CYLINDER_X[c] + 23, CRANK_Y - 6, 30f, 12f)
         canvas.box(CYLINDER_X[3] + 23, CRANK_Y - 6, 26f, 12f)
         canvas.box(CYLINDER_X[3] + 49, CRANK_Y - 20, 9f, 40f)
-        walls?.let { canvas.drawBitmap(it, null, wallsAt, outline) }
+        canvas.mask(wallHatching, soft)
+        canvas.mask(walls, ink)
         for (c in 0..3) cylinder(canvas, c, EngineMotion.firing(crank, c), on, effort, hot)
     }
 
@@ -293,6 +316,7 @@ class EnginePainter(
                 f < .5f -> ink
                 else -> air
             }
+            dot.strokeWidth = 2.8f
             canvas.drawPoints(points, 0, n, dot)
         }
 
@@ -315,7 +339,9 @@ class EnginePainter(
         val pl = x - BORE + 1.2f
         val pr = x + BORE - 1.2f
         fill.color = ink
-        canvas.drawRoundRect(pl, crown, pr, crown + 35, 2f, 2f, fill)
+        piston.rewind()
+        piston.addRoundRect(pl, crown, pr, crown + 35, pistonCorners, Path.Direction.CW)
+        canvas.drawPath(piston, fill)
         fill.color = blend(ink, red, max(hot, burn * .9f))
         canvas.drawRect(pl, crown, pr, crown + 5 + hot * 9, fill)
         if (hot > .02f) {
@@ -349,13 +375,14 @@ class EnginePainter(
     }
 
     /** Engine speed under the engine: height is speed, redness and thickness are effort. */
-    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float) {
+    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean) {
         canvas.line(18f, 495f, 370f, 495f, 1f, rule)
-        val y = trace(canvas, history, nowMs, 18f, 382f, 495f, wash = true)
-        flags(canvas, flags, nowMs, 18f, 376f, 474f)
+        // what was is gone with the connection; the line starts anew with the next one
+        val y = if (connected) trace(canvas, history, nowMs, 18f, 382f, 495f, wash = true) else 495f
+        if (connected) flags(canvas, flags, nowMs, 18f, 376f, 474f)
         nib(canvas, y, 376f)
         canvas.drawText("Engine speed", 18f, 364f, lineLabel)
-        val effort = s.effort?.value ?: return
+        val effort = s.effort ?: return
         val percent = (effort * 100).roundToInt()
         if (percent != effortPercent) { effortPercent = percent; effortText = "Effort $percent %" }
         effortLabel.color = blend(ink, red, hot)
@@ -375,17 +402,16 @@ class EnginePainter(
         val rowHeight = (500f - ROWS_TOP - 5) / strip.ids.size
         val from = nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong()
         val room = strip.ids.size * RecorderStrip.KEPT * 4
-        if (thin.size < room) { thin = FloatArray(room); thick = FloatArray(strip.ids.size * RARE * 4) }
+        if (thin.size < room) { thin = FloatArray(room); thick = FloatArray(room) }
         var nThin = 0
         var nThick = 0
         for (row in strip.ids.indices) {
             val y = ROWS_TOP + (row + 1) * rowHeight - 1
             canvas.line(x0, y, PEN_X, y, .7f, rule)
             strip.read(row, from, ticks)
-            idText.alpha = if (ticks.count > 0) 255 else 90
+            idText.alpha = if (strip.heard(row)) 255 else 90
             canvas.drawText(names(strip)[row], 18f, y, idText)
-            // rare messages get a heavier tick, so a single one can be seen
-            val rare = ticks.count in 1..RARE
+            val rare = strip.rare(row)
             for (i in 0 until ticks.count) {
                 val x = x(ticks.tMs[i], nowMs)
                 val top = y - ticks.height[i] * (rowHeight - 4)
@@ -422,7 +448,7 @@ class EnginePainter(
         // starts a little before the edge, so the lingering redness is right from the start
         history.read(nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong() - LEAD_IN_MS, window)
         if (window.count == 0) return bottom
-        fun y(rpm: Float) = bottom - (rpm / FULL_RPM).coerceIn(0f, 1.05f) * (bottom - top)
+        fun y(rpm: Float) = bottom - rpm / fullRpm * (bottom - top)
         var glow = 0f
         for (i in 0 until window.count) {
             val heat = if (window.load[i].isNaN()) 0f else EngineMotion.heat(window.load[i])
@@ -522,21 +548,12 @@ class EnginePainter(
         private const val EGR_Y = 54f
         private const val GAS = 22
         private const val ROWS_TOP = 96f
-        /** The red zone of the car's rev counter. */
-        private const val FULL_RPM = 4500f
         private const val LEVELS = 32
-        private const val RARE = 12
         private const val LEAD_IN_MS = 650
         private const val WHITE = -1
         private const val ENGINE_BOTTOM = 346f
         private const val MOMENTS_PER_TURN = 26
         private const val MOST_MOMENTS = 7
         private const val SHUTTER = .85
-
-        /** The background of the whole screen: it warms a little when the engine works hard. */
-        fun warmPaper(range: PaperRange, alive: Float, hot: Float): Color {
-            val paper = mix(range.asleep.paper, range.awake.paper, alive)
-            return if (hot <= 0f) paper else mix(paper, mix(range.asleep.red, range.awake.red, alive), hot * .13f)
-        }
     }
 }

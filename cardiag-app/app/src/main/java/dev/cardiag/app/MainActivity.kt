@@ -1,6 +1,5 @@
 package dev.cardiag.app
 
-import dev.cardiag.recording.Link
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,28 +12,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.cardiag.drive.DriveInfo
-import dev.cardiag.ui.CardiagTheme
 import dev.cardiag.ui.LiveScreen
 import dev.cardiag.ui.MainAction
-import dev.cardiag.ui.PastDrive
-import dev.cardiag.ui.engine.EngineState
-import dev.cardiag.ui.engine.RunEngine
-import kotlinx.coroutines.Dispatchers
+import dev.cardiag.ui.ScreenActions
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), ScreenActions {
     private val app get() = application as CardiagApp
-    private val shares get() = app.shares
 
     // Whatever the answer, the drive is recorded; without it there is just no notification.
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.recorder.record() }
@@ -72,40 +61,31 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        val recorder = app.recorder
-        val state by recorder.state.collectAsStateWithLifecycle()
-        val engine = remember { EngineState(recorder::snapshot, SystemClock::elapsedRealtime) }
-        engine.connected = state.link == Link.LISTENING || state.link == Link.SILENT
-        RunEngine(engine)
-        // the drawing wakes smoothly; the words follow in twenty steps, not with every frame
-        val alive by remember { derivedStateOf { (engine.alive * 20).roundToInt() / 20f } }
-        val drives by produceState(emptyList<PastDrive>(), state.drives, state.driveId) {
-            val infos = withContext(Dispatchers.IO) { app.store.list().filter { it.id != state.driveId } }
-            val known = value.associate { it.info.id to it.shape }
-            value = infos.map { PastDrive(it, known[it.id]) }
-            for (info in infos) if (known[info.id] == null) {
-                val shape = withContext(Dispatchers.IO) { app.shapes.of(info) }
-                value = value.map { if (it.info.id == info.id) PastDrive(info, shape) else it }
-            }
-        }
+        val state by app.recorder.state.collectAsStateWithLifecycle()
+        val drives by app.library.drives.collectAsStateWithLifecycle()
+        val sharing by app.shares.state.collectAsStateWithLifecycle()
         // a sample that is not being recorded ends with Back; otherwise Back leaves the app as usual
         BackHandler(enabled = state.demo && !state.recording) { app.stopSample() }
-        val sharing by shares.preparing.collectAsStateWithLifecycle()
-        CardiagTheme(alive = alive) {
-            LiveScreen(recorder, engine, SystemClock::elapsedRealtime, drives, onAction = ::act, onStop = recorder::stop, onEndSample = app::stopSample, sharing = sharing, onShare = ::share)
+        LiveScreen(app.recorder, app.engine, SystemClock::elapsedRealtime, drives, sharing, actions = this)
+    }
+
+    override fun press(action: MainAction) {
+        when (action) {
+            MainAction.SAMPLE -> app.startSample()
+            MainAction.ALLOW -> app.boards.ask()
+            MainAction.RECORD -> record()
+            MainAction.MARK -> app.recorder.mark()
+            MainAction.END_DRIVE -> app.recorder.stop()
+            MainAction.WAIT -> Unit
         }
     }
 
-    private fun share(drive: DriveInfo) {
-        lifecycleScope.launch { shares.prepare(drive)?.let { startActivity(it) } }
-    }
+    override fun stopRecording() = app.recorder.stop()
 
-    private fun act(action: MainAction) = when (action) {
-        MainAction.SAMPLE -> app.startSample()
-        MainAction.ALLOW -> app.boards.ask()
-        MainAction.RECORD -> record()
-        MainAction.MARK -> app.recorder.mark()
-        MainAction.END_DRIVE -> app.recorder.stop()
+    override fun endSample() = app.stopSample()
+
+    override fun share(drive: DriveInfo) {
+        lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }
     }
 
     private companion object { const val ASKED = "asked_for_notifications" }

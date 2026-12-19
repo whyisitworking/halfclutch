@@ -2,6 +2,7 @@ package dev.cardiag.app
 
 import dev.cardiag.R
 import dev.cardiag.recording.Recorder
+import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
 import android.app.Notification
 import android.app.NotificationChannel
@@ -53,7 +54,7 @@ class RecordingService : Service() {
         if (awake != null) return
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cardiag:recording").apply { acquire() }
         scope.launch {
-            recorder.state.map { Triple(it.recording, it.paused, it.storageLow) }.distinctUntilChanged().collect { (recording) ->
+            recorder.state.map { listOf(it.recording, it.paused, it.storageLow, it.link == Link.NEEDS_PERMISSION) }.distinctUntilChanged().collect { (recording) ->
                 if (recording) getSystemService(NotificationManager::class.java).notify(ID, notification(recorder.state.value)) else stopSelf()
             }
         }
@@ -68,6 +69,7 @@ class RecordingService : Service() {
             .setContentTitle(getString(if (state.paused) R.string.recording_paused else R.string.recording))
             .setContentText(
                 when {
+                    state.link == Link.NEEDS_PERMISSION -> getString(R.string.needs_permission)
                     state.paused -> getString(R.string.cable_out)
                     state.storageLow -> getString(R.string.storage_low)
                     else -> null

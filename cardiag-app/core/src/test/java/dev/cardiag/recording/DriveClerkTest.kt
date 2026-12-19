@@ -93,6 +93,13 @@ class DriveClerkTest {
         assertEquals(1, state.value.marks)
     }
 
+    @Test fun aDriveEndedBySilenceIsAsLongAsWhatWasHeard() {
+        start(); clerk.record(); clerk.settle(); clock.ms += 4_000; clerk.frame(clock.ms, line); clerk.settle()
+        clock.ms += 60_000
+        eventually("ended") { !state.value.recording }
+        assertEquals(4_000L, state.value.savedMs)
+    }
+
     @Test fun cableThatNeverReturnsEndsTheDriveWhereItWasPulled() {
         start(); clerk.record(); clerk.settle(); clock.ms += 3_000; clerk.frame(clock.ms, line); clerk.unplugged(); clerk.settle()
         clock.ms += 61_000

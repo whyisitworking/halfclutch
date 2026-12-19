@@ -11,9 +11,12 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.motion.MotionLog
 import dev.cardiag.recording.BoardKeeper
+import dev.cardiag.recording.DriveLibrary
 import dev.cardiag.recording.DriveShapes
 import dev.cardiag.recording.Recorder
+import dev.cardiag.ui.engine.EngineState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -26,40 +29,34 @@ import java.util.zip.GZIPInputStream
 /** 77 seconds of a real drive, gzipped, cut where it ends as it begins (samples/README.md). */
 internal const val SAMPLE_DRIVE = "sample.canlog"
 
-/** Builds what must outlive the screens, and connects it to Android. */
+/** Builds what must outlive the screens, and connects it to Android. Everything is put together here and nowhere else. */
 class CardiagApp : Application() {
     private val scope: CoroutineScope = MainScope()
-    lateinit var store: DriveStore
-        private set
-    lateinit var recorder: Recorder
-        private set
-    lateinit var boards: BoardKeeper
-        private set
-    lateinit var shapes: DriveShapes
-        private set
-    lateinit var shares: DriveShares
-        private set
+    private val profile by lazy { CarProfile.verna() }
+    private val store by lazy {
+        val drives = File(filesDir, "drives").apply { mkdirs() }
+        DriveStore(drives, BuildConfig.VERSION_NAME) { StatFs(drives.path).availableBytes }
+    }
+
+    // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
+    val recorder by lazy { Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis) }
+    val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
+    val shares by lazy { DriveShares(this, store, profile) }
+    val engine by lazy { EngineState(recorder::snapshot) { recorder.state.value.connected } }
+    private val usb by lazy { UsbBoards(this) }
+    val boards by lazy { BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } } }
     private var leaving: Job? = null
 
     override fun onCreate() {
         super.onCreate()
-        val drives = File(filesDir, "drives").apply { mkdirs() }
-        store = DriveStore(drives, BuildConfig.VERSION_NAME) { StatFs(drives.path).availableBytes }
-        val profile = CarProfile.verna()
-        // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
-        recorder = Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis)
-        shapes = DriveShapes(store, profile)
-        shares = DriveShares(this, store, profile)
-        val usb = UsbBoards(this)
-        boards = BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } }
         usb.watch(boards::check)
-        scope.launch { recorder.state.collect { boards.check() } }
         val motion = MotionLog(this, recorder::motion)
+        scope.launch { recorder.state.collect { boards.check() } }
         scope.launch {
             recorder.state.map { it.recording }.distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
         scope.launch {
-            // Android allows this kind of service only with a real device, so a demo records only while the app is open
+            // Android allows this kind of service only with a real device, so a sample records only while the app is open
             recorder.state.map { it.recording && !it.demoDrive }.distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
         }
     }
@@ -80,8 +77,10 @@ class CardiagApp : Application() {
 
     /** Plays a piece of a real drive through everything a car's messages go through. */
     fun startSample() = recorder.attach(demo = true) {
-        SimBoard(GZIPInputStream(assets.open(SAMPLE_DRIVE)).use { readCanlog(it) }, SystemClock::elapsedRealtime)
+        SimBoard(sampleDrive(), SystemClock::elapsedRealtime)
     }
+
+    internal fun sampleDrive() = GZIPInputStream(assets.open(SAMPLE_DRIVE)).use { readCanlog(it) }
 
     fun stopSample() {
         recorder.stop()

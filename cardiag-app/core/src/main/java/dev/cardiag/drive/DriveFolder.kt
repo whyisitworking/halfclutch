@@ -1,0 +1,132 @@
+package dev.cardiag.drive
+
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+/**
+ * The files of one drive, and how each is written: drive.json, raw-0.log.gz (then raw-1 and so on
+ * after each pause), marks.jsonl and motion.csv. The raw log has the format of tools/canlog.py.
+ */
+internal class DriveFolder(val path: File) {
+    val marksFile = File(path, "marks.jsonl")
+    val motionFile = File(path, "motion.csv")
+    val infoFile = File(path, "drive.json")
+
+    fun readInfo(): DriveInfo? = try {
+        json.decodeFromString<DriveInfo>(infoFile.readText())
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null // damaged: it can be rebuilt from the raw log
+    }
+
+    /** Replaces the old one in a single step, so a crash leaves either the old or the new, never half of one. */
+    fun writeInfo(info: DriveInfo) {
+        val fresh = File(path, "drive.json.new")
+        FileOutputStream(fresh).use { it.write(json.encodeToString(info).toByteArray()); it.fd.sync() }
+        Files.move(fresh.toPath(), infoFile.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
+    }
+
+    fun readMarks(): List<Mark> {
+        if (!marksFile.exists()) return emptyList()
+        return marksFile.readLines().mapNotNull { row ->
+            try { json.decodeFromString<Mark>(row) } catch (_: SerializationException) { null } // half written in a crash
+        }
+    }
+
+    fun rowOf(mark: Mark): ByteArray = (json.encodeToString(mark) + "\n").toByteArray()
+
+    /** A new piece of the raw log. Flushing it makes everything so far readable, even if it never gets its ending. */
+    fun newRaw(info: DriveInfo): RawFile {
+        val file = FileOutputStream(File(path, "raw-${parts().size}.log.gz"))
+        // the buffer comes before the compressor, which is slow to call for every few bytes
+        val out = BufferedOutputStream(GZIPOutputStream(file, BUFFER, true), BUFFER)
+        out.write(header(info))
+        return RawFile(out, file)
+    }
+
+    fun header(info: DriveInfo) = "# start_epoch_ms=${info.startedAtMs} port=${if (info.demo) "demo" else "usb"}\n".toByteArray(Charsets.US_ASCII)
+
+    /**
+     * Hands over each stored message, oldest first, in a buffer that is reused: the message starts
+     * at `from` and is `length` long. A log cut off by a crash ends where it was cut.
+     */
+    fun eachMessage(each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) {
+        for (part in parts()) eachRow(part) { row, length ->
+            var t = 0L
+            var i = 0
+            while (i < length && row[i] in DIGITS) t = t * 10 + (row[i++] - '0'.code.toByte())
+            if (i in 1..18 && i < length && row[i] == SPACE) each(t, row, i + 1, length - i - 1)
+        }
+    }
+
+    /** When the raw log says the drive began, for a drive whose notes are lost. */
+    fun startFromRaw(): Long? {
+        var started: Long? = null
+        parts().firstOrNull()?.let { part ->
+            eachRow(part) { row, length ->
+                if (started == null && row[0] == '#'.code.toByte()) started = String(row, 0, length, Charsets.US_ASCII).substringAfter("start_epoch_ms=").substringBefore(' ').toLongOrNull()
+            }
+        }
+        return started
+    }
+
+    private fun parts(): List<File> = path.listFiles { f -> f.name.startsWith("raw-") }.orEmpty()
+        .sortedBy { it.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0 }
+
+    private fun eachRow(part: File, each: (row: ByteArray, length: Int) -> Unit) {
+        // Reads in plain chunks: a BufferedReader drops what it already holds when a cut-off file ends.
+        val chunk = ByteArray(BUFFER)
+        var row = ByteArray(256)
+        var length = 0
+        try {
+            GZIPInputStream(part.inputStream(), BUFFER).use { input ->
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    for (i in 0 until n) {
+                        val b = chunk[i]
+                        // a row without its newline was cut short: it is never passed on
+                        if (b == NEWLINE) { if (length > 0) each(row, length); length = 0; continue }
+                        if (length == row.size) row = row.copyOf(length * 2)
+                        row[length++] = b
+                    }
+                }
+            }
+        } catch (_: IOException) {
+            // cut off by a crash; everything before this point has been passed on
+        }
+    }
+
+    class RawFile(private val out: OutputStream, private val file: FileOutputStream) {
+        fun write(tMs: Long, line: ByteArray, length: Int) {
+            out.write(tMs.toString().toByteArray(Charsets.US_ASCII))
+            out.write(SPACE.toInt())
+            out.write(line, 0, length)
+            out.write(NEWLINE.toInt())
+        }
+
+        /** Survives the phone's power going, not only the app. */
+        fun flush() { out.flush(); file.fd.sync() }
+        fun close() = out.close()
+    }
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val DIGITS = '0'.code.toByte()..'9'.code.toByte()
+        const val SPACE = ' '.code.toByte()
+        const val NEWLINE = '\n'.code.toByte()
+        const val BUFFER = 64 * 1024
+    }
+}

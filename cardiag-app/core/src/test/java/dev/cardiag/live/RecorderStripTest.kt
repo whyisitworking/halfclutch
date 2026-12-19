@@ -55,4 +55,20 @@ class RecorderStripTest {
         strip.read(0, 0, ticks)
         assertEquals(0, ticks.count)
     }
+
+    /** Once a second gives one tick every six seconds, more than the paper is wide. Its name must stay lit. */
+    @Test fun aRowHeardOnceStaysHeard() {
+        assertEquals(false, strip.heard(1))
+        strip.onFrame(0x5A0, 0, 5)
+        strip.read(1, fromMs = 60_000, into = ticks)
+        assertEquals(0, ticks.count)
+        assertEquals(true, strip.heard(1))
+        strip.clear()
+        assertEquals(false, strip.heard(1))
+    }
+
+    @Test fun rareMessagesGetHeavierTicks() {
+        for (i in 0 until 100) { strip.onFrame(0x2C0, 0, i * 10L); strip.onFrame(0x5A0, 0, i * 100L) }
+        assertEquals(false, strip.rare(0)); assertEquals(true, strip.rare(1))
+    }
 }

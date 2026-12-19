@@ -4,10 +4,10 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * The marks on the recorder paper: one row for each message type. One tick stands for six messages,
- * which is what "six times slower" means on paper that moves in real time, and they are never
- * crowded closer than in the approved picture. A tick is taller when
- * more of the message changed. Written by the board's thread, read by the drawing.
+ * The ticks on the recorder paper, one row for each type of message. A tick stands for six messages
+ * and is taller when more of them changed. Ticks are never crowded closer than [CLOSEST_MS], however
+ * busy the car is, because more lines than that flicker. Written by the board's thread, read by the
+ * drawing.
  */
 class RecorderStrip(val ids: List<Int>) {
     class Ticks(capacity: Int = KEPT) {
@@ -61,6 +61,12 @@ class RecorderStrip(val ids: List<Int>) {
         return maxOf(tMs.toDouble(), row.at + CLOSEST_MS)
     }
 
+    /** Whether the car has sent this type at all in this connection. */
+    @Synchronized fun heard(row: Int) = rows[row].written > 0
+
+    /** Sent so seldom that its ticks need to be heavier to be seen. */
+    @Synchronized fun rare(row: Int) = rows[row].every >= RARE_MS
+
     @Synchronized fun clear() = rows.forEach { it.written = 0; it.messages = 0; it.every = 0.0 }
 
     @Synchronized fun read(row: Int, fromMs: Long, into: Ticks) {
@@ -78,11 +84,11 @@ class RecorderStrip(val ids: List<Int>) {
     private fun height(bits: Int) = .28f + .67f * minOf(1f, sqrt(bits / 24f))
 
     companion object {
-        const val MESSAGES_PER_TICK = 6
-
-        /** Ticks are never closer than in the approved picture, however busy the car is. */
-        const val CLOSEST_MS = 60L
+        private const val MESSAGES_PER_TICK = 6
+        private const val CLOSEST_MS = 60L
         private const val SLACK_MS = 15
+        private const val RARE_MS = 300
+
         /** Ticks remembered for each row: more than fit on the paper, even at twice the car's message rate. */
         const val KEPT = 256
     }

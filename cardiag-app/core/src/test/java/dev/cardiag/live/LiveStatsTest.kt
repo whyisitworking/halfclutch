@@ -32,10 +32,9 @@ class LiveStatsTest {
         assertEquals(17, s.types)
         assertEquals(0, s.errors)
         assertTrue("${s.framesPerSecond}", s.framesPerSecond in 1_050..1_100)
-        assertEquals(0f, s.engine!!.value, 0f)
-        assertEquals(false, s.engine.likely)
+        assertEquals(0f, s.engine!!, 0f)
         // with the engine stopped the torque byte reads about 52 %, which would paint the screen red
-        assertEquals(0f, s.effort!!.value, 0f)
+        assertEquals(0f, s.effort!!, 0f)
         val window = LineHistory.Window()
         history.read(0, window)
         assertTrue(window.load.take(window.count).all { it == 0f })
@@ -46,8 +45,8 @@ class LiveStatsTest {
     @Test fun aRealPull() {
         play("/pull.log")
         val s = stats.snapshot(clock.ms)
-        assertTrue("${s.speed}", s.speed!!.value in 50f..60f && s.speed.likely)
-        assertTrue("${s.coolant}", s.coolant!!.value in 80f..95f && s.coolant.likely)
+        assertTrue("${s.speed}", s.speed!! in 50f..60f)
+        assertTrue("${s.coolant}", s.coolant!! in 80f..95f)
         val window = LineHistory.Window()
         history.read(0, window)
         val rpm = window.rpm.take(window.count); val effort = window.load.take(window.count)
@@ -100,5 +99,10 @@ class LiveStatsTest {
     @Test fun anEngineThatWasAlreadyWarmIsNoNews() {
         for (c in listOf(86, 90, 84, 92)) { clock.ms += 10; stats.onFrame(0x329, byteArrayOf(0, ((c + 48) / .75).toInt().toByte(), 0, 0, 0, 0, 0, 0), 8, ByteArray(0), 0) }
         assertNull(stats.warmAtMs)
+    }
+
+    @Test fun damagedLinesAreErrors() {
+        stats.onDamaged()
+        assertEquals(1, stats.snapshot(clock.ms).errors)
     }
 }

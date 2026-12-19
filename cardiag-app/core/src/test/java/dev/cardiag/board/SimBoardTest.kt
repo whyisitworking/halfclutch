@@ -50,7 +50,6 @@ class SimBoardTest {
         val board = SimBoard(emptyList(), clock, wait = { clock.ms += it })
         assertEquals("NCDG1\r", board.ask("N"))
         assertEquals("V1011\r", board.ask("V"))
-        assertEquals("\r", board.ask("S6"))
         assertEquals("F00\r", board.ask("F"))
         assertEquals("\u0007", board.ask("X"))
         assertEquals("\u0007", board.ask("t7E080221010000000000"))

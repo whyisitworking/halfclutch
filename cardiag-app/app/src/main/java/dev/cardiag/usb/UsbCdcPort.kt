@@ -13,8 +13,9 @@ import java.nio.ByteBuffer
 import java.util.concurrent.TimeoutException
 
 /**
- * The real board: a USB serial device (CDC ACM). Several reads are always queued, because single
- * timed-out reads can lose bytes that were already on their way.
+ * The real board: a USB serial device (CDC ACM). Each message arrives as its own short packet and
+ * completes one request, so many small requests are always queued: the next packets have somewhere to
+ * go while this one is being read. A timed-out read leaves them queued, and nothing is lost.
  */
 class UsbCdcPort private constructor(
     private val connection: UsbDeviceConnection,
@@ -22,17 +23,23 @@ class UsbCdcPort private constructor(
     incoming: UsbEndpoint,
     private val outgoing: UsbEndpoint,
 ) : BoardPort {
-    private val requests = List(QUEUED) {
-        UsbRequest().apply {
-            if (!initialize(connection, incoming)) throw IOException("cannot read from the board")
-            clientData = ByteBuffer.allocateDirect(CHUNK)
-        }
-    }
+    private val requests = ArrayList<UsbRequest>(QUEUED)
     private var ready: UsbRequest? = null
     @Volatile private var gone = false
     private var cleaned = false
 
-    init { requests.forEach { queue(it) } }
+    init {
+        repeat(QUEUED) {
+            val request = UsbRequest()
+            if (!request.initialize(connection, incoming)) {
+                requests.forEach { it.close() }
+                throw IOException("cannot read from the board")
+            }
+            request.clientData = ByteBuffer.allocateDirect(CHUNK)
+            requests += request
+        }
+        requests.forEach { queue(it) }
+    }
 
     private fun queue(request: UsbRequest) {
         val buffer = request.clientData as ByteBuffer
@@ -82,8 +89,8 @@ class UsbCdcPort private constructor(
     }
 
     companion object {
-        private const val QUEUED = 4
-        private const val CHUNK = 4096
+        private const val QUEUED = 16
+        private const val CHUNK = 512
         private const val WRITE_MS = 500
         private const val TO_INTERFACE = 0x21 // host to device, class request, to an interface
         private const val SET_LINE_CODING = 0x20

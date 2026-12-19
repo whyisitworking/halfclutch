@@ -4,20 +4,23 @@ import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
-import dev.cardiag.ui.engine.EngineMotion
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /** What the big button does. */
-enum class MainAction { SAMPLE, ALLOW, RECORD, MARK, END_DRIVE }
+enum class MainAction { SAMPLE, ALLOW, WAIT, RECORD, MARK, END_DRIVE }
+
+/** The square beside the title. */
+internal enum class StatusMark { EMPTY, FULL, RED }
 
 /** Every word on the screen at one moment. */
-data class LiveText(
+internal data class LiveText(
     /** The car, or why there is none. */
     val title: String,
     /** "Recording 00:42", "Saved, 00:42" or nothing. */
     val recording: String,
+    val mark: StatusMark,
     /** Connected, so in full colour; otherwise grey and dull. */
     val awake: Boolean,
     /** Showing the sample drive, not the car. */
@@ -27,24 +30,29 @@ data class LiveText(
     val detail: String,
     val button: String,
     val action: MainAction,
-    val stopVisible: Boolean,
 )
 
-/** Recording changes the top right corner and the buttons, and nothing else (D31). */
-fun liveText(car: String, state: RecorderState, s: LiveSnapshot, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
+/**
+ * Recording changes the top right corner and the buttons, and nothing else (D31). [heat] is how red
+ * the engine looks, so that the words say what the eye sees.
+ */
+internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: Float, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
     val number = NumberFormat.getIntegerInstance(locale)
-    val awake = state.link == Link.LISTENING || state.link == Link.SILENT
-    val (sentence, detail) = words(state, s, number)
+    val awake = state.connected
+    val (sentence, detail) = words(state, s, heat, number)
     val action = when {
+        // before all else: the adapter is there, and only this stands in the way
+        state.link == Link.NEEDS_PERMISSION -> MainAction.ALLOW
         state.paused -> MainAction.END_DRIVE
         state.recording -> MainAction.MARK
         awake -> MainAction.RECORD
-        state.link == Link.NEEDS_PERMISSION -> MainAction.ALLOW
+        state.link == Link.CONNECTING -> MainAction.WAIT
         else -> MainAction.SAMPLE
     }
     return LiveText(
         title = title(car, state, awake),
         recording = recording(state, nowMs),
+        mark = when { state.recording && !state.paused -> StatusMark.RED; awake -> StatusMark.FULL; else -> StatusMark.EMPTY },
         awake = awake,
         sample = state.demo,
         numbers = numbers(awake, s, number),
@@ -53,12 +61,12 @@ fun liveText(car: String, state: RecorderState, s: LiveSnapshot, nowMs: Long, lo
         button = when (action) {
             MainAction.SAMPLE -> "Watch a sample drive"
             MainAction.ALLOW -> "Ask Android"
+            MainAction.WAIT -> "One moment"
             MainAction.RECORD -> "Record"
             MainAction.MARK -> "Something felt off"
             MainAction.END_DRIVE -> "End the drive now"
         },
         action = action,
-        stopVisible = action == MainAction.MARK,
     )
 }
 
@@ -87,31 +95,30 @@ private fun numbers(awake: Boolean, s: LiveSnapshot, number: NumberFormat): List
         number.format(s.errors) to if (s.errors == 1) "error" else "errors",
     )
     else -> listOf(
-        (s.engine?.takeIf { awake }?.let { number.format((it.value / 10).roundToInt() * 10) } ?: "–") to "rpm",
-        (s.speed?.takeIf { awake }?.let { "${it.value.roundToInt()}" } ?: "–") to "km/h",
-        (s.coolant?.takeIf { awake }?.let { "${it.value.roundToInt()}" } ?: "–") to "°C coolant",
+        (s.engine?.takeIf { awake }?.let { number.format((it / 10).roundToInt() * 10) } ?: "–") to "rpm",
+        (s.speed?.takeIf { awake }?.let { "${it.roundToInt()}" } ?: "–") to "km/h",
+        (s.coolant?.takeIf { awake }?.let { "${it.roundToInt()}" } ?: "–") to "°C coolant",
     )
 }
 
-private fun words(state: RecorderState, s: LiveSnapshot, number: NumberFormat): Pair<String, String> {
+private fun words(state: RecorderState, s: LiveSnapshot, heat: Float, number: NumberFormat): Pair<String, String> {
     val counted = "${number.format(s.frames)} messages, ${s.types} types, ${errors(s.errors)}"
-    val rpm = s.engine?.value
-    val heat = EngineMotion.heat(s.effort?.value ?: 0f)
+    val rpm = s.engine
     return when {
+        state.link == Link.NEEDS_PERMISSION -> "Allow Cardiag to use the adapter." to "Tick “always” and Android asks only once."
         state.paused -> "The cable came out." to "Plug it back in within a minute to carry on."
         state.storageFailed -> "The drive could not be saved." to "Check the space on this phone, then record again."
-        state.storageLow -> "Less than 500 MB left." to "Marks are still saved, but not every message."
+        state.storageLow -> "Less than 500 MB left." to "Marks are still saved, but no messages."
         else -> when (state.link) {
-            Link.NONE -> "Plug in the adapter to wake the engine." to "Then switch on the ignition."
-            Link.NEEDS_PERMISSION -> "Allow Cardiag to use the adapter." to "Tick “always” and Android asks only once."
+            Link.NONE, Link.NEEDS_PERMISSION -> "Plug in the adapter to wake the engine." to "Then switch on the ignition."
             Link.CONNECTING -> "Meeting the adapter." to "This takes a moment."
             Link.NOT_OUR_BOARD -> "This isn’t a Cardiag adapter." to "The app has left it alone."
             Link.TOO_OLD -> "This adapter needs newer software." to "Update it, then plug it in again."
             Link.SILENT -> "The car has gone quiet." to "This is normal when the ignition is off."
             Link.LISTENING -> when {
                 rpm == null -> "Hearing your car."
-                rpm < RUNNING_RPM -> "The ignition is on and the engine is off."
-                (s.speed?.value ?: 1f) < 1 -> "Idling, steady."
+                rpm <= RUNNING_RPM -> "The ignition is on and the engine is off."
+                (s.speed ?: 1f) < 1 -> "Idling, steady."
                 heat > .6f -> "Working hard."
                 heat > .25f -> "Pulling."
                 else -> "Cruising."

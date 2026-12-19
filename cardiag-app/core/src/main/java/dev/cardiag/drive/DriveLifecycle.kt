@@ -16,6 +16,9 @@ class DriveLifecycle {
 
     var state: State = State.Idle
         private set
+    /** When the last drive really ended: at the press, at the last message, or when the cable was pulled. */
+    var endedAtMs = 0L
+        private set
     private var lastTraffic = 0L
     private var stoppedAt: Long? = null
     private var source = Source.BOARD
@@ -31,13 +34,15 @@ class DriveLifecycle {
     }
 
     fun stop(tMs: Long): Effect? {
-        if (state == State.Idle) return null
-        return end().also { stoppedAt = tMs }
+        val before = state
+        if (before == State.Idle) return null
+        return end(if (before is State.Paused) before.sinceMs else tMs).also { stoppedAt = tMs }
     }
 
     /** The drive could not be written: the next Record starts a new one. */
     fun abandon() {
-        end()
+        state = State.Idle
+        stoppedAt = null
     }
 
     fun traffic(tMs: Long) {
@@ -52,7 +57,7 @@ class DriveLifecycle {
 
     fun plugged(from: Source, tMs: Long): Effect? {
         val paused = state as? State.Paused ?: return null
-        if (from != source || tMs - paused.sinceMs > PATIENCE_MS) return end()
+        if (from != source || tMs - paused.sinceMs > PATIENCE_MS) return end(paused.sinceMs)
         begin(tMs)
         return Effect.CONTINUE
     }
@@ -60,8 +65,8 @@ class DriveLifecycle {
     /** Call often: ends a drive whose car has gone silent or whose cable never came back. */
     fun tick(tMs: Long): Effect? = when (val s = state) {
         State.Idle -> null
-        is State.Recording -> if (tMs - lastTraffic >= PATIENCE_MS) end() else null
-        is State.Paused -> if (tMs - s.sinceMs > PATIENCE_MS) end() else null
+        is State.Recording -> if (tMs - lastTraffic >= PATIENCE_MS) end(lastTraffic) else null
+        is State.Paused -> if (tMs - s.sinceMs > PATIENCE_MS) end(s.sinceMs) else null
     }
 
     private fun begin(tMs: Long) {
@@ -70,7 +75,8 @@ class DriveLifecycle {
         stoppedAt = null
     }
 
-    private fun end(): Effect {
+    private fun end(atMs: Long): Effect {
+        endedAtMs = atMs
         state = State.Idle
         stoppedAt = null
         return Effect.END

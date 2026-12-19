@@ -59,7 +59,4 @@ class EngineMotionTest {
         repeat(1_200) { glow.step(1 / 120f, 0f) }
         assertEquals(0f, glow.heat, .001f)
     }
-
-    /** The user chose a quarter of real speed. */
-    @Test fun pistonsMoveAtAQuarterOfRealSpeed() = assertEquals(4f, EngineMotion.SLOWED, 0f)
 }

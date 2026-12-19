@@ -1,6 +1,8 @@
 {
-  "name": "Verna",
   "title": "Hyundai Verna, 1.6 L diesel",
+  "redLineRpm": 4500,
+  "coldBelowCelsius": 75,
+  "warmFromCelsius": 85,
   "bus": {
     "bitsPerSecond": 500000,
     "idBits": 11

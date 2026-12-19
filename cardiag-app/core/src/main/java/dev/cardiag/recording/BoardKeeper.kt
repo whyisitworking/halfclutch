@@ -26,7 +26,7 @@ interface BoardUser {
 
 /**
  * Decides when the board is opened and let go. The rule: it is open while someone is looking or a
- * drive is being recorded, never twice, and never during a demo. If it stops answering but is still
+ * drive is being recorded, and never twice. A board plugged in during a sample takes its place. If it stops answering but is still
  * plugged in, it is opened again. Main thread only; call [check] whenever anything changes.
  */
 class BoardKeeper(private val usb: UsbDoor, private val user: BoardUser, private val later: (Long, () -> Unit) -> Unit) {
@@ -48,12 +48,13 @@ class BoardKeeper(private val usb: UsbDoor, private val user: BoardUser, private
 
     fun check() {
         val state = user.state.value
+        val device = if (looking || state.recording) usb.device() else null
         if (state.demo) {
-            current = null // the demo took its place
+            // the car wins over a sample, unless the sample is being recorded or this very board led to it
+            if (!state.recording && device != null && device != current && usb.allowed(device)) open(device)
             return
         }
         if (state.link == Link.LISTENING) tries = 0
-        val device = if (looking || state.recording) usb.device() else null
         if (current != null && current != device) {
             current = null
             tries = 0

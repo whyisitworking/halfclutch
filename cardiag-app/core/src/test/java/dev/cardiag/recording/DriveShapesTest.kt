@@ -29,8 +29,11 @@ class DriveShapesTest {
         assertTrue("${shape.rpm.max()}", shape.rpm.max() in 3_400f..3_550f)
         assertTrue(shape.effort.max() > .5f)
         // kept beside the drive, so a long one is worked out only once
-        File(folder.root, "$id/raw-0.log.gz").delete()
+        val log = File(folder.root, "$id/raw-0.log.gz")
+        val kept = log.readBytes()
+        log.delete()
         assertEquals(shape.rpm.toList(), DriveShapes(store, verna).of(store.list().single()).rpm.toList())
+        log.writeBytes(kept)
     }
 
     @Test fun anEmptyDriveIsAFlatLine() {
@@ -41,5 +44,15 @@ class DriveShapesTest {
     @Test fun aStoppedEngineMakesNoEffort() {
         drive("/engine-off.log")
         assertTrue(DriveShapes(store, verna).of(store.list().single()).effort.all { it == 0f })
+    }
+
+    /** An accidental stop draws the line too early; carrying on must draw it again. */
+    @Test fun aContinuedDriveGetsANewLine() {
+        val id = drive("/pull.log")
+        val before = DriveShapes(store, verna).of(store.list().single())
+        store.reopen(id).apply { for (t in 20_000L..40_000L step 10) frame(t, "t31680000700F00000000".toByteArray(), 21); close() }
+        val after = DriveShapes(store, verna).of(store.list().single())
+        assertTrue(before.rpm.toList() != after.rpm.toList())
+        assertEquals("the new end of the drive is in it", 988f, after.rpm.last(), 1f)
     }
 }

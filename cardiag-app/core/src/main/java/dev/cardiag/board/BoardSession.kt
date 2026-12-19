@@ -34,12 +34,16 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         OpenResult.Gone
     }
 
-    /** Blocks until [stop] or the board goes away. Calls [onStatus] with the board's flags about once a second. */
+    /**
+     * Blocks until [stop], or until the board goes away or stops answering. Calls [onStatus] with the
+     * board's flags about once a second.
+     */
     fun run(listener: BoardListener, onStatus: (Int) -> Unit) {
+        var unanswered = 0
         val parser = SlcanParser(object : BoardListener by listener {
             override fun onReply(text: String) {
                 val flags = if (text.length == 3 && text[0] == 'F') text.substring(1).toIntOrNull(16) else null
-                if (flags != null) onStatus(flags) else listener.onReply(text)
+                if (flags != null) { unanswered = 0; onStatus(flags) } else listener.onReply(text)
             }
         })
         var askAt = now() + POLL_MS
@@ -49,6 +53,7 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
                 if (n < 0) return
                 parser.feed(buffer, n)
                 if (now() >= askAt) {
+                    if (unanswered++ == PATIENCE) return
                     send(Command.FLAGS)
                     askAt = now() + POLL_MS
                 }
@@ -76,6 +81,7 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
             override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = Unit
             override fun onReply(text: String) { if (answer == null && text.startsWith(command.text)) answer = text }
             override fun onRefused() = Unit
+            override fun onDamaged() = Unit
         })
         send(command)
         val giveUp = now() + ANSWER_MS
@@ -95,5 +101,8 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         private const val ANSWER_MS = 1_000
         private const val READ_MS = 100
         private const val POLL_MS = 1_000
+
+        /** Questions left unanswered before the board counts as hung. */
+        private const val PATIENCE = 3
     }
 }

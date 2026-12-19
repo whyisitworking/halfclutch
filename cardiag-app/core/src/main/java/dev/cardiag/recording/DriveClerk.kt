@@ -41,6 +41,7 @@ internal class DriveClerk(
         class Motion(override val tMs: Long, val values: String) : Job
         class Lost(override val tMs: Long, val fromMs: Long) : Job
         class DroppedByBoard(override val tMs: Long) : Job
+        class Damaged(override val tMs: Long) : Job
         class Settle(override val tMs: Long, val done: CountDownLatch) : Job
         class Quit(override val tMs: Long) : Job
     }
@@ -78,6 +79,7 @@ internal class DriveClerk(
     fun mark() = jobs.put(Job.MarkNow(now()))
     fun plugged(version: Int, demo: Boolean) = jobs.put(Job.Plugged(now(), version, if (demo) Source.DEMO else Source.BOARD))
     fun unplugged() = jobs.put(Job.Unplugged(now()))
+    fun damagedLine() { if (wantsFrames) jobs.put(Job.Damaged(now())) }
     fun boardDroppedFrames() { if (wantsFrames) jobs.put(Job.DroppedByBoard(now())) }
 
     /** One row of motion readings, without its time. */
@@ -97,8 +99,6 @@ internal class DriveClerk(
         jobs.put(Job.Frame(tMs, line))
         return true
     }
-
-    fun clearFlags() { flags = emptyList() }
 
     /** Waits until everything asked so far is done. */
     fun settle() {
@@ -124,7 +124,7 @@ internal class DriveClerk(
         }
         while (true) {
             // asleep unless something happens, except during a drive
-            val job = if (life.state == DriveLifecycle.State.Idle) jobs.take() else jobs.poll(TICK_MS, TimeUnit.MILLISECONDS)
+            val job = if (life.state == DriveLifecycle.State.Idle) jobs.take() else jobs.poll() ?: gather()
             if (job is Job.Quit) break
             if (job is Job.Frame) framesWaiting.decrementAndGet()
             val t = job?.tMs ?: now()
@@ -138,6 +138,12 @@ internal class DriveClerk(
             if (job is Job.Settle) job.done.countDown()
         }
         closeQuietly()
+    }
+
+    /** During a drive messages come a thousand times a second. Resting a moment takes them in handfuls instead of waking for each. */
+    private fun gather(): Job? {
+        Thread.sleep(GATHER_MS)
+        return jobs.poll(TICK_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun drivesChanged() = state.update { it.copy(drives = it.drives + 1) }
@@ -156,6 +162,7 @@ internal class DriveClerk(
             is Job.Plugged -> {
                 boardVersion = job.version
                 source = job.source
+                if (writer == null) flags = emptyList() // a new connection, a clean paper
                 act(life.plugged(job.source, t), t)
             }
             is Job.Unplugged -> { source = null; act(life.unplugged(t), t) }
@@ -169,6 +176,7 @@ internal class DriveClerk(
             is Job.Motion -> writer?.motion("${t - zero},${job.values}")
             is Job.Lost -> writer?.gap(Gap(job.fromMs - zero, t - zero, "lost"))
             is Job.DroppedByBoard -> writer?.boardDroppedFrames()
+            is Job.Damaged -> writer?.damaged()
             is Job.Settle, is Job.Quit -> Unit
         }
     }
@@ -196,13 +204,11 @@ internal class DriveClerk(
                 wantsFrames = false
                 val lost = lostFrom.getAndSet(-1)
                 if (lost >= 0) writer?.gap(Gap(lost - zero, t - zero, "lost"))
-                // a drive whose cable never came back ended when it was pulled
-                if (!state.value.paused) awayFrom = t
+                awayFrom = life.endedAtMs
                 awayWhy = "stopped"
                 writer?.close()
                 writer = null
-                state.update { it.copy(recording = false, paused = false, driveId = null, savedMs = awayFrom - zero, storageLow = false) }
-                drivesChanged()
+                state.update { it.copy(recording = false, paused = false, driveId = null, drives = it.drives + 1, savedMs = awayFrom - zero, storageLow = false) }
             }
             null -> Unit
         }
@@ -218,8 +224,7 @@ internal class DriveClerk(
         wantsFrames = false
         life.abandon()
         closeQuietly()
-        state.update { it.copy(recording = false, paused = false, driveId = null, storageLow = false, storageFailed = true) }
-        drivesChanged()
+        state.update { it.copy(recording = false, paused = false, driveId = null, drives = it.drives + 1, storageLow = false, storageFailed = true) }
     }
 
     private fun closeQuietly() {
@@ -231,6 +236,7 @@ internal class DriveClerk(
         /** About twenty seconds of traffic. */
         const val MOST_WAITING = 20_000
         const val TICK_MS = 200L
+        const val GATHER_MS = 50L
         const val KEPT_FLAGS = 50
     }
 }

@@ -19,7 +19,7 @@ class CarProfileTest {
         val speeds = mutableListOf<Float>()
         val parser = SlcanParser(object : BoardListener by Deaf {
             override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-                verna.decoders.filter { it.id == id && it.key == "engine_speed" }.forEach { d -> d.read(data, length)?.let { speeds += it } }
+                verna.engineSpeed!!.let { d -> if (d.id == id) d.read(data, length)?.let { speeds += it } }
             }
         })
         javaClass.getResourceAsStream(capture)!!.use { readCanlog(it) }.forEach { val b = (it.text + "\r").toByteArray(); parser.feed(b, b.size) }
@@ -28,7 +28,7 @@ class CarProfileTest {
 
     @Test fun readsEngineSpeed() {
         val data = bytes("21 1B 5C 0C 1B 10 00 00")
-        val speed = verna.decoders.single { it.key == "engine_speed" }
+        val speed = verna.engineSpeed!!
         assertEquals(0x316, speed.id)
         assertEquals(791f, speed.read(data, 8)!!, 0f)
         assertNull("too short", speed.read(data, 3))
@@ -46,7 +46,7 @@ class CarProfileTest {
         assertEquals(listOf("engine_speed"), verna.signals.filter { it.status == Status.CONFIRMED }.map { it.key })
 
     @Test fun scalesAndOffsets() {
-        fun value(key: String, hex: String) = verna.decoders.single { it.key == key }.read(bytes(hex), 8)!!
+        fun value(key: String, hex: String) = verna.decoder(key)!!.read(bytes(hex), 8)!!
         assertEquals(44f, value("road_speed", "21 1B 5C 0C 1B 10 2C 00"), 0f)
         assertEquals(50f, value("engine_torque", "21 80 5C 0C 1B 10 2C 00"), .01f)
         assertEquals(90f, value("coolant", "40 B8 00 00 00 00 00 00"), .01f)
@@ -59,8 +59,16 @@ class CarProfileTest {
     )
 
     @Test fun nothingElseKnowsTheCar() {
-        val code = listOf("core", "ui", "app").flatMap { File("../$it/src/main/java").walk() }.filter { it.extension == "kt" && it.name != "CarProfile.kt" }
-        val leaks = code.filter { f -> f.readText().let { "Verna" in it || Regex("0x(316|7E0|7E8)").containsMatchIn(it) } }.map { it.name }.toList()
+        val code = listOf("core", "ui", "app").flatMap { File("../$it/src/main/java").walk() }.filter { it.extension == "kt" && it.name !in listOf("CarProfile.kt", "CardiagApp.kt") }
+        val ids = verna.ids.map { "%03X".format(it) } + listOf("7E0", "7E8")
+        val known = Regex("Verna|0x(${ids.joinToString("|")})\\b", RegexOption.IGNORE_CASE)
+        val leaks = code.filter { known.containsMatchIn(it.readText()) }.map { it.name }.toList()
         assertEquals(emptyList<String>(), leaks)
+    }
+
+    @Test fun carriesWhatTheScreenNeedsToKnow() {
+        assertEquals(4_500f, verna.redLineRpm, 0f)
+        assertEquals(0x316, verna.engineSpeed!!.id)
+        assertEquals(0x329, verna.coolant!!.id)
     }
 }

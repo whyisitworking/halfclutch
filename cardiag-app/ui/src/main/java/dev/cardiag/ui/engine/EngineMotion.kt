@@ -8,7 +8,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** How the drawn engine moves. Lengths are drawing units: the drawing is 390 wide. */
-object EngineMotion {
+internal object EngineMotion {
     const val CRANK_Y = 296f
     const val THROW = 29f
     const val ROD = 118f
@@ -57,7 +57,7 @@ object EngineMotion {
 }
 
 /** Heat as metal has it: it comes at once and goes slowly. */
-class Glow {
+internal class Glow {
     var heat = 0f
         private set
 

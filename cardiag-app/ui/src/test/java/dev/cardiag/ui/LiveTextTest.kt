@@ -1,22 +1,22 @@
 package dev.cardiag.ui
 
 import dev.cardiag.live.LiveSnapshot
-import dev.cardiag.live.Reading
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import dev.cardiag.ui.engine.EngineMotion
 import java.util.Locale
 
 class LiveTextTest {
     private fun car(rpm: Float = 1_452f, speed: Float = 38f, effort: Float = .12f, errors: Int = 0) = LiveSnapshot(
-        25_430, 1073, 17, errors, Reading(rpm, false), Reading(speed, true), Reading(effort, true), Reading(88.5f, true), null,
+        25_430, 1073, 17, errors, rpm, speed, effort, 88.5f,
     )
     private val connected = RecorderState(link = Link.LISTENING)
     private val recording = connected.copy(recording = true, sinceMs = 10_000)
-    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText("Hyundai Verna, 1.6 L diesel", state, s, nowMs, Locale.US)
+    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText("Hyundai Verna, 1.6 L diesel", state, s, EngineMotion.heat(s.effort ?: 0f), nowMs, Locale.US)
 
     /** A moving engine already says "connected", so the top names the car instead (the user, 2026-12-20). */
     @Test fun theTopNamesTheCarAndSaysIfItIsRecording() {
@@ -35,7 +35,6 @@ class LiveTextTest {
         assertEquals("Plug in the adapter to wake the engine.", it.sentence)
         assertEquals("Then switch on the ignition.", it.detail)
         assertEquals("Watch a sample drive", it.button); assertEquals(MainAction.SAMPLE, it.action)
-        assertFalse(it.stopVisible)
     }
 
     @Test fun theNumbersOfTheReferencePage() = assertEquals(
@@ -44,12 +43,12 @@ class LiveTextTest {
 
     @Test fun aCarWhoseBytesAreUnknownShowsItsMessages() = assertEquals(
         listOf("1,073" to "messages a second", "17" to "types", "0" to "errors"),
-        text(connected, LiveSnapshot(9, 1073, 17, 0, null, null, null, null, null)).numbers,
+        text(connected, LiveSnapshot(9, 1073, 17, 0, null, null, null, null)).numbers,
     )
 
     @Test fun whileRecording() = text(recording).let {
         assertEquals("Something felt off", it.button)
-        assertEquals(MainAction.MARK, it.action); assertTrue(it.stopVisible)
+        assertEquals(MainAction.MARK, it.action)
     }
 
     @Test fun longDrivesShowHours() = assertEquals("Recording 1:02:05", text(recording, nowMs = 10_000 + 3_725_000).recording)
@@ -84,7 +83,6 @@ class LiveTextTest {
         assertEquals("Recording paused", it.title); assertFalse(it.awake)
         assertEquals("The cable came out.", it.sentence)
         assertEquals("End the drive now", it.button); assertEquals(MainAction.END_DRIVE, it.action)
-        assertFalse("one way to end it is enough", it.stopVisible)
     }
 
     @Test fun otherProblems() {
@@ -95,4 +93,22 @@ class LiveTextTest {
         assertEquals("Less than 500 MB left.", text(recording.copy(storageLow = true)).sentence)
         assertEquals("The drive could not be saved.", text(connected.copy(storageFailed = true)).sentence)
     }
+
+    /** The cable is back but Android's question was dismissed: say so, instead of "The cable came out". */
+    @Test fun missingPermissionComesBeforeThePausedDrive() = text(recording.copy(link = Link.NEEDS_PERMISSION, paused = true)).let {
+        assertEquals("Allow Cardiag to use the adapter.", it.sentence)
+        assertEquals(MainAction.ALLOW, it.action)
+    }
+
+    /** A tap while connecting must not start the sample in the adapter's place. */
+    @Test fun nothingToPressWhileConnecting() = assertEquals(MainAction.WAIT, text(RecorderState(Link.CONNECTING)).action)
+
+    @Test fun theMark() = assertEquals(
+        listOf(StatusMark.EMPTY, StatusMark.FULL, StatusMark.RED, StatusMark.EMPTY),
+        listOf(RecorderState(), connected, recording, recording.copy(link = Link.NONE, paused = true)).map { text(it).mark },
+    )
+
+    /** The words say what the eye sees: the engine still glows just after a pull. */
+    @Test fun theWordsFollowTheGlow() =
+        assertEquals("Working hard.", liveText("", connected, car(effort = 0f), heat = .9f, nowMs = 0, locale = Locale.US).sentence)
 }

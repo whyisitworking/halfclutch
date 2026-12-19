@@ -9,10 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 /** What the app has to do with a board right now. */
 enum class Link { NONE, NEEDS_PERMISSION, CONNECTING, NOT_OUR_BOARD, TOO_OLD, SILENT, LISTENING }
 
-/**
- * What the screens show. It is only ever shown: nothing decides by reading it back, except which
- * board to open. [link] and [demo] belong to the [Recorder], everything else to the [DriveClerk].
- */
+/** Everything about the adapter and the recording that others need to know. [link] and [demo] are set by the [Recorder], the rest by the [DriveClerk]. */
 data class RecorderState(
     val link: Link = Link.NONE,
     /** What is being shown is the sample drive, not the car. */
@@ -36,12 +33,16 @@ data class RecorderState(
     val storageFailed: Boolean = false,
     /** Goes up whenever the drives on storage have changed. */
     val drives: Int = 0,
-)
+) {
+    /** An adapter, or a sample, is being read: the screen is awake. */
+    val connected get() = link == Link.LISTENING || link == Link.SILENT
+}
 
 /** All the screens need to know about a car, live. */
 interface LiveSource {
     val state: StateFlow<RecorderState>
     val carTitle: String
+    val redLineRpm: Float
     val strip: RecorderStrip
     val history: LineHistory
 

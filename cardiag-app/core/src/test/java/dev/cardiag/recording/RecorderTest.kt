@@ -7,6 +7,7 @@ import dev.cardiag.board.TimedLine
 import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.drive.lines
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -63,7 +64,7 @@ class RecorderTest {
 
     private fun record() { recorder.record(); eventually("recording") { recorder.state.value.recording } }
     private fun stop() { recorder.stop(); eventually("stopped") { !recorder.state.value.recording } }
-    private fun linesOf(id: String) = buildList { store.readRaw(id) { tMs, text -> add(TimedLine(tMs, text)) } }
+    private fun linesOf(id: String) = store.lines(id).map { (tMs, text) -> TimedLine(tMs, text) }
 
     @After fun end() = recorder.shutdown()
 

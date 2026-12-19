@@ -20,7 +20,7 @@ class BoardKeeperTest {
     private class User : BoardUser {
         override val state = MutableStateFlow(RecorderState())
         val log = mutableListOf<String>()
-        override fun attach(demo: Boolean, open: () -> BoardPort) { log += "open"; state.value = state.value.copy(link = Link.CONNECTING) }
+        override fun attach(demo: Boolean, open: () -> BoardPort) { log += "open"; state.value = state.value.copy(link = Link.CONNECTING, demo = demo) }
         override fun detach() { log += "close"; state.value = state.value.copy(link = Link.NONE) }
         override fun explain(link: Link) { state.value = state.value.copy(link = link) }
     }
@@ -106,19 +106,20 @@ class BoardKeeperTest {
         assertEquals(Link.NONE, user.state.value.link)
     }
 
-    @Test fun demoIsLeftAloneAndTheBoardOpensAfterIt() {
+    @Test fun theCarWinsOverASample() {
         keeper.inFront(true)
-        become { it.copy(link = Link.LISTENING, demo = true) }
+        become { it.copy(link = Link.LISTENING, demo = true, recording = true) }
         usb.plugged = "a"; keeper.check()
-        assertEquals(emptyList<String>(), user.log)
-        become { it.copy(link = Link.NONE, demo = false) }
-        assertEquals(listOf("open"), user.log)
+        assertEquals("a sample being recorded is left alone", emptyList<String>(), user.log)
+        become { it.copy(recording = false) }
+        assertEquals("otherwise the car wins", listOf("open"), user.log)
     }
 
-    @Test fun demoTakesOverFromAnOpenBoard() {
-        listening(); become { it.copy(demo = true) }
-        assertEquals("the demo is not closed", listOf("open"), user.log)
-        become { it.copy(demo = false, link = Link.NONE) }
-        assertEquals(listOf("open", "open"), user.log)
+    @Test fun aSampleGoesOnUntilTheBoardIsAllowed() {
+        usb.plugged = "a"; usb.allowed = false; keeper.inFront(true)
+        become { it.copy(link = Link.LISTENING, demo = true) }
+        assertEquals("not allowed yet, so the sample goes on", emptyList<String>(), user.log)
+        usb.allowed = true; keeper.check()
+        assertEquals(listOf("open"), user.log)
     }
 }

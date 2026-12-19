@@ -1,4 +1,5 @@
 // Classes of :core that never change once made
 dev.cardiag.recording.RecorderState
-dev.cardiag.drive.DriveInfo
+dev.cardiag.recording.PastDrive
 dev.cardiag.recording.DriveShape
+dev.cardiag.drive.DriveInfo

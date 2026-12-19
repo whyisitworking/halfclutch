@@ -68,7 +68,7 @@ function sim(t){const[a,b,v,c0]=at0(t),e=b/100*(want?1:0);return{t,rpm:want?a:0,
 let T=0,crank=.1,dCrank=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,marks=[],last=0,rec=false,recT=0,saved='';const mmss=t=>`${String(t/60|0).padStart(2,'0')}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 const PX=62,WARM=1e9;
 // ---- engine geometry
-const CX=[81,157,233,309],ORD=[0,2,3,1],AX=296,R=29,ROD=118,HEAD=124,BW=29,YE=30,YI=78,XV=363.5,WALL=108;
+const CX=[76,152,228,304],ORD=[0,2,3,1],AX=296,R=29,ROD=118,HEAD=124,BW=29,YE=30,YI=78,XV=363.5,WALL=108;
 const fire=i=>((crank/2-ORD.indexOf(i)/4)%1+1)%1; // 0 ignition, .25 exhaust, .5 intake, .75 compression
 const lift=(f,a)=>f>a&&f<a+.25?Math.sin((f-a)*4*Math.PI):0;
 const IN=i=>[[-8,YI],[CX[i]-14,YI],[CX[i]-14,HEAD-6]],OUT=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[-8,YE]],EG=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[XV,YE],[XV,YI],[CX[(i+2)%4]-14,YI],[CX[(i+2)%4]-14,HEAD-6]];

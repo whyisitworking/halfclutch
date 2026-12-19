@@ -6,9 +6,6 @@ const val RUNNING_RPM = 40f
 /** How hard the engine works, 0 to 1, from its torque in percent. */
 internal fun effort(torquePercent: Float, rpm: Float) = if (rpm < RUNNING_RPM) 0f else torquePercent / 100
 
-/** A value read from the car. [likely] means its meaning has not been confirmed yet. */
-class Reading(val value: Float, val likely: Boolean)
-
 /** Everything the screen shows at one moment. Null means "not known", never zero. */
 class LiveSnapshot(
     val frames: Long,
@@ -16,17 +13,17 @@ class LiveSnapshot(
     val types: Int,
     val errors: Int,
     /** rpm */
-    val engine: Reading?,
+    val engine: Float?,
     /** km/h */
-    val speed: Reading?,
+    val speed: Float?,
     /** How hard the engine works, 0 to 1. */
-    val effort: Reading?,
+    val effort: Float?,
     /** °C */
-    val coolant: Reading?,
-    /** How far the EGR valve is open, 0 to 1. */
-    val egr: Float?,
+    val coolant: Float?,
+    /** How far the EGR valve is open, 0 to 1. Unknown until the app may ask the engine computer. */
+    val egr: Float? = null,
 ) {
     companion object {
-        val Empty = LiveSnapshot(0, 0, 0, 0, null, null, null, null, null)
+        val Empty = LiveSnapshot(0, 0, 0, 0, null, null, null, null)
     }
 }

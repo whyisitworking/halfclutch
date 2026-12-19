@@ -30,6 +30,7 @@ class Recorder(
     wallClock: () -> Long,
 ) : LiveSource, BoardUser {
     override val carTitle = profile.title
+    override val redLineRpm = profile.redLineRpm
     override val strip = RecorderStrip(profile.ids)
     override val history = LineHistory()
     private val stats = LiveStats(profile, strip, history, now)
@@ -78,7 +79,7 @@ class Recorder(
         val me = Reader()
         reader = me
         mutableState.update { it.copy(link = Link.CONNECTING, demo = demo) }
-        lastThread = thread(name = "board reader") {
+        lastThread = thread(name = "board reader", priority = Thread.MAX_PRIORITY) {
             before?.join()
             if (me.replaced) return@thread
             try {
@@ -124,7 +125,7 @@ class Recorder(
             return
         }
         if (me.replaced) return
-        if (!state.value.recording) { stats.reset(); clerk.clearFlags() }
+        if (!clerk.wantsFrames) stats.reset()
         show(me, Link.SILENT, isDemo)
         clerk.plugged(opened.version, isDemo)
         val ear = Ear(me, isDemo)
@@ -144,6 +145,11 @@ class Recorder(
             if (!clerk.frame(now(), line.copyOf(lineLength))) stats.onLost()
         }
 
+        override fun onDamaged() {
+            stats.onDamaged()
+            clerk.damagedLine()
+        }
+
         fun onStatus(flags: Int) {
             stats.onStatus(flags)
             if (flags and BoardSession.DROPPED != 0) clerk.boardDroppedFrames()
@@ -157,7 +163,7 @@ class Recorder(
     /** Waits until everything asked so far is done. */
     internal fun settle() = clerk.settle()
 
-    fun shutdown() {
+    internal fun shutdown() {
         detach()
         clerk.quit()
     }

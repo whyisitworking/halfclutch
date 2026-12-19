@@ -32,6 +32,7 @@ class SimBoard(
 
     @Volatile private var gone = false
     @Volatile private var silent = false
+    @Volatile private var hung = false
     private var streaming = false
     private var startedAt = 0L
     private var next = 0
@@ -42,13 +43,17 @@ class SimBoard(
 
     fun unplug() { gone = true }
 
+    /** The car goes quiet; the board still answers. */
     fun silence(on: Boolean) { silent = on }
+
+    /** The board itself stops answering, though it is still plugged in. */
+    fun hang() { hung = true }
 
     override fun write(bytes: ByteArray) {
         if (gone) throw IOException("board unplugged")
         String(bytes, Charsets.US_ASCII).split('\r').dropLast(1).forEach { command ->
             written += command
-            reply(answer(command))
+            if (!hung) reply(answer(command))
         }
     }
 
@@ -56,14 +61,13 @@ class SimBoard(
         "" -> "\r"
         "L" -> { if (!streaming) { streaming = true; startedAt = now(); next = 0; lap = 0 }; "\r" }
         "C" -> { streaming = false; "\r" }
-        "S6" -> "\r"
         "N" -> "NCDG1\r"
         "V" -> "$version\r"
         "F" -> "F%02X\r".format(status).also { status = 0 }
         else -> "\u0007"
     }
 
-    @Synchronized private fun reply(text: String) {
+    private fun reply(text: String) {
         out = out.copyOfRange(outAt, out.size) + text.toByteArray(Charsets.ISO_8859_1)
         outAt = 0
     }
@@ -73,13 +77,11 @@ class SimBoard(
         while (true) {
             if (gone) return -1
             if (outAt == out.size) collectDueFrames()
-            synchronized(this) {
-                val n = minOf(buffer.size, out.size - outAt)
-                if (n > 0) {
-                    System.arraycopy(out, outAt, buffer, 0, n)
-                    outAt += n
-                    return n
-                }
+            val n = minOf(buffer.size, out.size - outAt)
+            if (n > 0) {
+                System.arraycopy(out, outAt, buffer, 0, n)
+                outAt += n
+                return n
             }
             if (now() >= giveUp) return 0
             wait(1)
@@ -87,7 +89,7 @@ class SimBoard(
     }
 
     private fun collectDueFrames() {
-        if (!streaming || lines.isEmpty()) return
+        if (!streaming || hung || lines.isEmpty()) return
         val due = ((now() - startedAt) * speed.toDouble()).toLong()
         val text = StringBuilder()
         while (next < lines.size && lap * lapMs + lines[next].tMs <= due) {

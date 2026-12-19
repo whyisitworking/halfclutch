@@ -4,7 +4,8 @@
     <string name="recording">Recording</string>
     <string name="recording_paused">Recording paused</string>
     <string name="cable_out">The cable came out. Plug it back in within a minute to carry on.</string>
-    <string name="storage_low">The phone is nearly full. Marks and readings are still saved.</string>
+    <string name="needs_permission">Open Cardiag and allow it to use the adapter.</string>
+    <string name="storage_low">Less than 500 MB left. Marks are still saved, but no messages.</string>
     <string name="mark">Something felt off</string>
     <string name="stop">Stop</string>
 </resources>
