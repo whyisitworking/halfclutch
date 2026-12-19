@@ -449,13 +449,17 @@ class EnginePainter(
                 fill.color = see(red, .5f * level / LEVELS)
                 canvas.drawPath(shape, fill)
             }
+            // one ribbon whose thickness follows the redness point by point, so stretches meet without a notch
+            fun half(i: Int) = 1.1f + 3f * levels[i] / LEVELS
             shape.rewind()
-            shape.moveTo(x(window.tMs[start], nowMs), y(window.rpm[start]))
-            for (i in start + 1..last) shape.lineTo(x(window.tMs[i], nowMs), y(window.rpm[i]))
-            shape.lineTo(endX, y(window.rpm[last]))
-            stroke.color = blend(ink, red, level / LEVELS.toFloat())
-            stroke.strokeWidth = 2.2f + 6f * level / LEVELS
-            canvas.drawPath(shape, stroke)
+            shape.moveTo(x(window.tMs[start], nowMs), y(window.rpm[start]) - half(start))
+            for (i in start + 1..last) shape.lineTo(x(window.tMs[i], nowMs), y(window.rpm[i]) - half(i))
+            shape.lineTo(endX, y(window.rpm[last]) - half(last))
+            shape.lineTo(endX, y(window.rpm[last]) + half(last))
+            for (i in last downTo start) shape.lineTo(x(window.tMs[i], nowMs), y(window.rpm[i]) + half(i))
+            shape.close()
+            fill.color = blend(ink, red, level / LEVELS.toFloat())
+            canvas.drawPath(shape, fill)
             start = end + 1
         }
         canvas.restore()
