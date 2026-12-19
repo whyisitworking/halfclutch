@@ -1,0 +1,229 @@
+import glob
+import io
+import os
+import pty
+import tempfile
+import threading
+import unittest
+
+import canlog
+from canlog import Reassembler, parse_slcan
+
+
+def slcan(can_id, hexbytes):
+    b = bytes.fromhex(hexbytes)
+    return f"t{can_id:03X}{len(b)}{b.hex().upper()}"
+
+
+def run(frames):
+    r, out = Reassembler(), []
+    for i, (can_id, hexbytes) in enumerate(frames):
+        out += r.feed(i * 10, can_id, bytes.fromhex(hexbytes))
+    return out + r.finish()
+
+
+# Frames recorded from the car on 2026-12-12 (clone run 1).
+VIN_FRAMES = [(0x7E0, "02 09 02 00 00 00 00 00"),
+              (0x7E8, "10 14 49 02 01 4D 41 4C"),
+              (0x7E0, "30 00 00 00 00 00 00 00"),
+              (0x7E8, "21 54 45 53 54 56 49 4E"),
+              (0x7E8, "22 30 30 30 30 30 30 31")]
+BLOCK_2101_FIRST_FIVE = [(0x7E0, "02 21 01 00 00 00 00 00"),
+                         (0x7E8, "10 28 61 01 FF FF FF FF"),
+                         (0x7E8, "21 0E 28 00 1E 20 49 5A"),
+                         (0x7E8, "22 8C A4 02 35 1B 00 00"),
+                         (0x7E8, "23 13 92 07 0C FF 00 00"),
+                         (0x7E8, "24 4F A8 5B FF 1E 00 00")]
+
+
+class ParseTest(unittest.TestCase):
+    def test_standard_frame(self):
+        self.assertEqual(parse_slcan("t3168051AF80C1A00007F"), (0x316, bytes.fromhex("051AF80C1A00007F")))
+
+    def test_extended_frame(self):
+        self.assertEqual(parse_slcan("T18DAF110201AA"), (0x18DAF110, bytes.fromhex("01AA")))
+
+    def test_rejects_noise(self):
+        for bad in ("", "F00", "V1010", "t7E8", "t7E89AA", "t7E82AA", "tXYZ1AA", "hello"):
+            self.assertIsNone(parse_slcan(bad), bad)
+
+
+class ReassemblerTest(unittest.TestCase):
+    def test_vin_from_the_car(self):
+        (b,) = run(VIN_FRAMES)
+        self.assertEqual((b.request, b.status, b.declared), ("0902", "ok", 20))
+        self.assertEqual(b.data[3:].decode(), "MALTESTVIN0000001")
+
+    def test_single_frame_reply(self):
+        (b,) = run([(0x7E0, "02 01 0C 00 00 00 00 00"), (0x7E8, "04 41 0C 0C 30 00 00 00")])
+        self.assertEqual((b.request, b.status, b.data.hex()), ("010C", "ok", "410c0c30"))
+
+    def test_whole_40_byte_block(self):
+        frames = BLOCK_2101_FIRST_FIVE + [(0x7E8, "25 01 02 03 04 05 06 00")]
+        (b,) = run(frames)
+        self.assertEqual((b.request, b.status, b.declared, len(b.data)), ("2101", "ok", 40, 40))
+        self.assertEqual(b.data[-6:].hex(), "010203040506")
+
+    def test_cut_short_block_is_reported_short(self):
+        (b,) = run(BLOCK_2101_FIRST_FIVE)
+        self.assertEqual((b.status, b.declared, len(b.data)), ("short", 40, 34))
+
+    def test_next_request_closes_a_short_block(self):
+        blocks = run(BLOCK_2101_FIRST_FIVE + VIN_FRAMES)
+        self.assertEqual([(b.request, b.status) for b in blocks], [("2101", "short"), ("0902", "ok")])
+
+    def test_missing_consecutive_frame_is_a_gap(self):
+        frames = BLOCK_2101_FIRST_FIVE[:3] + BLOCK_2101_FIRST_FIVE[4:] + [(0x7E8, "25 01 02 03 04 05 06 00"),
+                                                                           (0x7E8, "26 00 00 00 00 00 00 00")]
+        b = run(frames)[0]
+        self.assertEqual(b.status, "gap")
+
+    def test_refusal(self):
+        (b,) = run([(0x7E0, "03 22 F1 90 00 00 00 00"), (0x7E8, "03 7F 22 11 00 00 00 00")])
+        self.assertEqual((b.request, b.status, b.data.hex()), ("22F190", "refused", "7f2211"))
+
+    def test_please_wait_is_skipped(self):
+        blocks = run([(0x7E0, "02 1A 80 00 00 00 00 00"),
+                      (0x7E8, "03 7F 1A 78 00 00 00 00"),
+                      (0x7E8, "03 5A 80 41 00 00 00 00")])
+        self.assertEqual([(b.request, b.status, b.data.hex()) for b in blocks], [("1A80", "ok", "5a8041")])
+
+    def test_other_ids_are_ignored(self):
+        self.assertEqual(run([(0x316, "05 1A F8 0C 1A 00 00 7F"), (0x329, "10 28 61 01 00 00 00 00")]), [])
+
+    def test_sequence_wraps_after_fifteen(self):
+        payload = bytes(range(120))
+        frames = [(0x7E0, "02 21 08 00 00 00 00 00"), (0x7E8, "10 78 " + payload[:6].hex())]
+        seq, rest = 1, payload[6:]
+        while rest:
+            frames.append((0x7E8, f"2{seq:X}" + rest[:7].hex().ljust(14, "0")))
+            rest, seq = rest[7:], (seq + 1) & 0xF
+        (b,) = run(frames)
+        self.assertEqual((b.status, b.data), ("ok", payload))
+
+
+class ListenOnlyTest(unittest.TestCase):
+    def test_transmit_commands_are_refused(self):
+        for cmd in ("t7E0802210100000000", "T18DAF11080221010000000000", "r7E00", "O", "S5", "", "L\rt7E08"):
+            with self.assertRaises(ValueError, msg=cmd):
+                canlog.check_command(cmd)
+
+    def test_allowed_commands(self):
+        for cmd in ("C", "S6", "L", "V", "F"):
+            self.assertEqual(canlog.check_command(cmd), cmd)
+
+
+class RequestGuardTest(unittest.TestCase):
+    def test_builds_a_padded_single_frame(self):
+        self.assertEqual(canlog.request_frame("2101"), "t7E080221010000000000")
+        self.assertEqual(canlog.request_frame("1a 90"), "t7E08021A900000000000")
+        self.assertEqual(canlog.request_frame("010C"), "t7E0802010C0000000000")
+        self.assertEqual(len(canlog.request_frame("22F190")), 21)
+
+    def test_refuses_everything_that_is_not_a_read(self):
+        for bad in ("1081", "1003", "2701", "3101FF00", "04", "14FF00", "2E0101AA", "3B01AA", "3001",
+                    "1101", "3E00", "", "21G1", "2101020304050607", "300000"):
+            with self.assertRaises(ValueError, msg=bad):
+                canlog.request_frame(bad)
+
+    def test_defaults_are_reads_of_the_engine_ecu(self):
+        for r in canlog.DEFAULT_REQUESTS:
+            f = canlog.request_frame(r)
+            self.assertTrue(f.startswith("t7E0802"))
+            self.assertIn(f[7:9], ("01", "21", "1A"))
+
+
+class EndToEndTest(unittest.TestCase):
+    def test_ask_over_a_fake_adapter(self):
+        """A fake adapter that answers like the firmware: z, echo, then the ECU's reply."""
+        import pty, threading, tempfile, io, contextlib
+        m, s = pty.openpty()
+        written = []
+        stop = threading.Event()
+        replies = {
+            "t7E080221010000000000": ["t7E881008610111223344"] + ["t7E88210102030405AAAA"],
+            "t7E0802010C0000000000": ["t7E8804410C0C80000000"],
+            "t7E080221990000000000": ["t7E88037F211200000000"],
+        }
+
+        def adapter():
+            buf = b""
+            while not stop.is_set():
+                try:
+                    buf += os.read(m, 256)
+                except OSError:
+                    return
+                while b"\r" in buf:
+                    cmd, buf = buf.split(b"\r", 1)
+                    cmd = cmd.decode()
+                    written.append(cmd)
+                    if cmd == "F":
+                        os.write(m, b"F00\r")
+                    elif cmd.startswith("t"):
+                        out = "z\r" + cmd + "\r" + "".join(x + "\r" for x in replies.get(cmd, []))
+                        if cmd in replies and len(replies[cmd]) > 1:  # the adapter's own flow control
+                            out = "z\r" + cmd + "\r" + replies[cmd][0] + "\rt7E083000000000000000\r" + replies[cmd][1] + "\r"
+                        os.write(m, out.encode())
+                    else:
+                        os.write(m, b"\r")
+
+        th = threading.Thread(target=adapter, daemon=True)
+        th.start()
+        with tempfile.TemporaryDirectory() as d:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                canlog.main(["ask", "010C", "2101", "2199", "--port", os.ttyname(s), "--out", d, "--seconds", "10"])
+            stop.set()
+            rows = open(glob.glob(os.path.join(d, "blocks-*.csv"))[0]).read().splitlines()
+        self.assertEqual(written[:3], ["C", "S6", "O"])
+        self.assertEqual(written[-1], "L")
+        sent = [w for w in written if w.startswith("t")]
+        self.assertEqual(sent, ["t7E0802010C0000000000", "t7E080221010000000000", "t7E080221990000000000"])
+        self.assertTrue(all(w in ("C", "S6", "O", "L", "F") or w in sent for w in written))
+        self.assertEqual([r.split(",")[2:6] for r in rows[1:]],
+                         [["010C", "ok", "4", "4"], ["2101", "ok", "8", "8"], ["2199", "refused", "3", "3"]])
+        self.assertIn("1 complete passes over 3 requests", out.getvalue())
+
+    def test_replay_writes_blocks(self):
+        with tempfile.TemporaryDirectory() as d:
+            log, csv = os.path.join(d, "can.log"), os.path.join(d, "blocks.csv")
+            with open(log, "w") as f:
+                f.write("# start_epoch_ms=1000000 port=test\n")
+                for i, (can_id, hx) in enumerate(VIN_FRAMES + BLOCK_2101_FIRST_FIVE):
+                    f.write(f"{i * 10} {slcan(can_id, hx)}\n")
+            canlog.main(["replay", log, "--csv", csv, "--quiet"])
+            rows = open(csv).read().splitlines()
+            self.assertEqual(rows[0], canlog.CSV_HEADER)
+            self.assertTrue(rows[1].startswith("1000010,10,0902,ok,20,20,49 02 01 4D"))
+            self.assertTrue(rows[2].startswith("1000060,60,2101,short,40,34,61 01 FF"))
+
+    def test_capture_over_a_fake_serial_port(self):
+        master, slave = pty.openpty()
+        sent = []
+
+        def adapter():
+            buf = b""
+            while buf.count(b"\r") < 3:
+                buf += os.read(master, 64)
+            sent.extend(buf.split(b"\r")[:3])
+            for can_id, hx in VIN_FRAMES:
+                os.write(master, (slcan(can_id, hx) + "\r").encode())
+            os.write(master, b"t3168051AF80C1A00007F\r")
+
+        threading.Thread(target=adapter, daemon=True).start()
+        with tempfile.TemporaryDirectory() as d:
+            import contextlib
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                canlog.main(["capture", "--port", os.ttyname(slave), "--out", d, "--seconds", "1"])
+            files = sorted(os.listdir(d))
+            self.assertEqual(len(files), 2)
+            blocks = open(os.path.join(d, files[0])).read().splitlines()
+            raw = open(os.path.join(d, files[1])).read().splitlines()
+        self.assertEqual(sent, [b"C", b"S6", b"L"])
+        self.assertEqual(len(raw), 1 + 6)
+        self.assertIn(",0902,ok,20,20,", blocks[1])
+        self.assertIn("6 frames, 3 distinct ids", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

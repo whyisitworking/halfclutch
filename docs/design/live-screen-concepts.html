@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardiag live screen: two ideas, three moods</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&family=Syne:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+::selection{background:#d9452b;color:#fff}
+body{background:#c9ccc6;color:#1a1d1c;font:400 17px/1.5 Barlow,"Avenir Next",sans-serif;padding-bottom:60px}
+header,section>div.intro{max-width:1080px;margin:0 auto;padding:0 24px}
+header{padding-top:44px}
+h1{font:600 clamp(34px,5vw,54px)/1.02 "Barlow Condensed","Avenir Next Condensed",sans-serif;text-wrap:balance}
+header p,.intro p{max-width:66ch;margin-top:10px}
+h2{font:600 34px/1.1 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin-top:64px}
+nav{position:sticky;top:0;z-index:5;background:#c9ccc6;border-bottom:1px solid #9da29b;margin-top:24px}
+nav div{max-width:1080px;margin:0 auto;padding:10px 24px;display:flex;gap:8px;overflow-x:auto;align-items:center}
+nav button{font:600 16px Barlow,"Avenir Next",sans-serif;min-height:44px;padding:0 16px;border:1px solid #747a73;border-radius:4px;background:none;color:inherit;white-space:nowrap;cursor:pointer}
+nav button[aria-pressed=true]{background:#1a1d1c;color:#fff;border-color:#1a1d1c}
+nav button:hover{border-color:#1a1d1c} :focus-visible{outline:3px solid #d9452b;outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(3,320px);gap:40px;justify-content:center;margin-top:28px}
+figcaption{margin-top:16px;font-size:16px;line-height:1.45}
+figcaption b{display:block;font:600 22px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin-bottom:4px}
+@media(max-width:1080px){.row{grid-template-columns:repeat(auto-fit,320px)}}
+.ph{width:320px;height:664px;border-radius:34px;overflow:hidden;position:relative;box-shadow:0 18px 34px -12px rgba(20,24,22,.45);display:flex;flex-direction:column}
+.ph canvas{width:320px;height:360px;display:block;flex:none}
+.top{display:flex;justify-content:space-between;align-items:center;padding:20px 22px 6px;height:52px;flex:none;font-variant-numeric:tabular-nums}
+.rec{display:flex;align-items:center;gap:8px}.rec i{width:9px;height:9px;border-radius:50%;background:currentColor}
+.mid{flex:1;padding:4px 22px 0;font-variant-numeric:tabular-nums}
+.mark{margin:0 16px 18px;height:76px;border:0;flex:none;cursor:pointer}
+.mark:active{transform:scale(.98)}
+/* mood 1: strange */
+.w{background:#1a0d12;color:#f1dfca;font-family:Syne,"Avenir Next",sans-serif;font-size:14px}
+.w .rec i{background:#ff6a45}.w .big{font-size:21px;font-weight:500;line-height:1.25;min-height:54px;text-wrap:balance}
+.w .sm{color:#c5a796;margin-top:8px}.w .mark{background:#f1dfca;color:#1a0d12;border-radius:38px;font:700 18px Syne,"Avenir Next",sans-serif}
+/* mood 2: precise */
+.p{background:#eceee8;color:#14181a;font-family:Barlow,"Avenir Next",sans-serif;font-size:15px}
+.p .rec i{background:#d9381e;border-radius:0}.p .mid{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;column-gap:14px;align-content:start;border-top:1px solid #14181a;margin:0 22px;padding:10px 0 0}
+.p .mid b{display:block;font:600 34px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.p .mid span{font-size:14px;color:#454d4e}
+.p .note{grid-column:1/-1;margin-top:12px;font-weight:500;min-height:46px}
+.p .mark{background:#14181a;color:#eceee8;border-radius:3px;font:600 19px Barlow,"Avenir Next",sans-serif}
+/* mood 3: friendly */
+.f{background:#0d514b;color:#fff3dc;font-family:"Baloo 2","Avenir Next",sans-serif;font-size:16px;font-weight:500}
+.f .rec i{background:#ff8a66}.f .big{font-size:26px;font-weight:800;line-height:1.12;min-height:58px;text-wrap:balance}
+.f .sm{margin-top:6px;color:#c9e0cf}.f .mark{background:#ffb627;color:#22312e;border-radius:24px;font:800 22px "Baloo 2","Avenir Next",sans-serif}
+</style></head><body>
+<header><h1>Two ideas for the live screen, each in three moods</h1>
+<p>Every screen below plays the same pretend drive, so you can compare them fairly. The 17 message rhythms are measured from your Verna. Engine speed, temperatures and the rest are made up for the demo.</p></header>
+<nav><div id="nav"></div></nav>
+<section><div class="intro"><h2>A. The car’s voice</h2><p>Each of the 17 message types your car broadcasts is drawn as its own line, channel or character. The middle screen keeps the exact relative rhythms, slowed six times. The other two exaggerate the slow ones so you can see them.</p></div><div class="row" id="A"></div></section>
+<section><div class="intro"><h2>B. The engine breathing</h2><p>Air goes in, burns in four cylinders and leaves. Some exhaust loops back through the EGR. Faster engine, faster flow. The engine is slowed down so you can follow it.</p></div><div class="row" id="B"></div></section>
+<script>
+const $=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild}, TAU=Math.PI*2, W=320,H=360;
+const L=(a,b,k)=>a+(b-a)*k, C=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(L(v,b[i],C(k))))})`;
+// measured message periods, ms
+const IDS=[['0A0',10],['0A1',10],['18F',10],['260',10],['2A0',10],['2C0',10],['316',10],['329',10],['545',10],['350',20],['4F0',20],['580',20],['5E4',100],['690',100],['5A0',1000],['5A1',1005],['5A2',1000]];
+// scripted drive: t, rpm, effort, egr, coolant, speed
+const K=[[0,0,0,0,24,0],[3,0,0,0,24,0],[5,1150,.3,.1,25,0],[8,800,.12,.45,31,0],[14,790,.12,.45,44,0],[17,2500,.85,.02,52,28],[20,1700,.5,.1,60,44],[24,1850,.35,.35,74,62],[35,1850,.35,.35,88,62],[38,2450,.95,0,89,48],[47,2300,.9,0,90,46],[52,790,.1,.45,89,0],[56,790,.1,.45,89,0]];
+const PH=[['Waking up',0],['Idling',8],['Pulling away',14.5],['Cruising',22],['A quiet surprise',28],['Climbing a hill',38]];
+const END=56; let T=8,last=0,phase=0,marked={};
+function sim(t){let i=K.findIndex(k=>k[0]>t);if(i<1)i=1;const a=K[i-1],b=K[i],k=C((t-a[0])/(b[0]-a[0])),e=k*k*(3-2*k),v=a.map((x,j)=>L(x,b[j],e));
+ return{t,rpm:v[1],eff:v[2],egr:v[3],temp:v[4],spd:v[5],wake:C((t-1)/4),warm:C((v[4]-24)/64),sur:t>28.5&&t<34.5,ph:PH.reduce((p,q,i)=>t>=q[1]?i:p,0)}}
+const jit=(s)=>s.rpm<50?0:Math.sin(T*9)*4, rail=(s)=>s.rpm<50?0:Math.round(230+s.eff*900+s.rpm*.04);
+function say(s,mood){ if(s.sur)return mood=='f'?'All warmed up! That took 6 minutes.':'The engine just reached full warmth.';
+ if(s.t<3)return mood=='f'?'Good morning. Listening…':'Listening…';
+ return (mood=='f'?['Waking up!','Sitting comfortably.','Here we go!','Cruising nicely.','Cruising nicely.',s.t>48?'Back to a calm idle.':'Working hard up this hill.']:['Waking.','Idling, steady.','Pulling away.','Cruising.','Cruising.',s.t>48?'Idling, steady.':'Working hard uphill.'])[s.ph]}
+// ---------- A: the car's voice
+function A_w(c,s){c.clearRect(0,0,W,H);c.save();c.translate(160,184);
+ const cold=[168,158,214],hot=[255,112,66],bone=[244,226,204];
+ IDS.forEach(([id,p],i)=>{const r=24+i*7.4,app=C(s.wake*17-i+1);if(!app)return;
+  const lobes=p<=10?7+i:p<=20?5:p<=100?4:3, w=p<=10?1.5:p<=20?.95:.4, amp=(p<=10?2.2+s.eff*8:p<=20?2+s.eff*5:2.5)*(s.sur?.55:1);
+  const beat=p>=100?Math.exp(-((s.t*1000/(p>=1000?2.2:4)+i*130)%p)/(p*.16)):.45+.25*Math.sin(s.t*5+i);
+  c.beginPath();for(let a=0;a<=180;a++){const th=a/180*TAU,env=.55+.45*Math.sin(th*2+s.t*.35+i*.33);
+   const q=(r+amp*env*Math.sin(th*lobes+s.t*w*2.2*(i%2?1:-1))*Math.sin(th*3-s.t*.6+i*.5))*(s.sur?1+.035*Math.sin(s.t*2-i*.28):1);
+   c.lineTo(Math.cos(th)*q,Math.sin(th)*q)}
+  c.closePath();c.globalAlpha=app*(.34+.66*C(beat));c.lineWidth=p>=1000?1+beat*3:p>=100?1+beat*1.8:1.15+s.eff*.7;
+  c.strokeStyle=p>=100?`rgb(${bone})`:mix(cold,hot,s.warm*.85+(16-i)/60);c.stroke()});c.restore()}
+function A_p(c,s){c.clearRect(0,0,W,H);const x0=52,x1=300,y0=14,dy=19.6;c.font='500 12px Barlow,"Avenir Next",sans-serif';c.textBaseline='middle';
+ IDS.forEach(([id,p],i)=>{const y=y0+i*dy+8;const on=s.wake*17>i;c.fillStyle='#14181a';c.globalAlpha=on?1:.35;c.fillText(id,22,y+1);c.globalAlpha=1;
+  c.strokeStyle='#a9afa9';c.lineWidth=.6;c.beginPath();c.moveTo(x0,y+7.5);c.lineTo(x1,y+7.5);c.stroke();if(!on)return;
+  // scroll 62 px per second, rhythms shown 6x slower
+  const step=p*6/1000*62,off=(s.t*62)%step;c.beginPath();c.strokeStyle='#14181a';c.lineWidth=p>=100?1.8:1;
+  for(let x=x1-off,n=0;x>x0;x-=step,n++){const k=Math.floor(s.t*62/step)-n;if(k<0)break;const h=p<=10?4+Math.abs(Math.sin(k*.23+i*1.7))*(2+s.eff*8)*(i%3?1:.35):p<=20?8+3*Math.sin(k*.4+i):13;c.moveTo(x,y+7.5);c.lineTo(x,y+7.5-h)}c.stroke()});
+ c.strokeStyle='#d9381e';c.lineWidth=1.5;c.beginPath();c.moveTo(x1,y0);c.lineTo(x1,y0+17*dy);c.stroke()}
+const B=[[92,78,36],[172,62,30],[243,88,38],[52,150,27],[123,146,36],[196,134,32],[268,166,31],[79,214,34],[154,217,37],[226,217,33],[286,232,21],[36,262,20],[104,284,30],[174,288,29],[238,290,25],[58,312,19],[286,290,18]];
+const FC=['#ffb627','#ff8a66','#f7e3b5','#79c9b0'];
+function A_f(c,s){c.clearRect(0,0,W,H);B.forEach(([x,y,r],i)=>{const p=IDS[i][1],app=C(s.wake*17-i+1);const hz=p<=10?3.4:p<=20?2.1:p<=100?1.05:.42,ph=(s.t*hz+i*.37)%1;
+  const open=app*Math.pow(Math.max(0,Math.sin(ph*Math.PI)),p>=1000?6:1.4)*(.35+.65*C(s.eff+.25)),hop=open*(p>=1000?9:3+s.eff*5);
+  c.save();c.translate(x,y-hop);const z=.86+.14*app;c.scale(z*(1-open*.04),z*(1+open*.06));c.globalAlpha=.4+.6*app;c.fillStyle=FC[(i*7+(i>>2))%4];
+  c.beginPath();c.arc(0,0,r,0,TAU);c.fill();c.fillStyle='#17302d';const e=r*.1;
+  if(app<.9||s.t<2.5||((s.t+i*1.3)%4.6)<.13){c.fillRect(-r*.36-e,-r*.2,e*2.2,e*.6);c.fillRect(r*.36-e,-r*.2,e*2.2,e*.6)}
+  else{c.beginPath();c.arc(-r*.34,-r*.2,e,0,TAU);c.arc(r*.34,-r*.2,e,0,TAU);c.fill()}
+  c.beginPath();c.ellipse(0,r*.26,r*(.2+.1*open),r*(.04+.3*open),0,0,TAU);c.fill();c.restore()})}
+// ---------- B: the engine breathing
+const CX=[62,126,190,254],ORD=[0,2,3,1];let crank=0;
+const fire=(i)=>{const k=ORD.indexOf(i);return ((crank/2-k/4)%1+1)%1}; // 0 at ignition, over one four-stroke cycle
+const pos=(pts,k)=>{let tot=0,seg=[];for(let i=1;i<pts.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);seg.push(d);tot+=d}let d=k*tot;for(let i=0;i<seg.length;i++){if(d<=seg[i]){const q=d/seg[i];return[L(pts[i][0],pts[i+1][0],q),L(pts[i][1],pts[i+1][1],q)]}d-=seg[i]}return pts.at(-1)};
+const IN=i=>[[158,-6],[158,66],[CX[i],66],[CX[i],124]],OUT=i=>[[CX[i],216],[CX[i],272],[158,272],[158,366]],EG=i=>[[CX[i],216],[CX[i],272],[296,272],[296,66],[CX[i],66],[CX[i],124]];
+const flow=s=>s.rpm/2600*(.6+.4*s.eff);
+let parts=[];for(let i=0;i<230;i++)parts.push({k:Math.random(),cyl:Math.floor(Math.random()*4),leg:i%2,j:Math.random()*2-1,v:.75+Math.random()*.5,e:Math.random()});
+function stepParts(s,dt){const f=.1+flow(s)*.62;for(const p of parts){p.k+=dt*f*p.v*(p.leg==2?.62:1);if(p.k>=1){p.k%=1;if(p.leg==1)p.leg=0;else if(p.leg==0)p.leg=p.e<s.egr*.8?2:1;else p.leg=1;p.e=Math.random()}}}
+function B_w(c,s){c.clearRect(0,0,W,H);const on=C(s.rpm/700);
+ CX.forEach((x,i)=>{const b=Math.exp(-fire(i)*5)*on,r=25+b*(5+s.eff*8);const g=c.createRadialGradient(x,170,2,x,170,r+6);g.addColorStop(0,`rgba(255,${180+b*60|0},${110+b*90|0},${.22+b*.75})`);g.addColorStop(.6,`rgba(240,86,48,${.12+b*(.4+s.eff*.3)})`);g.addColorStop(1,'rgba(240,86,48,0)');c.fillStyle=g;c.beginPath();c.arc(x,170,r+6,0,TAU);c.fill()});
+ c.lineCap='round';parts.forEach((p,n)=>{if(n/230>.25+on*.75)return;const P=p.leg==0?IN(p.cyl):p.leg==1?OUT(p.cyl):EG(p.cyl);const w=11+6*s.eff,o=p.j*w;c.strokeStyle=p.leg==0?'rgb(186,178,232)':p.leg==2?'rgb(240,190,92)':mix([255,214,160],[222,66,50],p.k*1.2);
+  let q=null;for(let j=7;j>=0;j--){const k=p.k-j*(.012+.012*flow(s));if(k<0)continue;const a=pos(P,k),m=Math.sin(k*8+n)*3.5;const z=[a[0]+o+m,a[1]+o*.6+m*.5];if(q){c.globalAlpha=on*(1-j/8)*.8;c.lineWidth=2.4-j*.22;c.beginPath();c.moveTo(...q);c.lineTo(...z);c.stroke()}q=z}c.globalAlpha=1})}
+function poly(c,p){c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()}
+function pipes(c,w){c.lineWidth=w;c.lineJoin='round';c.lineCap='butt';poly(c,[[158,-10],[158,66]]);poly(c,[[CX[0],124],[CX[0],66],[296,66],[296,272],[CX[0],272],[CX[0],216]]);CX.slice(1).forEach(x=>{poly(c,[[x,66],[x,124]]);poly(c,[[x,216],[x,272]])});poly(c,[[158,272],[158,372]])}
+function B_p(c,s){c.clearRect(0,0,W,H);c.strokeStyle='#14181a';pipes(c,19);c.strokeStyle='#eceee8';pipes(c,16.4);
+ parts.forEach((p,n)=>{if(n%2||s.rpm<40)return;const a=pos(p.leg==0?IN(p.cyl):p.leg==1?OUT(p.cyl):EG(p.cyl),p.k);c.fillStyle=p.leg==0?'#5c7f94':p.leg==2?'#d9381e':'#14181a';c.fillRect(a[0]-1.3+p.j*5,a[1]-1.3+p.j*5,2.6,2.6)});
+ c.lineWidth=1.4;c.strokeStyle='#14181a';CX.forEach((x,i)=>{const y=150+20*(1-Math.cos(crank*TAU+([0,3].includes(i)?0:Math.PI)))/2*1.5,b=fire(i);c.fillStyle='#eceee8';c.fillRect(x-24,122,48,96);c.fillStyle=`rgba(217,56,30,${s.rpm<40?0:Math.exp(-b*6)*(.35+.65*s.eff)})`;c.fillRect(x-24,122,48,y-122);c.strokeRect(x-24,122,48,96);c.fillStyle='#14181a';c.fillRect(x-22,y,44,20);c.fillStyle='#eceee8';c.fillRect(x-22,y+4,44,1.4);c.fillRect(x-22,y+8,44,1.4);c.beginPath();c.moveTo(x,y+20);c.lineTo(x+Math.sin(crank*TAU+([0,3].includes(i)?0:Math.PI))*11,218);c.stroke()});
+ const a=(1-s.egr/.5)*Math.PI/2;c.save();c.translate(296,169);c.strokeStyle='#d9381e';c.lineWidth=3;c.beginPath();const q=Math.PI/2-a+0;c.moveTo(-8*Math.cos(q),-8*Math.sin(q));c.lineTo(8*Math.cos(q),8*Math.sin(q));c.stroke();c.restore();
+ c.fillStyle='#14181a';c.font='500 14px Barlow,"Avenir Next",sans-serif';c.textBaseline='alphabetic';c.fillText('Air in',22,24);c.fillText('Exhaust',22,332);c.textAlign='right';c.fillText('EGR command',300,36);c.fillText(Math.round(s.egr*100)+' %',300,52);c.textAlign='left'}
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+function B_f(c,s){c.clearRect(0,0,W,H);c.strokeStyle='#1c7269';pipes(c,28);
+ parts.forEach((p,n)=>{if(n%4||s.rpm<40)return;const a=pos(p.leg==0?IN(p.cyl):p.leg==1?OUT(p.cyl):EG(p.cyl),p.k);c.fillStyle=p.leg==0?'#bfe6e0':p.leg==2?'#ffb627':'#ff8a66';c.beginPath();c.arc(a[0]+p.j*5,a[1]+p.j*5,4.6+p.v*1.6,0,TAU);c.fill()});
+ c.fillStyle='#fff3dc';rr(c,30,118,256,104,26);CX.forEach((x,i)=>{const b=s.rpm<40?0:Math.exp(-fire(i)*5),y=150+26*(1-Math.cos(crank*TAU+([0,3].includes(i)?0:Math.PI)))/2;c.fillStyle='#17302d';rr(c,x-22,132,44,78,14);c.fillStyle=mix([70,90,80],[255,138,60],b*(.6+s.eff));rr(c,x-19,135,38,y-128,11);c.fillStyle='#79c9b0';rr(c,x-19,y,38,207-y,9)});
+ c.fillStyle='#fff3dc';c.font='700 16px "Baloo 2","Avenir Next",sans-serif';c.textBaseline='alphabetic';c.fillText('Fresh air in',22,30);c.fillText('Exhaust out',22,334);c.textAlign='right';c.fillText(s.egr>.06?'Reusing some':'Not reusing any',306,310);c.fillText(s.egr>.06?'exhaust':'right now',306,328);c.textAlign='left'}
+// ---------- phones
+const FN={A:{w:A_w,p:A_p,f:A_f},B:{w:B_w,p:B_p,f:B_f}},screens=[];
+const CAP={A:{w:['“Whoa, what is that?”','A living shape. Its colour warms as the engine does, and it tightens or ripples with effort.'],p:['“That looks seriously precise.”','A chart recorder. Every tick is one message. In the real app, its height would show how much that message changed.'],f:['“Oh, I get it!”','A choir of 17 voices. The three slow ones pipe up only now and then.']},
+ B:{w:['“Whoa, what is that?”','Cool air streams in, glows in the cylinders and leaves hot. The gold stream is exhaust being reused.'],p:['“That looks seriously precise.”','A moving cutaway drawing. Red marks the EGR and the burn.'],f:['“Oh, I get it!”','The whole engine in plain words. You can follow one dot from start to finish.']}};
+for(const k of 'AB')for(const m of 'wpf'){const el=$(`<figure><div class="ph ${m}"><div class="top"><span class="rec"><i></i>${m=='f'?'Recording your drive':'Recording'}</span><span class="clk"></span></div><canvas width="640" height="720" role="img" aria-label="${CAP[k][m][1]}"></canvas><div class="mid"></div><button class="mark">Something felt off</button></div><figcaption><b>${CAP[k][m][0]}</b>${CAP[k][m][1]}</figcaption></figure>`);
+ document.getElementById(k).append(el);const c=el.querySelector('canvas').getContext('2d');c.scale(2,2);const o={k,m,el,c,mid:el.querySelector('.mid'),clk:el.querySelector('.clk'),vis:true,html:''};
+ el.querySelector('.mark').onclick=e=>{const b=e.target;b.textContent=m=='f'?'Got it, saved!':'Moment saved';clearTimeout(o.to);o.to=setTimeout(()=>b.textContent='Something felt off',1800)};
+ new IntersectionObserver(e=>o.vis=e[0].isIntersecting).observe(el);screens.push(o)}
+const nav=document.getElementById('nav');PH.forEach(([n,t],i)=>{const b=$(`<button>${n}</button>`);b.onclick=()=>{T=t;stillDraw()};nav.append(b)});
+const hold=$('<button aria-pressed="false">Pause</button>');let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;const sync=()=>{hold.textContent=paused?'Play':'Pause'};hold.onclick=()=>{paused=!paused;sync()};sync();nav.append(hold);
+function text(o,s){const sec=Math.floor(s.t)+(s.ph>3?370:s.ph*60),n=(sec*1073).toLocaleString('en-IN'),rpm=Math.round((s.rpm+jit(s))/10)*10;o.clk.textContent=`${String(sec/60|0).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+ const ids=Math.min(17,Math.round(s.wake*17));let h;
+ if(o.m=='p')h=(o.k=='A'?`<div><b>1,073</b><span>frames / s</span></div><div><b>${ids}</b><span>ids found</span></div><div><b>0</b><span>errors</span></div>`:`<div><b>${rpm.toLocaleString('en-IN')}</b><span>rpm</span></div><div><b>${rail(s)}</b><span>bar, rail</span></div><div><b>${Math.round(s.temp)}</b><span>°C coolant</span></div>`)+`<p class="note">${say(s,'p')}${o.k=='B'?`<br>${n} frames, ${ids} ids, no errors`:`<br>${n} frames recorded`}</p>`;
+ else h=`<p class="big">${say(s,o.m)}</p><p class="sm">${o.k=='B'?`${rpm.toLocaleString('en-IN')} rpm, ${Math.round(s.temp)} °C<br>`:''}${o.m=='f'?`${n} messages from ${ids} voices.<br>All good.`:`${n} messages, ${ids} ids, no errors`}</p>`;
+ if(h!=o.html)o.mid.innerHTML=o.html=h}
+function draw(){const s=sim(T);screens.forEach(o=>{if(!o.vis)return;FN[o.k][o.m](o.c,s);text(o,s)});[...nav.children].slice(0,PH.length).forEach((b,i)=>b.setAttribute('aria-pressed',i==s.ph))}
+function advance(dt){T+=dt;if(T>END)T=0;const s=sim(T);crank+=dt*s.rpm/60/22;stepParts(s,dt)}
+function stillDraw(){for(let i=0;i<40;i++){crank+=sim(T).rpm/60/22*.016;stepParts(sim(T),.016);const b=screens[3];b.vis&&B_w(b.c,sim(T))}draw()}
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;if(!paused){advance(dt);draw()}requestAnimationFrame(loop)}
+document.fonts.ready.then(()=>{stillDraw();requestAnimationFrame(loop)});
+const q=new URLSearchParams(location.search).get('t');if(q){T=+q;paused=true;sync()}
+</script></body></html>

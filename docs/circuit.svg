@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="Helvetica, Arial, sans-serif"><rect width="1120" height="560" fill="#fff"/><rect x="12" y="12" width="1096" height="536" fill="none" stroke="#111" stroke-width="2"/><rect x="40" y="120" width="120" height="240" fill="#fffbe6" stroke="#111" stroke-width="2.5"/>
+<text x="100.0" y="98" font-size="14" text-anchor="middle" fill="#111" font-weight="bold">J1</text>
+<text x="100.0" y="113" font-size="11" text-anchor="middle" fill="#444">OBD-II plug (cable tap)</text>
+<text x="152" y="204" font-size="12" text-anchor="end" fill="#111">CAN-H</text>
+<text x="166" y="195" font-size="10" text-anchor="start" fill="#666">6</text>
+<text x="152" y="244" font-size="12" text-anchor="end" fill="#111">CAN-L</text>
+<text x="166" y="235" font-size="10" text-anchor="start" fill="#666">14</text>
+<text x="152" y="324" font-size="12" text-anchor="end" fill="#111">SIGNAL GND</text>
+<text x="166" y="315" font-size="10" text-anchor="start" fill="#666">5</text>
+<polyline points="160,320 250,320 250,330" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="250,330 250,340" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="238,340 262,340" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="242,345 258,345" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="246,350 254,350" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="160,200 420,200" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="160,240 420,240" fill="none" stroke="#111" stroke-width="2"/>
+<text x="290" y="192" font-size="12" text-anchor="middle" fill="#0b5394">CAN_H</text>
+<text x="290" y="258" font-size="12" text-anchor="middle" fill="#0b5394">CAN_L</text>
+<text x="290" y="276" font-size="11" text-anchor="middle" fill="#444">twisted pair, under 30 cm</text>
+<rect x="420" y="160" width="160" height="140" fill="#fffbe6" stroke="#111" stroke-width="2.5"/>
+<text x="500.0" y="152" font-size="14" text-anchor="middle" fill="#111" font-weight="bold"></text>
+<text x="422" y="152" font-size="14" text-anchor="start" fill="#111" font-weight="bold">U2</text>
+<text x="500" y="284" font-size="11" text-anchor="middle" fill="#444">SN65HVD230 module</text>
+<text x="428" y="204" font-size="12" text-anchor="start" fill="#111">CANH</text>
+<text x="428" y="244" font-size="12" text-anchor="start" fill="#111">CANL</text>
+<text x="572" y="204" font-size="12" text-anchor="end" fill="#111">CTX (D)</text>
+<text x="572" y="244" font-size="12" text-anchor="end" fill="#111">CRX (R)</text>
+<polyline points="540,160 540,132" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="540,132 540,118" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="530,118 550,118" fill="none" stroke="#111" stroke-width="2"/>
+<text x="540" y="113" font-size="12" text-anchor="middle" fill="#b00020" font-weight="bold">+3V3</text>
+<text x="540" y="174" font-size="10" text-anchor="middle" fill="#666">3V3</text>
+<polyline points="500,300 500,310" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="500,310 500,320" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="488,320 512,320" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="492,325 508,325" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="496,330 504,330" fill="none" stroke="#111" stroke-width="2"/>
+<text x="500" y="356" font-size="11" text-anchor="middle" fill="#b00020">Remove the on-board 120 Ω</text>
+<text x="500" y="371" font-size="11" text-anchor="middle" fill="#b00020">termination resistor (marked 121)</text>
+<polyline points="580,200 900,200" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="700" cy="200" r="4" fill="#111"/>
+<polyline points="700,115 700,137.5" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="700,177.5 700,200" fill="none" stroke="#111" stroke-width="2"/>
+<rect x="693" y="137.5" width="14" height="40" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="713" y="155.5" font-size="12" text-anchor="start" fill="#111">R3</text>
+<text x="713" y="170.5" font-size="12" text-anchor="start" fill="#111">4.7 kΩ</text>
+<polyline points="700,115 700,101" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="690,101 710,101" fill="none" stroke="#111" stroke-width="2"/>
+<text x="700" y="96" font-size="12" text-anchor="middle" fill="#b00020" font-weight="bold">+3V3</text>
+<text x="800" y="192" font-size="12" text-anchor="middle" fill="#0b5394">CAN_TX</text>
+<text x="800" y="258" font-size="12" text-anchor="middle" fill="#0b5394">CAN_RX</text>
+<polyline points="580,240 900,240" fill="none" stroke="#111" stroke-width="2"/>
+<rect x="900" y="120" width="180" height="240" fill="#fffbe6" stroke="#111" stroke-width="2.5"/>
+<text x="990.0" y="98" font-size="14" text-anchor="middle" fill="#111" font-weight="bold">U1</text>
+<text x="990.0" y="113" font-size="11" text-anchor="middle" fill="#444">Waveshare RP2350-LCD-1.47</text>
+<text x="908" y="164" font-size="12" text-anchor="start" fill="#111">3V3</text>
+<text x="908" y="204" font-size="12" text-anchor="start" fill="#111">GP1  CAN_TX</text>
+<text x="908" y="244" font-size="12" text-anchor="start" fill="#111">GP0  CAN_RX</text>
+<text x="908" y="324" font-size="12" text-anchor="start" fill="#111">GND</text>
+<polyline points="900,160 860,160" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="860,160 860,146" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="850,146 870,146" fill="none" stroke="#111" stroke-width="2"/>
+<text x="860" y="141" font-size="12" text-anchor="middle" fill="#b00020" font-weight="bold">+3V3</text>
+<polyline points="900,320 860,320 860,330" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="860,330 860,340" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="848,340 872,340" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="852,345 868,345" fill="none" stroke="#111" stroke-width="2"/>
+<polyline points="856,350 864,350" fill="none" stroke="#111" stroke-width="2"/>
+<text x="990" y="282" font-size="11" text-anchor="middle" fill="#444">USB-C: power and data</text>
+<text x="990" y="298" font-size="11" text-anchor="middle" fill="#444">to phone or laptop</text>
+<text x="40" y="440" font-size="14" text-anchor="start" fill="#111" font-weight="bold">Notes</text>
+<text x="40" y="460" font-size="13" text-anchor="start" fill="#111">1. Powered from USB; nothing connects to the car's +12 V (OBD pin 16).</text>
+<text x="40" y="480" font-size="13" text-anchor="start" fill="#111">2. R3 is required: it holds CTX high while the board is in reset or its bootloader, when GP1 has a pull-down.</text>
+<text x="40" y="500" font-size="13" text-anchor="start" fill="#111">3. Listen-only is enforced by the firmware: GP1 is held high and never given to the CAN driver (D12).</text>
+<rect x="760" y="490" width="320" height="50" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="772" y="511" font-size="14" text-anchor="start" fill="#111" font-weight="bold">cardiag: RP2350 USB CAN adapter</text>
+<text x="772" y="530" font-size="12" text-anchor="start" fill="#444">Rev D, 2026-12-11. Not yet built or tested.</text></svg>

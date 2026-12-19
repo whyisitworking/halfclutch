@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800" font-family="Helvetica, Arial, sans-serif">
+<rect width="1000" height="800" fill="#fff"/>
+<text x="40" y="34" font-size="20" font-weight="bold" fill="#222">RP2350 adapter with the Waveshare CAN board: 3D view</text>
+<text x="40" y="56" font-size="13" fill="#555">Seen from the OBD-cable end. To scale from the layout; the module's size is estimated from a photo.</text>
+<polygon points="279.3,493.0 441.2,586.5 441.2,572.1 279.3,478.6" fill="#b5ab8c" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="722.0,424.4 441.2,586.5 441.2,572.1 722.0,410.0" fill="#8b846c" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="560.0,316.5 722.0,410.0 441.2,572.1 279.3,478.6" fill="#e9dcb4" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<ellipse cx="560.0" cy="330.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="579.8" cy="341.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="599.6" cy="352.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="619.4" cy="364.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="639.2" cy="375.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="659.0" cy="387.1" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="678.8" cy="398.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="698.6" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="341.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="560.0" cy="352.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="579.8" cy="364.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="599.6" cy="375.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="619.4" cy="387.1" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="639.2" cy="398.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="659.0" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="678.8" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="352.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="364.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="560.0" cy="375.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="579.8" cy="387.1" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="599.6" cy="398.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="619.4" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="639.2" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="659.0" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="364.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="375.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="387.1" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="560.0" cy="398.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="579.8" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="599.6" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="619.4" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="639.2" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="375.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="387.1" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="398.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="560.0" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="579.8" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="599.6" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="619.4" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="387.1" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="398.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="560.0" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="579.8" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="599.6" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="398.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="560.0" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="579.8" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="421.4" cy="410.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="560.0" cy="490.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="401.6" cy="421.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="421.4" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="490.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="540.2" cy="501.5" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="381.8" cy="432.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="401.6" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="421.4" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="490.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="501.5" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="520.4" cy="512.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="362.0" cy="444.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="381.8" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="401.6" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="421.4" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="490.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="501.4" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="512.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="500.6" cy="524.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="342.2" cy="455.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="362.0" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="381.8" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="401.6" cy="490.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="421.4" cy="501.5" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="512.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="524.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="480.8" cy="535.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="322.4" cy="467.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="342.2" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="362.0" cy="490.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="381.8" cy="501.5" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="401.6" cy="512.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="421.4" cy="524.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="535.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="461.0" cy="547.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="302.6" cy="478.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="322.4" cy="490.0" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="342.2" cy="501.5" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="362.0" cy="512.9" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="381.8" cy="524.3" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="401.6" cy="535.7" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="421.4" cy="547.2" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<ellipse cx="441.2" cy="558.6" rx="2.6" ry="1.5" fill="#b89a4a"/>
+<polygon points="381.8,421.4 401.6,432.9 401.6,356.4 381.8,344.9" fill="#2d2d2d" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="579.8,330.0 401.6,432.9 401.6,356.4 579.8,253.5" fill="#222222" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="560.0,242.1 579.8,253.5 401.6,356.4 381.8,344.9" fill="#3a3a3a" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="381.8,344.9 401.6,356.4 401.6,333.9 381.8,322.4" fill="#151515" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="579.8,253.5 401.6,356.4 401.6,333.9 579.8,231.0" fill="#101010" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="560.0,219.6 579.8,231.0 401.6,333.9 381.8,322.4" fill="#1c1c1c" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="520.4,501.5 540.2,512.9 540.2,436.4 520.4,425.0" fill="#2d2d2d" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="718.4,410.0 540.2,512.9 540.2,436.4 718.4,333.5" fill="#222222" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="698.6,322.1 718.4,333.5 540.2,436.4 520.4,425.0" fill="#3a3a3a" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="520.4,425.0 540.2,436.4 540.2,413.9 520.4,402.5" fill="#151515" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="718.4,333.5 540.2,436.4 540.2,413.9 718.4,311.0" fill="#101010" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="698.6,299.6 718.4,311.0 540.2,413.9 520.4,402.5" fill="#1c1c1c" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="625.5,261.6 695.6,302.1 695.6,273.3 625.5,232.8" fill="#787878" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="752.6,269.2 695.6,302.1 695.6,273.3 752.6,240.4" fill="#5c5c5c" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="682.4,199.9 752.6,240.4 695.6,273.3 625.5,232.8" fill="#9a9a9a" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="354.8,338.1 513.2,429.5 513.2,415.1 354.8,323.7" fill="#2d6135" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="796.6,265.8 513.2,429.5 513.2,415.1 796.6,251.4" fill="#224b28" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="638.3,160.0 796.6,251.4 513.2,415.1 354.8,323.7" fill="#3a7d44" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="373.7,326.9 507.6,404.2 507.6,379.0 373.7,301.6" fill="#202020" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="739.1,270.5 507.6,404.2 507.6,379.0 739.1,245.3" fill="#191919" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="605.2,168.0 739.1,245.3 507.6,379.0 373.7,301.6" fill="#16324f" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polyline points="421.4,455.7 421.4,444.9 480.8,479.2 480.8,490.0" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="424.5,468.3 459.0,488.2 459.0,466.6 424.5,446.7" fill="#a8906b" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="477.7,477.4 459.0,488.2 459.0,466.6 477.7,455.8" fill="#816f52" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="443.2,435.9 477.7,455.8 459.0,466.6 424.5,446.7" fill="#d8b98a" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="342.2,490.0 421.4,535.7 421.4,459.2 342.2,413.5" fill="#2d2d2d" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="441.2,524.3 421.4,535.7 421.4,459.2 441.2,447.8" fill="#222222" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="362.0,402.1 441.2,447.8 421.4,459.2 342.2,413.5" fill="#3a3a3a" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="342.2,413.5 421.4,459.2 421.4,436.7 342.2,391.0" fill="#151515" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="441.2,447.8 421.4,459.2 421.4,436.7 441.2,425.3" fill="#101010" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="362.0,379.6 441.2,425.3 421.4,436.7 342.2,391.0" fill="#1c1c1c" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="358.8,386.7 444.5,436.2 444.5,188.7 358.8,139.2" fill="#244da6" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="457.0,429.0 444.5,436.2 444.5,188.7 457.0,181.5" fill="#1c3b80" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="371.2,132.0 457.0,181.5 444.5,188.7 358.8,139.2" fill="#2f63d6" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="368.9,317.9 407.9,340.4 407.9,295.4 368.9,272.9" fill="#141414" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="421.1,332.7 407.9,340.4 407.9,295.4 421.1,287.7" fill="#0f0f0f" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="382.1,265.2 421.1,287.7 407.9,295.4 368.9,272.9" fill="#1a1a1a" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="344.7,279.6 365.0,291.3 365.0,277.8 344.7,266.1" fill="#9c8a52" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="411.8,264.3 365.0,291.3 365.0,277.8 411.8,250.8" fill="#786a3f" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="391.5,239.1 411.8,250.8 365.0,277.8 344.7,266.1" fill="#c9b26a" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="300.3,249.5 378.2,294.5 378.2,222.5 300.3,177.5" fill="#2e5db4" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="440.6,258.5 378.2,294.5 378.2,222.5 440.6,186.5" fill="#23488b" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<polygon points="362.7,141.5 440.6,186.5 378.2,222.5 300.3,177.5" fill="#3b78e8" stroke="#00000055" stroke-width="0.8" opacity="1"/>
+<ellipse cx="319.8" cy="224.7" rx="9" ry="11" fill="#c8c8c8" stroke="#666" transform="rotate(-30 319.8 224.7)"/>
+<ellipse cx="358.8" cy="247.2" rx="9" ry="11" fill="#c8c8c8" stroke="#666" transform="rotate(-30 358.8 247.2)"/>
+<polyline points="389.9,193.2 392.3,154.0 419.9,197.0 445.9,412.4 441.2,535.7" fill="none" stroke="#d4a400" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="351.0,170.7 352.5,122.1 442.1,205.3 467.3,424.8 461.0,547.2" fill="none" stroke="#2a9d3a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="381.8,524.3 358.4,524.3 302.4,591.0" fill="none" stroke="#222" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="421.4,547.2 398.0,547.2 302.4,591.0" fill="none" stroke="#d4a400" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="441.2,558.6 417.8,558.6 302.4,591.0" fill="none" stroke="#2a9d3a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="302.4,591.0 224.5,636.0" fill="none" stroke="#555" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="598.1" y1="249.4" x2="748.1" y2="139.4" stroke="#555" stroke-width="1"/>
+<circle cx="598.1" cy="249.4" r="2.2" fill="#555"/>
+<text x="752.1" y="143.4" font-size="13" text-anchor="start" fill="#222">RP2350-LCD-1.47, screen up</text>
+<line x1="718.3" y1="206.2" x2="798.3" y2="186.2" stroke="#555" stroke-width="1"/>
+<circle cx="718.3" cy="206.2" r="2.2" fill="#555"/>
+<text x="802.3" y="190.2" font-size="13" text-anchor="start" fill="#222">USB-C end, to the laptop</text>
+<line x1="629.3" y1="425.4" x2="719.3" y2="415.4" stroke="#555" stroke-width="1"/>
+<circle cx="629.3" cy="425.4" r="2.2" fill="#555"/>
+<text x="723.3" y="419.4" font-size="13" text-anchor="start" fill="#222">9-way sockets</text>
+<line x1="371.3" y1="339.9" x2="201.3" y2="279.9" stroke="#555" stroke-width="1"/>
+<circle cx="371.3" cy="339.9" r="2.2" fill="#555"/>
+<text x="197.3" y="283.9" font-size="13" text-anchor="end" fill="#222">Waveshare CAN board, upright</text>
+<line x1="370.4" y1="182.0" x2="250.4" y2="122.0" stroke="#555" stroke-width="1"/>
+<circle cx="370.4" cy="182.0" r="2.2" fill="#555"/>
+<text x="246.4" y="126.0" font-size="13" text-anchor="end" fill="#222">screw terminal: CAN-H, CAN-L</text>
+<line x1="467.3" y1="424.8" x2="650.3" y2="489.8" stroke="#555" stroke-width="1"/>
+<circle cx="467.3" cy="424.8" r="2.2" fill="#555"/>
+<text x="654.3" y="493.8" font-size="13" text-anchor="start" fill="#222">two short links up to the terminal</text>
+<line x1="421.4" y1="499.7" x2="571.4" y2="539.7" stroke="#555" stroke-width="1"/>
+<circle cx="421.4" cy="499.7" r="2.2" fill="#555"/>
+<text x="575.4" y="543.7" font-size="13" text-anchor="start" fill="#222">J2: 4-way socket</text>
+<line x1="427.7" y1="448.5" x2="237.7" y2="418.5" stroke="#555" stroke-width="1"/>
+<circle cx="427.7" cy="448.5" r="2.2" fill="#555"/>
+<text x="233.7" y="422.5" font-size="13" text-anchor="end" fill="#222">R3, 10 kΩ (behind the module)</text>
+<line x1="366.2" y1="524.3" x2="216.2" y2="594.3" stroke="#555" stroke-width="1"/>
+<circle cx="366.2" cy="524.3" r="2.2" fill="#555"/>
+<text x="212.2" y="598.3" font-size="13" text-anchor="end" fill="#222">ground lands on the board</text>
+<line x1="255.6" y1="618.0" x2="215.6" y2="678.0" stroke="#555" stroke-width="1"/>
+<circle cx="255.6" cy="618.0" r="2.2" fill="#555"/>
+<text x="211.6" y="682.0" font-size="13" text-anchor="end" fill="#222">OBD cable: pins 5, 6, 14</text>
+<line x1="452.9" y1="572.6" x2="582.9" y2="642.6" stroke="#555" stroke-width="1"/>
+<circle cx="452.9" cy="572.6" r="2.2" fill="#555"/>
+<text x="586.9" y="646.6" font-size="13" text-anchor="start" fill="#222">perfboard, 8 × 14 holes</text>
+</svg>

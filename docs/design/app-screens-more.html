@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardiag: the last screens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+::selection{background:#c92f16;color:#fff}
+body{background:#bab6ab;color:#14181a;font:400 17px/1.5 Barlow,"Avenir Next",sans-serif;padding:36px 12px 60px}
+header{max-width:1250px;margin:0 auto 32px;padding:0 4px}
+h1{font:600 clamp(32px,4.4vw,48px)/1.04 "Barlow Condensed","Avenir Next Condensed",sans-serif;text-wrap:balance}
+header p{max-width:66ch;margin:12px 0 18px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns button{font:600 16px Barlow,"Avenir Next",sans-serif;min-height:48px;padding:0 16px;border:1px solid #666c65;border-radius:4px;background:none;color:inherit;cursor:pointer}
+.btns button:hover{border-color:#14181a}.btns button[aria-pressed=true]{background:#14181a;color:#fff}
+:focus-visible{outline:3px solid #c92f16;outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),390px));gap:44px 40px;justify-content:center;max-width:1280px;margin:0 auto}
+figure{min-width:0;scroll-margin-top:16px}figcaption{padding:16px 6px 0;max-width:46ch}
+figcaption b{display:block;font:600 24px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin-bottom:2px}
+.ph{--paper:#ece7db;--ink:#14181a;--soft:#48483f;--rule:#b8b2a2;--red:#d9381e;width:100%;min-height:844px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:16px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;padding:0 22px 18px}
+.night .ph{--paper:#121617;--ink:#dfe2d8;--soft:#a3aba6;--rule:#363d3e;--red:#f0553a}
+.ph button{font:inherit;color:inherit;cursor:pointer}
+.bar{display:flex;align-items:center;min-height:64px;padding-top:12px;gap:6px}
+.bar h2{font:600 26px/1.1 "Barlow Condensed","Avenir Next Condensed",sans-serif;flex:1}
+.ic{width:48px;height:48px;border:0;background:none;display:grid;place-items:center;flex:none;border-radius:4px}.bar .ic{margin-left:-14px}
+.txt{border:0;background:none;min-height:48px;padding:0 4px;font-weight:600!important}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square}
+.st{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500}.st i{width:10px;height:10px;border:1.5px solid var(--ink)}.live .st i{background:var(--ink)}
+canvas{display:block}
+.soft{color:var(--soft)}
+.big{font:600 33px/1.08 "Barlow Condensed","Avenir Next Condensed",sans-serif;text-wrap:balance}
+.list{list-style:none;padding:0;border-top:1px solid var(--ink)}.list>li{border-bottom:1px solid var(--rule)}
+.go{display:flex;width:100%;align-items:center;gap:12px;min-height:64px;border:0;background:none;text-align:left;padding:8px 0}
+.go span{flex:1}.go b{display:block;font-weight:600;font-size:17px;line-height:1.3}.go small{font-size:15px;color:var(--soft);line-height:1.35;display:block}.go:disabled{cursor:default}.go:disabled svg{visibility:hidden}.go:disabled b{color:var(--soft);font-weight:500}
+.end{margin-top:auto;padding-top:16px;margin-left:-6px;margin-right:-6px;display:flex;gap:10px}
+.act{flex:1;height:64px;border:0;border-radius:4px;background:var(--ink);color:var(--paper)!important;font-weight:600!important;font-size:19px!important}
+.act:active,.sq:active{opacity:.8}.sq{width:64px;height:64px;border:2px solid var(--ink);border-radius:4px;background:none;display:grid;place-items:center}.sq i{width:20px;height:20px;background:var(--ink)}
+[hidden]{display:none!important}
+/* scan */
+.tally{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;margin-top:12px}
+.tally b{display:block;font:600 34px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.tally span{font-size:14px;color:var(--soft)}
+#grid{width:100%;aspect-ratio:346/462;cursor:crosshair;margin-top:12px}.found{min-height:50px;margin-top:8px;line-height:1.45}
+/* drives */
+.dr{display:block;width:100%;border:0;background:none;text-align:left;padding:13px 0 11px}
+.dr .t{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:17px;line-height:1.3}.dr canvas{width:100%;height:56px;margin:4px 0}
+.dr .n{display:flex;align-items:center;gap:6px;color:var(--ink)}.dr .n i{width:9px;height:9px;border:1.5px solid var(--ink);margin-left:8px}.dr .n .m{background:var(--ink)}.dr .k{display:flex;justify-content:space-between;font-size:15px;color:var(--soft);line-height:1.35}
+.dr .ck{display:none;width:20px;height:20px;border:2px solid var(--ink);margin-right:10px;flex:none}.sel .dr .ck{display:block}.dr[aria-pressed=true] .ck{background:var(--ink);box-shadow:inset 0 0 0 3px var(--paper)}.dr .t span:nth-child(2){flex:1}
+/* one drive */
+#whole{width:100%;height:156px;margin-top:8px}.ax{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-bottom:12px}
+.mo{display:grid;grid-template-columns:62px 1fr auto;align-items:start;padding:11px 0;gap:0 4px;cursor:pointer}
+.mo .w{display:flex;align-items:center;gap:7px;font-weight:600;font-size:15px;line-height:24px}.mo .w i{width:10px;height:10px;border:1.5px solid var(--ink)}.mo.me .w i{background:var(--ink)}
+.mo p{line-height:1.4}.mo.say p{font-size:18px;font-weight:500}.mo .tools{display:flex;margin:-10px -12px -10px 0}.mo small{display:block;font-size:14px;color:var(--soft);margin-top:2px}
+.mo[aria-current=true] .w{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+[contenteditable=true]{outline:2px solid var(--ink);outline-offset:4px}
+.note{width:100%;min-height:52px;margin-top:12px;border:1px solid var(--soft);border-radius:4px;background:none;color:inherit;font:400 16px Barlow,"Avenir Next",sans-serif;padding:0 12px;caret-color:var(--red)}.note::placeholder{color:var(--soft);opacity:1}
+/* share */
+.opt{display:grid;grid-template-columns:34px 1fr auto;align-items:start;padding:14px 0;cursor:pointer}.opt input{appearance:none;width:20px;height:20px;border:2px solid var(--ink);border-radius:50%;margin:2px 0 0}.opt input:checked{background:var(--ink);box-shadow:inset 0 0 0 3.5px var(--paper)}
+.opt b{font-weight:600;font-size:17px;display:block;line-height:1.35}.opt small{font-size:15px;color:var(--soft);display:block;line-height:1.4}
+h3{font:600 20px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin:18px 0 6px}.in{padding:0;list-style:none}.in li{padding:3px 0 3px 22px;position:relative;line-height:1.4}.in li::before{content:"";position:absolute;left:0;top:10px;width:9px;height:9px;background:var(--ink)}.in.out li::before{background:none;border:1.5px solid var(--ink)}
+.read{width:100%;text-align:left;border:0;padding:0;background:none;min-height:48px;margin-top:6px;font-weight:600!important;text-decoration:underline;text-underline-offset:4px}
+.file{font:400 14px/1.5 Barlow,"Avenir Next",sans-serif;border-left:1px solid var(--ink);padding-left:12px;white-space:pre-line}
+.ph{position:relative}
+/* paper grain, light theme only */
+.ph::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;mix-blend-mode:multiply;opacity:.3;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .55' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .31 0 0 0 0 .22 0 0 0 .9 -.33'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23a)'/%3E%3C/svg%3E")}
+.ph.night::after,.night .ph::after{display:none}
+/* this page */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.chips button{font:500 15px Barlow,"Avenir Next",sans-serif;min-height:48px;padding:0 13px;border:1px solid #666c65;border-radius:4px;background:none;color:inherit;cursor:pointer}.chips button[aria-pressed=true]{background:#14181a;color:#fff}
+.lead{margin:8px 0 18px;color:var(--soft);line-height:1.45}
+.sec{height:64px;padding:0 18px;border:2px solid var(--ink);border-radius:4px;background:none;font-weight:600!important;font-size:17px!important}
+.steps{list-style:none;padding:0;border-top:1px solid var(--ink)}.steps li{display:grid;grid-template-columns:34px 1fr;padding:14px 0;border-bottom:1px solid var(--rule)}.steps i{width:16px;height:16px;border:2px solid var(--ink);margin-top:4px}.steps .ok i{background:var(--ink)}.steps .now i{border-color:var(--red);background:linear-gradient(var(--red),var(--red)) center/6px 6px no-repeat}.steps b{font-weight:600;font-size:17px;display:block;line-height:1.35}.steps small{font-size:15px;color:var(--soft);line-height:1.4;display:block}
+.pad{display:block;width:100%;border:2px solid var(--ink);border-radius:4px;background:none;height:150px;touch-action:manipulation;font-weight:600!important;font-size:20px!important;margin-top:16px;user-select:none}.pad:active{background:var(--ink);color:var(--paper)}
+.sw{appearance:none;width:52px;height:32px;border:2px solid var(--ink);border-radius:16px;position:relative;cursor:pointer;flex:none}.sw::after{content:"";position:absolute;left:5px;top:5px;width:18px;height:18px;border-radius:50%;background:var(--ink);transition:transform .18s cubic-bezier(.16,1,.3,1)}.sw:checked{background:var(--ink)}.sw:checked::after{background:var(--paper);transform:translateX(20px)}
+.set{display:flex;align-items:center;gap:14px;min-height:72px;padding:10px 0}.set span{flex:1}.set b{display:block;font-weight:600;font-size:17px;line-height:1.35}.set small{display:block;font-size:15px;color:var(--soft);line-height:1.4}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1.5px solid var(--ink);border-radius:4px;margin:4px 0 14px}.seg button{min-height:48px;border:0;background:none}.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper);font-weight:600}
+.ar input{appearance:none;width:22px;height:22px;border:2px solid var(--ink);margin:2px 0 0;flex:none}.ar input:checked{background:var(--ink);box-shadow:inset 0 0 0 3.5px var(--paper)}.ar{display:grid;grid-template-columns:36px 1fr;padding:12px 0;cursor:pointer}.ar b{font-weight:600;font-size:17px;display:block;line-height:1.35}.ar small{font-size:15px;color:var(--soft);display:block;line-height:1.4}
+.codes{overflow-y:auto;height:690px;scrollbar-width:thin;scrollbar-color:var(--soft) transparent}.codes li{display:grid;grid-template-columns:64px 1fr 108px;min-height:50px;align-items:center}.codes b{font:600 19px "Barlow Condensed","Avenir Next Condensed",sans-serif}.codes em{font-style:normal;display:block;height:9px;background:var(--ink)}.codes small{font-size:15px;color:var(--soft)}
+.snack{display:flex;align-items:center;background:var(--ink);color:var(--paper);border-radius:4px;padding:0 6px 0 16px;min-height:56px;flex:1}.snack span{flex:1}.snack button{border:0;background:none;min-height:48px;padding:0 12px;font-weight:600!important;text-decoration:underline;text-underline-offset:4px}
+.lnums{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;padding-top:14px}.lnums b{display:block;font:600 36px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.lnums span{font-size:14px;color:var(--soft)}.lnums div:nth-child(3){text-align:right}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--ink);text-align:center;line-height:48px;font-weight:500;color:var(--soft)}.tabs b{font-weight:600;color:var(--ink);box-shadow:inset 0 -4px var(--ink)}
+.full{margin:0 -22px;width:calc(100% + 44px)}
+@media(prefers-reduced-motion:reduce){.sw::after{transition:none}}
+</style></head><body>
+<header><h1>The last screens</h1><p>Everything can be tapped. The drives, checks and answers here are pretend, except the list of codes, which is your Verna’s.</p>
+<div class="btns"><button id="night" aria-pressed="false">Night</button></div></header>
+<div class="row">
+<figure><div class="ph"><div class="bar"><h2>Before your first drive</h2></div><p class="lead">Two permissions make Cardiag useful on the road. You can say no to either and still record.</p>
+<ul class="steps" id="perm"><li class="now"><i></i><div><b>Microphone</b><small>Hears your taps while you record a drive, and your words after four taps. Other sound is thrown away at once.</small></div></li><li><i></i><div><b>Notifications</b><small>Shows that a drive is being recorded when the screen is off, with a button to mark a moment.</small></div></li><li><i></i><div><b>The board</b><small>When you plug it in, Android asks once. Tick “always” and the app will open by itself.</small></div></li></ul>
+<p class="lead" style="margin-top:18px">Cardiag never asks for your location and cannot use the internet.</p>
+<div class="end"><button class="sec" id="p2">Not now</button><button class="act" id="p1">Allow microphone</button></div></div>
+<figcaption><b>First-time setup</b>Each reason appears just before Android’s own question.</figcaption></figure>
+<figure><div class="ph"><div class="bar"><button class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Teach it your taps</h2></div><p class="big" id="th"></p><p class="lead" id="tp"></p>
+<canvas id="tc" style="width:100%;aspect-ratio:346/170" role="img" aria-label="Sound heard by the microphone, with each tap as a tall line"></canvas>
+<button class="pad" id="pad">Tap here, as if it were your dashboard</button>
+<div class="end"><button class="act" id="tb">Start again</button></div></div>
+<figcaption><b>Teach your taps</b>On the phone you would tap the real dashboard or window. Here, tap the box: quickly and evenly, then stop.</figcaption></figure>
+<figure><div class="ph"><div class="bar"><button class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Parked safety check</h2></div><p class="lead" style="margin:0 0 14px">Before asking your car anything on the road, Cardiag makes sure it can do so cleanly. It only reads.</p>
+<ul class="steps" id="cs"></ul><canvas id="cc" style="width:100%;aspect-ratio:346/190;margin-top:16px" role="img" aria-label="Questions drawn downwards and answers upwards"></canvas><p id="cm" style="margin-top:10px;min-height:50px;line-height:1.45"></p>
+<div class="end"><button class="act" id="cb"></button></div></div>
+<figcaption><b>Parked safety check</b>Every question is a short line down, every answer a line up. A gap is easy to see.<div class="chips"><button id="cf" aria-pressed="false">Show a failed check</button></div></figcaption></figure>
+<figure><div class="ph"><div class="bar"><button class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Look closely at</h2></div><p class="lead" style="margin:0 0 14px">Your next recording samples these values as often as the car allows, and the rest less often.</p>
+<div class="list" id="al"></div><p class="lead" id="an" style="margin:14px 0 0"></p>
+<div class="end"><button class="act" id="ab"></button></div></div>
+<figcaption><b>Choose what to record closely</b>Choosing nothing records a bit of everything. Choosing fewer areas makes each one more detailed.</figcaption></figure>
+<figure><div class="ph"><div class="bar" style="min-height:52px"><span class="st"><i></i>Not recording</span></div>
+<canvas id="lc" class="full" style="aspect-ratio:390/500" role="img" aria-label="The engine moving, with its speed line in plain black"></canvas><div class="tabs"><b>Engine</b><span>Recorder</span></div>
+<div class="lnums"><div><b>1,073</b><span>messages a second</span></div><div><b>17</b><span>types</span></div><div><b>0</b><span>errors</span></div></div>
+<p style="margin-top:12px;line-height:1.5"><b style="font-weight:600">Listening only.</b><br><span class="soft">The parked check unlocks the rest.</span></p><div class="end"><button class="act" style="display:flex;align-items:center;justify-content:center;gap:12px"><i style="width:18px;height:18px;border-radius:50%;background:var(--red)"></i>Record</button></div></div>
+<figcaption><b>Live, listening only</b>What you get before the safety check. Nothing is guessed: load, pressure and temperature are absent, so the numbers show what is truly known.</figcaption></figure>
+<figure><div class="ph"><div class="bar"><h2>Cardiag</h2><span class="st" id="es"></span></div><canvas id="xc" class="full" style="aspect-ratio:390/338" role="img" aria-label="The engine, stopped"></canvas>
+<p class="big" id="eh" role="status"></p><p class="lead" id="ep"></p><div class="end" id="eb"></div></div>
+<figcaption><b>When something is wrong</b>What happened, what is safe, and what to do next.<div class="chips" id="ek"></div></figcaption></figure>
+<figure><div class="ph"><div class="bar"><button class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Settings</h2></div><ul class="list">
+<li><label class="set"><span><b>Listen for taps</b><small>Only while recording</small></span><input class="sw" type="checkbox" role="switch" checked></label></li>
+<li><button class="go"><span><b>Teach it your taps again</b><small>Learned today</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></li>
+<li><button class="go"><span><b>Parked safety check</b><small>Not done yet. The app only listens until then.</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></li>
+<li><button class="go"><span><b>Look closely at</b><small>A bit of everything</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></li></ul>
+<h3 style="margin-top:24px">Theme</h3><div class="seg" id="seg"><button aria-pressed="false">Phone</button><button aria-pressed="true">Paper</button><button aria-pressed="false">Night</button></div>
+<h3>Space on this phone</h3><p class="soft">4 drives use 37 MB. Nothing is deleted unless you delete it.</p></div>
+<figcaption><b>Settings</b>One short page, opened from Home.</figcaption></figure>
+<figure><div class="ph"><div class="bar"><button class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Past drives</h2><button class="txt" id="dx">Select</button></div><div id="dz" style="flex:1;display:flex;flex-direction:column"></div></div>
+<figcaption><b>No drives yet, and deleting one</b>A deleted drive can be brought back for 10 seconds.<div class="chips" id="dk"><button aria-pressed="true">No drives yet</button><button aria-pressed="false">Deleting</button></div></figcaption></figure>
+<figure><div class="ph"><div class="bar"><button class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Today, 8:12 am</h2></div><canvas id="wc" style="width:100%;height:130px" role="img" aria-label="Engine speed for the whole drive with three marks"></canvas>
+<ul class="list" style="margin-top:12px"><li class="mo me say"><span class="w"><i></i>06:15</span><div><p>“It jerked when I pressed the accelerator.”</p></div></li>
+<li class="mo me"><span class="w"><i></i>18:29</span><div><p id="wr">Writing down your words…</p><canvas id="wl" style="width:220px;height:26px;margin-top:6px" aria-hidden="true"></canvas></div></li>
+<li class="mo me"><span class="w"><i></i>33:02</span><div><p>The words weren’t clear.</p><small>Play them back, or type what you said.</small></div></li></ul></div>
+<figcaption><b>While your words are written down</b>This happens after the drive. If speech can’t be understood, the app says so instead of guessing.</figcaption></figure>
+<figure><div class="ph"><div class="bar"><button class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>49 codes answered</h2></div><p class="lead" style="margin:0 0 12px">Longer bars are longer answers.</p><ul class="list codes" id="kl" tabindex="0" aria-label="Codes that answered"></ul></div>
+<figcaption><b>Codes that answered</b>The same scan as a list, easy to tap. Real results from 12 December.</figcaption></figure>
+</div><script>
+const $=i=>document.getElementById(i),TAU=Math.PI*2,DPR=Math.max(2,devicePixelRatio||1),still=matchMedia('(prefers-reduced-motion: reduce)').matches;let c,crank=.1;
+const L=(a,b,k)=>a+(b-a)*k,C=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),S=k=>{k=C(k);return k*k*(3-2*k)};
+const DAY={paper:'#ece7db',ink:'#14181a',soft:'#48483f',rule:'#b8b2a2',metal:'#cfc9b9',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',pr:[236,231,219],ir:[20,24,26],rr:[217,56,30]},
+ NIGHT={paper:'#121617',ink:'#dfe2d8',soft:'#a3aba6',rule:'#363d3e',metal:'#283032',red:'#f0553a',air:'#7fa9c2',rgb:'240,85,58',pr:[18,22,23],ir:[223,226,216],rr:[240,85,58]};let P=DAY;
+const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(L(v,b[i],C(k))))})`,heat=e=>S((e-.38)/.5); // 0 at an easy cruise, 1 at full effort
+// ---- engine geometry
+const CX=[66,142,218,294],ORD=[0,2,3,1],AX=296,R=29,ROD=118,HEAD=124,BW=29,YE=30,YI=78,XV=355,WALL=108;
+const fire=i=>((crank/2-ORD.indexOf(i)/4)%1+1)%1; // 0 ignition, .25 exhaust, .5 intake, .75 compression
+const lift=(f,a)=>f>a&&f<a+.25?Math.sin((f-a)*4*Math.PI):0;
+const IN=i=>[[-8,YI],[CX[i]-14,YI],[CX[i]-14,HEAD-6]],OUT=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[-8,YE]],EG=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[XV,YE],[XV,YI],[CX[(i+2)%4]-14,YI],[CX[(i+2)%4]-14,HEAD-6]];
+const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),0);
+const PATH={0:CX.map((_,i)=>IN(i)),1:CX.map((_,i)=>OUT(i)),2:CX.map((_,i)=>EG(i))},LEN={};for(const k in PATH)LEN[k]=PATH[k].map(len);
+const at=(p,d)=>{for(let i=1;i<p.length;i++){const s=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(d<=s||i==p.length-1){const q=C(d/s);return[L(p[i-1][0],p[i][0],q),L(p[i-1][1],p[i][1],q)]}d-=s}};
+const parts=Array.from({length:190},(_,n)=>({leg:n%2,cyl:n%4,d:Math.random()*200,j:Math.random()*2-1,j2:Math.random()*2-1,v:.8+Math.random()*.4}));
+const gas=CX.map(()=>Array.from({length:22},()=>[Math.random()*2-1,Math.random()]));
+function step(s,dt){const v=s.rpm<40?0:40+s.rpm/2600*150;for(const p of parts){const l=LEN[p.leg][p.cyl];
+  if(p.leg&&p.d<=0){if(lift(fire(p.cyl),.25)<.2)continue} const end=p.leg==1?l:l-4;
+  p.d+=v*p.v*dt;if(p.d>=end){if(p.leg!=1){const dest=p.leg==2?(p.cyl+2)%4:p.cyl;if(lift(fire(dest),.5)<.15){p.d=end;continue}p.leg=Math.random()<s.egr*.75?2:1;p.cyl=dest;p.d=-Math.random()*12}else{p.leg=0;p.cyl=Math.random()*4|0;p.d=0}}}}
+const line=(...p)=>{c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
+function tubes(w,col,set){c.strokeStyle=col;c.lineWidth=w;c.lineJoin='round';c.lineCap='butt';
+ if(set){line([-10,YE],[XV,YE],[XV,YI]);CX.forEach(x=>line([x+14,YE],[x+14,HEAD]))}else{line([-10,YI],[XV,YI],[XV,YE+20]);CX.forEach(x=>line([x-14,YI],[x-14,HEAD]))}}
+function dots(want){for(const p of parts){if(p.d<0||p.leg==0!=want&&p.leg!=2)continue;const a=at(PATH[p.leg][p.cyl],p.d),low=a[1]>YE+12;if(p.leg==2&&low!=want)continue;
+  if(p.leg==2&&!want&&a[1]>YE+12)continue;c.fillStyle=p.leg==2?P.red:p.leg?P.ink:P.air;c.beginPath();c.arc(a[0]+p.j*4.6,a[1]+p.j2*4.6,1.45,0,TAU);c.fill()}}
+function engine(s){const on=s.rpm>40;c.lineCap='butt';
+ // exhaust manifold behind, intake in front
+ const hot=heat(s.eff),warm=mix(P.pr,P.rr,hot*.42);tubes(17,P.ink,1);tubes(14.4,warm,1);if(on)dots(false);tubes(17,P.ink,0);tubes(14.4,P.paper,0);
+ c.fillStyle=P.paper;c.fillRect(XV-7.2,YE+4,14.4,YI-YE-4);c.fillStyle=warm;c.fillRect(XV-7.2,YE+4,14.4,20);c.strokeStyle=P.ink;c.lineWidth=1.3;line([XV-7.9,YE+8],[XV-7.9,YI-8]);line([XV+7.9,YE],[XV+7.9,YI]);if(on)dots(true);
+ // EGR valve: flat plate closed, upright open
+ const q=C(s.egr/.5)*Math.PI/2,vy=54;c.strokeStyle=P.red;c.lineWidth=3;line([XV-7*Math.cos(q),vy-7*Math.sin(q)],[XV+7*Math.cos(q),vy+7*Math.sin(q)]);c.fillStyle=P.ink;c.beginPath();c.arc(XV,vy,2,0,TAU);c.fill();
+ // crankshaft, seen from the side
+ c.lineWidth=1.3;c.strokeStyle=P.ink;c.fillStyle=P.metal;const box=(x,y,w,h)=>{c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h)};
+ box(16,AX-6,27,12);CX.slice(0,3).forEach(x=>box(x+23,AX-6,30,12));box(CX[3]+23,AX-6,26,12);box(CX[3]+49,AX-20,9,40);
+ CX.forEach((x,i)=>{const f=fire(i),th=f*2*TAU,cs=Math.cos(th),sn=Math.sin(th),jy=AX-R*cs,py=jy-Math.sqrt(ROD*ROD-R*R*sn*sn),cr=py-16;
+  // cylinder walls with section hatching
+  c.save();c.beginPath();c.rect(x-BW-7,HEAD,7,WALL);c.rect(x+BW,HEAD,7,WALL);c.clip();c.strokeStyle=P.soft;c.lineWidth=.7;for(let y=HEAD-10;y<HEAD+WALL+6;y+=5){line([x-BW-7,y+7],[x-BW,y]);line([x+BW,y+7],[x+BW+7,y])}c.restore();
+  c.strokeStyle=P.ink;c.lineWidth=1.3;c.strokeRect(x-BW-7,HEAD,7,WALL);c.strokeRect(x+BW,HEAD,7,WALL);
+  // gas: same dots squeezed by the piston, so compression is visible
+  const h=cr-HEAD,burn=f<.25&&on?Math.exp(-f*(12-6*hot))*(.3+.7*s.eff):0;c.fillStyle=`rgba(${P.rgb},${burn})`;c.fillRect(x-BW,HEAD,BW*2,h);
+  if(on){const fill=f<.5?1:f<.75?(f-.5)*4:1,gone=f>.25&&f<.5?(f-.25)*4:0;c.fillStyle=f<.25?(burn>.4?P.paper:P.red):f<.5?P.ink:P.air;gas[i].forEach(([a,b],n)=>{const u=n/22;if(u>fill||u<gone)return;c.beginPath();c.arc(x+a*(BW-4),HEAD+2+b*(h-4),1.4,0,TAU);c.fill()})}
+  // rod, webs, pin
+  c.fillStyle=P.paper;c.strokeStyle=P.ink;c.lineWidth=1.3;c.beginPath();c.moveTo(x-4,py);c.lineTo(x-6,jy);c.lineTo(x+6,jy);c.lineTo(x+4,py);c.closePath();c.fill();c.stroke();
+  c.fillStyle=P.metal;[-1,1].forEach(d=>{const a=jy-8*Math.sign(cs||1)*Math.abs(cs)-4*Math.abs(sn),b=AX+32*cs+6*Math.abs(sn);box(x+d*19-4,Math.min(a,b,AX-8),8,Math.max(Math.abs(a-b),16))});
+  box(x-15,jy-6,30,12);
+  // piston with rings
+  c.fillStyle=P.ink;c.beginPath();c.roundRect(x-BW+1.2,cr,BW*2-2.4,35,[1,1,3,3]);c.fill();c.fillStyle=P.paper;c.fillStyle=mix(P.ir,P.rr,hot);c.fillRect(x-BW+1.2,cr,BW*2-2.4,5);c.fillStyle=P.paper;[5,9.5,14].forEach(d=>c.fillRect(x-BW+1.2,cr+d,BW*2-2.4,1.3));c.beginPath();c.arc(x,py+6,4.6,0,TAU);c.fill();
+  // head, valves, injector
+  c.strokeStyle=P.ink;c.lineWidth=1.6;line([x-BW-7,HEAD],[x-22,HEAD]);line([x-6,HEAD],[x+6,HEAD]);line([x+22,HEAD],[x+BW+7,HEAD]);
+  [[-14,.5],[14,.25]].forEach(([d,a])=>{const l=on?lift(f,a)*7:0;c.strokeStyle=P.ink;c.lineWidth=1.5;line([x+d,HEAD-20+l],[x+d,HEAD+l]);c.fillStyle=P.ink;c.beginPath();c.moveTo(x+d-8,HEAD+2+l);c.lineTo(x+d+8,HEAD+2+l);c.lineTo(x+d+2,HEAD-3+l);c.lineTo(x+d-2,HEAD-3+l);c.fill()});
+  c.fillStyle=burn>.15?P.red:P.ink;c.fillRect(x-1.6,HEAD-17,3.2,20)});
+ if(!on)return;c.font='500 13px Barlow,"Avenir Next",sans-serif';c.textBaseline='alphabetic';c.fillStyle=P.ink;c.textAlign='left';c.fillText('Exhaust out',18,15);c.fillText('Air in',18,YI-14);if(s.listen){c.textAlign='left';return}c.textAlign='right';c.fillText(`EGR ${Math.round(s.egr*100)} % open`,372,15);c.textAlign='left'}
+
+const ctx=(id,w,h)=>{const v=$(id);v.width=w*DPR;v.height=h*DPR;const x=v.getContext('2d');x.scale(DPR,DPR);return x},FT='500 14px Barlow,"Avenir Next",sans-serif';
+const seg=(g,x,y,X,Y,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()};
+// ---- permissions
+let ps=0;const PT=['Allow microphone','Allow notifications','Finish'];function perm(){[...$('perm').children].forEach((l,i)=>l.className=i<ps?'ok':i==ps?'now':'');$('p1').textContent=PT[Math.min(ps,2)];$('p2').hidden=ps>1}$('p1').onclick=()=>{ps=ps>1?0:ps+1;perm()};$('p2').onclick=()=>{const l=$('perm').children[ps];ps++;perm();l.className=''};
+// ---- taps: exactly three, then exactly four, quiet before and after
+const tc=ctx('tc',346,170);let want=3,hits=[],tt=0,wait=0,tdone=false;const say=(a,b)=>{$('th').textContent=a;$('tp').textContent=b};
+function treset(){want=3;hits=[];tdone=false;$('tb').textContent='Start again';say('Tap three times.','Three taps mark a moment.')}
+$('pad').onpointerdown=()=>tap();$('pad').onkeydown=e=>{if((e.key=='Enter'||e.key==' ')&&!e.repeat){e.preventDefault();tap()}};
+function tap(){if(tdone)return;if(!wait)hits=[];hits.push(tt);clearTimeout(wait);wait=setTimeout(()=>{wait=0;const n=hits.length;if(n!=want)say(`I heard ${n}. Tap ${want==3?'three':'four'} times.`,'Quick and even, then stop.');else if(want==3){want=4;say('Good. Now tap four times.','Four taps mark a moment and record what you say next.')}else{tdone=true;$('tb').textContent='Done';say('Learned.','Three taps to mark. Four taps to mark and speak.')}},900);if(still)taps()}
+$('tb').onclick=treset;
+function taps(){const g=tc;g.fillStyle=P.paper;g.fillRect(0,0,346,170);seg(g,0,120,346,120,1,P.rule);g.strokeStyle=P.ink;g.lineWidth=1.1;g.beginPath();for(let x=0;x<330;x+=2.5){const t=tt-(330-x)/90,a=2+Math.abs(Math.sin(t*31)*Math.sin(t*7.3))*5;let h=a;for(const k of hits)if(t>=k&&t<k+.16)h=Math.max(h,86*Math.exp(-(t-k)*22));g.moveTo(x,120-h);g.lineTo(x,120+h*.4)}g.stroke();g.font='600 15px Barlow,"Avenir Next",sans-serif';g.textAlign='center';g.fillStyle=P.ink;hits.forEach((k,i)=>{const x=330-(tt-k)*90;if(x>6)g.fillText(i+1,x,22)});g.textAlign='left';seg(g,330,4,330,166,1.5,P.red)}
+// ---- parked check
+const cc=ctx('cc',346,190);let cst=0,cn=0,fail=false,cr=false;const MISS=[17,18,19,20,21,22,23,24,25,26];
+const CL=[['One question, engine off','Ignition on, engine not started'],['Two minutes of questions, idling','Start the engine and stay parked']];
+function chk(){$('cs').innerHTML=CL.map((l,i)=>`<li class="${cst>i*2+1&&!(i&&cst==5)?'ok':cst>=i*2?'now':''}"><i></i><div><b>${l[0]}</b><small>${l[1]}</small></div></li>`).join('');const bad=cst==5;
+ $('cm').innerHTML=bad?'<b style="font-weight:600">Not passed.</b> The car stopped answering for a while. Nothing was harmed. The app will keep to listening until this passes.':cst==4?'<b style="font-weight:600">Passed.</b> 120 questions, 120 answers. Full live data is on.':cst==3?`${cn} questions, ${cn} answers`:cst==2?'The car answered. Now start the engine.':cst==1?'Asking…':'Park somewhere safe, with the handbrake on.';
+ $('cb').textContent=['Ask one question','Asking…','The engine is running','Stop the check','Open live view','Try again'][cst]}
+$('cb').onclick=()=>{if(cst==0){cst=1;cn=0;setTimeout(()=>{if(cst==1){cst=2;cn=1;chk();cdraw()}},900)}else if(cst==2){cst=3;cn=0;if(still){cn=120;cst=fail?5:4}}else if(cst!=1){cst=0;cn=0}chk();cdraw()};
+$('cf').onclick=()=>{fail=!fail;$('cf').setAttribute('aria-pressed',fail);if(cst>2){cst=2;cn=1;$('cb').click()}};
+function cdraw(){const g=cc;g.fillStyle=P.paper;g.fillRect(0,0,346,190);g.font=FT;g.fillStyle=P.ink;g.fillText('Answers',0,14);g.fillText('Questions',0,186);seg(g,0,122,346,122,1,P.ink);const n=cst>2?120:1,st=346/120;for(let i=0;i<cn;i++){const x=n==1?173:2+i*st;seg(g,x,124,x,150,1.3,P.soft);if(!(fail&&cst>2&&MISS.includes(i)))seg(g,x,120,x,120-(54+Math.sin(i*1.7)*12+Math.sin(i*.4)*10),n==1?3:1.6,P.ink)}if(fail&&cn>26&&cst>2){const x=2+17*st;g.strokeStyle=P.red;g.lineWidth=2;g.strokeRect(x-2,44,10*st,112);}if(cst==3)seg(g,2+cn*st,30,2+cn*st,158,1.5,P.red)}
+// ---- areas
+const AR=[['Air and EGR','Air flow, EGR command, intake temperature, load'],['Fuel','Rail pressure, load, pedal'],['Warm-up and cooling','Coolant and intake temperature, speed'],['Electrical','Battery voltage'],['Unknown data','Codes whose meaning isn’t known yet, kept for later']];
+AR.forEach((a,i)=>$('al').insertAdjacentHTML('beforeend',`<label class="ar" style="border-bottom:1px solid var(--rule)"><input type="checkbox"${i?'':' checked'}><span><b>${a[0]}</b><small>${a[1]}</small></span></label>`));
+function area(){const n=document.querySelectorAll('.ar input:checked').length;$('an').textContent=n==0?'Nothing chosen, so the app records a bit of everything.':n==1?'Engine speed is always included. The live screen will show the rate the car really manages.':`${n} areas share the time, so each gets less detail.`;$('ab').textContent=n?'Use for the next recording':'Record a bit of everything'}$('al').onchange=area;$('ab').onclick=()=>{$('ab').textContent='Saved';setTimeout(area,1400)};
+// ---- live, listening only
+const lc=ctx('lc',390,500);let lt=0;const spd=t=>1650+Math.sin(t*.42)*420+Math.sin(t*1.1)*90;
+function live(){c=lc;c.fillStyle=P.paper;c.fillRect(0,0,390,500);engine({rpm:spd(lt),eff:.3,egr:0,listen:1});c.font='500 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=P.ink;c.fillText('Engine speed',18,364);seg(c,18,495,370,495,1,P.rule);c.strokeStyle=P.ink;c.lineWidth=2.2;c.lineJoin='round';c.beginPath();let y;for(let x=370;x>=18;x-=2){const v=495-spd(lt-(370-x)/62)/2700*113;if(x==370)y=v;c.lineTo(x,v)}c.stroke();seg(c,370,376,370,500,1.5,P.red);c.fillStyle=P.red;c.beginPath();c.moveTo(370,y);c.lineTo(381,y-6);c.lineTo(381,y+6);c.fill()}
+// ---- problems
+const xc=ctx('xc',390,338),ER=[['Cable out','Recording paused','The cable came out.','Your drive is safe. Plug it back in within a minute and the same recording carries on.','End the drive now'],['Car silent','Connected','The car has gone quiet.','This is normal when the ignition is off. Switch it on and the engine will wake.',''],['Wrong board','Not connected','This isn’t a Cardiag board.','Something else is plugged in, or the board needs newer software. Nothing was sent to it.','How to update the board'],['Stopped asking','Recording','The car stopped answering.','The app has gone back to listening for the rest of this drive. Your recording carries on without load and temperature.','Open live view'],['Phone nearly full','Recording','Less than 500 MB left.','The app still saves your marks, words and readings, but no longer every message from the car.','Choose drives to delete']];let er=0;
+ER.forEach((e,i)=>{const b=document.createElement('button');b.textContent=e[0];b.onclick=()=>{er=i;err()};$('ek').append(b)});
+function err(){const e=ER[er],r=e[1]=='Recording';$('es').innerHTML=`<i${r?' style="background:var(--red);border-color:var(--red)"':''}></i>${e[1]}`;$('eh').textContent=e[2];$('ep').textContent=e[3];$('eb').innerHTML=e[4]?`<button class="act">${e[4]}</button>`:'';[...$('ek').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==er));xdraw()}
+function xdraw(){c=xc;c.fillStyle=P.paper;c.fillRect(0,0,390,338);engine(er>2?{rpm:1700,eff:.3,egr:0,listen:1}:{rpm:0,eff:0,egr:0})}
+// ---- settings
+[...$('seg').children].forEach((b,i)=>b.onclick=()=>{[...$('seg').children].forEach(x=>x.setAttribute('aria-pressed',x==b));theme(i==2)});
+// ---- drives
+let dm=0,del=false,ut;const mini=(id,s)=>{const g=ctx(id,346,56);g.clearRect(0,0,346,56);seg(g,0,55,346,55,1,P.rule);g.strokeStyle=P.ink;g.lineWidth=1.8;g.lineJoin='round';g.beginPath();for(let x=1;x<346;x+=1.5)g.lineTo(x,38-Math.max(-12,Math.sin(x*.045+s)*14+Math.sin(x*.11+s)*5)-Math.sin(x*.6+s)*.8);g.stroke()};
+function drv(){const z=$('dz');$('dx').hidden=!dm;$('dx').textContent=dm?'Cancel':'Select';if(!dm){z.innerHTML='<canvas id="e0" style="width:100%;aspect-ratio:346/150;margin:60px 0 24px" aria-hidden="true"></canvas><p class="big">Your drives will draw themselves here.</p><p class="lead">Plug in the board, press Record and go for a drive.</p><div class="end"><button class="act">Watch a demo drive</button></div>';const g=ctx('e0',346,150);for(let i=0;i<4;i++)seg(g,0,30+i*36,346,30+i*36,1,P.rule);seg(g,330,6,330,146,1.5,P.red);g.fillStyle=P.red;g.beginPath();g.moveTo(330,138);g.lineTo(341,132);g.lineTo(341,144);g.fill();return}
+ const D=[['Yesterday, 6:40 pm','31 min','Slow traffic',1],['Tue 15 Dec, 7:05 am','74 min','Highway, steady',2.4],['Sun 13 Dec, 11:20 am','18 min','Short errand, cold start',4]].filter((d,i)=>!del||i!=1);
+ z.innerHTML='<ul class="list sel">'+D.map((d,i)=>`<li><div class="dr"><span class="t"><span class="ck" style="${!del&&i==1?'background:var(--ink);box-shadow:inset 0 0 0 3px var(--paper)':''}"></span><span>${d[0]}</span><span>${d[1]}</span></span><canvas id="m${i}"></canvas><span class="k"><span>${d[2]}</span></span></div></li>`).join('')+'</ul><div class="end">'+(del?'<div class="snack" role="status"><span>1 drive deleted</span><button id="un">Undo</button></div>':'<button class="sec" id="rm">Delete</button><button class="act">Share 1 drive</button>')+'</div>';D.forEach((d,i)=>mini('m'+i,d[3]));
+ if(del)$('un').onclick=()=>{clearTimeout(ut);del=false;drv()};else $('rm').onclick=()=>{del=true;drv();clearTimeout(ut);ut=setTimeout(()=>{del=false;drv()},10000)}}
+[...$('dk').children].forEach((b,i)=>b.onclick=()=>{dm=i;del=false;clearTimeout(ut);[...$('dk').children].forEach((x,j)=>x.setAttribute('aria-pressed',j==i));drv()});$('dx').onclick=()=>$('dk').children[0].click();
+// ---- words being written
+const wl=ctx('wl',220,26);let wt=0;function words(){const g=wl,k=(wt*.16)%1;g.clearRect(0,0,220,26);for(let i=0;i<55;i++){const h=2+Math.abs(Math.sin(i*1.3)*Math.sin(i*.31))*10;seg(g,i*4+1,13-h,i*4+1,13+h,i/55<k?2.2:1.1,i/55<k?P.ink:P.soft)}}
+function whole(){const g=ctx('wc',346,130);seg(g,0,129,346,129,1,P.rule);g.strokeStyle=P.ink;g.lineWidth=2.4;g.lineJoin='round';g.beginPath();for(let x=1;x<346;x+=1.5)g.lineTo(x,82-Math.sin(x*.03)*22-Math.sin(x*.08+1)*10-Math.sin(x*.5)*1.6);g.stroke();[.149,.44,.787].forEach((p,i)=>{const x=p*346;seg(g,x,2,x,129,i==1?2.4:1,P.ink);g.fillStyle=P.ink;const s=i==1?14:9;g.fillRect(x-s,1,s,s)})}
+// ---- codes
+const FD=[["2101",40],["2102",41],["2103",75],["2104",38],["2105",38],["2106",38],["2107",38],["2108",114],["2109",6],["210A",6],["210B",6],["210C",50],["210E",37],["210F",3],["2110",6],["2111",4],["2112",4],["2113",3],["2114",3],["2115",4],["2116",4],["2117",4],["2118",4],["2119",4],["211A",4],["211B",4],["211C",3],["211D",4],["211E",4],["2121",3],["2122",20],["2125",6],["2126",33],["2127",45],["219F",88],["21F1",44],["21FA",66],["1A81",60],["1A8B",6],["1A8C",57],["1A8D",32],["1A8E",18],["1A8F",205],["1A90",19],["1A91",18],["1A92",14],["1A93",18],["1A98",12],["1A99",6]];$('kl').innerHTML=FD.map(([q,b])=>`<li><b>${q.slice(0,2)} ${q.slice(2)}</b><em style="width:${Math.sqrt(b/205)*100}%"></em><small style="text-align:right">${q=='1A90'?'Car’s ID, private':b+' bytes'}</small></li>`).join('');
+// ---- all
+function all(){taps();cdraw();live();xdraw();drv();whole();words()}
+function theme(n){document.body.classList.toggle('night',n);P=n?NIGHT:DAY;$('night').setAttribute('aria-pressed',n);[...$('seg').children].forEach((x,i)=>x.setAttribute('aria-pressed',i==(n?2:1)));all()}
+$('night').onclick=()=>theme(!document.body.classList.contains('night'));
+const vis=new Set(),io=new IntersectionObserver(e=>e.forEach(x=>x.isIntersecting?vis.add(x.target.id):vis.delete(x.target.id)));['tc','lc','xc','wl'].forEach(i=>io.observe($(i)));
+let last=0;function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;tt+=dt;if(!still){if(vis.has('tc'))taps();if(vis.has('lc')||vis.has('xc')){lt+=dt;const s={rpm:spd(lt),eff:.3,egr:0};crank+=dt*s.rpm/60/22;step(s,dt)}if(vis.has('lc'))live();if(vis.has('xc')&&er>2)xdraw();if(vis.has('wl')){wt+=dt;words()}}
+ if(cst==3){const k=cn;cr=(cr||0)+dt*22;if(cr>=1){cn=Math.min(120,cn+(cr|0));cr%=1}if(cn!=k){if(fail&&cn>=44)cst=5;else if(cn==120)cst=4;if(cst!=3)chk();else $('cm').textContent=`${cn} questions, ${fail?cn-MISS.filter(m=>m<cn).length:cn} answers`;cdraw()}}requestAnimationFrame(loop)}
+perm();treset();chk();area();err();document.fonts.ready.then(()=>{for(let i=0;i<200;i++){crank+=.02;step({rpm:1600,eff:.3,egr:0},.016)}all();requestAnimationFrame(loop)});
+</script></body></html>

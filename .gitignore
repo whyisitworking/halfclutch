@@ -1,0 +1,15 @@
+# The car's VIN and raw traffic never enter git
+captures/
+docs/reports/
+
+build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+firmware/host-build/
+firmware/build-*/
+__pycache__/
+.DS_Store
+.omc/
+.superpowers/

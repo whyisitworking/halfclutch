@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardiag live screen: record button</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+::selection{background:#c92f16;color:#fff}
+body{background:#bab6ab;color:#14181a;font:400 17px/1.5 Barlow,"Avenir Next",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:36px 24px 60px;display:grid;grid-template-columns:390px minmax(0,1fr);gap:56px;align-items:start}
+h1{font:600 clamp(32px,4.4vw,48px)/1.04 "Barlow Condensed","Avenir Next Condensed",sans-serif;text-wrap:balance}
+h2{font:600 24px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin:30px 0 10px}
+.side p{max-width:54ch;margin-top:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns button{font:600 16px Barlow,"Avenir Next",sans-serif;min-height:44px;padding:0 15px;border:1px solid #666c65;border-radius:4px;background:none;color:inherit;cursor:pointer}
+.btns button:hover{border-color:#14181a}.btns button[aria-pressed=true]{background:#14181a;color:#fff;border-color:#14181a}
+:focus-visible{outline:3px solid #c92f16;outline-offset:2px}
+.ph{--paper:#ece7db;--ink:#14181a;--soft:#48483f;--red:#d9381e;width:100%;max-width:390px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:15px;font-variant-numeric:tabular-nums}
+.ph.night{--paper:#121617;--ink:#dfe2d8;--soft:#a3aba6;--red:#f0553a}
+.top{display:flex;justify-content:space-between;align-items:center;padding:22px 22px 8px;font-weight:500}
+.rec{display:flex;align-items:center;gap:8px}.rec i{width:10px;height:10px;border:1.5px solid var(--ink)}.on .rec i{background:var(--red);border-color:var(--red)}
+.pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.pages::-webkit-scrollbar{display:none}
+canvas{display:block;flex:0 0 100%;width:100%;aspect-ratio:390/500;scroll-snap-align:start;scroll-snap-stop:always}
+.tabs{display:grid;grid-template-columns:1fr 1fr;margin:0 22px;position:relative;border-bottom:1px solid var(--ink)}
+.tabs button{min-height:48px;border:0;background:none;color:var(--soft);font:500 16px Barlow,"Avenir Next",sans-serif;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:600}
+.tabs i{position:absolute;left:0;bottom:-1px;width:50%;height:4px;background:var(--ink)}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);margin:0 22px;padding-top:14px}
+.nums div:nth-child(2){text-align:center}.nums div:nth-child(3){text-align:right}
+.nums b{display:block;font:600 36px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.nums span{font-size:14px;color:var(--soft)}
+.note{margin:12px 22px 14px;min-height:46px;line-height:1.5}.note b{font-weight:600;display:block}.note span{color:var(--soft)}
+.acts{display:flex;margin:0 16px 18px;height:72px}
+.acts button{height:72px;border-radius:4px;font:600 20px Barlow,"Avenir Next",sans-serif;cursor:pointer;white-space:nowrap}
+.acts button:active{opacity:.8}
+.mark{flex:1;border:0;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;gap:12px}
+.mark i{width:18px;height:18px;border-radius:50%;background:var(--red)}.on .mark i{display:none}
+.stop{width:0;padding:0;margin-left:0;border:0 solid var(--ink);background:none;overflow:hidden;visibility:hidden;display:grid;place-items:center;transition:width .28s cubic-bezier(.16,1,.3,1),margin-left .28s cubic-bezier(.16,1,.3,1)}
+.stop i{width:22px;height:22px;background:var(--ink)}
+.on .stop{width:72px;margin-left:10px;border-width:2px;visibility:visible}
+@media(prefers-reduced-motion:reduce){.stop{transition:none}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:16px 12px 40px;gap:28px}.ph{margin:0 auto}}
+.ph{position:relative}
+/* paper grain, light theme only */
+.ph::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;mix-blend-mode:multiply;opacity:.3;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .55' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .31 0 0 0 0 .22 0 0 0 .9 -.33'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23a)'/%3E%3C/svg%3E")}
+.ph.night::after,.night .ph::after{display:none}
+</style></head><body><main>
+<div class="ph" id="ph"><div class="top"><span class="rec"><i></i><span id="st">Not recording</span></span><span id="clk"></span></div>
+<div class="pages" id="pages"><canvas id="c0" role="img" aria-label="A moving cutaway of a four-cylinder engine. Below it, one line traces engine speed and turns red as the engine works harder."></canvas><canvas id="c1" role="img" aria-label="A chart recorder with the engine line on top and one row for each of the car’s 17 message types."></canvas></div>
+<div class="tabs" role="tablist"><button role="tab" id="t0">Engine</button><button role="tab" id="t1">Recorder</button><i id="bar"></i></div>
+<div class="nums"><div><b id="n1"></b><span>rpm</span></div><div><b id="n2"></b><span>bar, fuel rail</span></div><div><b id="n3"></b><span>°C coolant</span></div></div>
+<p class="note"><b id="say"></b><span id="cnt"></span></p><div class="acts"><button class="mark" id="mark"><i></i><span id="ml">Record</span></button><button class="stop" id="stop" aria-label="Stop recording"><i></i></button></div></div>
+<div class="side"><h1>Record, mark, stop</h1>
+<p>The screen comes alive when you plug in, but nothing is saved until you press Record. The button then becomes “Something felt off”, with a stop button beside it.</p>
+<p>Recording changes only the buttons and the status at the top. Everything else stays live the whole time.</p>
+<h2>Jump to a moment</h2><div class="btns" id="nav"></div>
+<h2>Try the controls</h2><div class="btns"><button id="night" aria-pressed="false">Night</button><button id="hold">Pause</button></div>
+<p>Press Record on the phone, mark a moment, then stop.</p>
+<h2>Redder means harder work</h2>
+<p>The line rises with engine speed. It turns red and thickens as the engine works harder. The burn in the cylinders, the tops of the pistons and the exhaust pipe warm up with it. Compare “Cruising” with “Climbing a hill”.</p>
+<p>Message timing is measured from your car, shown six times slower. The engine is slowed too. Speeds, loads, temperatures and pressures are made up for this demo.</p></div>
+</main><script>
+const $=i=>document.getElementById(i),TAU=Math.PI*2,W=390,H=500,DPR=Math.max(2,devicePixelRatio||1);
+const CT=['c0','c1'].map(i=>{const v=$(i);v.width=W*DPR;v.height=H*DPR;const x=v.getContext('2d');x.scale(DPR,DPR);return x});let c=CT[0];
+const L=(a,b,k)=>a+(b-a)*k,C=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),S=k=>{k=C(k);return k*k*(3-2*k)};
+const DAY={paper:'#ece7db',ink:'#14181a',soft:'#48483f',rule:'#b8b2a2',metal:'#cfc9b9',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',pr:[236,231,219],ir:[20,24,26],rr:[217,56,30]},
+ NIGHT={paper:'#121617',ink:'#dfe2d8',soft:'#a3aba6',rule:'#363d3e',metal:'#283032',red:'#f0553a',air:'#7fa9c2',rgb:'240,85,58',pr:[18,22,23],ir:[223,226,216],rr:[240,85,58]};let P=DAY;
+const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(L(v,b[i],C(k))))})`,heat=e=>S((e-.38)/.5); // 0 at an easy cruise, 1 at full effort
+// message ids and measured periods (ms)
+const IDS=[['0A0',10],['0A1',10],['18F',10],['260',10],['2A0',10],['2C0',10],['316',10],['329',10],['545',10],['350',20],['4F0',20],['580',20],['5E4',100],['690',100],['5A0',1000],['5A1',1005],['5A2',1000]];
+// invented drive: t, rpm, effort, egr, coolant
+const K=[[0,0,0,0,24],[3.4,0,0,0,24],[5.2,1150,.3,.1,25],[8,800,.12,.45,31],[14,790,.12,.45,44],[17,2500,.85,.02,52],[20,1700,.5,.1,60],[24,1850,.35,.35,74],[35,1850,.35,.35,88],[38,2450,.95,0,89],[47,2300,.9,0,90],[52,790,.1,.45,89],[56,790,.1,.45,89]],END=56;
+const PH=[['Plugging in',0],['Idling',8],['Pulling away',14.5],['Cruising',22],['Fully warm',29.5],['Climbing a hill',38]];
+function sim(t){let i=K.findIndex(k=>k[0]>t);if(i<1)i=t<1?1:K.length-1;const a=K[i-1],b=K[i],e=S((t-a[0])/(b[0]-a[0])),v=a.map((x,j)=>L(x,b[j],e));return{t,rpm:v[1],eff:v[2],egr:v[3],temp:v[4],ph:PH.reduce((p,q,i)=>t>=q[1]?i:p,0)}}
+let T=8,crank=.1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,marks=[],last=0,rec=false,recT=0,saved='';const mmss=t=>`${String(t/60|0).padStart(2,'0')}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const PX=62,WARM=30; // paper speed, px per second; moment of full warmth
+// ---- engine geometry
+const CX=[66,142,218,294],ORD=[0,2,3,1],AX=296,R=29,ROD=118,HEAD=124,BW=29,YE=30,YI=78,XV=355,WALL=108;
+const fire=i=>((crank/2-ORD.indexOf(i)/4)%1+1)%1; // 0 ignition, .25 exhaust, .5 intake, .75 compression
+const lift=(f,a)=>f>a&&f<a+.25?Math.sin((f-a)*4*Math.PI):0;
+const IN=i=>[[-8,YI],[CX[i]-14,YI],[CX[i]-14,HEAD-6]],OUT=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[-8,YE]],EG=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[XV,YE],[XV,YI],[CX[(i+2)%4]-14,YI],[CX[(i+2)%4]-14,HEAD-6]];
+const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),0);
+const PATH={0:CX.map((_,i)=>IN(i)),1:CX.map((_,i)=>OUT(i)),2:CX.map((_,i)=>EG(i))},LEN={};for(const k in PATH)LEN[k]=PATH[k].map(len);
+const at=(p,d)=>{for(let i=1;i<p.length;i++){const s=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(d<=s||i==p.length-1){const q=C(d/s);return[L(p[i-1][0],p[i][0],q),L(p[i-1][1],p[i][1],q)]}d-=s}};
+const parts=Array.from({length:190},(_,n)=>({leg:n%2,cyl:n%4,d:Math.random()*200,j:Math.random()*2-1,j2:Math.random()*2-1,v:.8+Math.random()*.4}));
+const gas=CX.map(()=>Array.from({length:22},()=>[Math.random()*2-1,Math.random()]));
+function step(s,dt){const v=s.rpm<40?0:40+s.rpm/2600*150;for(const p of parts){const l=LEN[p.leg][p.cyl];
+  if(p.leg&&p.d<=0){if(lift(fire(p.cyl),.25)<.2)continue} const end=p.leg==1?l:l-4;
+  p.d+=v*p.v*dt;if(p.d>=end){if(p.leg!=1){const dest=p.leg==2?(p.cyl+2)%4:p.cyl;if(lift(fire(dest),.5)<.15){p.d=end;continue}p.leg=Math.random()<s.egr*.75?2:1;p.cyl=dest;p.d=-Math.random()*12}else{p.leg=0;p.cyl=Math.random()*4|0;p.d=0}}}}
+const line=(...p)=>{c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
+function tubes(w,col,set){c.strokeStyle=col;c.lineWidth=w;c.lineJoin='round';c.lineCap='butt';
+ if(set){line([-10,YE],[XV,YE],[XV,YI]);CX.forEach(x=>line([x+14,YE],[x+14,HEAD]))}else{line([-10,YI],[XV,YI],[XV,YE+20]);CX.forEach(x=>line([x-14,YI],[x-14,HEAD]))}}
+function dots(want){for(const p of parts){if(p.d<0||p.leg==0!=want&&p.leg!=2)continue;const a=at(PATH[p.leg][p.cyl],p.d),low=a[1]>YE+12;if(p.leg==2&&low!=want)continue;
+  if(p.leg==2&&!want&&a[1]>YE+12)continue;c.fillStyle=p.leg==2?P.red:p.leg?P.ink:P.air;c.beginPath();c.arc(a[0]+p.j*4.6,a[1]+p.j2*4.6,1.45,0,TAU);c.fill()}}
+function engine(s){const on=s.rpm>40;c.lineCap='butt';
+ // exhaust manifold behind, intake in front
+ const hot=heat(s.eff),warm=mix(P.pr,P.rr,hot*.42);tubes(17,P.ink,1);tubes(14.4,warm,1);if(on)dots(false);tubes(17,P.ink,0);tubes(14.4,P.paper,0);
+ c.fillStyle=P.paper;c.fillRect(XV-7.2,YE+4,14.4,YI-YE-4);c.fillStyle=warm;c.fillRect(XV-7.2,YE+4,14.4,20);c.strokeStyle=P.ink;c.lineWidth=1.3;line([XV-7.9,YE+8],[XV-7.9,YI-8]);line([XV+7.9,YE],[XV+7.9,YI]);if(on)dots(true);
+ // EGR valve: flat plate closed, upright open
+ const q=C(s.egr/.5)*Math.PI/2,vy=54;c.strokeStyle=P.red;c.lineWidth=3;line([XV-7*Math.cos(q),vy-7*Math.sin(q)],[XV+7*Math.cos(q),vy+7*Math.sin(q)]);c.fillStyle=P.ink;c.beginPath();c.arc(XV,vy,2,0,TAU);c.fill();
+ // crankshaft, seen from the side
+ c.lineWidth=1.3;c.strokeStyle=P.ink;c.fillStyle=P.metal;const box=(x,y,w,h)=>{c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h)};
+ box(16,AX-6,27,12);CX.slice(0,3).forEach(x=>box(x+23,AX-6,30,12));box(CX[3]+23,AX-6,26,12);box(CX[3]+49,AX-20,9,40);
+ CX.forEach((x,i)=>{const f=fire(i),th=f*2*TAU,cs=Math.cos(th),sn=Math.sin(th),jy=AX-R*cs,py=jy-Math.sqrt(ROD*ROD-R*R*sn*sn),cr=py-16;
+  // cylinder walls with section hatching
+  c.save();c.beginPath();c.rect(x-BW-7,HEAD,7,WALL);c.rect(x+BW,HEAD,7,WALL);c.clip();c.strokeStyle=P.soft;c.lineWidth=.7;for(let y=HEAD-10;y<HEAD+WALL+6;y+=5){line([x-BW-7,y+7],[x-BW,y]);line([x+BW,y+7],[x+BW+7,y])}c.restore();
+  c.strokeStyle=P.ink;c.lineWidth=1.3;c.strokeRect(x-BW-7,HEAD,7,WALL);c.strokeRect(x+BW,HEAD,7,WALL);
+  // gas: same dots squeezed by the piston, so compression is visible
+  const h=cr-HEAD,burn=f<.25&&on?Math.exp(-f*(12-6*hot))*(.3+.7*s.eff):0;c.fillStyle=`rgba(${P.rgb},${burn})`;c.fillRect(x-BW,HEAD,BW*2,h);
+  if(on){const fill=f<.5?1:f<.75?(f-.5)*4:1,gone=f>.25&&f<.5?(f-.25)*4:0;c.fillStyle=f<.25?(burn>.4?P.paper:P.red):f<.5?P.ink:P.air;gas[i].forEach(([a,b],n)=>{const u=n/22;if(u>fill||u<gone)return;c.beginPath();c.arc(x+a*(BW-4),HEAD+2+b*(h-4),1.4,0,TAU);c.fill()})}
+  // rod, webs, pin
+  c.fillStyle=P.paper;c.strokeStyle=P.ink;c.lineWidth=1.3;c.beginPath();c.moveTo(x-4,py);c.lineTo(x-6,jy);c.lineTo(x+6,jy);c.lineTo(x+4,py);c.closePath();c.fill();c.stroke();
+  c.fillStyle=P.metal;[-1,1].forEach(d=>{const a=jy-8*Math.sign(cs||1)*Math.abs(cs)-4*Math.abs(sn),b=AX+32*cs+6*Math.abs(sn);box(x+d*19-4,Math.min(a,b,AX-8),8,Math.max(Math.abs(a-b),16))});
+  box(x-15,jy-6,30,12);
+  // piston with rings
+  c.fillStyle=P.ink;c.beginPath();c.roundRect(x-BW+1.2,cr,BW*2-2.4,35,[1,1,3,3]);c.fill();c.fillStyle=P.paper;c.fillStyle=mix(P.ir,P.rr,hot);c.fillRect(x-BW+1.2,cr,BW*2-2.4,5);c.fillStyle=P.paper;[5,9.5,14].forEach(d=>c.fillRect(x-BW+1.2,cr+d,BW*2-2.4,1.3));c.beginPath();c.arc(x,py+6,4.6,0,TAU);c.fill();
+  // head, valves, injector
+  c.strokeStyle=P.ink;c.lineWidth=1.6;line([x-BW-7,HEAD],[x-22,HEAD]);line([x-6,HEAD],[x+6,HEAD]);line([x+22,HEAD],[x+BW+7,HEAD]);
+  [[-14,.5],[14,.25]].forEach(([d,a])=>{const l=on?lift(f,a)*7:0;c.strokeStyle=P.ink;c.lineWidth=1.5;line([x+d,HEAD-20+l],[x+d,HEAD+l]);c.fillStyle=P.ink;c.beginPath();c.moveTo(x+d-8,HEAD+2+l);c.lineTo(x+d+8,HEAD+2+l);c.lineTo(x+d+2,HEAD-3+l);c.lineTo(x+d-2,HEAD-3+l);c.fill()});
+  c.fillStyle=burn>.15?P.red:P.ink;c.fillRect(x-1.6,HEAD-17,3.2,20)});
+ c.font='500 13px Barlow,"Avenir Next",sans-serif';c.textBaseline='alphabetic';c.fillStyle=P.ink;c.textAlign='left';c.fillText('Exhaust out',18,15);c.fillText('Air in',18,YI-14);c.textAlign='right';c.fillText(`EGR ${Math.round(s.egr*100)} % open`,372,15);c.textAlign='left'}
+// the engine line: height is speed, colour and thickness are load
+function trace(s,x0,x1,yt,yb,wash){const n=Math.floor(Math.min(x1-x0,s.t*PX)/2);if(n<1)return yb;const q=[];for(let i=n;i>=0;i--){const t=s.t-i*2/PX,v=sim(t);q.push([x1-i*2,yb-v.rpm/2700*(yb-yt),heat(v.eff)])}
+ const a=q[0][0],fade=fn=>{const g=c.createLinearGradient(a,0,x1,0);for(let i=0;i<=32;i++)g.addColorStop(i/32,fn(q[Math.round(i/32*n)][2]));return g};
+ if(wash){c.fillStyle=fade(h=>`rgba(${P.rgb},${h*.2})`);c.beginPath();c.moveTo(a,yb);q.forEach(p=>c.lineTo(p[0],p[1]));c.lineTo(x1,yb);c.fill()}
+ c.fillStyle=fade(h=>mix(P.ir,P.rr,h));c.beginPath();q.forEach(p=>c.lineTo(p[0],p[1]-1.1-p[2]*1.4));[...q].reverse().forEach(p=>c.lineTo(p[0],p[1]+1.1+p[2]*1.4));c.fill();return q[n][1]}
+function paper(s,x0,x1,top){c.strokeStyle=P.rule;c.lineWidth=.8;for(let k=Math.floor(s.t);k>=0;k--){const x=x1-(s.t-k)*PX;if(x<x0)break;line([x,top],[x,H])}}
+function flags(s,x0,x1,top,fy){c.font='600 14px Barlow,"Avenir Next",sans-serif';c.textAlign='left';c.textBaseline='alphabetic';for(const m of [{t:WARM,n:'Fully warm',w:1},...marks]){const x=x1-(s.t-m.t)*PX,w=c.measureText(m.n).width+12;if(s.t<m.t||x<x0)continue;c.strokeStyle=P.ink;c.lineWidth=m.w?1.2:2.4;line([x,top],[x,H]);if(x-x0<w)continue;c.fillStyle=m.w?P.paper:P.ink;c.fillRect(x-w,fy,w,21);if(m.w)c.strokeRect(x-w,fy,w,21);c.fillStyle=m.w?P.ink:P.paper;c.fillText(m.n,x-w+6,fy+15.5)}}
+function nib(x1,y,top){c.strokeStyle=P.red;c.lineWidth=1.5;line([x1,top],[x1,H]);c.fillStyle=P.red;c.beginPath();c.moveTo(x1,y);c.lineTo(x1+11,y-6);c.lineTo(x1+11,y+6);c.fill()}
+function engineLine(s){const x0=18,x1=370,top=352;c.strokeStyle=P.rule;c.lineWidth=1;line([x0,H-5],[x1,H-5]);const y=trace(s,x0,x1,top+30,H-5,true);flags(s,x0,x1,top+24,H-26);nib(x1,y,top+24);
+ c.font='500 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=P.ink;c.fillText('Engine speed',x0,top+12);c.textAlign='right';c.font='600 15px Barlow,"Avenir Next",sans-serif';c.fillText(`Load ${Math.round(s.eff*100)} %`,372,top+12);c.textAlign='left'}
+function recorder(s){const x0=56,x1=370,r0=96,dy=(H-r0-5)/17,wake=C((s.t-.3)/2.5);paper(s,x0,x1,4);
+ c.font='500 14px "Barlow Condensed","Avenir Next Condensed",sans-serif';c.textBaseline='alphabetic';
+ IDS.forEach(([id,p],i)=>{const y=r0+(i+1)*dy-1;c.globalAlpha=wake*17>i?1:.35;c.fillStyle=P.ink;c.fillText(id,18,y);c.globalAlpha=1;
+  c.strokeStyle=P.rule;c.lineWidth=.7;line([x0,y],[x1,y]);const born=.3+i/17*2.5;if(s.t<born)return;
+  const st=p*6/1000*PX;c.strokeStyle=P.ink;c.lineWidth=p>=100?2:1;c.beginPath();
+  for(let k=Math.floor(s.t*PX/st);k>=0;k--){const x=x1-(s.t*PX-k*st);if(x<x0||k*st/PX<born)break;const e=EFF(k*st/PX),a=p<=10?.28+Math.abs(Math.sin(k*.23+i*1.7))*(.12+e*.55)*(i%3?1:.4):p<=20?.5+.2*Math.sin(k*.4+i):.85;c.moveTo(x,y);c.lineTo(x,y-a*(dy-4))}c.stroke()});
+ const y=trace(s,x0,x1,30,86,false);flags(s,x0,x1,4,4);nib(x1,y,4)}
+const EFF=t=>sim(Math.max(0,t)).eff;
+const pg=$('pages'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;let auto=false;
+const where=()=>pg.scrollLeft/(pg.clientWidth||1),go=(i,jump)=>pg.scrollTo({left:i*pg.clientWidth,behavior:jump||still?'auto':'smooth'});
+function draw(){const s=sim(T),w=where();CT.forEach((x,i)=>{if(Math.abs(w-i)>=1)return;c=x;c.fillStyle=P.paper;c.fillRect(0,0,W,H);if(i)recorder(s);else{engine(s);engineLine(s)}});
+ $('bar').style.transform=`translateX(${w*100}%)`;[0,1].forEach(i=>$('t'+i).setAttribute('aria-selected',Math.round(w)==i));
+ const run=s.rpm>40,n=Math.round(Math.max(0,s.t-.3)*1073),ids=Math.min(17,Math.ceil(C((s.t-.3)/2.5)*17));$('clk').textContent=rec?mmss(recT):'';
+ $('n1').textContent=(Math.round(s.rpm/10)*10).toLocaleString('en-IN');$('n2').textContent=run?(Math.round((230+s.eff*900+s.rpm*.04)/5)*5).toLocaleString('en-IN'):0;$('n3').textContent=Math.round(s.temp);
+ $('say').textContent=s.t<.3?'Plugged in. Listening.':s.t<3.4?'Hearing your car.':s.t>WARM&&s.t<35?'The engine is fully warm.':s.t>49?'Idling, steady.':['Engine starting.','Idling, steady.','Pulling away.','Cruising.','Cruising.','Working hard uphill.'][s.ph];
+ $('cnt').textContent=`${n.toLocaleString('en-IN')} messages, ${ids} types, no errors`;
+ [...$('nav').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.ph))}
+function tick(dt){T+=dt;if(rec)recT+=dt;if(T>END){T=0;marks=[];if(rec)setRec(false);if(Math.round(where())==0){auto=true;go(1)}}if(auto&&T>3.6){auto=false;go(0)}const s=sim(T);crank+=dt*s.rpm/60/22;step(s,dt)}
+function settle(){for(const p of parts)if(p.leg==2){p.leg=0;p.d=Math.random()*200}for(let i=0;i<240;i++){const s=sim(T);crank+=s.rpm/60/22*.016;step(s,.016)}draw()}
+PH.forEach(([n,t])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{T=t;marks=[];if(!t){if(rec)setRec(false);saved='';$('st').textContent='Not recording';auto=true;go(1,true)}else if(auto){auto=false;go(0,true)}settle()};$('nav').append(b)});
+[0,1].forEach(i=>$('t'+i).onclick=()=>{auto=false;go(i)});['pointerdown','wheel'].forEach(e=>pg.addEventListener(e,()=>auto=false,{passive:true}));pg.addEventListener('scroll',()=>{if(paused)draw()});
+$('night').onclick=()=>{const n=$('ph').classList.toggle('night');P=n?NIGHT:DAY;$('night').setAttribute('aria-pressed',n);draw()};
+const sync=()=>$('hold').textContent=paused?'Play':'Pause';$('hold').onclick=()=>{paused=!paused;sync()};sync();
+let to,ts;function setRec(on){if(rec&&!on){saved=`Saved, ${mmss(recT)}`;clearTimeout(ts);ts=setTimeout(()=>{saved='';if(!rec)$('st').textContent='Not recording'},4000)}if(on){recT=0;saved=''}rec=on;clearTimeout(to);$('ph').classList.toggle('on',on);$('st').textContent=on?'Recording':saved||'Not recording';$('ml').textContent=on?'Something felt off':'Record'}
+$('mark').onclick=()=>{if(!rec)setRec(true);else{marks.push({t:T,n:'Felt off'});$('ml').textContent='Moment saved';clearTimeout(to);to=setTimeout(()=>$('ml').textContent='Something felt off',1800)}draw()};
+$('stop').onclick=()=>{setRec(false);draw();$('mark').focus({preventScroll:true})};
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;if(!paused){tick(dt);draw()}requestAnimationFrame(loop)}
+document.fonts.ready.then(()=>{settle();requestAnimationFrame(loop)});
+</script></body></html>

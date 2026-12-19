@@ -1,0 +1,539 @@
+# Decisions
+
+Each entry records what was decided, why, and what would change it. Newest at the bottom. Add a new entry rather than rewriting an old one; mark superseded entries as such.
+
+---
+
+## D1. Goal: read the Verna's data, including manufacturer extended data (2026-12-09)
+
+**Decision:** Use an OBD-II adapter on the Hyundai Verna 1.6 CRDi to read live data, including manufacturer Mode 21/22 data, and look for places to optimise.
+
+**Car facts we're working from (not all confirmed):**
+- Engine D4FB diesel, most likely the 2011–17 "Fluidic" Verna.
+- ECU probably Bosch EDC17.
+- Expected bus: ISO 15765-4 CAN, 11-bit IDs, 500 kbit/s.
+- Engine ECU at 7E0 (request) / 7E8 (reply); gearbox at 7E1 / 7E9.
+- Hyundai of this era likely uses KWP2000 Mode 21 (local IDs) more than UDS Mode 22. Unconfirmed until we probe the car.
+
+**Status:** Active.
+
+## D2. Read-only, always (2026-12-09)
+
+**Decision:** Everything we build stays read-only: no diagnostic sessions, security access, writes, routine control or clearing codes.
+
+**How it's enforced:** `ReadOnlyGuard` in ELM Check only allows services 01, 02, 03, 07, 09, 1A, 21 and 22 (and, since D15, flow-control frames). Any DIY firmware listens only (hardware listen-only mode).
+
+**What would change it:** Only a deliberate decision by the user, recorded here as a new entry.
+
+## D3. A cheap ELM327 clone might work, so test it rather than guess (2026-12-09)
+
+**Decision:** Build a small Android app, **ELM Check**, that tests whether a given adapter is good enough for extended data, instead of assuming cheap clones fail.
+
+**Why:** Clone quality is a lottery. Version strings and chip labels (e.g. "v1.5", "PIC18F25K80") prove nothing, according to Car Scanner's developer. The real failure modes are:
+- ignoring `AT SH` / `AT CRA`, so it can't address a specific ECU;
+- dropping consecutive frames, which breaks multi-frame replies;
+- answering OK to every command (fake OKs);
+- length limits and slow replies.
+
+ELM Check tests exactly these.
+
+**Correction recorded:** Early advice to look for "v1.5 PIC18F25K80" was wrong and was withdrawn.
+
+**Status:** Built, tested in the emulator, and installed on the user's phone. Run on the car with the ₹200 dongle on 2026-12-12 (result in D13).
+
+## D4. ELM Check: platform and design (2026-12-09)
+
+**Decision:** A native Android app in Kotlin and Compose, chosen by the user over a desktop or Python tool.
+
+- Lives at `elm-check/`, package `dev.elmcheck`.
+- AGP 9.2.1, Kotlin 2.4.0, minSdk 26, targetSdk 36.
+- Connects over classic Bluetooth SPP or Wi-Fi, and has a built-in simulator with GENUINE and BAD_CLONE profiles.
+- Nine checks, then a verdict: GOOD, ADAPTER_OK_CAR_SILENT, BAD or NO_CAR. The report can be shared as text.
+- **Not supported yet:** BLE adapters (Vgate iCar Pro 2S, Veepeak BLE versions, an ESP32-S3 build).
+
+## D5. Building our own adapter on the RP2350-LCD-1.47 without a transceiver: rejected (2026-12-10)
+
+**Decision:** No.
+
+**Why:**
+- can2040 (PIO software CAN) does support the RP2350, and one PIO block runs one bus.
+- But CAN needs a **transceiver** to produce the differential CAN-H/CAN-L signalling at the right voltages and to protect the microcontroller.
+- Connecting GPIO pins straight to the bus is unsafe for the board and can disrupt the car's network.
+
+The user then gave up on DIY and asked for the cheapest working adapter (D6).
+
+**Superseded in part by:** D8, a DIY build *with* a transceiver, as a listen-only logger.
+
+## D6. Commercial adapters: ordered the Vgate iCar Pro (classic Bluetooth, BT 3.0) (2026-12-10)
+
+**Decision:** Order the **Vgate iCar Pro BT3.0**, arriving **17 December 2026**. The Veepeak Mini was the forum favourite but wouldn't arrive until about 29 December.
+
+**Shopping rules (from Car Scanner's developer and forums):**
+- Avoid adapters with "mini" in the name, anything under $10, Bluetooth addresses starting 11:22:33 or 00:00:00, and the brands KONNWEI, Micro Mechanic, THINMI and KUULAA.
+- Good adapters are rare in India because importers stock the cheapest clones, the good brands have thin distribution, and listings are full of copies using the same names.
+
+**The fallback:** If the ₹200 dongle passes ELM Check, use it until the Vgate arrives.
+
+**Correction (2026-12-12):** the order was never placed. The Vgate remains the first choice if an adapter is bought; nothing is on order.
+
+**Note:** The classic Bluetooth (BT 3.0) version works with ELM Check today. The 2S is BLE and would need BLE support (D4).
+
+## D7. Finding codes: scan by requesting, and decode broadcasts passively (2026-12-10)
+
+**Decision:** Use two complementary methods.
+
+1. **Active scan (needs an ELM327 or diagnostic access):**
+   - Request Mode 21 local IDs 00–FF, service 1A, and selected Mode 22 ranges on 7E0/7E1.
+   - Record which ones reply, and with how many bytes.
+   - Pace it and make it resumable, and keep it read-only (D2).
+   - This answers "which IDs exist". It does not tell you what the bytes mean.
+2. **Passive sniff (needs a raw CAN interface):**
+   - Log all broadcast frames on pins 6/14 while driving, with event markers.
+   - Decode by correlating changing bytes with known values (RPM, speed, pedal), starting from comma.ai's `opendbc` `hyundai_i30_2014.dbc` (0x316 EMS1, 0x329 EMS2, 0x43F/0x440 TCU, 0x4B0 WHL_SPD, 0x4F0 CLU1).
+3. **Y-splitter trick:** Log the bus passively while Car Scanner polls Hyundai-specific values. That reveals request/response pairs whose meaning Car Scanner already knows.
+
+**Why both:** Broadcast traffic only covers what modules share with each other. Values like injector corrections, rail pressure set-points and DPF data usually need requests.
+
+## D8. DIY listen-only logger: ESP32-S3 + SN65HVD230 (under consideration, 2026-12-11)
+
+**Leaning towards:** ESP32-S3-DevKitC (WROOM-1-N16R8) with one SN65HVD230 transceiver.
+
+**Why the ESP32-S3 instead of the RP2350:**
+- It has a built-in hardware CAN controller (TWAI), with a real listen-only mode and acceptance filters.
+- It has Wi-Fi, and 8 MB of PSRAM for buffering a busy bus.
+
+**Caveats:**
+- **BLE only**, no classic Bluetooth, so ELM Check would need BLE support (D4).
+- Don't use GPIO 35–37 on the N16R8: the octal PSRAM uses them.
+- One CAN controller. A second bus would need an MCP2515 module plus another transceiver.
+- Remove the 120 Ω termination resistor (R2) on each SN65HVD230 module. The car already terminates the bus.
+- The original ESP32-WROOM-32 is an alternative: it adds classic Bluetooth and has the same TWAI controller.
+
+**How many buses:** Pre-2018 Indian-market cars usually expose one CAN bus at the OBD port (pins 6/14), often wired straight to the powertrain bus with no gateway. So: **one transceiver, plus spares.** An OBD-port photo will confirm it; contacts on pins 3/11 or 1/9 would suggest a second bus.
+
+**Parts list:**
+- ESP32-S3-DevKitC (N16R8)
+- 2–3 SN65HVD230 modules
+- OBD male-to-female extension cable (to tap into the bus without cutting the car's wiring)
+- 1 A inline fuse
+- 12 V→5 V buck converter (OBD pin 16 is always-on +12 V; ground is pins 4/5)
+- Optional: microSD module and a push-button for marking events
+
+**Status:** Went ahead as D9.
+
+## D9. Build the ESP32-S3 logger; circuit fixed (2026-12-11)
+
+**Decision:** The user is building the DIY module from D8, using an **AYWHP ESP32-S3 DevKitC-layout board (WROOM-1-N16R8)** and an SN65HVD230 module. The circuit is in [CIRCUIT-esp32.md](CIRCUIT-esp32.md).
+
+**What was checked:**
+- The ESP32-S3 has one built-in CAN controller, which Espressif calls TWAI. It is officially supported in ESP-IDF and the Arduino core, and handles classic CAN at 500 kbit/s with a listen-only mode. It does **not** support CAN FD (not needed for this car), and it has no transceiver, so the SN65HVD230 is required.
+- "N16R8" is not an Espressif DevKitC-1 variant. The AYWHP board is a third-party copy built around the WROOM-1-N16R8 module (the module itself is an Espressif part). Copies normally share the DevKitC-1 pinout; the 5V pin and RGB LED wiring vary. Nothing specific to the AYWHP brand was found online, so it gets checked on arrival.
+- CJMCU-230 transceiver modules are sometimes fitted with counterfeit chips that fail at 500 kbit/s. Buy spares, or the Waveshare SN65HVD230 board.
+
+**Circuit choices:**
+- CAN RX on GPIO4, TX on GPIO5, button GPIO6, battery sense GPIO7, microSD on GPIO10–13.
+- **Jumper JP1 on the transmit line, left open.** With it open the transceiver cannot drive the bus, so listen-only (D2) is enforced in hardware as well as firmware. Closing it to send Mode 01/21/22 requests needs a new decision here.
+- Power from OBD pin 16 through a 1 A fuse, reverse-polarity diode, TVS and buck converter. Pin 16 is always live, so unplug when parked or deep-sleep on low battery voltage.
+
+**Status:** Superseded by D10 for the board and the link. The power, protection and transceiver wiring still apply if the board is ever powered from the car.
+
+## D10. DIY adapter: RP2350-LCD-1.47 + can2040 over USB, with gated transmit (2026-12-11)
+
+**Decision:** Build the DIY adapter on the **Waveshare RP2350-LCD-1.47** the user already owns, not the ESP32-S3 (D9). It connects to the phone or laptop by **USB**, which also powers it.
+
+- **CAN bus layer:** the **can2040** library (software CAN on the RP2350's PIO), pinned to commit `2988d4f` (2026-02-26) or later. We use it as-is and do not write our own PIO CAN.
+- **Our own code, test-first on the host:** ISO-TP, the read-only guard and the USB protocol. It lives in `firmware/`.
+- **Transceiver:** still an SN65HVD230 module with its 120 Ω resistor removed (D5 stands: no transceiver, no bus).
+
+**Transmit is allowed, in two steps:**
+1. **Listen-only first.** can2040 started with `gpio_tx = -1` (its silent mode: no transmit, no acknowledge), and jumper JP1 open so the transceiver cannot drive the bus. *(The jumper was dropped in D12.)*
+2. **Querying later.** With JP1 closed, the firmware may send read requests. Every outgoing frame passes a guard that allows only single-frame requests for services 01, 02, 03, 07, 09, 1A, 21, 22 to 7DF or 7E0–7E7, and ISO-TP flow-control frames to 7E0–7E7. This is D2 unchanged: sending a read request is still read-only.
+
+**This replaces** the "DIY firmware listens only" line in D2 and D8.
+
+**Why:**
+- The board is already here; only a transceiver and an OBD cable are needed.
+- USB is the fastest and simplest link, and removes the buck converter, fuse and protection parts.
+- can2040 is maintained, supports the RP2350, and has a real silent mode (checked in its source).
+- Writing our own CAN transmitter was rejected: its failure modes only show on a live bus, where a bug can disturb the car.
+
+**Known gaps:**
+- No Wi-Fi or Bluetooth on this board.
+- ELM Check has no USB transport yet.
+- can2040 is GPLv3, so distributed firmware would have to be GPL too.
+- CAN RX is GP0 and CAN TX is GP1, chosen from community pin tables; Waveshare's own pin table could not be fetched, so confirm against the board.
+- First transmit tests happen on the bench against a second node, not on the car.
+
+The circuit is in [CIRCUIT.md](CIRCUIT.md).
+
+**Status:** Decided. Host-side code started. No hardware built.
+
+## D11. Status screen: LVGL on the second core (2026-12-11)
+
+**Decision:** Use the board's 1.47" LCD for a status screen, drawn with **LVGL 9.2.2** running entirely on **core 1**. CAN reception and USB stay on core 0.
+
+- **Why a second core:** drawing to the LCD takes milliseconds per update. On its own core it cannot delay the CAN interrupt or the USB stream.
+- **How the cores share data:** core 0 writes plain 32-bit counters; core 1 only reads them. No locks.
+- **What the screen shows:** bus status (LISTENING / NO BUS), frames per second, total frames, distinct IDs seen, dropped frames, driver overruns and whether a USB host is connected. Decoded values such as RPM come later, once we know the car's messages.
+- **Layout:** portrait, 172 × 320.
+- **LCD pins:** ST7789 on SPI0: DC GP16, CS GP17, SCK GP18, MOSI GP19, RST GP20, backlight GP21 (from community sources, see CIRCUIT.md).
+
+**Constraints found while building:**
+- The firmware runs wholly from RAM for CAN timing, so LVGL's code also sits in RAM. With LVGL's defaults it overflowed RAM by 46 kB. It is trimmed to labels only, no theme and no rounded corners, and now uses about 398 kB of 520 kB.
+- A richer UI (charts, more fonts) will need either more trimming elsewhere or moving non-critical code back to flash.
+
+**Preview:** `firmware/sim/preview.sh` renders the same screen code on the desktop; see [ui-preview/overview.png](ui-preview/overview.png).
+
+**Status:** Compiles and links, and the layout is checked in the desktop preview. Never run on the board, so the panel's offset, colour inversion and orientation are unverified.
+
+## D12. Transmit line wired permanently; listen-only enforced by firmware (2026-12-11)
+
+**Decision:** Wire the transceiver's CTX pin to GP1 as part of the finished board, with a pull-up resistor (R3, 4.7 kΩ) to 3.3 V. There is no jumper. The user did not want a board left half-wired.
+
+**This replaces** the jumper (JP1) parts of D10. In D10, an open jumper made transmitting physically impossible. Now the hardware can transmit, and the firmware is what keeps it silent.
+
+**The guardrails:**
+1. **R3** holds CTX high whenever the board is not driving it: in reset, in the bootloader and while flashing. The RP2350 puts a pull-down on GP1 in those states, and a low CTX would make the transceiver hold the car's bus dominant. The SN65HVD230 has no dominant time-out.
+2. **GP1 is driven high** as the first act of the firmware and is never handed to the PIO.
+3. **can2040 runs in silent mode** (`gpio_tx = -1`): no transmit, no acknowledge.
+4. **No transmit code** in the listen-only firmware; transmit commands from the host are refused.
+5. When querying is added, every frame still passes the read-only guard (D2, D10), and transmit stays off unless deliberately enabled.
+
+**What this gives up:** a hardware guarantee. A firmware bug, or flashing the wrong firmware, could now put frames on the car's bus. Guardrails 1–4 make that unlikely, not impossible. A jumper in the CTX wire remains an optional extra.
+
+**Unchanged:** D2 (read-only), the bench test before any transmitting firmware goes on the car.
+
+**Status:** Schematic and firmware updated. Not built.
+
+## D13. The car speaks KWP2000 Mode 21 on CAN; the ₹200 clone is not used for it (2026-12-12)
+
+**Measured on the car (ELM Check, 2026-12-12), confirming the guesses in D1:**
+- ISO 15765-4 CAN, 11-bit IDs, 500 kbit/s.
+- Only the engine ECU answers a broadcast Mode 01 request (7E8). Nothing from 7E9.
+- Model year 2017, from the VIN.
+- Mode 21 local IDs 01, 02, 03, 04 and 05 exist, with replies of 40, 41, 75, 38 and 38 bytes. Service 1A 90 replies with 19 bytes.
+- Mode 22 (F190, F187, F189, F18C) is refused with 0x11, service not supported.
+
+**Decision:**
+- Scanning and logging target **Mode 21 and service 1A**. Mode 22 ranges are dropped from the scan plan in D7 for the engine ECU.
+- Every useful reply is multi-frame (6 to 11 frames), so an adapter must handle consecutive frames reliably. The ₹200 clone does not (cut at 34 bytes every time), so it is **not used for extended data**. It is fine for Mode 01 values.
+- The clone is not usable as it stands; D14 tests whether a flow-control setting rescues it.
+
+**What would change it:** the clone reading Mode 21 cleanly once the ECU is asked to space its frames (a flow-control separation time). Untested.
+
+**Status:** Active.
+
+## D14. ELM Check retries cut-short replies with spaced frames (2026-12-12)
+
+**Decision:** When an extended reply comes back with frames missing, ELM Check retries it with its own flow-control frame (`AT FC SH 7E0`, `AT FC SD`, `AT FC SM 1`), trying in order:
+1. `30 00 00`: our frame in place of the adapter's, no gap. If this alone works, the adapter's own flow control was the fault.
+2. `30 00 0A`, `30 00 19`, `30 00 32`: ask the ECU to leave 10, 25 or 50 ms between frames. If one of these works, the adapter was being overrun.
+
+Each mangled request is retried three times per setting. The first setting that reads everything cleanly stays on for the stability run. The extended check then reports a warning instead of a failure, and the verdict is the new **GOOD_WITH_SPACING**.
+
+**Why this is still read-only (D2):** flow control is part of the ISO-TP transport that every multi-frame read already uses. No new diagnostic service is sent; a unit test checks that only allowed services go out.
+
+**Cost if it works:** a 75-byte reply at 10 ms spacing takes about 0.1 s longer, so logging Mode 21 blocks gets slower.
+
+**Result on the car (2026-12-12):** none of the four settings helped; the clone still printed five frames. Timing shows the settings did reach the ECU, so the clone is not being overrun. It has a fixed limit on what it holds or prints.
+
+**Added the same day:** two more retries after those four, to find which limit it is:
+5. `ATS0`, spaces off, so each frame is a shorter line. More bytes getting through would mean the limit is on output length.
+6. `30 04 00`, the ECU sends four frames and waits for another flow control. A clean read would mean the adapter copes with small blocks.
+
+**Result of 5 and 6 on the car (2026-12-12):** both still gave five frames. Spaces off made no difference, so the limit counts frames. With blocks of four the ECU sent four and waited, and the clone never asked for the next block.
+
+**Status:** All six settings tested on the car; none works. The clone holds five frames per request.
+
+## D15. Raw frames and app-sent flow control are allowed in ELM Check (2026-12-12)
+
+**Decision (the user's, 2026-12-12):** ELM Check may switch the adapter to raw frames (`ATCAF0`) and send two kinds of frame itself:
+- a single-frame request for one of the services D2 allows, zero-padded;
+- an ISO-TP flow-control "continue" frame (`30`, block size, separation time up to 127 ms, zero-padded).
+
+Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, first and consecutive frames, flow-control "wait" and "overflow", and any stray bytes. This is the same rule D10 set for the DIY firmware. **D2's list of services is unchanged.**
+
+**Why:** the ₹200 clone holds five frames per request (D14). With the app sending the flow control and asking for four frames at a time, each exchange stays inside that limit.
+
+**How it is used:**
+1. The request goes out as a raw frame.
+2. The app sends flow control **only after** the ECU's first frame shows a positive reply to that same request. This proves the adapter sent our bytes untouched. If an adapter accepted `ATCAF0` but ignored it, a flow-control frame could otherwise reach the ECU wrapped as a request for service 30, which is not a read.
+3. Two variants are tried: the adapter's own flow control off (`ATCFC0`), or the adapter starting each reply with a block of four and the app continuing it.
+4. The adapter is put back to normal (`ATCAF1`, `ATCFC1`, `ATFCSM0`) afterwards.
+
+**Result on the car (2026-12-12):** the clone accepted `ATCAF0` and `ATCFC0` and the raw request worked, but the ECU did not continue after any flow-control frame the app sent (NO DATA every time). The app's frame arrives 130 to 180 ms after the ECU's last one; the likely cause is that the ECU waits only about 75 ms (ISO 15765-4 timing, from memory, unverified). So the method does not work over Bluetooth with this clone.
+
+**Status:** Allowed and built; the guard extension stays. It did not rescue the clone.
+
+## D16. Scan built into ELM Check, usable with the five-frame clone (2026-12-12)
+
+**Decision:** Build the active scan from D7 now, on the ₹200 clone, instead of waiting for an adapter that reads whole blocks.
+
+**What it does:**
+- Asks the engine ECU (7E0) for Mode 21 ids 00–FF and service 1A options 80–9F: 288 requests, 50 ms apart. Mode 22 is left out (D13).
+- Records for each: answered, refused (with the ECU's reason), no reply, or error.
+- For answers, records the length the ECU declared and the bytes read. A reply the adapter cut short still counts as found; its first frame gives the full length.
+- After the first cut-short reply it sets flow control to four frames at a time (`30 04 00`), so later cut-short reads return in about 150 ms instead of 850 ms, and restores the default at the end.
+- Writes each result to `scan-partial.csv` as it goes. A stopped or failed scan resumes from there. A finished scan saves `scan-<time>.txt`, `latest-scan.txt` and `latest-scan.csv`.
+- Stops if the adapter gives five errors in a row.
+
+**Read-only (D2):** only services 21 and 1A are requested, plus one Mode 01 request to connect. A unit test checks this.
+
+**Limits:** engine ECU only, 11-bit CAN only. It tells us which ids exist and their bytes, not what the bytes mean.
+
+**Status:** Built, unit-tested and run on the car on 2026-12-12 (49 of 288 answered; see TIMELINE).
+
+## D17. Watch: log Mode 01 values and Mode 21 blocks to CSV (2026-12-12)
+
+**Decision:** Add a Watch to ELM Check that logs, in a loop until stopped:
+- every standard Mode 01 value the ECU says it supports from a fixed list of 14 (RPM, speed, load, throttle, pedal, air flow, manifold and rail pressure, coolant, intake and oil temperature, EGR, voltage, fuel rate), decoded with the usual SAE scaling;
+- the raw bytes of a chosen list of Mode 21 ids, by default the twelve that looked like live data in the scan: 01–07, 0C, 0E, 26, 27, F1. The list is editable on screen; fewer ids means faster cycles.
+
+**Why:** the scan shows what exists, not what it means. Logging blocks beside known values lets us match bytes that move together.
+
+**Details:**
+- One CSV row per reading: time, cycle, request, name, value, unit, declared length, bytes. Saved as `watch-<time>.csv` and `latest-watch.csv` in the reports folder.
+- A **Mark this moment** button adds a numbered marker row.
+- Anything that does not answer in the first cycle is dropped from later cycles.
+- With the five-frame clone, each block is logged as its first 34 bytes.
+- The screen is kept on during any run.
+
+**Read-only (D2):** only services 01 and 21 are requested. A unit test checks this.
+
+**Status:** Built, unit-tested and run on the car on 2026-12-12 (first candidate meanings in TIMELINE).
+
+## D18. Transceiver: SN65HVD230, not MCP2551 (2026-12-14)
+
+**Decision:** The RP2350 adapter uses an SN65HVD230 module, as [CIRCUIT.md](CIRCUIT.md) already assumes. Buy two.
+
+**Why:**
+- It runs at 3.3 V, the same as the RP2350, so no level shifting on either line.
+- The MCP2551 (CJMCU-2551) the user asked about is a 5 V part. It would do for listen-only with a divider on the receive line, but its transmit input wants at least 3.5 V for a high, which a 3.3 V pin does not give. That would block the later step of sending requests.
+- Two, because CJMCU boards often carry fake chips that fail at 500 kbit/s.
+
+**Status:** Chosen by the user on 2026-12-14. Bought and in use by 2026-12-18.
+
+## D19. Mac-side logger: one standard-library Python script (2026-12-18)
+
+**Decision:** `tools/canlog.py` reads the RP2350 adapter's SLCAN stream over USB serial and writes two files per session into `captures/`:
+- `can-<time>.log`: every frame, with the time it arrived at the Mac in milliseconds;
+- `blocks-<time>.csv`: each diagnostic reply rebuilt from its frames, with the request that caused it, its declared and received length, and a status (`ok`, `short`, `gap`, `refused`).
+
+`canlog.py replay <log>` rebuilds the blocks again from a saved log.
+
+**Why:**
+- The clone asks and drops frames; the RP2350 hears all of them (the clone-tap route chosen on 2026-12-18). Something has to stitch them back into whole Mode 21 blocks.
+- The raw log is kept separately so that a mistake in the stitching loses nothing.
+- Standard library only (`termios`, no pyserial), so there is nothing to install.
+
+**Read-only (D2):** the script writes only `C`, `S6`, `L`, `V` and `F` to the adapter, none of which sends a CAN frame. Anything else is refused by `check_command`, and a test checks this. The firmware refuses transmit commands as well (D12).
+
+**Limits:**
+- Times are arrival times at the Mac, not bus times; the firmware does not timestamp frames yet.
+- It follows one conversation: requests on 7E0, replies on 7E8.
+
+**Status:** Written and unit-tested on 2026-12-18. Opened the real adapter and captured for 5 s the same day, with no bus attached (0 frames). Captured 16,091 frames from the car later that day (broadcast only); diagnostic reassembly not yet run on live data.
+
+## D20. Build on perfboard, transceiver flat under the RP2350 (2026-12-18)
+
+**Decision:** Build the adapter on an 8 × 14 hole piece of separate-pad perfboard instead of a breadboard. The RP2350 board plugs into two 9-way sockets, screen up. The SN65HVD230 module, with its headers and screw terminal removed, lies flat between the sockets underneath it. Layout and solder runs are in [CIRCUIT.md](CIRCUIT.md).
+
+**Why:**
+- The user asked for the smallest layout, chose perfboard, wants the RP2350 removable and the module mounted flat.
+- Waveshare's pin diagram puts GND, 3V3, GP0 and GP1 on four neighbouring pins, so the module's four pads reach them with four short runs that never cross.
+- R3's legs double as the module's TX and 3.3V pins, so the resistor needs no holes of its own.
+- The CAN wires solder straight into the module, keeping the tap short.
+
+**Circuit unchanged:** same connections as D10/D12/D18; R3 is 10 kΩ.
+
+**Status:** Built by the user on 2026-12-18, with R3 moved to column 9 outside the socket (see "As built" in CIRCUIT.md). The sockets and module fit as drawn. The user's meter checks passed and the firmware was flashed the same day. Not yet connected to the car. Connected to the car through the clone tap on 2026-12-18 and received traffic.
+
+## D22. The RP2350 sends read requests itself; first transmit on the car (2026-12-18)
+
+**Decision:** The firmware may now transmit: guarded read requests from the host, plus the ISO-TP flow control for their replies. The first transmit happens on the car, without the bench test D10 asked for. Decided by the user on 2026-12-18.
+
+**This replaces** the "bench-test against a second node before it goes on the car" step in D10, and guardrails 3 and 4 of D12 while the host has opened the adapter for requests. D2 is unchanged: the same read-only services, nothing else.
+
+**Why:** The user wants to work from the laptop alone, with the RP2350 doing the whole job. There is no second CAN node to bench-test against, and the user will not buy one. The clone stays plugged in only as the connector to the port.
+
+**The guardrails:**
+1. **Silent by default.** After power-up, after `L` or `C`, when the USB host goes away and after a transmit fault, can2040 runs with no transmit pin and GP1 is held high. Only the host command `O` enables transmit.
+2. **One guarded path.** The only frames given to the CAN driver are (a) a host `t` command that is an 8-byte ISO-TP single frame for service 01, 02, 03, 07, 09, 1A, 21 or 22 to 7DF or 7E0–7E7, and (b) one "continue to send" flow-control frame per multi-frame reply to such a request. Both pass `guard_tx_frame_allowed()` immediately before transmit. Host-supplied flow control, multi-frame requests, extended and remote frames are refused.
+3. **Flow control only for our own requests.** It is sent only to the ECU we asked, only for the first frame that follows our request, and only within 1.5 s (5.5 s after a "please wait"). The clone's conversations are never answered.
+4. **Give up, don't retry.** A frame not sent within 100 ms makes the adapter go silent and report a fault (`F80`).
+5. **The Mac tool checks too.** `canlog.py ask` builds every request with `request_frame()`, which refuses anything but those services.
+
+**Risk accepted:** a transmit bug could disturb the car's bus until the board is unplugged, and modules might store communication fault codes, which we do not clear (D2). The first try is one request with the engine off.
+
+**Status:** Flashed and tried on the car on 2026-12-18. The guardrails worked, but no frame went out: the transmit signal does not reach the bus (see TIMELINE). Hardware check pending.
+
+
+## D23. Next adapter: wireless, on a Waveshare ESP32-S3-Zero (2026-12-19)
+
+**Decision (the user's):** The next adapter is built around a **Waveshare ESP32-S3-Zero**, linked to the laptop over **Wi-Fi**, with the board's native USB kept as a wired fallback. The LCD is given up: the adapter sits under the dash where nobody looks at it.
+
+**This replaces** the RP2350-LCD-1.47 as the controller for new hardware (D10, D11, D20). The RP2350 perfboard stays as it is; its transceiver chip is faulty (see TIMELINE 2026-12-19).
+
+**Why:**
+- The user found the cable to the laptop the clumsy part of the 2026-12-18 setup and wants no cable.
+- Wi-Fi carries the full bus (about 1,070 frames a second, roughly 27 kB/s) with room to spare. Bluetooth would be marginal.
+- The ESP32-S3 has a hardware CAN controller (TWAI). Its listen-only mode sends no frames, acknowledgements or error signals, and the chip's errata (v1.4) list no TWAI fault.
+- Native USB lets the port be done in two steps: first over USB with the existing `canlog.py`, then Wi-Fi on top.
+- `firmware/core/` (guard, ISO-TP, SLCAN, flow control, queue) is hardware-independent and carries over. The board code (`firmware/src/`) is rewritten; can2040 and LVGL are not used.
+
+**Facts about the board that the design must respect** (Waveshare pinout, schematic and drawings; Espressif datasheet; read 2026-12-19, notes in [research/research-esp32-s3-zero.md](research/research-esp32-s3-zero.md)):
+- 18.00 × 23.50 mm, 9 holes per long edge at 2.54 mm, rows 15.24 mm apart, first hole 1.59 mm from the USB-end edge. Hole diameter and board thickness are not on the drawing: measure the real board.
+- Top view, USB at top. Left: 5V, GND, 3V3, GPIO1–6. Right: TX (GPIO43), RX (GPIO44), GPIO13 down to GPIO7.
+- **The 5V pad is USB VBUS directly**, with no diode. A second 5 V source needs a series Schottky and must sit below the laptop's 5 V.
+- **Ordinary header GPIOs drive low for about 60 µs at power-up.** On the CAN transmit line that would disturb the car's bus at every plug-in, so the transceiver must be held silent by hardware from the first instant (D24).
+- Proposed pins: CAN TX on GPIO5 with a 10 kΩ pull-up to 3V3, CAN RX on GPIO6. Avoid GPIO43, GPIO3, GPIO45.
+- GPIOs are not 5 V tolerant.
+
+**D2 is unchanged:** the same read-only services, and silence is the default state.
+
+**Not yet verified:** whether the power-up blip also occurs on other resets; pin states in USB download mode; that USB serial and Wi-Fi run together.
+
+**Status:** Decided. No ESP32-S3-Zero bought yet.
+
+## D24. Perfboard prototype first; PCB after it works (2026-12-19)
+
+**Decision (the user's):** Build a perfboard prototype of the D23 adapter with a ready-made transceiver board before spending on a PCB.
+
+**Why:** about ₹1,500 against roughly ₹7,700 landed for five assembled PCBs, and it proves the ESP32 firmware and the transmit path first. The transmit path has never worked on any hardware here.
+
+**Proposed parts (recommended, not yet confirmed by the user):**
+- **Transceiver board: Adafruit CAN Pal (product 5708).** Carries an NXP TJA1051T/3, makes its own 5 V from 3.3 V with a charge pump, has its termination on a slide switch (set OFF) and its silent pin on a pad (SLNT). Evelta, ₹560.50 incl. GST, in stock on 2026-12-19. Its Vcc must go to the 3V3 pad: fed from 5 V, its RX pin would put 5 V into the ESP32.
+- **Hardware listen-only switch:** 10 kΩ from SLNT to 3V3 and a switch from SLNT to GND. Open means the transmitter is disabled in hardware. Asked of the user on 2026-12-19, not yet answered.
+- **Power:** a USB power bank or car-socket USB charger into the ESP32's USB port, so the prototype has no 12 V circuit.
+- **OBD plug:** DNA Tech India, shelled male ₹156.94 or bare male ₹188.80; 4 mm pin spacing, so wires are soldered on. Pins used: 5 (ground), 6 (CAN-H), 14 (CAN-L).
+
+**Rejected for the prototype:**
+- Unbranded SN65HVD230 modules: the type that failed.
+- TJA1050, MCP2551 and plain TJA1051 modules, and the MCP2515 + TJA1050 SPI module: 5 V on the receive pin, and the MCP2515 is redundant with the ESP32's own controller.
+- Waveshare SN65HVD230 CAN Board: usable runner-up, but its 120 Ω resistor must be desoldered, it has no listen-only pad, and it was out of stock at the cheaper sellers.
+
+**Status:** Decided to prototype first. Parts not yet confirmed or bought.
+
+## D25. PCB direction, for after the prototype (2026-12-19)
+
+**Not final.** These are the user's stated preferences and the findings so far; they are fixed only when the prototype works and the user confirms.
+
+**The user's preferences:**
+- A real PCB, with the OBD-II male connector soldered on it, so no clone is tapped.
+- Powered from OBD pin 16 through a **buck converter chip on the PCB**, copied from the datasheet circuit.
+- **JLCPCB assembles the surface-mount parts**; the user has only a large soldering iron and solders the through-hole parts.
+- Used about an hour a month and unplugged otherwise, so battery drain and a power switch do not matter.
+
+**Findings (JLCPCB parts pages and datasheets, read 2026-12-19; notes in [research/](research/)):**
+- **Buck:** TI LMR51610 (C20539658), 4–65 V in, 70 V absolute maximum, about 92% efficient at this load. Front end: 60 V resettable fuse, series Schottky, SMBJ33A TVS, bulk capacitor. A 78M05/7805 was ruled out: about 1.4 W at 150 mA puts it over its 125 °C limit (free-air figures).
+- **Transceiver:** NXP TJA1051T/3 (C38695): ±58 V bus pins, transmit time-out, silent pin. The SN65HVD230 (C12084) is rated only −4 to +16 V on the bus pins and has no time-out, which is thin for a 14.4 V car; this reverses D18 for new hardware. The TJA1051 needs at least 4.5 V, so it is fed from the buck's 5 V before the Schottky that feeds the ESP32.
+- **OBD connector:** JLCPCB cannot supply one. It is bought in India and measured before a footprint is drawn.
+- **ISO 15765-4 (2005 edition, clause 8.4):** the tester has no CAN-H to CAN-L termination; 100 Ω + 560 pF from each line to ground is specified.
+- **Assembly:** qualifies for JLCPCB's economic assembly (one side, 2–50 boards). About $8 setup, $1.50 stencil, $3 per Extended part type.
+- **Landed cost for five assembled boards:** about ₹7,700 likely, ₹4,000–11,000 range, at 30.98% duty and a courier fee near ₹1,000. Based on estimated part prices and one first-hand Indian delivery report.
+
+**Status:** Direction only. Design starts after the prototype works. The KiCad project will go in `hardware/`.
+
+## D26. Keep the RP2350 for now, with a Waveshare SN65HVD230 CAN Board (2026-12-19)
+
+**Decision (the user's):** Keep using the RP2350 adapter for now. Replace its faulty transceiver module with a Waveshare SN65HVD230 CAN Board, which the user ordered on 2026-12-19 from Amazon.in (listing B00KM6XMXO). The new module keeps its soldered pin headers.
+
+**What this changes:**
+- The ESP32-S3-Zero prototype (D23, D24) is put off, not cancelled. The Adafruit CAN Pal recommended in D24 was not bought.
+- The firmware is unchanged: GP0 receives and GP1 transmits (D10).
+
+**How it is wired (drawn, not built):** [perfboard-waveshare.png](perfboard-waveshare.png) and the section "Rebuild around the Waveshare module" in [CIRCUIT.md](CIRCUIT.md). The user allowed a from-scratch layout, so it is a new 8 × 14 perfboard, no wider than the RP2350. The module stands upright in a 4-way socket past the end of the RP2350. Four solder runs, no wire links. The 2026-12-18 board is left as it is.
+
+**Known about the module (Waveshare's schematic and wiki photo, read 2026-12-19):**
+- Header order is 3.3V, GND, CAN RX, CAN TX, on a right-angle 4-pin header.
+- A 120 Ω resistor is soldered across CAN-H and CAN-L with no jumper. It has to come off for use on the car (ISO 15765-4: a tester has no termination).
+- Rs goes to ground through 10 kΩ (slope control), which is fine at 500 kbit/s.
+- The bus pins are rated only −4 to +16 V (see D25); that weakness stays.
+
+**Not verified:** that the unit delivered is a genuine Waveshare board (the Amazon page could not be opened from here; the listing was identified by a web search), and the module's size.
+
+**Status:** Module ordered, not yet delivered. Wiring drawn, not built.
+
+## D27. A new Android app for recording real drives, separate from ELM Check (2026-12-19)
+
+**Decision (the user's):** Build a new Android app that connects to the RP2350 adapter over USB. It is dormant until the board is plugged in, records drives in the background, scans for supported codes, and shares recordings with an LLM, which writes a report for the technician.
+
+**Chosen by the user in discussion:**
+- **Car:** the Verna only at first, with everything car-specific kept in a separate profile so other cars can follow.
+- **Diagnosis:** the app makes a package to share with any LLM. No diagnosis inside the app and no API key.
+- **Context:** motion and slope from the phone's sensors. No GPS.
+- **Structure:** the phone does the recording, scheduling and decoding; the firmware stays nearly unchanged. Rejected: scheduling on the board (major firmware work on an unproven transmit path) and extending ELM Check (built around AT commands).
+
+- **Look (2026-12-19):** a precise drawing on white paper: moving pistons and a chart recorder, as two pages with the other elements static.
+
+**D2 is unchanged:** the same read-only services.
+
+**Status:** Design drafted in [2026-12-19-cardiag-app-design.md](superpowers/specs/2026-12-19-cardiag-app-design.md), awaiting the user's approval. Nothing built.
+
+## D28. The live screen design is approved as drawn (2026-12-19)
+
+**Decision (the user's):** The two-page live screen, Engine and Recorder, is recorded exactly as it is. The frozen reference and its exact values are in [design/approved/live-screen.md](design/approved/live-screen.md).
+
+**Open:** the user may want the pistons to move a little faster; to be adjusted later.
+
+**Status:** Approved. Not built. The rest of the app's design (D27) still awaits approval.
+
+## D29. Mark moments with four taps and automatically (2026-12-19)
+
+**Decision (the user's):** While driving, a moment is marked by tapping the dashboard or window exactly four times, heard by the microphone. More or fewer taps do not count, so a rumble strip does not trigger it. The app also marks sudden jerks and odd engine behaviour by itself. The on-screen button stays.
+
+**Why:** Pressing a button on the screen could distract the driver. The user often drives one-handed and finds tapping easy.
+
+**Rejected for now:** a spoken phrase, a whistle, the motion sensor as the tap detector, steering-wheel buttons, and a car control read from the bus. A small Bluetooth button is the fallback if taps prove unreliable.
+
+**Status:** Tap counts changed by D30. Untested, not built.
+
+## D30. Three taps mark; four taps mark and record the driver's words (2026-12-19)
+
+**Decision (the user's):** Three taps only mark the moment. Four taps mark it and record the driver speaking; reliable voice to text turns that into written words. This changes the tap counts in D29.
+
+**How, as Claude's calls:** voice to text runs on the phone and offline, after the drive. The sound of the words is kept on the phone so mistakes can be corrected; only the text is shared. The engine is chosen by testing on the driver's own voice in the car.
+
+**Language:** English only (the user, 2026-12-19).
+
+**Status:** Decided, untested, not built.
+
+## D31. Recording starts with a Record button (2026-12-19)
+
+**Decision (the user's):** The app is not always recording. The main button first reads "Record". Once recording starts it becomes "Something felt off", with a stop-recording symbol beside it. This replaces the earlier plan to start recording by itself when the car's traffic appears.
+
+**Rule (the user's):** starting a recording changes only the buttons and the "Recording" status at the top. Being connected with the app open is intent enough to show full live telemetry.
+
+**As Claude's calls:** before Record is pressed, nothing is saved and the microphone is off. Recording also stops by itself when the car goes silent for 60 seconds or the board is unplugged. Pressing Record within 60 seconds of an accidental stop continues the same drive.
+
+**Status:** Drawn in [design/live-screen-record-button.html](design/live-screen-record-button.html), awaiting the user's reaction. Not built.
+
+## D32. The light theme looks like paper (2026-12-19)
+
+**Decision (the user's):** The light theme has a paper-like background, not an absolutely bright white.
+
+**As drawn:** warm paper (#ece7db) with a faint, still grain, on every screen. The night theme is unchanged.
+
+**Status:** Applied to [design/live-screen-record-button.html](design/live-screen-record-button.html) and [design/app-screens.html](design/app-screens.html), awaiting the user's reaction. Not built.
+
+## D33. The look of the whole app is approved (2026-12-19)
+
+**Decision (the user's):** On seeing the live screen with the Record button and paper background, and the Home, Scan, Past drives, One drive and Share screens, the user said "This is too beautiful!". This is taken as approval of their look. Frozen copies are in [design/approved/](design/approved/).
+
+**Not covered:** the parked check, focus areas, permissions, deleting a drive, and empty or error states, which are not drawn. The design document as a whole (D27) is not yet approved.
+
+**Status:** Approved look. Not built.
+
+## D34. The last app screens are approved (2026-12-19)
+
+**Decision (the user's):** First-time setup, teaching taps, the parked check, choosing areas, live while only listening, problem messages, settings, empty and deleting states, words being written down and the list of answered codes are approved as drawn. Frozen in [design/approved/app-screens-more-2026-12-19.html](design/approved/app-screens-more-2026-12-19.html).
+
+**Drawing method, proposed to the user in the same discussion:** Compose Canvas, with a separate drawing surface as the fallback if it fails a timing test on the user's phone (design document, section 8b).
+
+**Status:** Look approved. The design document as a whole (D27) awaits approval. Not built.
+
+## D35. The Cardiag app design is approved (2026-12-19)
+
+**Decision (the user's):** The [design document](superpowers/specs/2026-12-19-cardiag-app-design.md) is approved as a whole, after the 14 most important of Claude's choices were listed to the user. This settles D27's open status.
+
+**Status:** Approved. The build plan comes next. Nothing built.

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardiag live screen: engine and recorder combined</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+::selection{background:#c92f16;color:#fff}
+body{background:#c9ccc6;color:#14181a;font:400 17px/1.5 Barlow,"Avenir Next",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:36px 24px 60px;display:grid;grid-template-columns:390px minmax(0,1fr);gap:56px;align-items:start}
+h1{font:600 clamp(32px,4.4vw,48px)/1.04 "Barlow Condensed","Avenir Next Condensed",sans-serif;text-wrap:balance}
+h2{font:600 24px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin:30px 0 10px}
+.side p{max-width:54ch;margin-top:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns button{font:600 16px Barlow,"Avenir Next",sans-serif;min-height:44px;padding:0 15px;border:1px solid #666c65;border-radius:4px;background:none;color:inherit;cursor:pointer}
+.btns button:hover{border-color:#14181a}.btns button[aria-pressed=true]{background:#14181a;color:#fff;border-color:#14181a}
+:focus-visible{outline:3px solid #c92f16;outline-offset:2px}
+.ph{--paper:#eceee8;--ink:#14181a;--soft:#454d4e;--red:#d9381e;width:100%;max-width:390px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:15px;font-variant-numeric:tabular-nums}
+.ph.night{--paper:#121617;--ink:#dfe2d8;--soft:#a3aba6;--red:#f0553a}
+.top{display:flex;justify-content:space-between;align-items:center;padding:22px 22px 8px;font-weight:500}
+.rec{display:flex;align-items:center;gap:8px}.rec i{width:9px;height:9px;background:var(--red)}
+canvas{display:block;width:100%;aspect-ratio:390/530;cursor:pointer}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);margin:0 22px;padding-top:12px;border-top:1px solid var(--ink)}
+.nums div:nth-child(2){text-align:center}.nums div:nth-child(3){text-align:right}
+.nums b{display:block;font:600 36px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.nums span{font-size:14px;color:var(--soft)}
+.note{margin:12px 22px 14px;min-height:46px;line-height:1.5}.note b{font-weight:600;display:block}.note span{color:var(--soft)}
+.mark{display:block;width:calc(100% - 32px);margin:0 16px 18px;height:72px;border:0;border-radius:4px;background:var(--ink);color:var(--paper);font:600 20px Barlow,"Avenir Next",sans-serif;cursor:pointer}
+.mark:active{opacity:.85}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:16px 12px 40px;gap:28px}.ph{margin:0 auto}}
+</style></head><body><main>
+<div class="ph" id="ph"><div class="top"><span class="rec"><i></i>Recording</span><span id="clk"></span></div>
+<canvas id="cv" role="img" aria-label="A moving cutaway of a four-cylinder engine above a chart recorder with one line for each of the car’s 17 message types. Tap to make the recorder fill the screen."></canvas>
+<div class="nums"><div><b id="n1"></b><span>rpm</span></div><div><b id="n2"></b><span>bar, fuel rail</span></div><div><b id="n3"></b><span>°C coolant</span></div></div>
+<p class="note"><b id="say"></b><span id="cnt"></span></p><button class="mark" id="mark">Something felt off</button></div>
+<div class="side"><h1>One sheet: the engine on top, the recorder running below</h1>
+<p>When you plug in, the recorder fills the screen and each message type starts its own line. Once the engine runs, the paper slides down and the engine appears.</p>
+<h2>Jump to a moment</h2><div class="btns" id="nav"></div>
+<h2>Try the controls</h2><div class="btns"><button id="full" aria-pressed="false">Full recorder</button><button id="night" aria-pressed="false">Night</button><button id="hold">Pause</button></div>
+<p>Tapping the drawing also opens the full recorder. Press “Something felt off” on the phone and a red line marks that moment on the paper.</p>
+<h2>How to read it</h2>
+<p>Air comes in from the left and drops into each cylinder. Red in a cylinder is fuel burning. The red stream on the right is exhaust going back in through the EGR valve.</p>
+<p>The thick line on the paper is engine speed. Each thin line below it is one of the 17 message types your Verna sends.</p>
+<p>Message timing is measured from your car, shown six times slower. The engine is slowed too. Speeds, temperatures and pressures are made up for this demo.</p></div>
+</main><script>
+const $=i=>document.getElementById(i),TAU=Math.PI*2,W=390,H=530,cv=$('cv'),c=cv.getContext('2d'),DPR=Math.max(2,devicePixelRatio||1);cv.width=W*DPR;cv.height=H*DPR;c.scale(DPR,DPR);
+const L=(a,b,k)=>a+(b-a)*k,C=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),S=k=>{k=C(k);return k*k*(3-2*k)};
+const DAY={paper:'#eceee8',ink:'#14181a',soft:'#454d4e',rule:'#b9beb8',metal:'#d3d7d0',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',blue:'77,118,144'},
+ NIGHT={paper:'#121617',ink:'#dfe2d8',soft:'#a3aba6',rule:'#363d3e',metal:'#283032',red:'#f0553a',air:'#7fa9c2',rgb:'240,85,58',blue:'127,169,194'};let P=DAY;
+// message ids and measured periods (ms)
+const IDS=[['0A0',10],['0A1',10],['18F',10],['260',10],['2A0',10],['2C0',10],['316',10],['329',10],['545',10],['350',20],['4F0',20],['580',20],['5E4',100],['690',100],['5A0',1000],['5A1',1005],['5A2',1000]];
+// invented drive: t, rpm, effort, egr, coolant
+const K=[[0,0,0,0,24],[3.4,0,0,0,24],[5.2,1150,.3,.1,25],[8,800,.12,.45,31],[14,790,.12,.45,44],[17,2500,.85,.02,52],[20,1700,.5,.1,60],[24,1850,.35,.35,74],[35,1850,.35,.35,88],[38,2450,.95,0,89],[47,2300,.9,0,90],[52,790,.1,.45,89],[56,790,.1,.45,89]],END=56;
+const PH=[['Plugging in',0],['Idling',8],['Pulling away',14.5],['Cruising',22],['Fully warm',29.5],['Climbing a hill',38]];
+function sim(t){let i=K.findIndex(k=>k[0]>t);if(i<1)i=t<1?1:K.length-1;const a=K[i-1],b=K[i],e=S((t-a[0])/(b[0]-a[0])),v=a.map((x,j)=>L(x,b[j],e));return{t,rpm:v[1],eff:v[2],egr:v[3],temp:v[4],ph:PH.reduce((p,q,i)=>t>=q[1]?i:p,0)}}
+let T=8,crank=.1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,full=false,ex=0,marks=[],last=0;
+const PX=62,WARM=30; // paper speed, px per second; moment of full warmth
+// ---- engine geometry
+const CX=[66,142,218,294],ORD=[0,2,3,1],AX=263,R=22,ROD=100,HEAD=116,BW=29,YE=26,YI=72,XV=355;
+const fire=i=>((crank/2-ORD.indexOf(i)/4)%1+1)%1; // 0 ignition, .25 exhaust, .5 intake, .75 compression
+const lift=(f,a)=>f>a&&f<a+.25?Math.sin((f-a)*4*Math.PI):0;
+const IN=i=>[[-8,YI],[CX[i]-14,YI],[CX[i]-14,HEAD-6]],OUT=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[-8,YE]],EG=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[XV,YE],[XV,YI],[CX[(i+2)%4]-14,YI],[CX[(i+2)%4]-14,HEAD-6]];
+const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),0);
+const PATH={0:CX.map((_,i)=>IN(i)),1:CX.map((_,i)=>OUT(i)),2:CX.map((_,i)=>EG(i))},LEN={};for(const k in PATH)LEN[k]=PATH[k].map(len);
+const at=(p,d)=>{for(let i=1;i<p.length;i++){const s=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(d<=s||i==p.length-1){const q=C(d/s);return[L(p[i-1][0],p[i][0],q),L(p[i-1][1],p[i][1],q)]}d-=s}};
+const parts=Array.from({length:190},(_,n)=>({leg:n%2,cyl:n%4,d:Math.random()*200,j:Math.random()*2-1,j2:Math.random()*2-1,v:.8+Math.random()*.4}));
+const gas=CX.map(()=>Array.from({length:22},()=>[Math.random()*2-1,Math.random()]));
+function step(s,dt){const v=s.rpm<40?0:40+s.rpm/2600*150;for(const p of parts){const l=LEN[p.leg][p.cyl];
+  if(p.leg&&p.d<=0){if(lift(fire(p.cyl),.25)<.2)continue} const end=p.leg==1?l:l-4;
+  p.d+=v*p.v*dt;if(p.d>=end){if(p.leg!=1){const dest=p.leg==2?(p.cyl+2)%4:p.cyl;if(lift(fire(dest),.5)<.15){p.d=end;continue}p.leg=Math.random()<s.egr*.75?2:1;p.cyl=dest;p.d=-Math.random()*12}else{p.leg=0;p.cyl=Math.random()*4|0;p.d=0}}}}
+const line=(...p)=>{c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
+function tubes(w,col,set){c.strokeStyle=col;c.lineWidth=w;c.lineJoin='round';c.lineCap='butt';
+ if(set){line([-10,YE],[XV,YE],[XV,YI]);CX.forEach(x=>line([x+14,YE],[x+14,HEAD]))}else{line([-10,YI],[XV,YI],[XV,YE+20]);CX.forEach(x=>line([x-14,YI],[x-14,HEAD]))}}
+function dots(want){for(const p of parts){if(p.d<0||p.leg==0!=want&&p.leg!=2)continue;const a=at(PATH[p.leg][p.cyl],p.d),low=a[1]>YE+12;if(p.leg==2&&low!=want)continue;
+  if(p.leg==2&&!want&&a[1]>YE+12)continue;c.fillStyle=p.leg==2?P.red:p.leg?P.ink:P.air;c.beginPath();c.arc(a[0]+p.j*4.6,a[1]+p.j2*4.6,1.45,0,TAU);c.fill()}}
+function engine(s){const on=s.rpm>40;c.lineCap='butt';
+ // exhaust manifold behind, intake in front
+ tubes(17,P.ink,1);tubes(14.4,P.paper,1);if(on)dots(false);tubes(17,P.ink,0);tubes(14.4,P.paper,0);
+ c.fillStyle=P.paper;c.fillRect(XV-7.2,YE+4,14.4,YI-YE-4);c.strokeStyle=P.ink;c.lineWidth=1.3;line([XV-7.9,YE+8],[XV-7.9,YI-8]);line([XV+7.9,YE],[XV+7.9,YI]);if(on)dots(true);
+ // EGR valve: flat plate closed, upright open
+ const q=C(s.egr/.5)*Math.PI/2,vy=49;c.strokeStyle=P.red;c.lineWidth=3;line([XV-7*Math.cos(q),vy-7*Math.sin(q)],[XV+7*Math.cos(q),vy+7*Math.sin(q)]);c.fillStyle=P.ink;c.beginPath();c.arc(XV,vy,2,0,TAU);c.fill();
+ // crankshaft, seen from the side
+ c.lineWidth=1.3;c.strokeStyle=P.ink;c.fillStyle=P.metal;const box=(x,y,w,h)=>{c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h)};
+ box(16,AX-6,27,12);CX.slice(0,3).forEach(x=>box(x+23,AX-6,30,12));box(CX[3]+23,AX-6,26,12);box(CX[3]+49,AX-20,9,40);
+ CX.forEach((x,i)=>{const f=fire(i),th=f*2*TAU,cs=Math.cos(th),sn=Math.sin(th),jy=AX-R*cs,py=jy-Math.sqrt(ROD*ROD-R*R*sn*sn),cr=py-16;
+  // cylinder walls with section hatching
+  c.save();c.beginPath();c.rect(x-BW-7,HEAD,7,97);c.rect(x+BW,HEAD,7,97);c.clip();c.strokeStyle=P.soft;c.lineWidth=.7;for(let y=HEAD-10;y<220;y+=5){line([x-BW-7,y+7],[x-BW,y]);line([x+BW,y+7],[x+BW+7,y])}c.restore();
+  c.strokeStyle=P.ink;c.lineWidth=1.3;c.strokeRect(x-BW-7,HEAD,7,97);c.strokeRect(x+BW,HEAD,7,97);
+  // gas: same dots squeezed by the piston, so compression is visible
+  const h=cr-HEAD,burn=f<.25&&on?Math.exp(-f*11)*(.45+.55*s.eff):0;c.fillStyle=`rgba(${P.rgb},${burn})`;c.fillRect(x-BW,HEAD,BW*2,h);
+  if(on){const fill=f<.5?1:f<.75?(f-.5)*4:1,gone=f>.25&&f<.5?(f-.25)*4:0;c.fillStyle=f<.25?(burn>.4?P.paper:P.red):f<.5?P.ink:P.air;gas[i].forEach(([a,b],n)=>{const u=n/22;if(u>fill||u<gone)return;c.beginPath();c.arc(x+a*(BW-4),HEAD+2+b*(h-4),1.4,0,TAU);c.fill()})}
+  // rod, webs, pin
+  c.fillStyle=P.paper;c.strokeStyle=P.ink;c.lineWidth=1.3;c.beginPath();c.moveTo(x-4,py);c.lineTo(x-6,jy);c.lineTo(x+6,jy);c.lineTo(x+4,py);c.closePath();c.fill();c.stroke();
+  c.fillStyle=P.metal;[-1,1].forEach(d=>{const a=jy-8*Math.sign(cs||1)*Math.abs(cs)-4*Math.abs(sn),b=AX+25*cs+6*Math.abs(sn);box(x+d*19-4,Math.min(a,b,AX-8),8,Math.max(Math.abs(a-b),16))});
+  box(x-15,jy-6,30,12);
+  // piston with rings
+  c.fillStyle=P.ink;c.beginPath();c.roundRect(x-BW+1.2,cr,BW*2-2.4,35,[1,1,3,3]);c.fill();c.fillStyle=P.paper;[5,9.5,14].forEach(d=>c.fillRect(x-BW+1.2,cr+d,BW*2-2.4,1.3));c.beginPath();c.arc(x,py+6,4.6,0,TAU);c.fill();
+  // head, valves, injector
+  c.strokeStyle=P.ink;c.lineWidth=1.6;line([x-BW-7,HEAD],[x-22,HEAD]);line([x-6,HEAD],[x+6,HEAD]);line([x+22,HEAD],[x+BW+7,HEAD]);
+  [[-14,.5],[14,.25]].forEach(([d,a])=>{const l=on?lift(f,a)*7:0;c.strokeStyle=P.ink;c.lineWidth=1.5;line([x+d,HEAD-20+l],[x+d,HEAD+l]);c.fillStyle=P.ink;c.beginPath();c.moveTo(x+d-8,HEAD+2+l);c.lineTo(x+d+8,HEAD+2+l);c.lineTo(x+d+2,HEAD-3+l);c.lineTo(x+d-2,HEAD-3+l);c.fill()});
+  c.fillStyle=burn>.15?P.red:P.ink;c.fillRect(x-1.6,HEAD-17,3.2,20)});
+ c.font='500 13px Barlow,"Avenir Next",sans-serif';c.textBaseline='alphabetic';c.fillStyle=P.ink;c.textAlign='left';c.fillText('Exhaust out',14,12);c.fillText('Air in',14,YI-14);c.textAlign='right';c.fillText(`EGR ${Math.round(s.egr*100)} % open`,376,12);c.textAlign='left'}
+function recorder(s,top){const big=C((312-top)/300),x1=372,x0=L(18,56,S(big)),h=H-top;c.fillStyle=P.paper;c.fillRect(0,top,W,h);c.strokeStyle=P.ink;c.lineWidth=1;line([0,top+.5],[W,top+.5]);
+ const th=L(38,64,big),r0=top+th+12,dy=(H-r0-5)/17,wake=C((s.t-.3)/2.5);
+ // second rules travel with the paper
+ c.strokeStyle=P.rule;c.lineWidth=.8;for(let k=Math.floor(s.t);k>=0;k--){const x=x1-(s.t-k)*PX;if(x<x0)break;line([x,top+6],[x,H-4])}
+ c.font='500 13px "Barlow Condensed","Avenir Next Condensed",sans-serif';c.textBaseline='alphabetic';
+ IDS.forEach(([id,p],i)=>{const y=r0+(i+1)*dy-1;if(big>.6){c.globalAlpha=C((big-.6)*2.5)*(wake*17>i?1:.35);c.fillStyle=P.ink;c.fillText(id,18,y);c.globalAlpha=1}
+  c.strokeStyle=P.rule;c.lineWidth=.7;line([x0,y],[x1,y]);const born=.3+i/17*2.5;if(s.t<born)return;
+  const st=p*6/1000*PX;c.strokeStyle=P.ink;c.lineWidth=p>=100?1.8:.95;c.beginPath();let tip=0;
+  for(let k=Math.floor(s.t*PX/st);k>=0;k--){const x=x1-(s.t*PX-k*st);if(x<x0||k*st/PX<born)break;const e=EFF(k*st/PX),a=p<=10?.28+Math.abs(Math.sin(k*.23+i*1.7))*(.12+e*.55)*(i%3?1:.4):p<=20?.5+.2*Math.sin(k*.4+i):.85;const ht=a*(dy-2.5);if(!tip)tip=ht;c.moveTo(x,y);c.lineTo(x,y-ht)}c.stroke()});
+ // engine speed, one continuous pen
+ const yb=top+th+4;c.strokeStyle=P.ink;c.lineWidth=2;c.lineJoin='round';c.beginPath();let yy=yb;for(let x=x1;x>=x0;x-=2){const t=s.t-(x1-x)/PX;if(t<0)break;const y=yb-sim(t).rpm/2700*(th-8);if(x==x1){yy=y;c.moveTo(x,y)}else c.lineTo(x,y)}c.stroke();
+ // marks made on the paper
+ c.font='600 14px Barlow,"Avenir Next",sans-serif';for(const m of [{t:WARM,n:'Fully warm',w:1},...marks]){const x=x1-(s.t-m.t)*PX;if(s.t<m.t||x<x0)continue;c.strokeStyle=m.w?P.ink:P.red;c.lineWidth=2;line([x,top+1],[x,H]);const w=c.measureText(m.n).width+12,lx=Math.max(x-w,x0),room=x-x0;if(room<w)continue;c.fillStyle=m.w?P.ink:P.red;c.fillRect(lx,top+1,w,21);c.fillStyle=P===DAY||m.w?P.paper:'#121617';c.fillText(m.n,lx+6,top+16.5)}
+ c.strokeStyle=P.red;c.lineWidth=1.5;line([x1,top+1],[x1,H]);c.fillStyle=P.red;c.beginPath();c.moveTo(x1,yy);c.lineTo(x1+10,yy-5);c.lineTo(x1+10,yy+5);c.fill()}
+const EFF=t=>sim(Math.max(0,t)).eff;
+function draw(){const s=sim(T),auto=1-S((s.t-3.2)/1.3),top=L(312,4,Math.max(auto,S(ex)));c.clearRect(0,0,W,H);if(top>6){c.save();c.beginPath();c.rect(0,0,W,top);c.clip();engine(s);c.restore()}recorder(s,top);
+ const run=s.rpm>40,sec=Math.floor(s.t),n=Math.round(Math.max(0,s.t-.3)*1073),ids=Math.min(17,Math.ceil(C((s.t-.3)/2.5)*17));$('clk').textContent=`00:${String(sec).padStart(2,'0')}`;
+ $('n1').textContent=(Math.round(s.rpm/10)*10).toLocaleString('en-IN');$('n2').textContent=run?(Math.round((230+s.eff*900+s.rpm*.04)/5)*5).toLocaleString('en-IN'):0;$('n3').textContent=Math.round(s.temp);
+ $('say').textContent=s.t<.3?'Plugged in. Listening.':s.t<3.4?'Hearing your car.':s.t>WARM&&s.t<35?'The engine is fully warm.':s.t>49?'Idling, steady.':['Engine starting.','Idling, steady.','Pulling away.','Cruising.','Cruising.','Working hard uphill.'][s.ph];
+ $('cnt').textContent=`${n.toLocaleString('en-IN')} messages, ${ids} types, no errors`;
+ [...$('nav').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.ph))}
+function tick(dt){T+=dt;if(T>END){T=0;marks=[]}const s=sim(T);crank+=dt*s.rpm/60/22;step(s,dt)}
+function settle(){for(const p of parts)if(p.leg==2){p.leg=0;p.d=Math.random()*200}for(let i=0;i<240;i++){const s=sim(T);crank+=s.rpm/60/22*.016;step(s,.016)}draw()}
+PH.forEach(([n,t])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{T=t;marks=[];settle()};$('nav').append(b)});
+const setFull=()=>{full=!full;$('full').setAttribute('aria-pressed',full);if(paused){ex=+full;draw()}};$('full').onclick=cv.onclick=setFull;
+$('night').onclick=()=>{const n=$('ph').classList.toggle('night');P=n?NIGHT:DAY;$('night').setAttribute('aria-pressed',n);draw()};
+const sync=()=>$('hold').textContent=paused?'Play':'Pause';$('hold').onclick=()=>{paused=!paused;sync()};sync();
+let to;$('mark').onclick=()=>{marks.push({t:T,n:'Felt off'});$('mark').textContent='Moment saved';clearTimeout(to);to=setTimeout(()=>$('mark').textContent='Something felt off',1800);draw()};
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;if(!paused){tick(dt);const g=+full-ex;ex=Math.abs(g)<.01?+full:ex+Math.sign(g)*Math.min(Math.abs(g),dt*2);draw()}requestAnimationFrame(loop)}
+document.fonts.ready.then(()=>{settle();requestAnimationFrame(loop)});
+</script></body></html>

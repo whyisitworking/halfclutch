@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardiag: the remaining screens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+::selection{background:#c92f16;color:#fff}
+body{background:#bab6ab;color:#14181a;font:400 17px/1.5 Barlow,"Avenir Next",sans-serif;padding:36px 12px 60px}
+header{max-width:1250px;margin:0 auto 32px;padding:0 4px}
+h1{font:600 clamp(32px,4.4vw,48px)/1.04 "Barlow Condensed","Avenir Next Condensed",sans-serif;text-wrap:balance}
+header p{max-width:66ch;margin:12px 0 18px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns button{font:600 16px Barlow,"Avenir Next",sans-serif;min-height:48px;padding:0 16px;border:1px solid #666c65;border-radius:4px;background:none;color:inherit;cursor:pointer}
+.btns button:hover{border-color:#14181a}.btns button[aria-pressed=true]{background:#14181a;color:#fff}
+:focus-visible{outline:3px solid #c92f16;outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),390px));gap:44px 40px;justify-content:center;max-width:1280px;margin:0 auto}
+figure{min-width:0;scroll-margin-top:16px}figcaption{padding:16px 6px 0;max-width:46ch}
+figcaption b{display:block;font:600 24px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin-bottom:2px}
+.ph{--paper:#ece7db;--ink:#14181a;--soft:#48483f;--rule:#b8b2a2;--red:#d9381e;width:100%;min-height:844px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:16px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;padding:0 22px 18px}
+.night .ph{--paper:#121617;--ink:#dfe2d8;--soft:#a3aba6;--rule:#363d3e;--red:#f0553a}
+.ph button{font:inherit;color:inherit;cursor:pointer}
+.bar{display:flex;align-items:center;min-height:64px;padding-top:12px;gap:6px}
+.bar h2{font:600 26px/1.1 "Barlow Condensed","Avenir Next Condensed",sans-serif;flex:1}
+.ic{width:48px;height:48px;border:0;background:none;display:grid;place-items:center;flex:none;border-radius:4px}.bar .ic{margin-left:-14px}
+.txt{border:0;background:none;min-height:48px;padding:0 4px;font-weight:600!important}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square}
+.st{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500}.st i{width:10px;height:10px;border:1.5px solid var(--ink)}.live .st i{background:var(--ink)}
+canvas{display:block}
+.soft{color:var(--soft)}
+.big{font:600 33px/1.08 "Barlow Condensed","Avenir Next Condensed",sans-serif;text-wrap:balance}
+.list{list-style:none;padding:0;border-top:1px solid var(--ink)}.list>li{border-bottom:1px solid var(--rule)}
+.go{display:flex;width:100%;align-items:center;gap:12px;min-height:64px;border:0;background:none;text-align:left;padding:8px 0}
+.go span{flex:1}.go b{display:block;font-weight:600;font-size:17px;line-height:1.3}.go small{font-size:15px;color:var(--soft);line-height:1.35;display:block}.go:disabled{cursor:default}.go:disabled svg{visibility:hidden}.go:disabled b{color:var(--soft);font-weight:500}
+.end{margin-top:auto;padding-top:16px;margin-left:-6px;margin-right:-6px;display:flex;gap:10px}
+.act{flex:1;height:64px;border:0;border-radius:4px;background:var(--ink);color:var(--paper)!important;font-weight:600!important;font-size:19px!important}
+.act:active,.sq:active{opacity:.8}.sq{width:64px;height:64px;border:2px solid var(--ink);border-radius:4px;background:none;display:grid;place-items:center}.sq i{width:20px;height:20px;background:var(--ink)}
+[hidden]{display:none!important}
+/* scan */
+.tally{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;margin-top:12px}
+.tally b{display:block;font:600 34px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.tally span{font-size:14px;color:var(--soft)}
+#grid{width:100%;aspect-ratio:346/462;cursor:crosshair;margin-top:12px}.found{min-height:50px;margin-top:8px;line-height:1.45}
+/* drives */
+.dr{display:block;width:100%;border:0;background:none;text-align:left;padding:13px 0 11px}
+.dr .t{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:17px;line-height:1.3}.dr canvas{width:100%;height:56px;margin:4px 0}
+.dr .n{display:flex;align-items:center;gap:6px;color:var(--ink)}.dr .n i{width:9px;height:9px;border:1.5px solid var(--ink);margin-left:8px}.dr .n .m{background:var(--ink)}.dr .k{display:flex;justify-content:space-between;font-size:15px;color:var(--soft);line-height:1.35}
+.dr .ck{display:none;width:20px;height:20px;border:2px solid var(--ink);margin-right:10px;flex:none}.sel .dr .ck{display:block}.dr[aria-pressed=true] .ck{background:var(--ink);box-shadow:inset 0 0 0 3px var(--paper)}.dr .t span:nth-child(2){flex:1}
+/* one drive */
+#whole{width:100%;height:156px;margin-top:8px}.ax{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-bottom:12px}
+.mo{display:grid;grid-template-columns:62px 1fr auto;align-items:start;padding:11px 0;gap:0 4px;cursor:pointer}
+.mo .w{display:flex;align-items:center;gap:7px;font-weight:600;font-size:15px;line-height:24px}.mo .w i{width:10px;height:10px;border:1.5px solid var(--ink)}.mo.me .w i{background:var(--ink)}
+.mo p{line-height:1.4}.mo.say p{font-size:18px;font-weight:500}.mo .tools{display:flex;margin:-10px -12px -10px 0}.mo small{display:block;font-size:14px;color:var(--soft);margin-top:2px}
+.mo[aria-current=true] .w{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+[contenteditable=true]{outline:2px solid var(--ink);outline-offset:4px}
+.note{width:100%;min-height:52px;margin-top:12px;border:1px solid var(--soft);border-radius:4px;background:none;color:inherit;font:400 16px Barlow,"Avenir Next",sans-serif;padding:0 12px;caret-color:var(--red)}.note::placeholder{color:var(--soft);opacity:1}
+/* share */
+.opt{display:grid;grid-template-columns:34px 1fr auto;align-items:start;padding:14px 0;cursor:pointer}.opt input{appearance:none;width:20px;height:20px;border:2px solid var(--ink);border-radius:50%;margin:2px 0 0}.opt input:checked{background:var(--ink);box-shadow:inset 0 0 0 3.5px var(--paper)}
+.opt b{font-weight:600;font-size:17px;display:block;line-height:1.35}.opt small{font-size:15px;color:var(--soft);display:block;line-height:1.4}
+h3{font:600 20px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margin:18px 0 6px}.in{padding:0;list-style:none}.in li{padding:3px 0 3px 22px;position:relative;line-height:1.4}.in li::before{content:"";position:absolute;left:0;top:10px;width:9px;height:9px;background:var(--ink)}.in.out li::before{background:none;border:1.5px solid var(--ink)}
+.read{width:100%;text-align:left;border:0;padding:0;background:none;min-height:48px;margin-top:6px;font-weight:600!important;text-decoration:underline;text-underline-offset:4px}
+.file{font:400 14px/1.5 Barlow,"Avenir Next",sans-serif;border-left:1px solid var(--ink);padding-left:12px;white-space:pre-line}
+.ph{position:relative}
+/* paper grain, light theme only */
+.ph::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;mix-blend-mode:multiply;opacity:.3;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75 .55' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .31 0 0 0 0 .22 0 0 0 .9 -.33'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23a)'/%3E%3C/svg%3E")}
+.ph.night::after,.night .ph::after{display:none}
+</style></head><body>
+<header><h1>The rest of the app, in the same ink and paper</h1>
+<p>Everything here can be tapped. The scan shows your Verna’s real results from 12 December, sped up. No drives have been recorded yet, so the drives, marks and file sizes are invented.</p>
+<div class="btns"><button id="plug" aria-pressed="false">Plug in the board</button><button id="night" aria-pressed="false">Night</button></div></header>
+<div class="row">
+<figure id="f-home"><div class="ph" id="home"><div class="bar"><h2>Cardiag</h2><span class="st"><i></i><span id="hs">Not connected</span></span></div>
+<canvas id="eng" style="margin:4px -22px 0;width:calc(100% + 44px);aspect-ratio:390/338" role="img" aria-label="The engine drawing, at rest until the board is connected"></canvas>
+<p class="big" id="hh"></p><p class="soft" id="hp" style="margin:8px 0 18px"></p>
+<ul class="list"><li><button class="go" data-to="f-drives"><span><b>Past drives</b><small>4 drives, the last one today</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></li>
+<li><button class="go" id="toscan" data-to="f-scan"><span><b>Scan for codes</b><small id="ss"></small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></li></ul>
+<div class="end"><button class="act" id="hb"></button></div></div>
+<figcaption><b>Home</b>The same engine, asleep. Plugging in wakes it and opens the live screen. Going back from the live screen brings you here.</figcaption></figure>
+<figure id="f-scan"><div class="ph"><div class="bar"><button class="ic" data-to="f-home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Scan for codes</h2></div>
+<p class="soft" style="line-height:1.4">Park, and keep the ignition on. This only asks questions; it changes nothing in the car.</p>
+<div class="tally"><div><b id="q0">0</b><span>of 288 asked</span></div><div><b id="q1">0</b><span>answered</span></div><div><b id="q2">0</b><span>refused</span></div></div>
+<canvas id="grid" role="img" aria-label="One tick for each code. Taller ticks are longer answers."></canvas>
+<p class="found" id="found"></p>
+<div class="end"><button class="act" id="sb">Start scan</button></div></div>
+<figcaption><b>Scan</b>One space for each code. A tall tick is a long answer, a dot is a refusal. Tap a tick to see what is known about it.</figcaption></figure>
+<figure id="f-drives"><div class="ph" id="drives"><div class="bar"><button class="ic" data-to="f-home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Past drives</h2><button class="txt" id="pick">Select</button></div>
+<ul class="list" id="dl"></ul><div class="end" id="dend" hidden><button class="act" id="ds" data-to="f-share"></button></div></div>
+<figcaption><b>Past drives</b>Every drive leaves its own line, so you can recognise a hilly one at a glance. Select several to compare them in one report.</figcaption></figure>
+<figure id="f-drive"><div class="ph"><div class="bar"><button class="ic" data-to="f-drives" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2>Today, 8:12 am</h2></div>
+<canvas id="whole" role="img" aria-label="Engine speed for the whole drive, red where the engine worked hard, with flags at each marked moment"></canvas><div class="ax"><span>Start</span><span>42 min</span></div>
+<ul class="list" id="ml"></ul><input class="note" aria-label="Note about this drive" placeholder="Add a note, like “EGR cleaned”">
+<div class="end"><button class="act" data-to="f-share">Share this drive</button></div></div>
+<figcaption><b>One drive</b>Solid squares are yours, outlined ones are the app’s. Your spoken words appear as text. You can play them back and correct them.</figcaption></figure>
+<figure id="f-share"><div class="ph"><div class="bar"><button class="ic" data-to="f-drive" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><h2 id="sh">Share this drive</h2></div>
+<div class="list" style="border-bottom:1px solid var(--ink)"><label class="opt" style="border-bottom:1px solid var(--rule)"><input type="radio" name="o" value="ai" checked><span><b>For an AI assistant</b><small>One text file. Attach it in any AI chat, and it writes the report for your technician.</small></span><small>148 KB</small></label>
+<label class="opt"><input type="radio" name="o" value="all"><span><b>Everything</b><small>The full recording, for someone who works with data.</small></span><small>9 MB</small></label></div>
+<h3>What’s inside</h3><ul class="in" id="inside"></ul>
+<h3>Left out</h3><ul class="in out"><li>Your car’s identification number (VIN)</li><li>Your voice recordings</li></ul>
+<button class="read" id="rd" aria-expanded="false">Read it before sending</button><p class="file" id="file" hidden></p>
+<div class="end"><button class="act" id="send">Choose where to send it</button></div></div>
+<figcaption><b>Share</b>Nothing leaves the phone until you send it, and you can read it first.</figcaption></figure>
+</div><script>
+const $=i=>document.getElementById(i),TAU=Math.PI*2,DPR=Math.max(2,devicePixelRatio||1),still=matchMedia('(prefers-reduced-motion: reduce)').matches;let c,crank=.1;
+const L=(a,b,k)=>a+(b-a)*k,C=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),S=k=>{k=C(k);return k*k*(3-2*k)};
+const DAY={paper:'#ece7db',ink:'#14181a',soft:'#48483f',rule:'#b8b2a2',metal:'#cfc9b9',red:'#d9381e',air:'#4d7690',rgb:'217,56,30',pr:[236,231,219],ir:[20,24,26],rr:[217,56,30]},
+ NIGHT={paper:'#121617',ink:'#dfe2d8',soft:'#a3aba6',rule:'#363d3e',metal:'#283032',red:'#f0553a',air:'#7fa9c2',rgb:'240,85,58',pr:[18,22,23],ir:[223,226,216],rr:[240,85,58]};let P=DAY;
+const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(L(v,b[i],C(k))))})`,heat=e=>S((e-.38)/.5); // 0 at an easy cruise, 1 at full effort
+// ---- engine geometry
+const CX=[66,142,218,294],ORD=[0,2,3,1],AX=296,R=29,ROD=118,HEAD=124,BW=29,YE=30,YI=78,XV=355,WALL=108;
+const fire=i=>((crank/2-ORD.indexOf(i)/4)%1+1)%1; // 0 ignition, .25 exhaust, .5 intake, .75 compression
+const lift=(f,a)=>f>a&&f<a+.25?Math.sin((f-a)*4*Math.PI):0;
+const IN=i=>[[-8,YI],[CX[i]-14,YI],[CX[i]-14,HEAD-6]],OUT=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[-8,YE]],EG=i=>[[CX[i]+14,HEAD-6],[CX[i]+14,YE],[XV,YE],[XV,YI],[CX[(i+2)%4]-14,YI],[CX[(i+2)%4]-14,HEAD-6]];
+const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),0);
+const PATH={0:CX.map((_,i)=>IN(i)),1:CX.map((_,i)=>OUT(i)),2:CX.map((_,i)=>EG(i))},LEN={};for(const k in PATH)LEN[k]=PATH[k].map(len);
+const at=(p,d)=>{for(let i=1;i<p.length;i++){const s=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(d<=s||i==p.length-1){const q=C(d/s);return[L(p[i-1][0],p[i][0],q),L(p[i-1][1],p[i][1],q)]}d-=s}};
+const parts=Array.from({length:190},(_,n)=>({leg:n%2,cyl:n%4,d:Math.random()*200,j:Math.random()*2-1,j2:Math.random()*2-1,v:.8+Math.random()*.4}));
+const gas=CX.map(()=>Array.from({length:22},()=>[Math.random()*2-1,Math.random()]));
+function step(s,dt){const v=s.rpm<40?0:40+s.rpm/2600*150;for(const p of parts){const l=LEN[p.leg][p.cyl];
+  if(p.leg&&p.d<=0){if(lift(fire(p.cyl),.25)<.2)continue} const end=p.leg==1?l:l-4;
+  p.d+=v*p.v*dt;if(p.d>=end){if(p.leg!=1){const dest=p.leg==2?(p.cyl+2)%4:p.cyl;if(lift(fire(dest),.5)<.15){p.d=end;continue}p.leg=Math.random()<s.egr*.75?2:1;p.cyl=dest;p.d=-Math.random()*12}else{p.leg=0;p.cyl=Math.random()*4|0;p.d=0}}}}
+const line=(...p)=>{c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
+function tubes(w,col,set){c.strokeStyle=col;c.lineWidth=w;c.lineJoin='round';c.lineCap='butt';
+ if(set){line([-10,YE],[XV,YE],[XV,YI]);CX.forEach(x=>line([x+14,YE],[x+14,HEAD]))}else{line([-10,YI],[XV,YI],[XV,YE+20]);CX.forEach(x=>line([x-14,YI],[x-14,HEAD]))}}
+function dots(want){for(const p of parts){if(p.d<0||p.leg==0!=want&&p.leg!=2)continue;const a=at(PATH[p.leg][p.cyl],p.d),low=a[1]>YE+12;if(p.leg==2&&low!=want)continue;
+  if(p.leg==2&&!want&&a[1]>YE+12)continue;c.fillStyle=p.leg==2?P.red:p.leg?P.ink:P.air;c.beginPath();c.arc(a[0]+p.j*4.6,a[1]+p.j2*4.6,1.45,0,TAU);c.fill()}}
+function engine(s){const on=s.rpm>40;c.lineCap='butt';
+ // exhaust manifold behind, intake in front
+ const hot=heat(s.eff),warm=mix(P.pr,P.rr,hot*.42);tubes(17,P.ink,1);tubes(14.4,warm,1);if(on)dots(false);tubes(17,P.ink,0);tubes(14.4,P.paper,0);
+ c.fillStyle=P.paper;c.fillRect(XV-7.2,YE+4,14.4,YI-YE-4);c.fillStyle=warm;c.fillRect(XV-7.2,YE+4,14.4,20);c.strokeStyle=P.ink;c.lineWidth=1.3;line([XV-7.9,YE+8],[XV-7.9,YI-8]);line([XV+7.9,YE],[XV+7.9,YI]);if(on)dots(true);
+ // EGR valve: flat plate closed, upright open
+ const q=C(s.egr/.5)*Math.PI/2,vy=54;c.strokeStyle=P.red;c.lineWidth=3;line([XV-7*Math.cos(q),vy-7*Math.sin(q)],[XV+7*Math.cos(q),vy+7*Math.sin(q)]);c.fillStyle=P.ink;c.beginPath();c.arc(XV,vy,2,0,TAU);c.fill();
+ // crankshaft, seen from the side
+ c.lineWidth=1.3;c.strokeStyle=P.ink;c.fillStyle=P.metal;const box=(x,y,w,h)=>{c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h)};
+ box(16,AX-6,27,12);CX.slice(0,3).forEach(x=>box(x+23,AX-6,30,12));box(CX[3]+23,AX-6,26,12);box(CX[3]+49,AX-20,9,40);
+ CX.forEach((x,i)=>{const f=fire(i),th=f*2*TAU,cs=Math.cos(th),sn=Math.sin(th),jy=AX-R*cs,py=jy-Math.sqrt(ROD*ROD-R*R*sn*sn),cr=py-16;
+  // cylinder walls with section hatching
+  c.save();c.beginPath();c.rect(x-BW-7,HEAD,7,WALL);c.rect(x+BW,HEAD,7,WALL);c.clip();c.strokeStyle=P.soft;c.lineWidth=.7;for(let y=HEAD-10;y<HEAD+WALL+6;y+=5){line([x-BW-7,y+7],[x-BW,y]);line([x+BW,y+7],[x+BW+7,y])}c.restore();
+  c.strokeStyle=P.ink;c.lineWidth=1.3;c.strokeRect(x-BW-7,HEAD,7,WALL);c.strokeRect(x+BW,HEAD,7,WALL);
+  // gas: same dots squeezed by the piston, so compression is visible
+  const h=cr-HEAD,burn=f<.25&&on?Math.exp(-f*(12-6*hot))*(.3+.7*s.eff):0;c.fillStyle=`rgba(${P.rgb},${burn})`;c.fillRect(x-BW,HEAD,BW*2,h);
+  if(on){const fill=f<.5?1:f<.75?(f-.5)*4:1,gone=f>.25&&f<.5?(f-.25)*4:0;c.fillStyle=f<.25?(burn>.4?P.paper:P.red):f<.5?P.ink:P.air;gas[i].forEach(([a,b],n)=>{const u=n/22;if(u>fill||u<gone)return;c.beginPath();c.arc(x+a*(BW-4),HEAD+2+b*(h-4),1.4,0,TAU);c.fill()})}
+  // rod, webs, pin
+  c.fillStyle=P.paper;c.strokeStyle=P.ink;c.lineWidth=1.3;c.beginPath();c.moveTo(x-4,py);c.lineTo(x-6,jy);c.lineTo(x+6,jy);c.lineTo(x+4,py);c.closePath();c.fill();c.stroke();
+  c.fillStyle=P.metal;[-1,1].forEach(d=>{const a=jy-8*Math.sign(cs||1)*Math.abs(cs)-4*Math.abs(sn),b=AX+32*cs+6*Math.abs(sn);box(x+d*19-4,Math.min(a,b,AX-8),8,Math.max(Math.abs(a-b),16))});
+  box(x-15,jy-6,30,12);
+  // piston with rings
+  c.fillStyle=P.ink;c.beginPath();c.roundRect(x-BW+1.2,cr,BW*2-2.4,35,[1,1,3,3]);c.fill();c.fillStyle=P.paper;c.fillStyle=mix(P.ir,P.rr,hot);c.fillRect(x-BW+1.2,cr,BW*2-2.4,5);c.fillStyle=P.paper;[5,9.5,14].forEach(d=>c.fillRect(x-BW+1.2,cr+d,BW*2-2.4,1.3));c.beginPath();c.arc(x,py+6,4.6,0,TAU);c.fill();
+  // head, valves, injector
+  c.strokeStyle=P.ink;c.lineWidth=1.6;line([x-BW-7,HEAD],[x-22,HEAD]);line([x-6,HEAD],[x+6,HEAD]);line([x+22,HEAD],[x+BW+7,HEAD]);
+  [[-14,.5],[14,.25]].forEach(([d,a])=>{const l=on?lift(f,a)*7:0;c.strokeStyle=P.ink;c.lineWidth=1.5;line([x+d,HEAD-20+l],[x+d,HEAD+l]);c.fillStyle=P.ink;c.beginPath();c.moveTo(x+d-8,HEAD+2+l);c.lineTo(x+d+8,HEAD+2+l);c.lineTo(x+d+2,HEAD-3+l);c.lineTo(x+d-2,HEAD-3+l);c.fill()});
+  c.fillStyle=burn>.15?P.red:P.ink;c.fillRect(x-1.6,HEAD-17,3.2,20)});
+ if(!on)return;c.font='500 13px Barlow,"Avenir Next",sans-serif';c.textBaseline='alphabetic';c.fillStyle=P.ink;c.textAlign='left';c.fillText('Exhaust out',18,15);c.fillText('Air in',18,YI-14);c.textAlign='right';c.fillText(`EGR ${Math.round(s.egr*100)} % open`,372,15);c.textAlign='left'}
+
+const ctx=(v,w,h)=>{v.width=w*DPR;v.height=h*DPR;const x=v.getContext('2d');x.scale(DPR,DPR);return x};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-to]');if(b)$(b.dataset.to).scrollIntoView({behavior:still?'auto':'smooth',block:'start',inline:'center'})});
+// ---- home
+const ec=ctx($('eng'),390,338);let on=false;const REST={rpm:0,eff:0,egr:0},IDLE={rpm:790,eff:.12,egr:.45};
+function home(){c=ec;c.fillStyle=P.paper;c.fillRect(0,0,390,338);engine(on?IDLE:REST)}
+function setOn(v){on=v;$('home').classList.toggle('live',v);$('hs').textContent=v?'Connected':'Not connected';$('hh').textContent=v?'Your Verna is awake.':'Plug in the board to wake the engine.';$('hp').textContent=v?'Idling, with no errors.':'Connect it to this phone, then switch on the ignition.';$('hb').textContent=v?'Open live view':'Watch a demo drive';$('toscan').disabled=!v;$('ss').textContent=v?'Find out what this car can tell you':'Connect the board first';$('plug').textContent=v?'Unplug the board':'Plug in the board';home()}
+$('plug').onclick=()=>setOn(!on);$('hb').onclick=()=>location.href='live-screen-record-button.html';
+// ---- scan: [request, 1 answered / 0 refused / 2 unclear, reply bytes], real results
+const SC=[["2100",0,0],["2101",1,40],["2102",1,41],["2103",1,75],["2104",1,38],["2105",1,38],["2106",1,38],["2107",1,38],["2108",1,114],["2109",1,6],["210A",1,6],["210B",1,6],["210C",1,50],["210D",0,0],["210E",1,37],["210F",1,3],["2110",1,6],["2111",1,4],["2112",1,4],["2113",1,3],["2114",1,3],["2115",1,4],["2116",1,4],["2117",1,4],["2118",1,4],["2119",1,4],["211A",1,4],["211B",1,4],["211C",1,3],["211D",1,4],["211E",1,4],["211F",0,0],["2120",0,0],["2121",1,3],["2122",1,20],["2123",0,0],["2124",0,0],["2125",1,6],["2126",1,33],["2127",1,45],["2128",0,0],["2129",0,0],["212A",0,0],["212B",0,0],["212C",0,0],["212D",0,0],["212E",0,0],["212F",0,0],["2130",0,0],["2131",0,0],["2132",0,0],["2133",0,0],["2134",0,0],["2135",0,0],["2136",0,0],["2137",0,0],["2138",0,0],["2139",0,0],["213A",0,0],["213B",0,0],["213C",0,0],["213D",0,0],["213E",0,0],["213F",0,0],["2140",0,0],["2141",0,0],["2142",0,0],["2143",0,0],["2144",0,0],["2145",0,0],["2146",0,0],["2147",0,0],["2148",0,0],["2149",0,0],["214A",0,0],["214B",0,0],["214C",0,0],["214D",0,0],["214E",0,0],["214F",0,0],["2150",0,0],["2151",0,0],["2152",0,0],["2153",0,0],["2154",0,0],["2155",0,0],["2156",0,0],["2157",0,0],["2158",0,0],["2159",0,0],["215A",0,0],["215B",0,0],["215C",0,0],["215D",0,0],["215E",0,0],["215F",0,0],["2160",0,0],["2161",0,0],["2162",0,0],["2163",0,0],["2164",0,0],["2165",0,0],["2166",0,0],["2167",0,0],["2168",0,0],["2169",0,0],["216A",0,0],["216B",0,0],["216C",0,0],["216D",0,0],["216E",0,0],["216F",0,0],["2170",0,0],["2171",0,0],["2172",0,0],["2173",0,0],["2174",0,0],["2175",0,0],["2176",0,0],["2177",0,0],["2178",0,0],["2179",0,0],["217A",0,0],["217B",0,0],["217C",0,0],["217D",0,0],["217E",0,0],["217F",0,0],["2180",0,0],["2181",0,0],["2182",0,0],["2183",0,0],["2184",0,0],["2185",0,0],["2186",0,0],["2187",0,0],["2188",0,0],["2189",0,0],["218A",0,0],["218B",0,0],["218C",0,0],["218D",0,0],["218E",0,0],["218F",0,0],["2190",0,0],["2191",0,0],["2192",0,0],["2193",0,0],["2194",0,0],["2195",0,0],["2196",0,0],["2197",0,0],["2198",0,0],["2199",0,0],["219A",0,0],["219B",0,0],["219C",0,0],["219D",0,0],["219E",0,0],["219F",1,88],["21A0",0,0],["21A1",0,0],["21A2",0,0],["21A3",0,0],["21A4",0,0],["21A5",0,0],["21A6",0,0],["21A7",0,0],["21A8",0,0],["21A9",0,0],["21AA",0,0],["21AB",0,0],["21AC",0,0],["21AD",0,0],["21AE",0,0],["21AF",0,0],["21B0",0,0],["21B1",0,0],["21B2",0,0],["21B3",0,0],["21B4",0,0],["21B5",0,0],["21B6",0,0],["21B7",0,0],["21B8",0,0],["21B9",0,0],["21BA",0,0],["21BB",0,0],["21BC",0,0],["21BD",0,0],["21BE",0,0],["21BF",0,0],["21C0",0,0],["21C1",0,0],["21C2",0,0],["21C3",0,0],["21C4",0,0],["21C5",0,0],["21C6",0,0],["21C7",0,0],["21C8",0,0],["21C9",0,0],["21CA",0,0],["21CB",0,0],["21CC",0,0],["21CD",0,0],["21CE",0,0],["21CF",0,0],["21D0",0,0],["21D1",0,0],["21D2",0,0],["21D3",0,0],["21D4",0,0],["21D5",0,0],["21D6",0,0],["21D7",0,0],["21D8",0,0],["21D9",0,0],["21DA",0,0],["21DB",0,0],["21DC",0,0],["21DD",0,0],["21DE",0,0],["21DF",0,0],["21E0",0,0],["21E1",0,0],["21E2",0,0],["21E3",0,0],["21E4",0,0],["21E5",0,0],["21E6",0,0],["21E7",0,0],["21E8",0,0],["21E9",0,0],["21EA",0,0],["21EB",0,0],["21EC",0,0],["21ED",0,0],["21EE",0,0],["21EF",0,0],["21F0",0,0],["21F1",1,44],["21F2",0,0],["21F3",0,0],["21F4",0,0],["21F5",0,0],["21F6",0,0],["21F7",0,0],["21F8",0,0],["21F9",0,0],["21FA",1,66],["21FB",0,0],["21FC",0,0],["21FD",0,0],["21FE",0,0],["21FF",0,0],["1A80",2,0],["1A81",1,60],["1A82",0,0],["1A83",0,0],["1A84",0,0],["1A85",0,0],["1A86",0,0],["1A87",0,0],["1A88",0,0],["1A89",0,0],["1A8A",2,0],["1A8B",1,6],["1A8C",1,57],["1A8D",1,32],["1A8E",1,18],["1A8F",1,205],["1A90",1,19],["1A91",1,18],["1A92",1,14],["1A93",1,18],["1A94",0,0],["1A95",0,0],["1A96",0,0],["1A97",0,0],["1A98",1,12],["1A99",1,6],["1A9A",0,0],["1A9B",0,0],["1A9C",0,0],["1A9D",0,0],["1A9E",0,0],["1A9F",0,0]],gc=ctx($('grid'),346,462);let si=0,run=false,sp=-1;
+const cell=i=>{const r=i>>4,x=34+(i%16)*19.5;return[x,r<16?20+r*22.6+19:415+(r-16)*22.6+19]};
+function grid(){const g=gc;g.fillStyle=P.paper;g.fillRect(0,0,346,462);g.textBaseline='alphabetic';g.font='600 15px Barlow,"Avenir Next",sans-serif';g.fillStyle=P.ink;g.fillText('Live data, Mode 21',0,12);g.fillText('Identity, service 1A',0,408);
+ for(let r=0;r<18;r++){const y=cell(r*16)[1];g.font='500 13px "Barlow Condensed","Avenir Next Condensed",sans-serif';g.fillStyle=P.soft;g.fillText((r<16?r:r-8).toString(16).toUpperCase()+'0',4,y);g.strokeStyle=P.rule;g.lineWidth=.8;g.beginPath();g.moveTo(28,y+.5);g.lineTo(346,y+.5);g.stroke()}
+ SC.forEach(([q,k,b],i)=>{if(i>=si)return;const[x,y]=cell(i);g.fillStyle=g.strokeStyle=P.ink;if(k==1){const h=3+Math.min(1,b/60)*15;g.fillRect(x,y-h,9,h)}else if(k==0){g.fillStyle=P.soft;g.fillRect(x+3.5,y-3,2,2)}else{g.lineWidth=1.3;g.beginPath();g.arc(x+4.5,y-5,3,0,TAU);g.stroke()}});
+ if(sp>=0&&sp<si){const[x,y]=cell(sp);g.strokeStyle=P.ink;g.lineWidth=2;g.strokeRect(x-4,y-17,17,20)}
+ if(si&&si<288){const[x,y]=cell(si);g.fillStyle=P.red;g.fillRect(x-2,y-16,1.6,17);g.beginPath();g.moveTo(x-6,y-18);g.lineTo(x+3.6,y-18);g.lineTo(x-1.2,y-12);g.fill()}
+ const d=SC.slice(0,si);$('q0').textContent=si;$('q1').textContent=d.filter(a=>a[1]==1).length;$('q2').textContent=d.filter(a=>a[1]==0).length;
+ const nm=a=>a[0].slice(0,2)+' '+a[0].slice(2),one=sp>=0&&sp<si?SC[sp]:null,lastF=d.filter(a=>a[1]==1).at(-1);
+ $('found').innerHTML=one?`<b>${nm(one)}</b> ${one[1]==1?`answered with ${one[2]} bytes. ${one[0]=='1A90'?'This is the car’s identification number, kept private.':'Its meaning is not known yet.'}`:one[1]==0?'was refused. This car does not offer it.':'gave no clear answer.'}`:si==288?'<b>49 codes answered.</b> Tap a tick to see one.':lastF?`Latest answer: <b>${nm(lastF)}</b>, ${lastF[2]} bytes`:'The answers will appear here as the car gives them.';
+ $('sb').textContent=run?'Pause':si==288?'Scan again':si?'Continue':'Start scan'}
+$('sb').onclick=()=>{if(si==288){si=0;sp=-1}run=!run;sp=-1;if(still&&run){si=288;run=false}grid()};
+$('grid').onclick=e=>{const b=e.currentTarget.getBoundingClientRect(),k=346/b.width,x=(e.clientX-b.left)*k,y=(e.clientY-b.top)*k;let m=1e9;sp=-1;for(let i=0;i<si;i++){const[a,d]=cell(i),q=Math.hypot(a+4.5-x,d-7-y);if(q<m&&q<16){m=q;sp=i}}grid()};
+// ---- drives, invented: pieces of [minutes, rpm, effort]
+const DR=[{n:'Today, 8:12 am',l:42,k:'City, then a long climb',m:[[.149,1],[.145,0],[.215,0],[.44,1],[.75,0]],mine:2,app:3,s:[[2,800,.1],[5,1700,.5],[1,790,.1],[4,1900,.45],[3,1600,.4],[1,790,.1],[8,1850,.35],[6,2400,.95],[4,2500,.9],[4,1800,.3],[3,1500,.4],[1,790,.1]]},
+ {n:'Yesterday, 6:40 pm',l:31,k:'Slow traffic',m:[[.6,1]],mine:1,app:0,s:[[2,790,.1],[2,1400,.45],[2,790,.1],[3,1500,.45],[2,790,.1],[1,1500,.5],[3,790,.1],[4,1600,.45],[3,790,.1],[3,1500,.5],[4,1300,.35],[2,790,.1]]},
+ {n:'Tue 15 Dec, 7:05 am',l:74,k:'Highway, steady',m:[[.12,0]],mine:0,app:1,s:[[2,850,.1],[4,2300,.8],[26,2050,.38],[3,2400,.75],[24,2000,.36],[5,1600,.35],[2,790,.1]]},
+ {n:'Sun 13 Dec, 11:20 am',l:18,k:'Short errand, cold start',m:[[.3,1],[.28,0]],mine:1,app:1,s:[[3,1100,.2],[3,1700,.6],[1,790,.1],[4,1800,.5],[1,790,.1],[4,1600,.45],[2,790,.1]]}];
+function curve(d,n){const tot=d.s.reduce((a,b)=>a+b[0],0),o=[];for(let i=0;i<=n;i++){let u=i/n*tot,j=0;while(j<d.s.length-1&&u>d.s[j][0]){u-=d.s[j][0];j++}const s=d.s[j],p=d.s[Math.max(0,j-1)],k=S(u/.9),w=s[1]>900?Math.sin(i*.31+j)*70+Math.sin(i*.83)*45+Math.sin(i*1.9+j*2)*30:Math.sin(i)*8;o.push([L(p[1],s[1],k)+w,C(L(p[2],s[2],k)+(s[1]>900?Math.sin(i*.21)*.06:0))])}return o}
+function drawDrive(g,d,w,h,top,sel){g.clearRect(0,0,w,h);const n=w/1.5|0,q=curve(d,n),X=i=>1+i/n*(w-2),Y=r=>h-3-r/2700*(h-top-5),gr=f=>{const G=g.createLinearGradient(0,0,w,0);for(let i=0;i<=90;i++)G.addColorStop(i/90,f(heat(q[Math.round(i/90*n)][1])));return G};
+ g.strokeStyle=P.rule;g.lineWidth=1;g.beginPath();g.moveTo(0,h-1);g.lineTo(w,h-1);g.stroke();
+ g.fillStyle=gr(a=>`rgba(${P.rgb},${a*.2})`);g.beginPath();g.moveTo(1,h-1.5);q.forEach((p,i)=>g.lineTo(X(i),Y(p[0])));g.lineTo(w-1,h-1.5);g.fill();
+ g.strokeStyle=gr(a=>mix(P.ir,P.rr,a));g.lineWidth=h>100?2.4:1.8;g.lineJoin='round';g.beginPath();q.forEach((p,i)=>g.lineTo(X(i),Y(p[0])));g.stroke();
+ [...d.m].sort((a,b)=>a[1]-b[1]).forEach(m=>{const i=d.m.indexOf(m),x=m[0]*w,s=h>100?(i==sel?14:9):6;g.strokeStyle=P.ink;g.lineWidth=i==sel?2.4:1;g.beginPath();g.moveTo(x,2);g.lineTo(x,h-1);g.stroke();g.fillStyle=m[1]?P.ink:P.paper;g.lineWidth=1.3;g.fillRect(x-(m[1]?s:0),1,s,s);g.strokeRect(x-(m[1]?s:0),1,s,s)})}
+const plur=(n,a)=>`${n} ${a}${n==1?'':'s'}`;let picking=false;
+DR.forEach(d=>{const li=document.createElement('li');li.innerHTML=`<button class="dr"><span class="t"><span class="ck"></span><span>${d.n}</span><span>${d.l} min</span></span><canvas></canvas><span class="k"><span>${d.k}</span><span class="n" aria-label="${plur(d.mine,'mark')} from you, ${d.app} from the app">${d.mine?`<i class="m"></i>${d.mine}`:''}${d.app?`<i></i>${d.app}`:''}</span></span></button>`;$('dl').append(li);d.b=li.firstChild;d.g=ctx(li.querySelector('canvas'),346,56);d.b.onclick=()=>{if(picking){d.on=!d.on;pick()}else $('f-drive').scrollIntoView({behavior:still?'auto':'smooth',block:'start',inline:'center'})}});
+function pick(){$('drives').classList.toggle('sel',picking);$('pick').textContent=picking?'Cancel':'Select';const n=DR.filter(d=>d.on).length;DR.forEach(d=>picking?d.b.setAttribute('aria-pressed',!!d.on):d.b.removeAttribute('aria-pressed'));$('dend').hidden=!n;$('ds').textContent=`Share ${plur(n,'drive')}`;$('sh').textContent=n>1?`Share ${n} drives`:'Share this drive'}
+$('pick').onclick=()=>{picking=!picking;DR.forEach(d=>d.on=false);pick()};
+// ---- one drive
+const MO=[['06:06',0,'Engine speed dipped for half a second.',1],['06:15',1,'It jerked when I pressed the accelerator.',0,1],['09:02',0,'Fully warm.',2],['18:29',1,'Marked without words.',3],['31:30',0,'Worked hard for 10 minutes uphill.',4]];let cur=1;const wc=ctx($('whole'),346,156);
+const PLAY='<path d="M8 5l11 7-11 7z" fill="currentColor"/>',STOPI='<path d="M7 7h10v10H7z" fill="currentColor"/>';
+MO.forEach((m,i)=>{const li=document.createElement('li');li.className='mo'+(m[1]?' me':'')+(m[4]?' say':'');li.tabIndex=0;li.innerHTML=`<span class="w"><i></i>${m[0]}</span><div><p>${m[4]?'“<span class="q">'+m[2]+'</span>”':m[2]}</p></div>${m[4]?`<div class="tools"><button class="ic pl" aria-label="Play your words"><svg viewBox="0 0 24 24">${PLAY}</svg></button><button class="ic ed" aria-label="Correct the text"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg></button></div>`:''}`;$('ml').append(li);const f=()=>{cur=i;one()};li.onclick=f;li.onkeydown=e=>{if(e.target==li&&(e.key=='Enter'||e.key==' ')){e.preventDefault();f()}}});
+const ply=document.querySelector('.pl'),ed=document.querySelector('.ed'),qt=document.querySelector('.q');let pt;ply.onclick=()=>{const p=ply.dataset.p;clearTimeout(pt);const set=v=>{ply.dataset.p=v?'1':'';ply.firstChild.innerHTML=v?STOPI:PLAY;ply.setAttribute('aria-label',v?'Stop':'Play your words')};set(!p);if(!p)pt=setTimeout(()=>set(false),2600)};
+ed.onclick=()=>{qt.contentEditable='true';qt.focus()};qt.onblur=()=>{qt.contentEditable='false';inside()};qt.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();qt.blur()}e.stopPropagation()};
+function one(){drawDrive(wc,DR[0],346,156,24,MO[cur][3]);[...$('ml').children].forEach((l,i)=>l.setAttribute('aria-current',i==cur))}
+// ---- share
+function inside(){const all=document.querySelector('[name=o]:checked').value=='all';$('inside').innerHTML=(all?['Every message the car sent','The AI file as well','The phone’s motion readings','Your marks and your words, as text']:['Instructions for writing a one-page report','The drive in stages, with the numbers for each','Your marks and your words, as text','Trouble codes: none found']).map(x=>`<li>${x}</li>`).join('');
+ $('file').textContent=`Write a one-page report for a technician, and a short note for the owner. Say clearly if nothing looks wrong.\n\nCar: Hyundai Verna 1.6 CRDi, diesel\nDrive: 42 minutes, city then a long climb\n\n06:06 Marked by the app. Engine speed dipped for half a second.\n06:15 Marked by the driver: “${qt.textContent}”`}
+document.querySelectorAll('[name=o]').forEach(r=>r.onchange=inside);$('rd').onclick=()=>{const h=$('file').hidden=!$('file').hidden;$('rd').setAttribute('aria-expanded',!h);$('rd').textContent=h?'Read it before sending':'Close the file'};
+$('send').onclick=()=>{$('send').textContent='Android’s share menu opens here';setTimeout(()=>$('send').textContent='Choose where to send it',2200)};
+// ---- all
+function all(){home();grid();DR.forEach(d=>drawDrive(d.g,d,346,56,10,-1));one()}
+$('night').onclick=()=>{const n=document.body.classList.toggle('night');P=n?NIGHT:DAY;$('night').setAttribute('aria-pressed',n);all()};
+let last=0,acc=0;function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;if(on&&!still){crank+=dt*IDLE.rpm/60/22;step(IDLE,dt);home()}if(run){acc+=dt*24;if(acc>=1){si=Math.min(288,si+Math.floor(acc));acc%=1;if(si==288)run=false;grid()}}requestAnimationFrame(loop)}
+setOn(false);inside();document.fonts.ready.then(()=>{all();requestAnimationFrame(loop)});
+</script></body></html>
