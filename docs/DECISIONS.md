@@ -549,4 +549,4 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - A demo and a real drive are never joined into one.
 - The live screen stays upright.
 
-**Status:** Built on branch `cardiag-app` in a local git repository, never pushed. Not yet run with the real board or a car.
+**Status:** Built on branch `cardiag-app`, pushed at the user's request to the private repository https://github.com/whyisitworking/cardiag (2026-12-19). `captures/` and `docs/reports/` stay off it because the reports hold the car's VIN. The app has recognised the real board; not yet run in a car.
