@@ -1,1 +1,10 @@
-<resources><string name="app_name">Cardiag</string></resources>
+<resources>
+    <string name="app_name">Cardiag</string>
+    <string name="channel_recording">Recording a drive</string>
+    <string name="recording">Recording</string>
+    <string name="recording_paused">Recording paused</string>
+    <string name="cable_out">The cable came out. Plug it back in within a minute to carry on.</string>
+    <string name="storage_low">The phone is nearly full. Marks and readings are still saved.</string>
+    <string name="mark">Something felt off</string>
+    <string name="stop">Stop</string>
+</resources>

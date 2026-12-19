@@ -112,7 +112,7 @@ class Recorder(
         reader = next
         next.thread = thread(name = "board reader") {
             before?.thread?.join()
-            readLoop(next, demo)
+            try { readLoop(next, demo) } finally { port.close() }
         }
     }
 
@@ -125,15 +125,13 @@ class Recorder(
 
     private fun Reader.letGo() {
         replaced = true
-        session.stop()
-        port.close()
+        session.stop() // its own thread then closes the port
     }
 
     private fun readLoop(me: Reader, isDemo: Boolean) {
         val opened = me.session.open()
         if (me.replaced) return
         if (opened !is OpenResult.Ready) {
-            me.port.close()
             val link = when (opened) {
                 is OpenResult.TooOld -> Link.TOO_OLD
                 OpenResult.NotOurBoard -> Link.NOT_OUR_BOARD
@@ -170,7 +168,6 @@ class Recorder(
                 mutableState.update { it.copy(link = Link.SILENT) }
             }
         }
-        me.port.close()
         jobs.put(Job.Unplugged(now()))
         if (!me.replaced) mutableState.update { it.copy(link = Link.NONE, demo = false) }
     }

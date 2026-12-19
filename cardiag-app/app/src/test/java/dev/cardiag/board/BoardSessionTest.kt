@@ -114,3 +114,18 @@ class BoardSessionTest {
         session.run(Deaf) { session.stop() }
     }
 }
+
+class BoardSessionStopTest {
+    @Test fun stopEndsOpeningToo() {
+        val clock = FakeClock()
+        lateinit var session: BoardSession
+        val mute = object : BoardPort {
+            override fun read(buffer: ByteArray, timeoutMs: Int): Int { clock.ms += timeoutMs; session.stop(); return 0 }
+            override fun write(bytes: ByteArray) = Unit
+            override fun close() = Unit
+        }
+        session = BoardSession(mute, clock)
+        assertEquals(OpenResult.Gone, session.open())
+        assertTrue(clock.ms <= 100)
+    }
+}

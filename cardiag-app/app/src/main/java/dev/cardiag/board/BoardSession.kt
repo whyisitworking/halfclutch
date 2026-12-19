@@ -23,7 +23,7 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
     fun open(): OpenResult = try {
         send(Command.CLOSE)
         val quietAt = now() + SETTLE_MS
-        while (now() < quietAt) if (port.read(buffer, SETTLE_MS) < 0) throw IOException("gone")
+        while (now() < quietAt) read()
         val version = if (ask(Command.NAME) == NAME) ask(Command.VERSION)?.drop(1)?.toIntOrNull() else null
         when {
             version == null -> OpenResult.NotOurBoard
@@ -62,6 +62,12 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         stopped = true
     }
 
+    private fun read(): Int {
+        val n = port.read(buffer, READ_MS)
+        if (n < 0 || stopped) throw IOException("gone")
+        return n
+    }
+
     private fun send(command: Command) = port.write((command.text + "\r").toByteArray(Charsets.US_ASCII))
 
     private fun ask(command: Command): String? {
@@ -74,9 +80,7 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         send(command)
         val giveUp = now() + ANSWER_MS
         while (answer == null && now() < giveUp) {
-            val n = port.read(buffer, READ_MS)
-            if (n < 0) throw IOException("gone")
-            parser.feed(buffer, n)
+            parser.feed(buffer, read())
         }
         return answer
     }
