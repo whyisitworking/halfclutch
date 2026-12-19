@@ -565,3 +565,10 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Engine speed is confirmed:** the user compared the app's line with the rev counter and it followed closely. Speed, temperature and effort stay "likely" and are labelled so.
 
 **This changes the frozen live-screen design** (D28, D33) and the rule that a likely value is never shown as a number.
+
+**Added by the user while it was being built (2026-12-20):**
+- The app must look and feel exactly like the website, which is therefore the reference.
+- The car's model, engine size and fuel stand at the top instead of "Connected".
+- The pistons are centred, the loop on the right reaches a little further, and the crankshaft has a flange at both ends.
+- The screen stays on while recording.
+- Past drives can be used and shared when nothing is connected.

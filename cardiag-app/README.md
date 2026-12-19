@@ -1,33 +1,78 @@
 # Cardiag
 
-An Android app that records how a car behaves in real driving. It connects by USB to the RP2350 board in `firmware/`, shows a live drawing of the engine, and keeps every message the car sends. Part 1 of five ([roadmap](../docs/superpowers/plans/2026-12-19-cardiag-roadmap.md)).
+An Android app that shows a car's engine live and records every message the car sends. It connects by USB to the RP2350 adapter in [`firmware/`](../firmware). Part 1 of five ([roadmap](../docs/superpowers/plans/2026-12-19-cardiag-roadmap.md)).
 
-**It only listens.** The app can send the board five commands (`C N V L F`), none of which puts anything on the car's bus. It has no internet and no location permission.
+**It only listens.** The app can send the adapter five commands (`C N V L F`), none of which puts anything on the car's bus. It has no internet and no location permission.
+
+## The screen
+
+One screen, grey and still until the adapter is connected, then alive. Three pages: **Engine**, **Recorder** and **Drives**. How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared whether or not the adapter is connected.
+
+## Modules
+
+| Module | What it knows | Depends on |
+|---|---|---|
+| `:core` | The adapter's protocol, the car, drives on storage, live values, when to record. Plain Kotlin, no Android. | nothing |
+| `:ui` | The screen and the engine drawing. Compose, no logic about cars or files. | `:core` |
+| `:app` | Android: USB, the recording service, sensors, sharing, and putting it all together. | `:ui`, `:core` |
+
+The compiler enforces this: `:core` cannot see Android, and `:ui` cannot see USB or services.
+
+In `:core`:
+
+| Package | Job |
+|---|---|
+| `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`), a pretend one (`SimBoard`) |
+| `car` | What the bytes of one car mean, read from [`verna.json`](core/src/main/resources/verna.json) |
+| `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore`, `DriveWriter`) |
+| `live` | The newest values (`LiveStats`), the engine line and the recorder paper |
+| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open |
+
+## How a message travels
+
+```
+adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn frame)--> screen
+                                    \--> DriveClerk's queue --> clerk thread --> storage
+```
+
+- **The reader thread** owns the adapter. It never touches storage or the screen.
+- **The clerk thread** owns the drive. Everything that decides about a drive reaches it, in order, through one queue, so it needs no locks. If storage falls about 20 seconds behind, messages are given up and the gap is written into the drive.
+- **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.
+- **The screen never hears of a single message.** `EngineState` takes one snapshot per frame and is read only while drawing, so a frame recomposes and lays out nothing. Words are refreshed five times a second.
+
+`EnginePainter` draws on a plain Android canvas and allocates nothing per frame. Dots, ticks and hatching go out in batches, and the cylinder walls are drawn once and reused.
+
+## Drives on storage
+
+One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` (more after a pause), `marks.jsonl`, `motion.csv`, and `shape.bin`, which can always be made again. The raw log is in `tools/canlog.py`'s format. Everything reaches storage every five seconds. After a crash the app reads a log up to its last flush and closes the drive properly on the next start.
+
+**Sharing** packs a drive into one zip: the whole raw log, the notes, the motion readings, and `signals.json`, which says what the bytes mean and how sure that is.
 
 ## Build and test
 
 ```bash
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
+./gradlew test
 ```
-
-Debug and benchmark builds also contain a stage for screenshots and timing:
-
-- `--ef t 40` shows the demo at second 40, `--ez recorder true` the recorder page.
-- `--ez listen true` runs a pretend board that only listens, as a real one does today.
-- `--ez bench true` runs the whole live screen at twice the car's message rate.
 
 ```bash
-adb shell am start -n dev.cardiag/dev.cardiag.stage.StageActivity --ez listen true
+./gradlew :app:assembleDebug
 ```
 
-## Drives on storage
+The debug and benchmark builds contain a stage that opens the app on a pretend adapter playing a real drive; `--ef speed 2` plays it twice as fast:
 
-One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` (more after a pause), `marks.jsonl` and `motion.csv`. The raw log is in `tools/canlog.py`'s format, so `canlog.py replay` reads it once unzipped. Everything is flushed every five seconds. After a crash the gzip file has no ending; the app reads it to the last flush, while `gunzip` may stop a little earlier.
+```bash
+adb shell am start -n dev.cardiag/dev.cardiag.stage.StageActivity --ef speed 2
+```
+
+Use the `benchmark` build for timing; a debug build is several times slower.
+
+## Another car
+
+Add a second profile beside `verna.json` and choose between them in `CardiagApp`. A test fails if anything else in the code mentions the car or one of its message ids.
 
 ## Known limits
 
-- It has been timed on one fast phone only; a cheaper one may struggle.
-- It has recognised the real board (2026-12-19) but has never been used in a car.
-- Engine speed comes from message 316 and is only likely. It moves the drawing but is never shown as a number.
-- Load, rail pressure and temperature appear only in the demo until the app may ask the car (plan 4).
+- Only engine speed is confirmed. Speed, effort, pedal, temperature and voltage are likely; `verna.json` says why.
+- The car's name comes from the profile. The app cannot read it from the car while it only listens.
+- Timed on one fast phone: no late frame in 4,164 at 90 Hz. The app asks for 120 Hz, but that phone (CPH2649) allows it 90.
+- With a font size above 125 %, the words inside the drawing stop growing.

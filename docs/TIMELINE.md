@@ -69,6 +69,9 @@ The latest state is at the top. Each dated block lists what happened, linking to
   | Battery, volts | 545, byte 3 x 0.1015625 | 12.9 engine off, 14.6 running |
 
   All are **likely** until checked against the dashboard or Mode 01. The scale of torque, pedal and voltage has no independent check yet.
+- **The app was rebuilt from the user's feedback on these drives (D37).** One screen that sleeps and wakes, the car's name at the top, real speed, temperature and effort, pistons at a quarter of real speed, dramatic heat, a sample drive cut from the first trip, and sharing a drive as a zip. Split into three modules. 162 tests pass. On the user's phone: no late frame in 4,164; the phone limits the app to 90 Hz although it asks for 120.
+- **A demo page** plays parts of the real drive in any browser: `website/index.html`.
+- With the engine stopped, the torque byte reads about 52 %, so effort counts as 0 below 40 rpm.
 - After the key is turned off, only the engine computer's messages go on for about 19 s; the others (2C0, 350, 4F0, 580, 690, 5A0-5A2) stop.
 
 ## 2026-12-19

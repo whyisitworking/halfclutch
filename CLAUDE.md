@@ -17,7 +17,9 @@ Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) ove
 ## Layout
 
 - `elm-check/`: Kotlin/Compose Android app (package `dev.elmcheck`). Build with `./gradlew assembleDebug`; test with `./gradlew testDebugUnitTest`.
-- `cardiag-app/`: the Cardiag Android app (package `dev.cardiag`, D27, D36). Listen-only so far. Build with `./gradlew assembleDebug`; test with `./gradlew testDebugUnitTest`. `board`, `car`, `drive`, `live` and `recording` must not depend on `ui` or `app`.
+- `cardiag-app/`: the Cardiag Android app (package `dev.cardiag`, D27, D36). Listen-only so far. Three modules: `:core` (plain Kotlin), `:ui` (Compose), `:app` (Android). Build with `./gradlew :app:assembleDebug`; test with `./gradlew test`. Architecture: [cardiag-app/README.md](cardiag-app/README.md).
+- `website/`: the demo page, and the reference for how the app looks. Change `page.html`, then run `python3 website/build.py`.
+- `samples/`: real recorded drives for demos, tests and decoding. Never edit them.
 - `firmware/`: RP2350 adapter firmware (D10). `core/` is hardware-independent C; run its host tests with `make test` in `firmware/`.
 - `tools/`: `canlog.py`, the Mac-side logger and read-only asker for the RP2350 adapter (D19, D22). Standard library only; test with `python3 -m unittest test_canlog` in `tools/`.
 - `docs/`: decisions, timeline and circuit.
