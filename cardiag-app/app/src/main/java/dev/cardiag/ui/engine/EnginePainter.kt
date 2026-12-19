@@ -55,6 +55,8 @@ class EnginePainter(
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paperColor }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    /** For the ticks: exactly upright, so smoothing their edges would cost time and show nothing. */
+    private val upright = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE; color = ink }
     private val paperStroke = Paint(stroke).apply { color = paperColor }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = 2.9f }
     private val label = text(medium, 13f * textScale)
@@ -351,11 +353,10 @@ class EnginePainter(
                 }
             }
         }
-        stroke.color = ink
-        stroke.strokeWidth = 1f
-        canvas.drawLines(thin, 0, nThin, stroke)
-        stroke.strokeWidth = 2f
-        canvas.drawLines(thick, 0, nThick, stroke)
+        upright.strokeWidth = 1f
+        canvas.drawLines(thin, 0, nThin, upright)
+        upright.strokeWidth = 2f
+        canvas.drawLines(thick, 0, nThick, upright)
         val y = trace(canvas, history, nowMs, x0, 30f, 86f, wash = false)
         flags(canvas, flags, nowMs, x0, 4f, 4f)
         nib(canvas, y, 4f)
