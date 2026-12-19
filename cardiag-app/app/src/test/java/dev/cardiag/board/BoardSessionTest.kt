@@ -1,0 +1,116 @@
+package dev.cardiag.board
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Time that moves only when someone waits for it. */
+class FakeClock(var ms: Long = 0) : () -> Long {
+    override fun invoke() = ms
+}
+
+object Deaf : BoardListener {
+    override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = Unit
+    override fun onReply(text: String) = Unit
+    override fun onRefused() = Unit
+}
+
+class BoardSessionTest {
+    private val clock = FakeClock()
+    private val traffic = listOf(TimedLine(0, "t2C080100000000000000"), TimedLine(5, "t35080010637374000074"), TimedLine(10, "t2C080100000000000000"))
+    private fun sim(version: String = "V1011") = SimBoard(traffic, clock, version = version, wait = { clock.ms += it })
+
+    /** Runs the session until [untilMs], stopping it from inside the listener's thread. */
+    private fun BoardSession.runUntil(untilMs: Long, statuses: MutableList<Int> = mutableListOf()) {
+        run(object : BoardListener by Deaf {
+            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+                if (clock.ms >= untilMs) stop()
+            }
+        }) { statuses += it }
+    }
+
+    @Test fun opensListenOnly() {
+        val board = sim()
+        assertEquals(OpenResult.Ready(1011), BoardSession(board, clock).open())
+        assertEquals(listOf("C", "N", "V", "L"), board.written)
+    }
+
+    @Test fun opensWhileTrafficIsFlowing() {
+        val board = sim()
+        board.write("L\r".toByteArray())
+        val buffer = ByteArray(256)
+        repeat(20) { board.read(buffer, 10) }
+        assertEquals(OpenResult.Ready(1011), BoardSession(board, clock).open())
+    }
+
+    @Test fun otherSerialDevice() {
+        val written = mutableListOf<String>()
+        val mute = object : BoardPort {
+            override fun read(buffer: ByteArray, timeoutMs: Int): Int { clock.ms += timeoutMs; return 0 }
+            override fun write(bytes: ByteArray) { written += String(bytes).trim() }
+            override fun close() = Unit
+        }
+        assertEquals(OpenResult.NotOurBoard, BoardSession(mute, clock).open())
+        assertTrue("${clock.ms}", clock.ms <= 2_000)
+        assertEquals(listOf("C", "N"), written)
+    }
+
+    @Test fun oldFirmware() {
+        val board = sim("V1010")
+        assertEquals(OpenResult.TooOld(1010), BoardSession(board, clock).open())
+        assertTrue("L" !in board.written)
+    }
+
+    @Test fun unpluggedWhileOpening() {
+        val board = sim().apply { unplug() }
+        assertEquals(OpenResult.Gone, BoardSession(board, clock).open())
+    }
+
+    @Test fun neverTransmits() {
+        val board = sim()
+        val session = BoardSession(board, clock)
+        session.open()
+        session.runUntil(clock.ms + 10_000)
+        assertTrue(board.written.toString(), board.written.all { it in listOf("C", "N", "V", "L", "F") })
+    }
+
+    @Test fun pollsStatus() {
+        val board = sim()
+        val session = BoardSession(board, clock)
+        session.open()
+        val statuses = mutableListOf<Int>()
+        session.runUntil(clock.ms + 10_000, statuses)
+        assertTrue("${board.written.count { it == "F" }}", board.written.count { it == "F" } in 9..11)
+        assertTrue("$statuses", statuses.size in 9..11 && statuses.all { it == 0 })
+    }
+
+    @Test fun reportsDroppedFrames() {
+        val board = sim().apply { status = 0x01 }
+        val session = BoardSession(board, clock)
+        session.open()
+        val statuses = mutableListOf<Int>()
+        session.runUntil(clock.ms + 2_500, statuses)
+        assertEquals(1, statuses.first())
+    }
+
+    @Test fun unplugEndsRun() {
+        val board = sim()
+        val session = BoardSession(board, clock)
+        session.open()
+        val end = clock.ms + 500
+        session.run(object : BoardListener by Deaf {
+            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+                if (clock.ms >= end) board.unplug()
+            }
+        }) {}
+        // returning at all is the point
+        assertTrue(clock.ms < end + 1_000)
+    }
+
+    @Test fun stopWorksOnASilentBus() {
+        val board = sim().apply { silence(true) }
+        val session = BoardSession(board, clock)
+        session.open()
+        session.run(Deaf) { session.stop() }
+    }
+}

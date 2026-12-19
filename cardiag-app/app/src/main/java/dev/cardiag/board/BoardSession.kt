@@ -1,0 +1,92 @@
+package dev.cardiag.board
+
+import java.io.IOException
+
+sealed interface OpenResult {
+    data class Ready(val version: Int) : OpenResult
+    data object NotOurBoard : OpenResult
+    data class TooOld(val version: Int) : OpenResult
+    data object Gone : OpenResult
+}
+
+/**
+ * Talks to one board. Listen-only: the only commands it can send are the five in [Command],
+ * none of which puts a frame on the car's bus (D2).
+ */
+class BoardSession(private val port: BoardPort, private val now: () -> Long) {
+    private enum class Command(val text: String) { CLOSE("C"), NAME("N"), VERSION("V"), LISTEN("L"), FLAGS("F") }
+
+    private val buffer = ByteArray(16 * 1024)
+    @Volatile private var stopped = false
+
+    /** Makes sure this is our board, then starts listening. The USB identity alone is shared with other projects. */
+    fun open(): OpenResult = try {
+        send(Command.CLOSE)
+        val quietAt = now() + SETTLE_MS
+        while (now() < quietAt) if (port.read(buffer, SETTLE_MS) < 0) throw IOException("gone")
+        val version = if (ask(Command.NAME) == NAME) ask(Command.VERSION)?.drop(1)?.toIntOrNull() else null
+        when {
+            version == null -> OpenResult.NotOurBoard
+            version < OLDEST_VERSION -> OpenResult.TooOld(version)
+            else -> { send(Command.LISTEN); OpenResult.Ready(version) }
+        }
+    } catch (_: IOException) {
+        OpenResult.Gone
+    }
+
+    /** Blocks until [stop] or the board goes away. Calls [onStatus] with the board's flags about once a second. */
+    fun run(listener: BoardListener, onStatus: (Int) -> Unit) {
+        val parser = SlcanParser(object : BoardListener by listener {
+            override fun onReply(text: String) {
+                val flags = if (text.length == 3 && text[0] == 'F') text.substring(1).toIntOrNull(16) else null
+                if (flags != null) onStatus(flags) else listener.onReply(text)
+            }
+        })
+        var askAt = now() + POLL_MS
+        try {
+            while (!stopped) {
+                val n = port.read(buffer, READ_MS)
+                if (n < 0) return
+                parser.feed(buffer, n)
+                if (now() >= askAt) {
+                    send(Command.FLAGS)
+                    askAt = now() + POLL_MS
+                }
+            }
+        } catch (_: IOException) {
+            // the board went away while being written to
+        }
+    }
+
+    fun stop() {
+        stopped = true
+    }
+
+    private fun send(command: Command) = port.write((command.text + "\r").toByteArray(Charsets.US_ASCII))
+
+    private fun ask(command: Command): String? {
+        var answer: String? = null
+        val parser = SlcanParser(object : BoardListener {
+            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = Unit
+            override fun onReply(text: String) { if (answer == null && text.startsWith(command.text)) answer = text }
+            override fun onRefused() = Unit
+        })
+        send(command)
+        val giveUp = now() + ANSWER_MS
+        while (answer == null && now() < giveUp) {
+            val n = port.read(buffer, READ_MS)
+            if (n < 0) throw IOException("gone")
+            parser.feed(buffer, n)
+        }
+        return answer
+    }
+
+    private companion object {
+        const val NAME = "NCDG1"
+        const val OLDEST_VERSION = 1011
+        const val SETTLE_MS = 100
+        const val ANSWER_MS = 1_000
+        const val READ_MS = 100
+        const val POLL_MS = 1_000
+    }
+}
