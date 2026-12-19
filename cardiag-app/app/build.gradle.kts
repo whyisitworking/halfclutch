@@ -22,6 +22,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // For the user's own phone only; a published app needs a key of its own.
+            signingConfig = signingConfigs.getByName("debug")
         }
         // As fast as a release build, but installable for timing.
         create("benchmark") {

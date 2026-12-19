@@ -2,6 +2,11 @@
 <!-- Only in debug and benchmark builds: shows the drawing at a chosen moment, for screenshots and timing. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <activity android:name="dev.cardiag.stage.StageActivity" android:exported="true" />
+        <!-- a task of its own, never in recent apps, so that it cannot come back in place of the app -->
+        <activity
+            android:name="dev.cardiag.stage.StageActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="dev.cardiag.stage" />
     </application>
 </manifest>
