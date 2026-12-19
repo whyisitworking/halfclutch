@@ -62,6 +62,7 @@ class RecorderStrip(val ids: List<Int>) {
 
     companion object {
         const val MESSAGES_PER_TICK = 6
-        private const val KEPT = 256
+        /** Ticks remembered for each row: more than fit on the paper, even at twice the car's message rate. */
+        const val KEPT = 256
     }
 }

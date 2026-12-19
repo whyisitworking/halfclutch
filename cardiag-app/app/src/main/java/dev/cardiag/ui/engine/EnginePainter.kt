@@ -77,8 +77,9 @@ class EnginePainter(
     private val points = FloatArray(GAS * 2)
     private val window = LineHistory.Window()
     private val ticks = RecorderStrip.Ticks()
-    private val thin = FloatArray(4096)
-    private val thick = FloatArray(1024)
+    /** Room for every tick of every row, so a busy car can never push the lower rows off the paper. */
+    private var thin = FloatArray(0)
+    private var thick = FloatArray(0)
     private val gasX = Array(4) { FloatArray(GAS) }
     private val gasY = Array(4) { FloatArray(GAS) }
     private var left = Float.NaN
@@ -309,6 +310,8 @@ class EnginePainter(
         }
         val rowHeight = (500f - ROWS_TOP - 5) / strip.ids.size
         val from = nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong()
+        val room = strip.ids.size * RecorderStrip.KEPT * 4
+        if (thin.size < room) { thin = FloatArray(room); thick = FloatArray(strip.ids.size * RARE * 4) }
         var nThin = 0
         var nThick = 0
         for (row in strip.ids.indices) {
@@ -318,15 +321,13 @@ class EnginePainter(
             idText.alpha = if (ticks.count > 0) 255 else 90
             canvas.drawText(names(strip)[row], 18f, y, idText)
             // rare messages get a heavier tick, so a single one can be seen
-            val rare = ticks.count in 1..12
+            val rare = ticks.count in 1..RARE
             for (i in 0 until ticks.count) {
                 val x = x(ticks.tMs[i], nowMs)
                 val top = y - ticks.height[i] * (rowHeight - 4)
                 if (rare) {
-                    if (nThick + 4 > thick.size) break
                     thick[nThick++] = x; thick[nThick++] = y; thick[nThick++] = x; thick[nThick++] = top
                 } else {
-                    if (nThin + 4 > thin.size) break
                     thin[nThin++] = x; thin[nThin++] = y; thin[nThin++] = x; thin[nThin++] = top
                 }
             }
@@ -433,6 +434,7 @@ class EnginePainter(
         private const val UNITS_PER_SECOND = 62f
         private const val FULL_RPM = 2700f
         private const val LEVELS = 24
+        private const val RARE = 12
         /** With load unknown the burn is drawn as for an easy cruise, and nothing turns red with effort. */
         private const val UNKNOWN_LOAD = .3f
     }
