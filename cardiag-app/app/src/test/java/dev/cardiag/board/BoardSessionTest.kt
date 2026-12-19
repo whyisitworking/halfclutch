@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Time that moves only when someone waits for it. */
-class FakeClock(var ms: Long = 0) : () -> Long {
+class FakeClock(@Volatile var ms: Long = 0) : () -> Long {
     override fun invoke() = ms
 }
 

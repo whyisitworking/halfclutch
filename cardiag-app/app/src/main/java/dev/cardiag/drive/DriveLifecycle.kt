@@ -29,6 +29,11 @@ class DriveLifecycle {
         return end().also { stoppedAt = tMs }
     }
 
+    /** The drive could not be written: the next Record starts a new one. */
+    fun abandon() {
+        end()
+    }
+
     fun traffic(tMs: Long) {
         lastTraffic = tMs
     }

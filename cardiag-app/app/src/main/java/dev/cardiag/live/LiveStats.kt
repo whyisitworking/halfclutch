@@ -25,10 +25,17 @@ class LiveStats(
     private var errors = 0
     private var rpm = Float.NaN
     private var rpmAt = 0L
+    private var demo: DemoDrive? = null
+    private var demoAt = 0L
+
+    /** When the last message came. */
+    @Volatile var lastFrameAt = 0L
+        private set
 
     @Synchronized override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
         val t = now()
         frames++
+        lastFrameAt = t
         val bucket = t / BUCKET_MS
         val slot = (bucket % BUCKETS).toInt()
         if (bucketOf[slot] != bucket) { bucketOf[slot] = bucket; buckets[slot] = 0 }
@@ -43,6 +50,11 @@ class LiveStats(
         if (!seen[id]) { seen[id] = true; types++ }
         last[id] = bits
         strip.onFrame(id, changed, t)
+        val trip = demo
+        if (trip != null) {
+            if (frames % 16 == 0L) trip.at((t - demoAt) / 1000f).let { history.add(t, it.engineRpm ?: 0f, it.load) }
+            return
+        }
         profile.engineSpeed(id, data, length)?.let {
             rpm = it
             rpmAt = t
@@ -65,12 +77,19 @@ class LiveStats(
         var rate = 0
         // the ten whole tenths before this one, so the number does not sag while a tenth fills up
         for (i in 0 until BUCKETS) if (bucketOf[i] in current - 10 until current) rate += buckets[i]
+        demo?.at((tMs - demoAt) / 1000f)?.let { return LiveSnapshot(frames, rate, types, errors, it.engineRpm, it.load, it.egr, it.railBar, it.coolantC, likelySpeed = false) }
         return LiveSnapshot(
             frames, rate, types, errors,
             engineRpm = if (rpm.isNaN() || tMs - rpmAt > STALE_MS) null else rpm,
             load = null, egr = null, railBar = null, coolantC = null,
             likelySpeed = profile.speedIsLikely,
         )
+    }
+
+    /** From now on the values come from the made-up trip, over replayed messages. Null ends it. */
+    @Synchronized fun playDemo(trip: DemoDrive?, atMs: Long) {
+        demo = trip
+        demoAt = atMs
     }
 
     @Synchronized fun reset() {
