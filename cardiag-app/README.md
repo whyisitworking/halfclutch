@@ -74,6 +74,5 @@ Add a second profile beside `verna.json` and choose between them in `CardiagApp`
 
 - Only engine speed is confirmed. Speed, effort, pedal, temperature and voltage are likely; `verna.json` says why.
 - The car's name comes from the profile. The app cannot read it from the car while it only listens.
-- Timed on one fast phone: no late frame in 4,164 at 90 Hz. The app asks for 120 Hz, but that phone (CPH2649) allows it 90.
-- Those timings are from before the second review's fixes.
+- Timed on one phone (CPH2649), which allows this app at most 90 Hz although it asks for 120. On 2026-12-20 the Engine page first ran at 90 Hz, and later the same day, on battery, at about 60 to 65; the Recorder page at about 73. The builds from before and after the second review's fixes measured the same side by side, so the phone's state made the difference; which part of it is not known. At most one frame was late in any run. No run was longer than about 45 seconds.
 - With a font size above 125 %, the words inside the drawing stop growing.
