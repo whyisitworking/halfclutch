@@ -121,8 +121,8 @@ class GasDots(seed: Int) {
         const val RUNNING = 40f
         const val EXHAUST_Y = 30f
         const val INTAKE_Y = 78f
-        const val EGR_X = 355f
-        val CYLINDER_X = floatArrayOf(66f, 142f, 218f, 294f)
+        const val EGR_X = 363.5f
+        val CYLINDER_X = floatArrayOf(81f, 157f, 233f, 309f)
 
         private const val IN = 0
         private const val OUT = 1

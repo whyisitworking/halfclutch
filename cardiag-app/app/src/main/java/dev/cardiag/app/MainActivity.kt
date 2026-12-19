@@ -19,6 +19,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import dev.cardiag.drive.DriveInfo
 import dev.cardiag.ui.CardiagTheme
 import dev.cardiag.ui.LiveScreen
 import dev.cardiag.ui.MainAction
@@ -26,11 +28,13 @@ import dev.cardiag.ui.PastDrive
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.ui.engine.RunEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as CardiagApp
+    private val shares get() = app.shares
 
     // Whatever the answer, the drive is recorded; without it there is just no notification.
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.recorder.record() }
@@ -38,15 +42,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        askForTheFastestRefresh()
         setContent { Screen() }
-    }
-
-    /** Phones often run apps below what their screen can do. The user wants the engine at 120 Hz. */
-    private fun askForTheFastestRefresh() {
-        val now = ContextCompat.getDisplayOrDefault(this).mode
-        val same = ContextCompat.getDisplayOrDefault(this).supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
-        same.maxByOrNull { it.refreshRate }?.let { best -> window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId } }
     }
 
     override fun onStart() {
@@ -94,9 +90,14 @@ class MainActivity : ComponentActivity() {
         }
         // a sample that is not being recorded ends with Back; otherwise Back leaves the app as usual
         BackHandler(enabled = state.demo && !state.recording) { app.stopSample() }
+        val sharing by shares.preparing.collectAsStateWithLifecycle()
         CardiagTheme(alive = alive) {
-            LiveScreen(recorder, engine, SystemClock::elapsedRealtime, drives, onAction = ::act, onStop = recorder::stop, onEndSample = app::stopSample)
+            LiveScreen(recorder, engine, SystemClock::elapsedRealtime, drives, onAction = ::act, onStop = recorder::stop, onEndSample = app::stopSample, sharing = sharing, onShare = ::share)
         }
+    }
+
+    private fun share(drive: DriveInfo) {
+        lifecycleScope.launch { shares.prepare(drive)?.let { startActivity(it) } }
     }
 
     private fun act(action: MainAction) = when (action) {

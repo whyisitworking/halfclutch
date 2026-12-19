@@ -36,5 +36,15 @@
             android:name=".app.RecordingService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <!-- Lends a packed drive to the app the user shares it with, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
     </application>
 </manifest>

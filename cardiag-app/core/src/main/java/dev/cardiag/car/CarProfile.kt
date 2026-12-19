@@ -39,7 +39,11 @@ class Decoder(val key: String, val likely: Boolean, private val from: Broadcast)
 }
 
 /** Everything specific to one car, read from a file. A second car is a second file. */
-class CarProfile private constructor(private val file: ProfileFile) {
+class CarProfile private constructor(
+    private val file: ProfileFile,
+    /** The profile as written, to send along with a drive: it says what the bytes mean, and how sure that is. */
+    val text: String,
+) {
     @Serializable
     private data class Computer(val request: String, val reply: String)
 
@@ -65,7 +69,7 @@ class CarProfile private constructor(private val file: ProfileFile) {
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
-        fun load(text: String) = CarProfile(json.decodeFromString<ProfileFile>(text))
+        fun load(text: String) = CarProfile(json.decodeFromString<ProfileFile>(text), text)
 
         /** The user's car, the only one so far. */
         fun verna() = load(checkNotNull(CarProfile::class.java.getResource("/verna.json")).readText())

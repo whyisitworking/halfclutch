@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineCanvas
@@ -66,10 +68,13 @@ import kotlinx.coroutines.launch
 
 /**
  * The app's one screen, laid out as website/page.html. Grey and still until the adapter is
- * connected, then alive. [onEndSample] leaves the sample drive.
+ * connected, then alive. [onEndSample] leaves the sample drive; [sharing] is the drive being packed.
  */
 @Composable
-fun LiveScreen(car: LiveSource, engine: EngineState, nowMs: () -> Long, drives: List<PastDrive>, onAction: (MainAction) -> Unit, onStop: () -> Unit, onEndSample: () -> Unit) {
+fun LiveScreen(
+    car: LiveSource, engine: EngineState, nowMs: () -> Long, drives: List<PastDrive>, onAction: (MainAction) -> Unit, onStop: () -> Unit, onEndSample: () -> Unit,
+    sharing: String?, onShare: (DriveInfo) -> Unit,
+) {
     val paper = LocalPaper.current
     val range = LocalPaperRange.current
     val state by car.state.collectAsStateWithLifecycle()
@@ -100,7 +105,8 @@ fun LiveScreen(car: LiveSource, engine: EngineState, nowMs: () -> Long, drives: 
                 1 -> RecorderCanvas(engine, car.strip, car.history, car::flags, Modifier.fillMaxSize().semantics {
                     contentDescription = "A chart recorder with one row for each type of message the car sends."
                 })
-                else -> DrivesPage(drives)
+                // past drives are the user's with or without the adapter, so this page never sleeps
+                else -> CompositionLocalProvider(LocalPaper provides range.awake) { DrivesPage(drives, sharing, onShare) }
             }
         }
         Tabs(pager)

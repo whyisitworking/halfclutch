@@ -256,7 +256,8 @@ class EnginePainter(
         fill.color = ink
         canvas.drawCircle(EGR_X, EGR_Y, 2f, fill)
 
-        canvas.box(16f, CRANK_Y - 6, 27f, 12f)
+        canvas.box(CYLINDER_X[0] - 49, CRANK_Y - 6, 26f, 12f)
+        canvas.box(CYLINDER_X[0] - 58, CRANK_Y - 20, 9f, 40f)
         for (c in 0..2) canvas.box(CYLINDER_X[c] + 23, CRANK_Y - 6, 30f, 12f)
         canvas.box(CYLINDER_X[3] + 23, CRANK_Y - 6, 26f, 12f)
         canvas.box(CYLINDER_X[3] + 49, CRANK_Y - 20, 9f, 40f)

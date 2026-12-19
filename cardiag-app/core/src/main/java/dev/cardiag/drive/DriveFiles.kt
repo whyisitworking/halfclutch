@@ -15,6 +15,8 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** What is known about one drive. All times but [startedAtMs] count from its start, on a clock that never jumps. */
 @Serializable
@@ -110,6 +112,27 @@ class DriveStore(private val root: File, private val appVersion: String, private
         }
     }
 
+    /**
+     * Writes a whole drive as one zip: raw.log, with its pieces joined and any unfinished ending left
+     * out, the notes as they are, and [extra] files. Slow for a long drive.
+     */
+    fun export(id: String, extra: Map<String, String>, to: OutputStream) {
+        val folder = File(root, id)
+        ZipOutputStream(to.buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry("raw.log"))
+            val info = read(id) ?: rebuild(id)
+            zip.write(header(info).toByteArray(Charsets.US_ASCII))
+            for (part in parts(folder)) forEachRow(part) { row, length ->
+                if (timeOf(row, length) >= 0) { zip.write(row, 0, length); zip.write('\n'.code) }
+            }
+            for (name in listOf(INFO, MARKS, MOTION)) File(folder, name).takeIf { it.exists() }?.let { file ->
+                zip.putNextEntry(ZipEntry(name))
+                file.inputStream().use { it.copyTo(zip) }
+            }
+            for ((name, text) in extra) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()) }
+        }
+    }
+
     /** A file kept beside a drive that can always be worked out again. */
     fun notesFile(id: String, name: String) = File(File(root, id), name)
 
@@ -180,6 +203,8 @@ private const val MARKS = "marks.jsonl"
 private const val MOTION = "motion.csv"
 private const val FLUSH_MS = 5_000L
 private const val NEARLY_FULL_BYTES = 500_000_000L
+
+private fun header(info: DriveInfo) = "# start_epoch_ms=${info.startedAtMs} port=${if (info.demo) "demo" else "usb"}\n"
 
 private fun parts(folder: File): List<File> = folder.listFiles { f -> f.name.startsWith("raw-") }.orEmpty()
     .sortedBy { it.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0 }
@@ -285,7 +310,7 @@ class DriveWriter internal constructor(private val folder: File, private var inf
         // syncFlush makes each flush readable even if the file never gets its ending
         val bytes = FileOutputStream(file).also { rawFile = it }
         val out = GZIPOutputStream(BufferedOutputStream(bytes, 64 * 1024), 64 * 1024, true)
-        out.write("# start_epoch_ms=${info.startedAtMs} port=${if (info.demo) "demo" else "usb"}\n".toByteArray(Charsets.US_ASCII))
+        out.write(header(info).toByteArray(Charsets.US_ASCII))
         raw = out
         return out
     }

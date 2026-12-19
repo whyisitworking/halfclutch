@@ -10,15 +10,19 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.DriveShape
@@ -29,9 +33,9 @@ import java.time.LocalDate
 @Immutable
 class PastDrive(val info: DriveInfo, val shape: DriveShape?)
 
-/** Every past drive, newest first, each with its own line. */
+/** Every past drive, newest first, each with its own line and a way to send it somewhere. */
 @Composable
-fun DrivesPage(drives: List<PastDrive>) {
+fun DrivesPage(drives: List<PastDrive>, sharing: String?, onShare: (DriveInfo) -> Unit) {
     val paper = LocalPaper.current
     if (drives.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 8.dp)) {
@@ -44,12 +48,16 @@ fun DrivesPage(drives: List<PastDrive>) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp)) {
         item { Line(strong = true) }
         items(drives, key = { it.info.id }) { drive ->
-            Column(Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) {}) {
-                Row(Modifier.fillMaxWidth()) {
-                    Text(driveTitle(drive.info, LocalDate.now()), Modifier.weight(1f), color = paper.ink, style = Row17)
-                    Text(lengthText(drive.info.lengthMs), color = paper.ink, style = Row17)
+            Column(Modifier.padding(top = 4.dp)) {
+                val title = driveTitle(drive.info, LocalDate.now())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), color = paper.ink, style = Row17)
+                    Text(if (sharing == drive.info.id) "Packing…" else lengthText(drive.info.lengthMs), color = paper.ink, style = Row17)
+                    IconButton({ onShare(drive.info) }, Modifier.offset(x = 12.dp), enabled = sharing == null) {
+                        Icon(painterResource(R.drawable.ic_share), "Share the drive of $title", tint = if (sharing == null) paper.ink else paper.soft)
+                    }
                 }
-                Canvas(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp).aspectRatio(346f / 52f)) {
+                Canvas(Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(346f / 52f)) {
                     val shape = drive.shape ?: return@Canvas
                     val unit = size.width / 346f
                     fun at(i: Int) = Offset(i * 1.505f * unit, (50 - (shape.rpm[i] / 78).coerceAtMost(49f)) * unit)

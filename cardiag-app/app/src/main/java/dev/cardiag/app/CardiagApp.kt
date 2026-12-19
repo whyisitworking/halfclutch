@@ -37,6 +37,8 @@ class CardiagApp : Application() {
         private set
     lateinit var shapes: DriveShapes
         private set
+    lateinit var shares: DriveShares
+        private set
     private var leaving: Job? = null
 
     override fun onCreate() {
@@ -47,6 +49,7 @@ class CardiagApp : Application() {
         // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
         recorder = Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis)
         shapes = DriveShapes(store, profile)
+        shares = DriveShares(this, store, profile)
         val usb = UsbBoards(this)
         boards = BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } }
         usb.watch(boards::check)
