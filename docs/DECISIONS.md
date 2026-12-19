@@ -550,3 +550,18 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - The live screen stays upright.
 
 **Status:** Built on branch `cardiag-app`, pushed at the user's request to the private repository https://github.com/whyisitworking/cardiag (2026-12-19). `captures/` and `docs/reports/` stay off it because the reports hold the car's VIN. The app has recognised the real board; not yet run in a car.
+
+## D37. A livelier, single-screen app, using what the car broadcasts (2026-12-20)
+
+**Decisions (the user's), after the first real drives and a preview played from them ([live-screen-real-drive.html](design/live-screen-real-drive.html)):**
+- Show the values that can be read by listening: road speed, coolant temperature and engine effort, besides engine speed.
+- The engine line runs to about 4,500 rpm, where the red zone starts.
+- The pistons move at a quarter of real speed (they were 22 times slower).
+- Draw at 120 Hz. Battery does not matter. This replaces the 60 Hz rule.
+- The "Dramatic" intensity: cylinders flare, the exhaust glows and pulses, the engine shakes, and the whole screen warms.
+- One screen. It is grey and dull when nothing is connected and comes alive when connected. The status reads "Not connected", "Connected" or "Recording". There is no Home screen. Past drives are a third page beside Engine and Recorder.
+- Parts of the real drives are the demo. They are kept in `samples/` and in the private GitHub repository.
+
+**Engine speed is confirmed:** the user compared the app's line with the rev counter and it followed closely. Speed, temperature and effort stay "likely" and are labelled so.
+
+**This changes the frozen live-screen design** (D28, D33) and the rule that a likely value is never shown as a number.
