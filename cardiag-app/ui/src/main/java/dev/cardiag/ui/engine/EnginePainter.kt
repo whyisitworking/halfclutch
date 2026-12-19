@@ -1,5 +1,6 @@
 package dev.cardiag.ui.engine
 
+import dev.cardiag.live.RUNNING_RPM
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -203,7 +204,7 @@ class EnginePainter(
         buildPipes(leftEdge)
         drawWalls()
         val rpm = s.engine?.value ?: 0f
-        val on = rpm >= GasDots.RUNNING
+        val on = rpm >= RUNNING_RPM
         val effort = s.effort?.value ?: 0f
         canvas.save()
         canvas.translate(shakeX, shakeY)

@@ -34,6 +34,11 @@ class LiveStatsTest {
         assertTrue("${s.framesPerSecond}", s.framesPerSecond in 1_050..1_100)
         assertEquals(0f, s.engine!!.value, 0f)
         assertEquals(false, s.engine.likely)
+        // with the engine stopped the torque byte reads about 52 %, which would paint the screen red
+        assertEquals(0f, s.effort!!.value, 0f)
+        val window = LineHistory.Window()
+        history.read(0, window)
+        assertTrue(window.load.take(window.count).all { it == 0f })
         assertNull("not read from the bus", s.egr)
     }
 

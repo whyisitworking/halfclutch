@@ -1,5 +1,6 @@
 package dev.cardiag.ui.engine
 
+import dev.cardiag.live.RUNNING_RPM
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -84,7 +85,7 @@ class EngineState(private val snapshot: () -> LiveSnapshot, private val nowMs: (
         hot = glow.heat
         turned = if (still) 0.0 else dtSeconds * rpm / 60.0 / EngineMotion.SLOWED
         crank += turned
-        val shake = if (connected && !still && rpm >= GasDots.RUNNING) rpm / 3500 * .35f + hot * .9f else 0f
+        val shake = if (connected && !still && rpm >= RUNNING_RPM) rpm / 3500 * .35f + hot * .9f else 0f
         shakeX = sin(seconds * 97) * shake
         shakeY = cos(seconds * 83) * shake
         if (!still) dots.step(dtSeconds, rpm, latest.egr ?: 0f, crank)

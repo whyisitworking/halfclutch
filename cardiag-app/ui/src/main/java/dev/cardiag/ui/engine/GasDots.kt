@@ -1,5 +1,6 @@
 package dev.cardiag.ui.engine
 
+import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.ui.engine.EngineMotion.HEAD
 import kotlin.math.hypot
 import kotlin.random.Random
@@ -43,7 +44,7 @@ class GasDots(seed: Int) {
 
     /** Moves the dots on. With [rpm] 0 nothing moves. */
     fun step(dtSeconds: Float, rpm: Float, egr: Float, crankTurns: Double) {
-        if (rpm < RUNNING) return
+        if (rpm < RUNNING_RPM) return
         val dt = dtSeconds.coerceIn(0f, .05f)
         val speed = (40 + rpm / 2600 * 150) * 2.1f
         for (i in 0 until COUNT) {
@@ -118,7 +119,6 @@ class GasDots(seed: Int) {
 
     companion object {
         const val COUNT = 190
-        const val RUNNING = 40f
         const val EXHAUST_Y = 30f
         const val INTAKE_Y = 78f
         const val EGR_X = 363.5f

@@ -5,6 +5,7 @@ import dev.cardiag.board.SlcanParser
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.live.effort
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
@@ -31,7 +32,7 @@ class DriveShapes(private val store: DriveStore, profile: CarProfile) {
                 val i = (tMs * POINTS / (drive.lengthMs + 1)).toInt().coerceIn(0, POINTS - 1)
                 while (filled < i) { filled++; if (filled > 0) { shape.rpm[filled] = rpm; shape.effort[filled] = effort } }
                 if (id == speed?.id) speed.read(data, length)?.let { rpm = it; shape.rpm[i] = it }
-                if (id == torque?.id) torque.read(data, length)?.let { effort = it / 100; shape.effort[i] = effort }
+                if (id == torque?.id) torque.read(data, length)?.let { effort = effort(it, rpm); shape.effort[i] = effort }
             }
             override fun onReply(text: String) = Unit
             override fun onRefused() = Unit
@@ -51,7 +52,7 @@ class DriveShapes(private val store: DriveStore, profile: CarProfile) {
 
     private fun kept(id: String): DriveShape? = try {
         DataInputStream(store.notesFile(id, FILE).inputStream().buffered()).use { file ->
-            if (file.readInt() != POINTS) null
+            if (file.readInt() != VERSION) null
             else DriveShape(FloatArray(POINTS) { file.readFloat() }, FloatArray(POINTS) { file.readFloat() })
         }
     } catch (_: IOException) {
@@ -60,7 +61,7 @@ class DriveShapes(private val store: DriveStore, profile: CarProfile) {
 
     private fun keep(id: String, shape: DriveShape) = try {
         DataOutputStream(store.notesFile(id, FILE).outputStream().buffered()).use { file ->
-            file.writeInt(POINTS)
+            file.writeInt(VERSION)
             shape.rpm.forEach(file::writeFloat)
             shape.effort.forEach(file::writeFloat)
         }
@@ -71,5 +72,8 @@ class DriveShapes(private val store: DriveStore, profile: CarProfile) {
     companion object {
         const val POINTS = 230
         private const val FILE = "shape.bin"
+
+        /** Raise it when the lines are worked out differently, so that old ones are made again. */
+        private const val VERSION = 2
     }
 }

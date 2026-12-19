@@ -1,6 +1,7 @@
 package dev.cardiag.ui
 
 import dev.cardiag.live.LiveSnapshot
+import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineMotion
@@ -126,5 +127,3 @@ internal fun clock(ms: Long): String {
     val s = ms.coerceAtLeast(0) / 1000
     return if (s < 3600) "%02d:%02d".format(Locale.ROOT, s / 60, s % 60) else "%d:%02d:%02d".format(Locale.ROOT, s / 3600, s / 60 % 60, s % 60)
 }
-
-internal const val RUNNING_RPM = 40f

@@ -64,7 +64,7 @@ class LiveStats(
         strip.onFrame(id, changed, t)
         val carried = byId[id] ?: return
         for (v in carried) v.decoder.read(data, length)?.let { v.now = it; v.at = t }
-        if (engine?.decoder?.id == id) history.add(t, engine.now, fresh(torque, t)?.let { it / 100 })
+        if (engine?.decoder?.id == id) history.add(t, engine.now, fresh(torque, t)?.let { effort(it, engine.now) })
         if (coolant?.decoder?.id == id) noticeWarmth(coolant.now, t)
     }
 
@@ -76,7 +76,7 @@ class LiveStats(
     /** The value, unless it is unknown or has not been heard for a while. */
     private fun fresh(v: Value?, tMs: Long): Float? = if (v == null || v.now.isNaN() || tMs - v.at > STALE_MS) null else v.now
 
-    private fun reading(v: Value?, tMs: Long, scale: Float = 1f) = fresh(v, tMs)?.let { Reading(it * scale, v!!.decoder.likely) }
+    private fun reading(v: Value?, tMs: Long) = fresh(v, tMs)?.let { Reading(it, v!!.decoder.likely) }
 
     override fun onReply(text: String) = Unit
 
@@ -95,7 +95,7 @@ class LiveStats(
         for (i in 0 until BUCKETS) if (bucketOf[i] in current - 10 until current) rate += buckets[i]
         return LiveSnapshot(
             frames, rate, types, errors,
-            engine = reading(engine, tMs), speed = reading(speed, tMs), effort = reading(torque, tMs, 1 / 100f), coolant = reading(coolant, tMs),
+            engine = reading(engine, tMs), speed = reading(speed, tMs), effort = fresh(engine, tMs)?.let { rpm -> fresh(torque, tMs)?.let { Reading(effort(it, rpm), torque!!.decoder.likely) } }, coolant = reading(coolant, tMs),
             egr = null, // only the engine computer can say, once it may be asked
         )
     }

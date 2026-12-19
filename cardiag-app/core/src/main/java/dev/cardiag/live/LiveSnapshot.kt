@@ -1,5 +1,11 @@
 package dev.cardiag.live
 
+/** Below this the engine is not running: the torque signal then means nothing. */
+const val RUNNING_RPM = 40f
+
+/** How hard the engine works, 0 to 1, from its torque in percent. */
+internal fun effort(torquePercent: Float, rpm: Float) = if (rpm < RUNNING_RPM) 0f else torquePercent / 100
+
 /** A value read from the car. [likely] means its meaning has not been confirmed yet. */
 class Reading(val value: Float, val likely: Boolean)
 
