@@ -9,17 +9,20 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import dev.cardiag.board.BoardPort
 import dev.cardiag.board.UsbCdcPort
+import dev.cardiag.recording.UsbDoor
 import java.io.IOException
 
-/** Finds the board on USB, asks Android for it once, and hands it to the [recorder]. Main thread only. */
-class UsbBoards(private val context: Context, private val recorder: Recorder) {
-    private val usb = context.getSystemService(UsbManager::class.java)
-    private var current: UsbDevice? = null
-    private var port: UsbCdcPort? = null
-    private var askedFor: String? = null
+/** Android's side of USB. It only carries out; the BoardKeeper decides. */
+class UsbBoards(private val context: Context) : UsbDoor {
+    private val usb: UsbManager? = context.getSystemService(UsbManager::class.java)
+    /** Pulled out, though Android's list may still show it for a moment. */
+    private var pulled: String? = null
+    @Volatile private var open: Pair<String, UsbCdcPort>? = null
 
-    fun start() {
+    /** Calls [changed] on the main thread whenever a board comes, goes, or is allowed. */
+    fun watch(changed: () -> Unit) {
         val filter = IntentFilter(PERMISSION).apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
@@ -28,53 +31,33 @@ class UsbBoards(private val context: Context, private val recorder: Recorder) {
             override fun onReceive(context: Context, intent: Intent) {
                 val device = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
                 if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) {
-                    if (device != null && device.deviceName == current?.deviceName) {
-                        port?.unplugged()
-                        if (!recorder.state.value.recording) recorder.detach()
-                        forget()
-                    }
-                    if (device?.deviceName == askedFor) askedFor = null
-                } else connect()
+                    pulled = device?.deviceName
+                    open?.let { (name, port) -> if (name == pulled) port.unplugged() }
+                } else if (device?.deviceName == pulled) pulled = null
+                changed()
             }
             // Attach and detach come from the system, which a receiver that is not exported still hears.
         }, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    val connected get() = current != null
+    private fun find(device: String) = usb?.deviceList?.get(device)
 
-    /** Opens the board if one is plugged in and not open yet. Asks for permission at most once per plugging-in. */
-    fun connect() {
-        val manager = usb ?: return
-        if (recorder.state.value.demo) return
-        val device = manager.deviceList.values.firstOrNull { UsbCdcPort.looksLikeABoard(it) } ?: return
-        if (device.deviceName == current?.deviceName && recorder.state.value.link != Link.NONE) return
-        if (!manager.hasPermission(device)) {
-            if (askedFor == device.deviceName) return
-            askedFor = device.deviceName
-            val answer = Intent(PERMISSION).setPackage(context.packageName)
-            manager.requestPermission(device, PendingIntent.getBroadcast(context, 0, answer, PendingIntent.FLAG_MUTABLE))
-            return
-        }
-        try {
-            val opened = UsbCdcPort.open(manager, device)
-            port = opened
-            current = device
-            recorder.attach(opened)
-        } catch (_: IOException) {
-            forget()
-        }
+    override fun device(): String? = usb?.deviceList?.values?.firstOrNull { UsbCdcPort.looksLikeABoard(it) && it.deviceName != pulled }?.deviceName
+
+    override fun allowed(device: String) = find(device)?.let { usb?.hasPermission(it) } ?: false
+
+    override fun ask(device: String) {
+        val answer = Intent(PERMISSION).setPackage(context.packageName)
+        find(device)?.let { usb?.requestPermission(it, PendingIntent.getBroadcast(context, 0, answer, PendingIntent.FLAG_MUTABLE)) }
     }
 
-    /** Closes the board when nobody is looking and nothing is being recorded. */
-    fun letGo() {
-        if (recorder.state.value.recording || recorder.state.value.demo) return
-        recorder.detach()
-        forget()
-    }
-
-    private fun forget() {
-        current = null
-        port = null
+    override fun open(device: String): BoardPort {
+        val found = find(device) ?: throw IOException("the board is gone")
+        return try {
+            UsbCdcPort.open(checkNotNull(usb), found).also { open = device to it }
+        } catch (e: SecurityException) {
+            throw IOException("Android no longer allows the board", e)
+        }
     }
 
     private companion object { const val PERMISSION = "dev.cardiag.USB_PERMISSION" }

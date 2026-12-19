@@ -4,8 +4,6 @@ import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SlcanParser
 import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
-import dev.cardiag.ui.RecorderStrip
-import dev.cardiag.ui.engine.LineHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

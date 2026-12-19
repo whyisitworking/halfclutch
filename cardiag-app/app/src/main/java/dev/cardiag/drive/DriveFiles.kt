@@ -75,20 +75,27 @@ class DriveStore(private val root: File, private val appVersion: String, private
         }
     }
 
-    /** Closes drives that a crash left open, and rebuilds damaged ones from their raw logs. */
-    fun recover() {
-        for (id in ids()) {
-            if (read(id)?.ended == true) continue
-            val info = rebuild(id)
-            save(File(root, id), info)
-        }
+    /** Drives that a crash left open, or whose notes are damaged. Quick. */
+    fun unfinished(): List<String> = ids().filter { read(it)?.ended != true }
+
+    /**
+     * Closes a drive a crash left open, from what its raw log really holds. Slow for a long drive.
+     * Returns false if storage refused; the drive then stays as it is until the next time.
+     */
+    fun repair(id: String): Boolean = try {
+        save(File(root, id), rebuild(id))
+        true
+    } catch (_: IOException) {
+        false
     }
+
+    fun recover() = unfinished().forEach { repair(it) }
 
     /** Reads every stored line of a drive, oldest first. A log cut off by a crash ends where it was cut. */
     fun readRaw(id: String, each: (tMs: Long, line: String) -> Unit) {
-        for (part in parts(File(root, id))) forEachRow(part) { row ->
-            if (row.startsWith("#")) return@forEachRow
-            row.substringBefore(' ').toLongOrNull()?.let { each(it, row.substringAfter(' ')) }
+        for (part in parts(File(root, id))) forEachRow(part) { bytes, length ->
+            val t = timeOf(bytes, length)
+            if (t >= 0) each(t, String(bytes, 0, length, Charsets.US_ASCII).substringAfter(' '))
         }
     }
 
@@ -106,17 +113,29 @@ class DriveStore(private val root: File, private val appVersion: String, private
         val known = read(id)
         var frames = 0L
         var length = 0L
-        readRaw(id) { tMs, _ -> frames++; length = maxOf(length, tMs) }
+        for (part in parts(File(root, id))) forEachRow(part) { bytes, n ->
+            val t = timeOf(bytes, n)
+            if (t >= 0) { frames++; length = maxOf(length, t) }
+        }
         marks(id).forEach { length = maxOf(length, it.tMs) }
         var started = known?.startedAtMs ?: id.substringBefore('-').toLongOrNull()
         if (started == null) parts(File(root, id)).firstOrNull()?.let { part ->
-            forEachRow(part) { row -> if (started == null && row.startsWith("#")) started = row.substringAfter("start_epoch_ms=").substringBefore(' ').toLongOrNull() }
+            forEachRow(part) { bytes, n -> if (started == null && bytes[0] == '#'.code.toByte()) started = String(bytes, 0, n, Charsets.US_ASCII).substringAfter("start_epoch_ms=").substringBefore(' ').toLongOrNull() }
         }
         val base = known ?: DriveInfo(id, started ?: File(root, id).lastModified())
         return base.copy(frames = frames, lengthMs = maxOf(length, if (known?.rawStoppedAtMs != null) known.lengthMs else 0), ended = true)
     }
 
-    private fun forEachRow(part: File, each: (String) -> Unit) {
+    /** The time at the start of a row, or -1 for a comment or anything else. */
+    private fun timeOf(row: ByteArray, length: Int): Long {
+        var t = 0L
+        var i = 0
+        while (i < length && row[i] in DIGITS) t = t * 10 + (row[i++] - '0'.code.toByte())
+        return if (i in 1..18 && i < length && row[i] == ' '.code.toByte()) t else -1
+    }
+
+    /** Hands over each whole row in a buffer that is reused. */
+    private fun forEachRow(part: File, each: (bytes: ByteArray, length: Int) -> Unit) {
         // Reads in plain chunks: a BufferedReader drops what it already holds when a cut-off file ends.
         val chunk = ByteArray(32 * 1024)
         var row = ByteArray(256)
@@ -129,7 +148,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
                     for (i in 0 until n) {
                         val b = chunk[i]
                         // a row without its newline was cut short: it is never passed on
-                        if (b == '\n'.code.toByte()) { each(String(row, 0, length, Charsets.US_ASCII)); length = 0; continue }
+                        if (b == '\n'.code.toByte()) { if (length > 0) each(row, length); length = 0; continue }
                         if (length == row.size) row = row.copyOf(length * 2)
                         row[length++] = b
                     }
@@ -141,6 +160,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
     }
 }
 
+private val DIGITS = '0'.code.toByte()..'9'.code.toByte()
 private const val INFO = "drive.json"
 private const val MARKS = "marks.jsonl"
 private const val MOTION = "motion.csv"
@@ -168,8 +188,10 @@ class DriveWriter internal constructor(private val folder: File, private var inf
     private var frames = info.frames
     private var lengthMs = info.lengthMs
     private var raw: OutputStream? = null
+    private var rawFile: FileOutputStream? = null
     private val marks = FileOutputStream(File(folder, MARKS), true)
-    private val motion = BufferedOutputStream(FileOutputStream(File(folder, MOTION), true))
+    private val motionFile = FileOutputStream(File(folder, MOTION), true)
+    private val motion = BufferedOutputStream(motionFile)
     private var nextFlush = info.lengthMs - info.lengthMs % FLUSH_MS + FLUSH_MS
     private var fullSince = -1L
     private var closed = false
@@ -212,9 +234,12 @@ class DriveWriter internal constructor(private val folder: File, private var inf
     fun tick(tMs: Long) {
         if (tMs < nextFlush) return
         nextFlush = tMs - tMs % FLUSH_MS + FLUSH_MS
-        reached(tMs)
+        if (storageLow) reached(tMs) // no messages say how far the drive has come
         raw?.flush()
         motion.flush()
+        // survives the phone's power going, not only the app
+        rawFile?.fd?.sync()
+        motionFile.fd.sync()
         checkSpace(tMs)
         saveInfo()
     }
@@ -233,8 +258,7 @@ class DriveWriter internal constructor(private val folder: File, private var inf
         if (low == storageLow) return
         storageLow = low
         if (low) {
-            raw?.close()
-            raw = null
+            closeRaw()
             fullSince = tMs
             info = info.copy(rawStoppedAtMs = info.rawStoppedAtMs ?: tMs)
         } else {
@@ -245,18 +269,25 @@ class DriveWriter internal constructor(private val folder: File, private var inf
     private fun openRaw(): OutputStream {
         val file = File(folder, "raw-${parts(folder).size}.log.gz")
         // syncFlush makes each flush readable even if the file never gets its ending
-        val out = GZIPOutputStream(BufferedOutputStream(FileOutputStream(file), 64 * 1024), 64 * 1024, true)
+        val bytes = FileOutputStream(file).also { rawFile = it }
+        val out = GZIPOutputStream(BufferedOutputStream(bytes, 64 * 1024), 64 * 1024, true)
         out.write("# start_epoch_ms=${info.startedAtMs} port=${if (info.demo) "demo" else "usb"}\n".toByteArray(Charsets.US_ASCII))
         raw = out
         return out
     }
 
+    private fun closeRaw() {
+        val open = raw
+        raw = null
+        rawFile = null
+        open?.close()
+    }
+
+    /** Closes every file even if one of them refuses. */
     override fun close() {
         if (closed) return
         closed = true
-        raw?.close()
-        motion.close()
-        marks.close()
+        marks.use { motion.use { closeRaw() } }
         info = info.copy(ended = true)
         saveInfo()
     }

@@ -1,5 +1,7 @@
 package dev.cardiag.ui.engine
 
+import dev.cardiag.live.LineHistory
+import dev.cardiag.live.Flag
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -22,7 +24,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.cardiag.R
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.ui.LocalPaper
-import dev.cardiag.ui.RecorderStrip
+import dev.cardiag.live.RecorderStrip
 import kotlinx.coroutines.delay
 import kotlin.math.min
 

@@ -1,0 +1,92 @@
+package dev.cardiag.recording
+
+import dev.cardiag.board.BoardPort
+import kotlinx.coroutines.flow.StateFlow
+
+/** The phone's USB, as far as boards are concerned. */
+interface UsbDoor {
+    /** The name Android gave the plugged-in board, or null. A board plugged in again gets a new one. */
+    fun device(): String?
+    fun allowed(device: String): Boolean
+    fun ask(device: String)
+
+    /** Slow: not for the main thread. Throws IOException. */
+    fun open(device: String): BoardPort
+}
+
+/** Whoever reads the board once it is open. */
+interface BoardUser {
+    val state: StateFlow<RecorderState>
+    fun attach(demo: Boolean = false, open: () -> BoardPort)
+    fun detach()
+
+    /** Shows why there is no board to read. */
+    fun explain(link: Link)
+}
+
+/**
+ * Decides when the board is opened and let go. The rule: it is open while someone is looking or a
+ * drive is being recorded, never twice, and never during a demo. If it stops answering but is still
+ * plugged in, it is opened again. Main thread only; call [check] whenever anything changes.
+ */
+class BoardKeeper(private val usb: UsbDoor, private val user: BoardUser, private val later: (Long, () -> Unit) -> Unit) {
+    private var looking = false
+    /** The device that was handed to the user. */
+    private var current: String? = null
+    private var tries = 0
+    private var retrying = false
+
+    fun inFront(yes: Boolean) {
+        looking = yes
+        check()
+    }
+
+    /** The user wants Android's question. It is never asked unbidden: Android asks by itself when a board is plugged in. */
+    fun ask() {
+        usb.device()?.let { if (usb.allowed(it)) check() else usb.ask(it) }
+    }
+
+    fun check() {
+        val state = user.state.value
+        if (state.demo) {
+            current = null // the demo took its place
+            return
+        }
+        if (state.link == Link.LISTENING) tries = 0
+        val device = if (looking || state.recording) usb.device() else null
+        if (current != null && current != device) {
+            current = null
+            tries = 0
+            user.detach()
+        }
+        when {
+            device == null -> if (user.state.value.link == Link.NEEDS_PERMISSION) user.explain(Link.NONE)
+            !usb.allowed(device) -> if (user.state.value.link != Link.NEEDS_PERMISSION) user.explain(Link.NEEDS_PERMISSION)
+            current == null -> open(device)
+            user.state.value.link == Link.NONE -> retry(device)
+        }
+    }
+
+    private fun open(device: String) {
+        current = device
+        user.attach { usb.open(device) }
+    }
+
+    private fun retry(device: String) {
+        if (retrying) return
+        retrying = true
+        later((FIRST_WAIT_MS shl tries.coerceAtMost(4)).coerceAtMost(LONGEST_WAIT_MS)) {
+            retrying = false
+            if (current == device && user.state.value.link == Link.NONE) {
+                tries++
+                current = null
+                check()
+            }
+        }
+    }
+
+    private companion object {
+        const val FIRST_WAIT_MS = 500L
+        const val LONGEST_WAIT_MS = 5_000L
+    }
+}

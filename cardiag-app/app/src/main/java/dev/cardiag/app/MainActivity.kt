@@ -1,5 +1,6 @@
 package dev.cardiag.app
 
+import dev.cardiag.recording.Link
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
     /** The board was plugged in while the app was open. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        app.boards.connect()
+        app.boards.check()
     }
 
     private fun record() {
@@ -81,8 +82,8 @@ class MainActivity : ComponentActivity() {
         val engine = remember { EngineState(recorder::snapshot, SystemClock::elapsedRealtime) }
         RunEngine(engine)
         var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
-        val drives by produceState(emptyList<DriveInfo>(), state.recording, screen) {
-            value = withContext(Dispatchers.IO) { app.store.list().filter { it.ended } }
+        val drives by produceState(emptyList<DriveInfo>(), state.drives, state.driveId) {
+            value = withContext(Dispatchers.IO) { app.store.list().filter { it.id != state.driveId } }
         }
         // plugging in opens the live screen; losing the board leads home, where the next step is explained
         val connected = state.link == Link.LISTENING || state.link == Link.SILENT
@@ -104,9 +105,10 @@ class MainActivity : ComponentActivity() {
                         HomeAction.DEMO -> app.startDemo()
                         HomeAction.LIVE -> screen = Screen.LIVE
                         HomeAction.END_DRIVE -> recorder.stop()
+                        HomeAction.ALLOW -> app.boards.ask()
                     }
                 }, onDrives = { screen = Screen.DRIVES })
-                Screen.LIVE -> LiveScreen(recorder, engine, SystemClock::elapsedRealtime, onRecord = ::record)
+                Screen.LIVE -> LiveScreen(recorder, engine, SystemClock::elapsedRealtime, onRecord = ::record, onMark = recorder::mark, onStop = recorder::stop)
                 Screen.DRIVES -> DrivesScreen(drives) { screen = Screen.HOME }
             }
         }

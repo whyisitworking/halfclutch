@@ -3,8 +3,6 @@ package dev.cardiag.live
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.BoardSession
 import dev.cardiag.car.CarProfile
-import dev.cardiag.ui.RecorderStrip
-import dev.cardiag.ui.engine.LineHistory
 
 /**
  * Counts the car's messages and keeps the newest values. Written by the board's thread; the screen

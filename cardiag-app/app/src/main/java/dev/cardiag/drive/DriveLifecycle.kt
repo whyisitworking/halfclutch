@@ -1,5 +1,8 @@
 package dev.cardiag.drive
 
+/** Where the messages of a drive come from. A demo and a real drive are never joined. */
+enum class Source { BOARD, DEMO }
+
 /** Decides when a drive starts, pauses, continues and ends (design, "Recording a drive"). No clock of its own. */
 class DriveLifecycle {
     sealed interface State {
@@ -15,13 +18,16 @@ class DriveLifecycle {
         private set
     private var lastTraffic = 0L
     private var stoppedAt: Long? = null
+    private var source = Source.BOARD
 
     /** The user pressed Record. Soon after an accidental stop, the same drive carries on. */
-    fun record(tMs: Long): Effect? {
+    fun record(from: Source, tMs: Long): Effect? {
         if (state != State.Idle) return null
         val stopped = stoppedAt
+        val same = from == source
+        source = from
         begin(tMs)
-        return if (stopped != null && tMs - stopped <= PATIENCE_MS) Effect.CONTINUE else Effect.START
+        return if (same && stopped != null && tMs - stopped <= PATIENCE_MS) Effect.CONTINUE else Effect.START
     }
 
     fun stop(tMs: Long): Effect? {
@@ -44,9 +50,9 @@ class DriveLifecycle {
         return Effect.PAUSE
     }
 
-    fun plugged(tMs: Long): Effect? {
+    fun plugged(from: Source, tMs: Long): Effect? {
         val paused = state as? State.Paused ?: return null
-        if (tMs - paused.sinceMs > PATIENCE_MS) return end()
+        if (from != source || tMs - paused.sinceMs > PATIENCE_MS) return end()
         begin(tMs)
         return Effect.CONTINUE
     }

@@ -1,7 +1,7 @@
 package dev.cardiag.ui
 
-import dev.cardiag.app.Link
-import dev.cardiag.app.RecorderState
+import dev.cardiag.recording.Link
+import dev.cardiag.recording.RecorderState
 import dev.cardiag.live.LiveSnapshot
 import java.text.NumberFormat
 import java.util.Locale

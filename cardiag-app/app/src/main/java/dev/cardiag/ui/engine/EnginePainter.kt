@@ -5,9 +5,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
+import dev.cardiag.live.Flag
+import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.ui.PaperColors
-import dev.cardiag.ui.RecorderStrip
+import dev.cardiag.live.RecorderStrip
 import dev.cardiag.ui.engine.EngineMotion.CRANK_Y
 import dev.cardiag.ui.engine.EngineMotion.HEAD
 import dev.cardiag.ui.engine.GasDots.Companion.CYLINDER_X
@@ -25,9 +27,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.random.Random
-
-/** A flag on both pages. [byYou] marks are solid, the app's own are outlined. */
-class Flag(val tMs: Long, val label: String, val byYou: Boolean)
 
 /**
  * Draws the approved live screen's two pages (docs/design/approved) on a plain Android canvas, so the
@@ -358,6 +357,8 @@ class EnginePainter(
         history.read(nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong(), window)
         if (window.count == 0) return bottom
         fun y(rpm: Float) = bottom - (rpm / FULL_RPM).coerceIn(0f, 1.05f) * (bottom - top)
+        // with no news for a while the line stops where it was, instead of pretending nothing changed
+        val stale = window.stale(nowMs)
         canvas.save()
         canvas.clipRect(x0, top - 12, PEN_X, bottom + 3)
         var start = 0
@@ -366,7 +367,7 @@ class EnginePainter(
             var end = start
             while (end + 1 < window.count && level(window.load[end + 1]) == level) end++
             val last = min(end + 1, window.count - 1) // joins on to the next stretch
-            val endX = if (last == window.count - 1) PEN_X else x(window.tMs[last], nowMs)
+            val endX = if (last == window.count - 1 && !stale) PEN_X else x(window.tMs[last], nowMs)
             if (wash && level > 0) {
                 shape.rewind()
                 shape.moveTo(x(window.tMs[start], nowMs), bottom)
@@ -387,7 +388,7 @@ class EnginePainter(
             start = end + 1
         }
         canvas.restore()
-        return y(window.rpm[window.count - 1])
+        return if (stale) bottom else y(window.rpm[window.count - 1])
     }
 
     private fun flags(canvas: Canvas, flags: List<Flag>, nowMs: Long, x0: Float, top: Float, labelTop: Float) {

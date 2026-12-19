@@ -1,4 +1,4 @@
-package dev.cardiag.app
+package dev.cardiag.recording
 
 import dev.cardiag.drive.DriveLifecycle
 import dev.cardiag.drive.DriveLifecycle.Effect
@@ -6,18 +6,23 @@ import dev.cardiag.drive.DriveStore
 import dev.cardiag.drive.DriveWriter
 import dev.cardiag.drive.Gap
 import dev.cardiag.drive.Mark
-import dev.cardiag.ui.engine.Flag
+import dev.cardiag.drive.Source
+import dev.cardiag.live.Flag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.IOException
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
 
 /**
  * Owns the drive being recorded: when it starts and ends, and everything written to storage. It has
- * one thread and takes all its work, in order, from one queue, so nothing here needs a lock.
- * It does nothing until [start].
+ * one thread and takes all its work, in order, from one queue, so nothing here needs a lock. Asking
+ * it for something never waits: when storage falls too far behind, messages are given up instead,
+ * and the gap is written down. It does nothing until [start].
  */
 internal class DriveClerk(
     private val store: DriveStore,
@@ -28,7 +33,7 @@ internal class DriveClerk(
     private sealed interface Job {
         val tMs: Long
         class Frame(override val tMs: Long, val line: ByteArray) : Job
-        class Plugged(override val tMs: Long, val version: Int) : Job
+        class Plugged(override val tMs: Long, val version: Int, val source: Source) : Job
         class Unplugged(override val tMs: Long) : Job
         class Record(override val tMs: Long) : Job
         class Stop(override val tMs: Long) : Job
@@ -40,7 +45,10 @@ internal class DriveClerk(
         class Quit(override val tMs: Long) : Job
     }
 
-    private val jobs = ArrayBlockingQueue<Job>(QUEUE)
+    private val jobs = LinkedBlockingQueue<Job>()
+    private val framesWaiting = AtomicInteger()
+    /** When messages began to be given up, or -1. */
+    private val lostFrom = AtomicLong(-1)
     private val thread = Thread(::work, "clerk")
     private val life = DriveLifecycle()
     private var writer: DriveWriter? = null
@@ -50,6 +58,8 @@ internal class DriveClerk(
     private var awayWhy = ""
     private var lastId: String? = null
     private var boardVersion = 0
+    /** Where messages come from now; null while there is no board. */
+    private var source: Source? = null
 
     /** A drive is being recorded, so messages are wanted. */
     @Volatile var wantsFrames = false
@@ -66,17 +76,27 @@ internal class DriveClerk(
     fun record() = jobs.put(Job.Record(now()))
     fun stop() = jobs.put(Job.Stop(now()))
     fun mark() = jobs.put(Job.MarkNow(now()))
-    fun plugged(version: Int) = jobs.put(Job.Plugged(now(), version))
+    fun plugged(version: Int, demo: Boolean) = jobs.put(Job.Plugged(now(), version, if (demo) Source.DEMO else Source.BOARD))
     fun unplugged() = jobs.put(Job.Unplugged(now()))
     fun boardDroppedFrames() { if (wantsFrames) jobs.put(Job.DroppedByBoard(now())) }
 
-    /** One row of motion readings, without its time. Given up at once if storage is behind. */
-    fun motion(values: String) { if (wantsFrames) jobs.offer(Job.Motion(now(), values)) }
+    /** One row of motion readings, without its time. */
+    fun motion(values: String) { if (wantsFrames && backlog < MOST_WAITING) jobs.put(Job.Motion(now(), values)) }
 
-    /** Waits a while for storage before giving the message up. Returns false if it was lost. */
-    fun frame(tMs: Long, line: ByteArray): Boolean = jobs.offer(Job.Frame(tMs, line), PATIENCE_MS, TimeUnit.MILLISECONDS)
+    val backlog: Int get() = framesWaiting.get()
 
-    fun lost(fromMs: Long, toMs: Long): Boolean = jobs.offer(Job.Lost(toMs, fromMs))
+    /** One message, which the clerk keeps. Returns false if storage is too far behind and it was lost. */
+    fun frame(tMs: Long, line: ByteArray): Boolean {
+        if (backlog >= MOST_WAITING) {
+            lostFrom.compareAndSet(-1, tMs)
+            return false
+        }
+        val from = lostFrom.getAndSet(-1)
+        if (from >= 0) jobs.put(Job.Lost(tMs, from))
+        framesWaiting.incrementAndGet()
+        jobs.put(Job.Frame(tMs, line))
+        return true
+    }
 
     fun clearFlags() { flags = emptyList() }
 
@@ -96,11 +116,17 @@ internal class DriveClerk(
     // ---- everything below runs on the clerk's own thread
 
     private fun work() {
-        store.recover()
+        // finding them is quick and must come before any new drive; repairing a long one is slow
+        val unfinished = store.unfinished()
+        if (unfinished.isNotEmpty()) thread(name = "repair") {
+            unfinished.forEach { store.repair(it) }
+            drivesChanged()
+        }
         while (true) {
             // asleep unless something happens, except during a drive
             val job = if (life.state == DriveLifecycle.State.Idle) jobs.take() else jobs.poll(TICK_MS, TimeUnit.MILLISECONDS)
             if (job is Job.Quit) break
+            if (job is Job.Frame) framesWaiting.decrementAndGet()
             val t = job?.tMs ?: now()
             try {
                 if (job != null) handle(job, t)
@@ -114,6 +140,8 @@ internal class DriveClerk(
         closeQuietly()
     }
 
+    private fun drivesChanged() = state.update { it.copy(drives = it.drives + 1) }
+
     private fun keep(drive: DriveWriter, t: Long) {
         drive.tick(t - zero)
         if (drive.storageLow != state.value.storageLow) state.update { it.copy(storageLow = drive.storageLow) }
@@ -125,13 +153,18 @@ internal class DriveClerk(
                 life.traffic(t)
                 if (t >= zero) writer?.frame(t - zero, job.line, job.line.size)
             }
-            is Job.Plugged -> { boardVersion = job.version; act(life.plugged(t), t) }
-            is Job.Unplugged -> act(life.unplugged(t), t)
-            is Job.Record -> if (state.value.link == Link.LISTENING || state.value.link == Link.SILENT) act(life.record(t), t)
+            is Job.Plugged -> {
+                boardVersion = job.version
+                source = job.source
+                act(life.plugged(job.source, t), t)
+            }
+            is Job.Unplugged -> { source = null; act(life.unplugged(t), t) }
+            is Job.Record -> source?.let { act(life.record(it, t), t) }
             is Job.Stop -> act(life.stop(t), t)
             is Job.MarkNow -> writer?.let {
                 it.mark(Mark(t - zero, by = "you", kind = "button"))
                 flags = flags.takeLast(KEPT_FLAGS) + Flag(t, "Felt off", byYou = true)
+                state.update { s -> s.copy(marks = s.marks + 1) }
             }
             is Job.Motion -> writer?.motion("${t - zero},${job.values}")
             is Job.Lost -> writer?.gap(Gap(job.fromMs - zero, t - zero, "lost"))
@@ -144,7 +177,9 @@ internal class DriveClerk(
         when (effect) {
             Effect.START -> {
                 zero = t
-                writer = store.create(wallClock(), boardVersion, state.value.demo).also { lastId = it.id }
+                lostFrom.set(-1)
+                writer = store.create(wallClock(), boardVersion, demo = source == Source.DEMO).also { lastId = it.id }
+                state.update { it.copy(marks = 0) }
                 showRecording()
             }
             Effect.CONTINUE -> {
@@ -158,12 +193,16 @@ internal class DriveClerk(
                 state.update { it.copy(paused = true) }
             }
             Effect.END -> {
-                awayFrom = t
-                awayWhy = "stopped"
                 wantsFrames = false
+                val lost = lostFrom.getAndSet(-1)
+                if (lost >= 0) writer?.gap(Gap(lost - zero, t - zero, "lost"))
+                // a drive whose cable never came back ended when it was pulled
+                if (!state.value.paused) awayFrom = t
+                awayWhy = "stopped"
                 writer?.close()
                 writer = null
-                state.update { it.copy(recording = false, paused = false, savedMs = t - zero, storageLow = false) }
+                state.update { it.copy(recording = false, paused = false, driveId = null, savedMs = awayFrom - zero, storageLow = false) }
+                drivesChanged()
             }
             null -> Unit
         }
@@ -171,7 +210,7 @@ internal class DriveClerk(
 
     private fun showRecording() {
         wantsFrames = true
-        state.update { it.copy(recording = true, paused = false, sinceMs = zero, savedMs = null, storageFailed = false) }
+        state.update { it.copy(recording = true, demoDrive = source == Source.DEMO, driveId = lastId, paused = false, sinceMs = zero, savedMs = null, storageFailed = false) }
     }
 
     /** Storage refused: end the drive and say so. */
@@ -179,7 +218,8 @@ internal class DriveClerk(
         wantsFrames = false
         life.abandon()
         closeQuietly()
-        state.update { it.copy(recording = false, paused = false, storageLow = false, storageFailed = true) }
+        state.update { it.copy(recording = false, paused = false, driveId = null, storageLow = false, storageFailed = true) }
+        drivesChanged()
     }
 
     private fun closeQuietly() {
@@ -188,8 +228,8 @@ internal class DriveClerk(
     }
 
     private companion object {
-        const val QUEUE = 20_000
-        const val PATIENCE_MS = 2_000L
+        /** About twenty seconds of traffic. */
+        const val MOST_WAITING = 20_000
         const val TICK_MS = 200L
         const val KEPT_FLAGS = 50
     }

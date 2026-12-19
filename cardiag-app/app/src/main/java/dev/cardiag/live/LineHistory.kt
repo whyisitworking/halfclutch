@@ -1,4 +1,4 @@
-package dev.cardiag.ui.engine
+package dev.cardiag.live
 
 /** The last seconds of engine speed and load. Written by the board's thread, read by the drawing. */
 class LineHistory(private val capacity: Int = 512) {
@@ -9,6 +9,9 @@ class LineHistory(private val capacity: Int = 512) {
         val load = FloatArray(capacity)
         var count = 0
             internal set
+
+        /** No value has come for a while: the line must not go on as if one had. */
+        fun stale(nowMs: Long) = count == 0 || nowMs - tMs[count - 1] > STALE_MS
     }
 
     private val tMs = LongArray(capacity)
@@ -43,5 +46,8 @@ class LineHistory(private val capacity: Int = 512) {
 
     private fun index(kept: Int, k: Int) = ((written - kept + k) % capacity).toInt()
 
-    private companion object { const val EVERY_MS = 20 }
+    private companion object {
+        const val EVERY_MS = 20
+        const val STALE_MS = 300
+    }
 }

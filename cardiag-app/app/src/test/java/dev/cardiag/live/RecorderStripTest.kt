@@ -1,4 +1,4 @@
-package dev.cardiag.ui
+package dev.cardiag.live
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

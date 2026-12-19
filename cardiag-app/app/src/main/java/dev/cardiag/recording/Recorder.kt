@@ -1,4 +1,4 @@
-package dev.cardiag.app
+package dev.cardiag.recording
 
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.BoardPort
@@ -9,110 +9,118 @@ import dev.cardiag.drive.DriveStore
 import dev.cardiag.live.DemoDrive
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
-import dev.cardiag.ui.RecorderStrip
-import dev.cardiag.ui.engine.Flag
-import dev.cardiag.ui.engine.LineHistory
+import dev.cardiag.live.RecorderStrip
+import dev.cardiag.live.Flag
+import dev.cardiag.live.LineHistory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.IOException
 import kotlin.concurrent.thread
-
-enum class Link { NONE, NOT_OUR_BOARD, TOO_OLD, SILENT, LISTENING }
-
-data class RecorderState(
-    val link: Link = Link.NONE,
-    val demo: Boolean = false,
-    val recording: Boolean = false,
-    /** Recording, but the cable is out and the drive waits for it. */
-    val paused: Boolean = false,
-    /** When the drive being recorded began, on the same clock as everything else. */
-    val sinceMs: Long = 0,
-    /** Length of the drive that was just saved. */
-    val savedMs: Long? = null,
-    /** The phone is nearly full: marks and readings are kept, messages are not. */
-    val storageLow: Boolean = false,
-    /** The last drive could not be written at all. */
-    val storageFailed: Boolean = false,
-)
 
 /**
  * What the screens talk to. It outlives them, reads the board on a thread of its own, keeps the live
  * numbers, and hands everything about the drive to the [DriveClerk]. The reading thread never
- * touches storage, so a slow phone cannot make the board wait without it being noticed.
+ * touches storage.
  */
 class Recorder(
     store: DriveStore,
-    val profile: CarProfile,
+    profile: CarProfile,
     private val now: () -> Long,
     wallClock: () -> Long,
-) {
-    val strip = RecorderStrip(profile.ids)
-    val history = LineHistory()
+) : LiveSource, BoardUser {
+    override val carName = profile.name
+    override val strip = RecorderStrip(profile.ids)
+    override val history = LineHistory()
     private val stats = LiveStats(profile, strip, history, now)
     private val demo = DemoDrive()
     private val mutableState = MutableStateFlow(RecorderState())
-    val state: StateFlow<RecorderState> = mutableState.asStateFlow()
+    override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
 
-    private class Reader(val port: BoardPort, val session: BoardSession) {
-        var thread: Thread? = null
+    private class Reader {
+        @Volatile var session: BoardSession? = null
         /** Another board took its place, or the app let it go: it must no longer change the state. */
         @Volatile var replaced = false
     }
 
     private var reader: Reader? = null
+    /** The newest reading thread, kept even after its board was let go: the next one waits for it to end. */
+    private var lastThread: Thread? = null
     @Volatile private var demoSince = -1L
 
     init { clerk.start() }
 
-    /** Everything the screen needs for one drawn frame. */
-    fun snapshot(): LiveSnapshot = stats.snapshot(now())
+    override fun snapshot(): LiveSnapshot = stats.snapshot(now())
 
-    /** The flags on the paper: the user's marks, and what the app noticed by itself. */
-    fun flags(): List<Flag> {
+    override fun flags(): List<Flag> {
         val since = demoSince
         if (since < 0) return clerk.flags
         val lap = (demo.lengthSeconds * 1000).toLong()
         val warm = since + (now() - since) / lap * lap + (DemoDrive.WARM_AT * 1000).toLong()
-        return clerk.flags + Flag(warm, "Fully warm", byYou = false)
+        // asked for on every frame, so a new list is made only when something changed
+        val kept = demoFlags
+        if (kept.warm == warm && kept.marks === clerk.flags) return kept.all
+        return DemoFlags(warm, clerk.flags).also { demoFlags = it }.all
     }
+
+    private class DemoFlags(val warm: Long, val marks: List<Flag>) { val all = marks + Flag(warm, "Fully warm", byYou = false) }
+    private var demoFlags = DemoFlags(-1, emptyList())
 
     fun record() = clerk.record()
     fun stop() = clerk.stop()
     fun mark() = clerk.mark()
     fun motion(values: String) = clerk.motion(values)
+    internal val backlog get() = clerk.backlog
 
-    /** Starts reading [port]. Any earlier board is let go first, so there is never more than one reader. */
-    @Synchronized fun attach(port: BoardPort, demo: Boolean = false) {
-        val before = reader
-        before?.letGo()
-        val next = Reader(port, BoardSession(port, now))
-        reader = next
-        next.thread = thread(name = "board reader") {
-            before?.thread?.join()
-            try { read(next, demo) } finally { port.close() }
+    /**
+     * Opens a board and starts reading it, all on a new thread. Any earlier board is let go and
+     * closed first, so there is never more than one open.
+     */
+    @Synchronized override fun attach(demo: Boolean, open: () -> BoardPort) {
+        val before = lastThread
+        reader?.letGo()
+        val me = Reader()
+        reader = me
+        mutableState.update { it.copy(link = Link.CONNECTING, demo = demo) }
+        lastThread = thread(name = "board reader") {
+            before?.join()
+            if (me.replaced) return@thread
+            try {
+                open().use { port ->
+                    val session = BoardSession(port, now)
+                    me.session = session
+                    if (!me.replaced) read(me, session, demo)
+                }
+            } catch (_: IOException) {
+                show(me, Link.NONE, demo = false)
+            }
         }
     }
 
     /** Lets the board go. A drive being recorded waits for it as if the cable had come out. */
-    @Synchronized fun detach() {
+    @Synchronized override fun detach() {
         reader?.letGo()
         reader = null
         mutableState.update { it.copy(link = Link.NONE, demo = false) }
     }
 
+    @Synchronized override fun explain(link: Link) {
+        if (reader == null) mutableState.update { it.copy(link = link) }
+    }
+
     private fun Reader.letGo() {
         replaced = true
-        session.stop() // its own thread then closes the port
+        session?.stop() // its own thread then closes the port
     }
 
     private fun show(me: Reader, link: Link, demo: Boolean) {
         if (!me.replaced) mutableState.update { it.copy(link = link, demo = demo) }
     }
 
-    private fun read(me: Reader, isDemo: Boolean) {
-        val opened = me.session.open()
+    private fun read(me: Reader, session: BoardSession, isDemo: Boolean) {
+        val opened = session.open()
         if (opened !is OpenResult.Ready) {
             show(me, when (opened) {
                 is OpenResult.TooOld -> Link.TOO_OLD
@@ -126,9 +134,9 @@ class Recorder(
         demoSince = if (isDemo) now() else -1
         stats.playDemo(if (isDemo) demo else null, now())
         show(me, Link.SILENT, isDemo)
-        clerk.plugged(opened.version)
+        clerk.plugged(opened.version, isDemo)
         val ear = Ear(me, isDemo)
-        me.session.run(ear, ear::onStatus)
+        session.run(ear, ear::onStatus)
         clerk.unplugged()
         show(me, Link.NONE, demo = false)
     }
@@ -136,18 +144,12 @@ class Recorder(
     /** Hears every message: counts it, and passes it on while a drive is being recorded. */
     private inner class Ear(private val me: Reader, private val isDemo: Boolean) : BoardListener by stats {
         private var silent = true
-        private var lostFrom = -1L
 
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
             stats.onFrame(id, data, length, line, lineLength)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return
-            val t = now()
-            if (lostFrom >= 0 && clerk.lost(lostFrom, t)) lostFrom = -1
-            if (!clerk.frame(t, line.copyOf(lineLength))) {
-                stats.onLost()
-                if (lostFrom < 0) lostFrom = t
-            }
+            if (!clerk.frame(now(), line.copyOf(lineLength))) stats.onLost()
         }
 
         fun onStatus(flags: Int) {

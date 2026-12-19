@@ -1,7 +1,7 @@
 package dev.cardiag.ui
 
-import dev.cardiag.app.Link
-import dev.cardiag.app.RecorderState
+import dev.cardiag.recording.Link
+import dev.cardiag.recording.RecorderState
 import dev.cardiag.live.LiveSnapshot
 import java.time.Instant
 import java.time.LocalDate
@@ -9,7 +9,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-enum class HomeAction { DEMO, LIVE, END_DRIVE }
+enum class HomeAction { DEMO, LIVE, END_DRIVE, ALLOW }
 
 data class HomeText(
     val status: String,
@@ -31,17 +31,21 @@ fun homeText(
         state.storageLow -> "Less than 500 MB left." to "The app still saves your marks and readings, but no longer every message from the car."
         state.link == Link.NOT_OUR_BOARD -> "This isn’t a Cardiag board." to "Something else is plugged in. The app has left it alone."
         state.link == Link.TOO_OLD -> "This board needs newer software." to "Update the board, then plug it in again."
+        state.link == Link.NEEDS_PERMISSION -> "Allow Cardiag to use the board." to "Android asks once. Tick “always” and the app will open by itself when you plug it in."
+        state.link == Link.CONNECTING -> "Meeting the board." to "This takes a moment."
+        state.demo -> "The demo is running." to "Nothing in it comes from a car."
         state.link == Link.SILENT -> "The car has gone quiet." to "This is normal when the ignition is off. Switch it on and the engine will wake."
         state.link == Link.LISTENING -> "Your $car is awake." to running(s)
         else -> "Plug in the board to wake the engine." to "Connect it to this phone, then switch on the ignition."
     }
     val connected = state.link == Link.LISTENING || state.link == Link.SILENT
-    val action = when { state.paused -> HomeAction.END_DRIVE; connected -> HomeAction.LIVE; else -> HomeAction.DEMO }
+    val action = when { state.paused -> HomeAction.END_DRIVE; connected -> HomeAction.LIVE; state.link == Link.NEEDS_PERMISSION -> HomeAction.ALLOW; else -> HomeAction.DEMO }
     return HomeText(
         status = when {
             state.paused -> "Recording paused"
-            state.recording -> "Recording"
+            state.recording -> if (state.demoDrive) "Recording demo" else "Recording"
             state.demo -> "Demo"
+            state.link == Link.CONNECTING -> "Connecting"
             connected -> "Connected"
             else -> "Not connected"
         },
@@ -50,7 +54,7 @@ fun homeText(
         sentence = sentence,
         drives = drivesText(drives, lastDriveMs, nowMs, zone),
         scan = if (connected) "Do the parked check first" else "Connect the board first",
-        button = when (action) { HomeAction.END_DRIVE -> "End the drive now"; HomeAction.LIVE -> "Open live view"; HomeAction.DEMO -> "Watch a demo drive" },
+        button = when (action) { HomeAction.END_DRIVE -> "End the drive now"; HomeAction.LIVE -> "Open live view"; HomeAction.DEMO -> "Watch a demo drive"; HomeAction.ALLOW -> "Ask Android" },
         action = action,
     )
 }

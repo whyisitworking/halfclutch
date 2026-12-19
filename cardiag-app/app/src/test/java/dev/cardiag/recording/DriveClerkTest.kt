@@ -1,0 +1,103 @@
+package dev.cardiag.recording
+
+import dev.cardiag.board.FakeClock
+import dev.cardiag.drive.DriveStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
+import java.util.concurrent.CountDownLatch
+
+class DriveClerkTest {
+    @get:Rule val folder = TemporaryFolder()
+    @get:Rule val noHanging: Timeout = Timeout.seconds(30)
+    private val clock = FakeClock(5_000)
+    private val state = MutableStateFlow(RecorderState())
+    private val line = "t1230".toByteArray()
+    private var started = false
+    private val store get() = DriveStore(folder.root, "0.1") { Long.MAX_VALUE }
+    /** Holds storage up, as a slow phone does. */
+    private val gate = CountDownLatch(1)
+    @Volatile private var slow = false
+    private val clerk by lazy { DriveClerk(DriveStore(folder.root, "0.1") { if (slow) gate.await(); Long.MAX_VALUE }, clock, { 1L }, state) }
+
+    private fun start() { clerk.start(); started = true; clerk.plugged(1011, demo = false); clerk.settle() }
+    private fun eventually(what: String, test: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!test()) { if (System.nanoTime() > end) throw AssertionError("never: $what"); Thread.sleep(1) }
+    }
+
+    @After fun end() { gate.countDown(); if (started) clerk.quit() }
+
+    /** It once ran before it was fully built, and now and then died at birth. */
+    @Test fun doesNothingUntilStarted() {
+        store.create(1, 1011, demo = false).frame(0, line, line.size)
+        clerk.plugged(1011, demo = false); clerk.record()
+        assertFalse(state.value.recording)
+        assertFalse(store.list().single().ended)
+        start()
+        assertTrue(state.value.recording)
+    }
+
+    @Test fun repairsOldDrivesWithoutHoldingUpNewOnes() {
+        store.create(1, 1011, demo = false).apply { frame(0, line, line.size); tick(5_000) }
+        val before = state.value.drives
+        start(); clerk.record(); clerk.settle()
+        assertTrue(state.value.recording)
+        eventually("the screens hear that a drive was repaired") { state.value.drives > before && store.list().any { it.ended } }
+    }
+
+    @Test fun recordNeedsABoard() {
+        clerk.start(); started = true
+        clerk.record(); clerk.settle()
+        assertFalse(state.value.recording)
+        clerk.plugged(1011, demo = false); clerk.record(); clerk.unplugged(); clerk.stop(); clerk.record(); clerk.settle()
+        assertFalse(state.value.recording)
+    }
+
+    @Test fun slowStorageNeverHoldsUpTheCallerAndLossIsWrittenDown() {
+        start(); clerk.record(); clerk.settle()
+        slow = true
+        clock.ms += 5_000
+        clerk.frame(clock.ms, line) // makes the clerk flush, and wait
+        var kept = 0
+        var t = clock.ms
+        while (clerk.frame(++t, line)) kept++
+        assertTrue("$kept", kept in 19_000..20_000)
+        assertFalse(clerk.frame(++t, line))
+        clock.ms = t
+        clerk.mark(); clerk.stop() // returns at once although the queue is full
+        slow = false; gate.countDown(); clerk.settle()
+        val drive = store.list().single { it.ended }
+        assertEquals("lost", drive.gaps.single().why)
+        assertEquals(drive.gaps.toString(), t - 5_000, drive.gaps.single().toMs)
+        assertEquals("the mark got through", 1, store.marks(drive.id).size)
+    }
+
+    @Test fun lossInOneDriveIsNotCarriedIntoTheNext() {
+        slowStorageNeverHoldsUpTheCallerAndLossIsWrittenDown()
+        clock.ms += 70_000
+        clerk.record(); clerk.settle(); clerk.frame(clock.ms + 5, line); clerk.stop(); clerk.settle()
+        assertEquals(1, store.list().count { it.gaps.isEmpty() && it.ended })
+    }
+
+    @Test fun marksAreCountedOnlyWhenSaved() {
+        start(); clerk.mark(); clerk.settle()
+        assertEquals(0, state.value.marks)
+        clerk.record(); clerk.mark(); clerk.settle()
+        assertEquals(1, state.value.marks)
+    }
+
+    @Test fun cableThatNeverReturnsEndsTheDriveWhereItWasPulled() {
+        start(); clerk.record(); clerk.settle(); clock.ms += 3_000; clerk.frame(clock.ms, line); clerk.unplugged(); clerk.settle()
+        clock.ms += 61_000
+        eventually("ended") { !state.value.recording }
+        assertEquals(3_000, store.list().single().lengthMs)
+        assertEquals(3_000L, state.value.savedMs)
+    }
+}

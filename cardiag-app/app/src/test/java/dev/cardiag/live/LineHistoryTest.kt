@@ -1,6 +1,5 @@
-package dev.cardiag.ui
+package dev.cardiag.live
 
-import dev.cardiag.ui.engine.LineHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +23,13 @@ class LineHistoryTest {
         assertEquals(8, out.count)
         assertEquals(9_900L, out.tMs[7])
         assertTrue(out.load[7].isNaN())
+    }
+
+    @Test fun knowsWhenItWentStale() {
+        val h = LineHistory(64)
+        h.add(1_000, 800f, null); h.read(0, out)
+        assertEquals(false, out.stale(1_200))
+        assertEquals(true, out.stale(1_500))
     }
 
     @Test fun thinsOutFastSamples() {

@@ -22,7 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -34,11 +33,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.R
-import dev.cardiag.app.Recorder
+import dev.cardiag.recording.LiveSource
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.ui.engine.EngineCanvas
 import dev.cardiag.ui.engine.EngineState
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -47,14 +45,11 @@ import java.time.format.FormatStyle
 
 /** The same engine, at rest until the board wakes it; and what to do when something is wrong. */
 @Composable
-fun HomeScreen(recorder: Recorder, engine: EngineState, drives: List<DriveInfo>, onAction: (HomeAction) -> Unit, onDrives: () -> Unit) {
+fun HomeScreen(car: LiveSource, engine: EngineState, drives: List<DriveInfo>, onAction: (HomeAction) -> Unit, onDrives: () -> Unit) {
     val paper = LocalPaper.current
-    val state by recorder.state.collectAsStateWithLifecycle()
-    val text by produceState(homeText(state, recorder.snapshot(), recorder.profile.name, drives.size, drives.firstOrNull()?.startedAtMs, System.currentTimeMillis()), state, drives) {
-        while (true) {
-            value = homeText(state, recorder.snapshot(), recorder.profile.name, drives.size, drives.firstOrNull()?.startedAtMs, System.currentTimeMillis())
-            delay(500)
-        }
+    val state by car.state.collectAsStateWithLifecycle()
+    val text by ticking(500, state, drives) {
+        homeText(state, car.snapshot(), car.carName, drives.size, drives.firstOrNull()?.startedAtMs, System.currentTimeMillis())
     }
     Column(Modifier.fillMaxSize().paperBackground().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -62,7 +57,7 @@ fun HomeScreen(recorder: Recorder, engine: EngineState, drives: List<DriveInfo>,
             StatusMark(text.status, when { state.recording && !state.paused -> paper.red; text.connected -> paper.ink; else -> null })
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            EngineCanvas(engine, recorder.history, recorder::flags, Modifier.fillMaxWidth().aspectRatio(390f / 342f).semantics { contentDescription = "The engine drawing" }, withLine = false)
+            EngineCanvas(engine, car.history, car::flags, Modifier.fillMaxWidth().aspectRatio(390f / 342f).semantics { contentDescription = "The engine drawing" }, withLine = false)
             Column(Modifier.padding(horizontal = 22.dp)) {
                 Text(text.heading, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = paper.ink, style = Headline)
                 Text(text.sentence, Modifier.padding(top = 8.dp, bottom = 18.dp), color = paper.soft, style = Body)

@@ -1,0 +1,124 @@
+package dev.cardiag.recording
+
+import dev.cardiag.board.BoardPort
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BoardKeeperTest {
+    private class Usb : UsbDoor {
+        var plugged: String? = null
+        var allowed = true
+        val asked = mutableListOf<String>()
+        override fun device() = plugged
+        override fun allowed(device: String) = allowed
+        override fun ask(device: String) { asked += device }
+        override fun open(device: String): BoardPort = throw UnsupportedOperationException()
+    }
+
+    private class User : BoardUser {
+        override val state = MutableStateFlow(RecorderState())
+        val log = mutableListOf<String>()
+        override fun attach(demo: Boolean, open: () -> BoardPort) { log += "open"; state.value = state.value.copy(link = Link.CONNECTING) }
+        override fun detach() { log += "close"; state.value = state.value.copy(link = Link.NONE) }
+        override fun explain(link: Link) { state.value = state.value.copy(link = link) }
+    }
+
+    private val usb = Usb()
+    private val user = User()
+    private val waiting = mutableListOf<Pair<Long, () -> Unit>>()
+    private val keeper = BoardKeeper(usb, user) { ms, then -> waiting += ms to then }
+
+    private fun become(change: (RecorderState) -> RecorderState) { user.state.value = change(user.state.value); keeper.check() }
+    private fun passTime() { val now = waiting.toList(); waiting.clear(); now.forEach { it.second() } }
+    private fun listening() { usb.plugged = "a"; keeper.inFront(true); become { it.copy(link = Link.LISTENING) } }
+
+    @Test fun opensWhatIsPluggedInOnceOnly() {
+        usb.plugged = "a"
+        keeper.inFront(true)
+        // Android tells the app about one plugging-in up to three times
+        keeper.check(); keeper.check()
+        assertEquals(listOf("open"), user.log)
+    }
+
+    @Test fun nothingPluggedIn() { keeper.inFront(true); assertEquals(emptyList<String>(), user.log) }
+
+    @Test fun closesInTheBackground() { listening(); keeper.inFront(false); assertEquals(listOf("open", "close"), user.log) }
+
+    @Test fun staysOpenInTheBackgroundWhileRecording() {
+        listening(); become { it.copy(recording = true) }
+        keeper.inFront(false)
+        assertEquals(listOf("open"), user.log)
+        // the drive ends from the notification, or by silence
+        become { it.copy(recording = false) }
+        assertEquals(listOf("open", "close"), user.log)
+    }
+
+    @Test fun reopensWhenTheBoardIsStillThere() {
+        listening(); become { it.copy(recording = true) }
+        become { it.copy(link = Link.NONE, paused = true) }
+        assertEquals(1, waiting.size)
+        keeper.check()
+        assertEquals("one try at a time", 1, waiting.size)
+        passTime()
+        assertEquals(listOf("open", "open"), user.log)
+    }
+
+    @Test fun triesLessOftenEachTimeButNeverGivesUp() {
+        usb.plugged = "a"; keeper.inFront(true)
+        val waits = List(6) { become { it.copy(link = Link.NONE) }; waiting.single().first.also { passTime() } }
+        assertEquals(waits.sorted(), waits)
+        assertTrue("$waits", waits.first() <= 500 && waits.last() == 5_000L)
+    }
+
+    @Test fun doesNotReopenAfterUnplugging() {
+        listening(); become { it.copy(link = Link.NONE) }
+        usb.plugged = null; keeper.check(); passTime()
+        assertEquals(listOf("open", "close"), user.log)
+    }
+
+    @Test fun replugOpensTheNewDevice() {
+        listening(); usb.plugged = "b"; keeper.check()
+        assertEquals(listOf("open", "close", "open"), user.log)
+    }
+
+    @Test fun wrongBoardIsLeftAlone() {
+        usb.plugged = "a"; keeper.inFront(true); become { it.copy(link = Link.NOT_OUR_BOARD) }
+        assertEquals(0, waiting.size); assertEquals(listOf("open"), user.log)
+        usb.plugged = null; keeper.check()
+        assertEquals("the message goes when the thing is pulled out", Link.NONE, user.state.value.link)
+    }
+
+    @Test fun explainsAMissingPermissionAndAsksOnlyWhenTold() {
+        usb.allowed = false; usb.plugged = "a"; keeper.inFront(true)
+        assertEquals(Link.NEEDS_PERMISSION, user.state.value.link)
+        assertEquals(emptyList<String>(), usb.asked)
+        keeper.ask()
+        assertEquals(listOf("a"), usb.asked)
+        usb.allowed = true; keeper.check()
+        assertEquals(listOf("open"), user.log)
+    }
+
+    @Test fun permissionMessageGoesWithTheBoard() {
+        usb.allowed = false; usb.plugged = "a"; keeper.inFront(true)
+        usb.plugged = null; keeper.check()
+        assertEquals(Link.NONE, user.state.value.link)
+    }
+
+    @Test fun demoIsLeftAloneAndTheBoardOpensAfterIt() {
+        keeper.inFront(true)
+        become { it.copy(link = Link.LISTENING, demo = true) }
+        usb.plugged = "a"; keeper.check()
+        assertEquals(emptyList<String>(), user.log)
+        become { it.copy(link = Link.NONE, demo = false) }
+        assertEquals(listOf("open"), user.log)
+    }
+
+    @Test fun demoTakesOverFromAnOpenBoard() {
+        listening(); become { it.copy(demo = true) }
+        assertEquals("the demo is not closed", listOf("open"), user.log)
+        become { it.copy(demo = false, link = Link.NONE) }
+        assertEquals(listOf("open", "open"), user.log)
+    }
+}

@@ -39,7 +39,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,9 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.cardiag.app.Link
-import dev.cardiag.app.Recorder
-import dev.cardiag.app.RecorderState
+import dev.cardiag.recording.Link
+import dev.cardiag.recording.LiveSource
+import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineCanvas
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.ui.engine.RecorderCanvas
@@ -70,17 +69,17 @@ import kotlinx.coroutines.launch
 
 /** The approved live screen. [onRecord] lets the app ask for permissions first. */
 @Composable
-fun LiveScreen(recorder: Recorder, engine: EngineState, nowMs: () -> Long, onRecord: () -> Unit) {
+fun LiveScreen(
+    car: LiveSource, engine: EngineState, nowMs: () -> Long, onRecord: () -> Unit, onMark: () -> Unit, onStop: () -> Unit,
+) {
     val paper = LocalPaper.current
-    val state by recorder.state.collectAsStateWithLifecycle()
+    val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
     // the words change a few times a second at most; only the drawing follows every frame
-    val text by produceState(liveText(shown, recorder.snapshot(), nowMs()), shown) {
-        while (true) { value = liveText(shown, recorder.snapshot(), nowMs()); delay(200) }
-    }
-    val pager = rememberPagerState(initialPage = if ((recorder.snapshot().engineRpm ?: 0f) > RUNNING_RPM) ENGINE else RECORDER) { 2 }
+    val text by ticking(200, shown) { liveText(shown, car.snapshot(), nowMs()) }
+    val pager = rememberPagerState(initialPage = if ((car.snapshot().engineRpm ?: 0f) > RUNNING_RPM) ENGINE else RECORDER) { 2 }
     var touched by rememberSaveable { mutableStateOf(false) }
-    MoveToEngineOnce(recorder, pager, state, touched)
+    MoveToEngineOnce(car, pager, state, touched)
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     if (dragged) touched = true
 
@@ -91,9 +90,9 @@ fun LiveScreen(recorder: Recorder, engine: EngineState, nowMs: () -> Long, onRec
             Text(text.clock, color = paper.ink, style = Small.copy(fontWeight = FontWeight.Medium))
         }
         HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f)) { page ->
-            if (page == ENGINE) EngineCanvas(engine, recorder.history, recorder::flags, Modifier.fillMaxSize().semantics {
+            if (page == ENGINE) EngineCanvas(engine, car.history, car::flags, Modifier.fillMaxSize().semantics {
                 contentDescription = "The engine moving, with its speed line below. Both turn red as the engine works harder."
-            }) else RecorderCanvas(engine, recorder.strip, recorder.history, recorder::flags, Modifier.fillMaxSize().semantics {
+            }) else RecorderCanvas(engine, car.strip, car.history, car::flags, Modifier.fillMaxSize().semantics {
                 contentDescription = "A chart recorder with one row for each type of message the car sends."
             })
         }
@@ -113,7 +112,7 @@ fun LiveScreen(recorder: Recorder, engine: EngineState, nowMs: () -> Long, onRec
             Text(text.sentence, color = paper.ink, style = Strong)
             Text(text.detail, color = paper.soft, style = Body)
         }
-        Buttons(text, onRecord, recorder::mark, recorder::stop)
+        Buttons(text, state.marks, onRecord, onMark, onStop)
     }
 }
 
@@ -131,10 +130,10 @@ private fun savedBriefly(state: RecorderState): RecorderState {
 
 /** The recorder shows first; when the engine starts, the app turns to it, unless the user chose a page. */
 @Composable
-private fun MoveToEngineOnce(recorder: Recorder, pager: PagerState, state: RecorderState, touched: Boolean) {
+private fun MoveToEngineOnce(car: LiveSource, pager: PagerState, state: RecorderState, touched: Boolean) {
     LaunchedEffect(touched, state.link) {
         if (touched || state.link != Link.LISTENING) return@LaunchedEffect
-        while ((recorder.snapshot().engineRpm ?: 0f) <= RUNNING_RPM) delay(200)
+        while ((car.snapshot().engineRpm ?: 0f) <= RUNNING_RPM) delay(200)
         if (pager.currentPage != ENGINE) pager.animateScrollToPage(ENGINE, animationSpec = tween(650))
     }
 }
@@ -167,13 +166,14 @@ private fun Tabs(pager: PagerState, onTouch: () -> Unit) {
 }
 
 @Composable
-private fun Buttons(text: LiveText, onRecord: () -> Unit, onMark: () -> Unit, onStop: () -> Unit) {
+private fun Buttons(text: LiveText, marks: Int, onRecord: () -> Unit, onMark: () -> Unit, onStop: () -> Unit) {
     val paper = LocalPaper.current
-    var marks by remember { mutableIntStateOf(0) }
+    // said only once the mark is really on storage
+    var shownMarks by remember { mutableIntStateOf(marks) }
     var justMarked by remember { mutableStateOf(false) }
-    LaunchedEffect(marks) { if (marks > 0) { justMarked = true; delay(1_800); justMarked = false } }
+    LaunchedEffect(marks) { val more = marks > shownMarks; shownMarks = marks; if (more) { justMarked = true; delay(1_800); justMarked = false } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp).height(72.dp)) {
-        InkButton(onClick = { if (text.stopVisible) { onMark(); marks++ } else onRecord() }, Modifier.weight(1f).fillMaxHeight()) {
+        InkButton(onClick = { if (text.stopVisible) onMark() else onRecord() }, Modifier.weight(1f).fillMaxHeight()) {
             if (!text.stopVisible) {
                 Box(Modifier.size(18.dp).clip(CircleShape).background(paper.red))
                 Spacer(Modifier.width(12.dp))

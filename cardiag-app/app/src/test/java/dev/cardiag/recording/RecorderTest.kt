@@ -1,4 +1,4 @@
-package dev.cardiag.app
+package dev.cardiag.recording
 
 import dev.cardiag.board.BoardPort
 import dev.cardiag.board.FakeClock
@@ -38,7 +38,7 @@ class RecorderTest {
 
     /** Time runs as fast as the computer can, but stops at [limit]. */
     private fun sim(speed: Float = 1f, lines: List<TimedLine> = capture) =
-        SimBoard(lines, clock, speed, wait = { if (clock.ms < limit) clock.ms += it else Thread.sleep(1) })
+        SimBoard(lines, clock, speed, wait = { if (clock.ms < limit && recorder.backlog < 10_000) clock.ms += it else Thread.sleep(1) })
 
     private fun eventually(what: String, test: () -> Boolean) {
         val deadline = System.nanoTime() + 20_000_000_000
@@ -55,7 +55,7 @@ class RecorderTest {
     }
 
     private fun attach(port: BoardPort, demo: Boolean = false) {
-        recorder.attach(port, demo)
+        recorder.attach(demo) { port }
         limit += 500
         eventually("listening") { recorder.state.value.link == Link.LISTENING }
         pass(0)
@@ -159,6 +159,27 @@ class RecorderTest {
         assertFalse("a was read after b", "a" in reading.toList().drop(firstB))
     }
 
+    @Test fun oneReaderOnlyAfterLettingGoToo() {
+        val open = java.util.concurrent.atomic.AtomicInteger()
+        var most = 0
+        fun slow(): BoardPort {
+            val inner = sim()
+            return object : BoardPort by inner {
+                init { synchronized(open) { most = maxOf(most, open.incrementAndGet()) } }
+                override fun close() { Thread.sleep(20); inner.close(); open.decrementAndGet() }
+            }
+        }
+        repeat(5) { recorder.attach { slow() }; eventually("heard") { recorder.state.value.link == Link.LISTENING || run { limit += 50; false } }; recorder.detach() }
+        assertEquals(1, most)
+    }
+
+    @Test fun demoIsNeverJoinedToARealDrive() {
+        attach(sim()); record(); pass(2_000); stop()
+        attach(sim(), demo = true); record(); pass(2_000); stop()
+        assertEquals(listOf(false, true), store.list().sortedBy { it.id }.map { it.demo })
+        assertTrue(store.list().all { it.gaps.isEmpty() })
+    }
+
     @Test fun replugWhileRecordingDoesNotStartASecondDrive() {
         attach(sim()); record(); pass(500)
         repeat(5) { attach(sim()); pass(100) }
@@ -185,14 +206,14 @@ class RecorderTest {
     }
 
     @Test fun wrongAndOldBoards() {
-        recorder.attach(SimBoard(capture, clock, version = "V1010", wait = { clock.ms += it }))
+        recorder.attach { SimBoard(capture, clock, version = "V1010", wait = { clock.ms += it }) }
         eventually("too old") { recorder.state.value.link == Link.TOO_OLD }
         val mute = object : BoardPort {
             override fun read(buffer: ByteArray, timeoutMs: Int): Int { clock.ms += timeoutMs; return 0 }
             override fun write(bytes: ByteArray) = Unit
             override fun close() = Unit
         }
-        recorder.attach(mute)
+        recorder.attach { mute }
         eventually("not ours") { recorder.state.value.link == Link.NOT_OUR_BOARD }
         recorder.record(); recorder.settle()
         assertFalse(recorder.state.value.recording)
@@ -201,7 +222,7 @@ class RecorderTest {
     @Test fun storageThatFailsIsSaidNotHidden() {
         val broken = Recorder(DriveStore(File(folder.newFile("not-a-folder"), "x"), "0.1") { free }, verna, clock, { wall })
         try {
-            broken.attach(sim()); limit += 500
+            broken.attach { sim() }; limit += 500
             eventually("listening") { broken.state.value.link == Link.LISTENING }
             broken.record()
             eventually("said so") { broken.state.value.storageFailed }
@@ -224,7 +245,7 @@ class RecorderTest {
     @Test fun driveLeftOpenByACrashIsClosedOnStart() {
         store.create(1, 1011, demo = false).frame(0, "t1230".toByteArray(), 5)
         recorder.settle()
-        assertTrue(store.list().single().ended)
+        eventually("repaired") { store.list().single().ended }
     }
 
     @Test fun demoHasFullDataAndIsLabelled() {

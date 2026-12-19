@@ -144,4 +144,14 @@ class DriveFilesTest {
         assertEquals(listOf(90_000L, 1_000L, 1_000L), store.list().map { it.startedAtMs })
         assertEquals(3, store.list().map { it.id }.toSet().size)
     }
+
+    /** A full phone must not stop the app from opening. */
+    @Test fun recoveryThatCannotWriteIsSurvived() {
+        val writer = store().create(1_000, 1011, demo = false).apply { frame(0); tick(5_000) }
+        val drive = File(folder.root, writer.id)
+        drive.setWritable(false)
+        try { store().recover() } finally { drive.setWritable(true) }
+        store().recover()
+        assertTrue("recovered once there is room", store().list().single().ended)
+    }
 }

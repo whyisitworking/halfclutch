@@ -1,5 +1,7 @@
 package dev.cardiag.app
 
+import dev.cardiag.recording.Recorder
+import dev.cardiag.recording.RecorderState
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -39,7 +42,14 @@ class RecordingService : Service() {
     }
 
     private fun begin() {
-        ServiceCompat.startForeground(this, ID, notification(recorder.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        try {
+            ServiceCompat.startForeground(this, ID, notification(recorder.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (e: RuntimeException) {
+            // Android refused, for instance because the board was pulled out that very moment. The drive
+            // goes on without this protection rather than the app coming down.
+            Log.w(TAG, "recording without a foreground service", e)
+            return stopSelf()
+        }
         if (awake != null) return
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cardiag:recording").apply { acquire() }
         scope.launch {
@@ -88,6 +98,14 @@ class RecordingService : Service() {
         private const val MARK = "dev.cardiag.MARK"
         private const val STOP = "dev.cardiag.STOP"
 
-        fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java))
+        private const val TAG = "RecordingService"
+
+        fun start(context: Context) {
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java))
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "Android would not start the recording service", e)
+            }
+        }
     }
 }

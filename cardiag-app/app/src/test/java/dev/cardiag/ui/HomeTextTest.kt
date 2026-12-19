@@ -1,7 +1,7 @@
 package dev.cardiag.ui
 
-import dev.cardiag.app.Link
-import dev.cardiag.app.RecorderState
+import dev.cardiag.recording.Link
+import dev.cardiag.recording.RecorderState
 import dev.cardiag.live.LiveSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +47,19 @@ class HomeTextTest {
         assertEquals("Less than 500 MB left.", text(RecorderState(Link.LISTENING, recording = true, storageLow = true)).heading)
         assertEquals("The drive could not be saved.", text(RecorderState(Link.LISTENING, storageFailed = true)).heading)
     }
+
+    @Test fun demoIsNeverTakenForTheCar() = text(RecorderState(Link.LISTENING, demo = true, recording = true, demoDrive = true)).let {
+        assertEquals("Recording demo", it.status)
+        assertEquals("The demo is running.", it.heading)
+        assertFalse("Verna" in it.toString())
+    }
+
+    @Test fun permissionIsExplainedAndCanBeAskedAgain() = text(RecorderState(Link.NEEDS_PERMISSION)).let {
+        assertEquals("Allow Cardiag to use the board.", it.heading)
+        assertEquals("Ask Android", it.button); assertEquals(HomeAction.ALLOW, it.action)
+    }
+
+    @Test fun connecting() = assertEquals("Connecting", text(RecorderState(Link.CONNECTING)).status)
 
     @Test fun cableOutWhileRecording() = text(RecorderState(Link.NONE, recording = true, paused = true)).let {
         assertEquals("The cable came out.", it.heading)
