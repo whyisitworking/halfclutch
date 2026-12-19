@@ -18,6 +18,8 @@ import dev.cardiag.ui.engine.GasDots.Companion.CYLINDER_X
 import dev.cardiag.ui.engine.GasDots.Companion.EGR_X
 import dev.cardiag.ui.engine.GasDots.Companion.EXHAUST_Y
 import dev.cardiag.ui.engine.GasDots.Companion.INTAKE_Y
+import dev.cardiag.ui.engine.PaperFeed.PEN_X
+import dev.cardiag.ui.engine.PaperFeed.UNITS_PER_SECOND
 import dev.cardiag.ui.mix
 import kotlin.math.PI
 import kotlin.math.abs
@@ -82,6 +84,8 @@ class EnginePainter(
 
     /** The walls and their hatching never move, so they are drawn once and reused as a picture. */
     private var walls: Bitmap? = null
+    /** Pixels per drawing unit, from [prepare]. */
+    private var scale = 1f
     private var wallsScale = 0f
     private val wallsAt = RectF(0f, WALLS_TOP, WIDTH, WALLS_BOTTOM)
     private val window = LineHistory.Window()
@@ -132,8 +136,12 @@ class EnginePainter(
         }
     }
 
-    /** Call before drawing, with the pixels per drawing unit. Makes the picture of the walls when that changes. */
-    fun prepare(scale: Float) {
+    /** Call before drawing, with the pixels per drawing unit. */
+    fun prepare(pixelsPerUnit: Float) {
+        scale = pixelsPerUnit
+    }
+
+    private fun drawWalls() {
         if (scale == wallsScale || scale <= 0) return
         wallsScale = scale
         val w = ceil(WIDTH * scale).toInt()
@@ -173,6 +181,7 @@ class EnginePainter(
     /** [leftEdge] is where the screen's left edge falls in drawing units, so the pipes run off it. */
     fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, dots: GasDots, leftEdge: Float) {
         buildPipes(leftEdge)
+        drawWalls()
         val on = (s.engineRpm ?: 0f) >= GasDots.RUNNING
         val load = s.load ?: UNKNOWN_LOAD
         val hot = EngineMotion.heat(load)
@@ -369,7 +378,7 @@ class EnginePainter(
         return idNames
     }
 
-    private fun x(tMs: Long, nowMs: Long) = PEN_X - (nowMs - tMs) / 1000f * UNITS_PER_SECOND
+    private fun x(tMs: Long, nowMs: Long) = PaperFeed.x(tMs, nowMs, scale)
 
     private fun level(load: Float) = if (load.isNaN()) 0 else (EngineMotion.heat(load) * LEVELS).roundToInt()
 
@@ -453,9 +462,7 @@ class EnginePainter(
         private const val WALLS_BOTTOM = HEAD + WALL + 2
         private const val EGR_Y = 54f
         private const val GAS = 22
-        private const val PEN_X = 370f
         private const val ROWS_TOP = 96f
-        private const val UNITS_PER_SECOND = 62f
         private const val FULL_RPM = 2700f
         private const val LEVELS = 24
         private const val RARE = 12

@@ -30,6 +30,26 @@ class RecorderStripTest {
         assertEquals(1, ticks.count)
     }
 
+    private fun spacing(periodMs: Double, jitter: (Int) -> Long = { 0 }): List<Long> {
+        for (i in 0 until 1_500) strip.onFrame(0x2C0, 0, (i * periodMs).toLong() + jitter(i))
+        strip.read(0, 0, ticks)
+        return ticks.tMs.take(ticks.count).zipWithNext { a, b -> b - a }
+    }
+
+    /** The approved picture has one line every 60 ms on the fastest rows; more than that flickers. */
+    @Test fun aBusyCarDrawsNoMoreLinesThanTheApprovedPicture() {
+        val gaps = spacing(periodMs = 5.0)
+        assertTrue("$gaps", gaps.all { it >= 60 })
+    }
+
+    @Test fun theUsualRateIsTheApprovedPicture() = assertTrue(spacing(10.0).all { it == 60L })
+
+    /** Messages arrive in bunches over USB; the lines must still be evenly spaced. */
+    @Test fun bunchedMessagesStillMakeEvenLines() {
+        val gaps = spacing(10.0) { i -> -(i % 4) * 3L + 9 }.drop(3)
+        assertTrue("$gaps", gaps.all { it in 58..62 })
+    }
+
     @Test fun strangersAreIgnored() {
         strip.onFrame(0x123, 5, 1)
         strip.read(0, 0, ticks)

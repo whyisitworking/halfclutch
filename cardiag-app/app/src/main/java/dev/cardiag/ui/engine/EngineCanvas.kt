@@ -134,6 +134,7 @@ fun RecorderCanvas(state: EngineState, strip: RecorderStrip, history: LineHistor
             canvas.save()
             canvas.translate((size.width - EnginePainter.WIDTH * scale) / 2, 0f)
             canvas.scale(scale, scale)
+            painter.prepare(scale)
             painter.recorder(canvas, strip, history, state.timeMs, flags())
             canvas.restore()
         }
