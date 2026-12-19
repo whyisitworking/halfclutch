@@ -41,7 +41,7 @@ data class RecorderState(
 /** All the screens need to know about a car, live. */
 interface LiveSource {
     val state: StateFlow<RecorderState>
-    val carName: String
+    val carTitle: String
     val strip: RecorderStrip
     val history: LineHistory
 

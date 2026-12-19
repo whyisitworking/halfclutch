@@ -1,4 +1,4 @@
-package dev.cardiag
+package dev.cardiag.app
 
 import dev.cardiag.board.readCanlog
 import org.junit.Assert.assertEquals

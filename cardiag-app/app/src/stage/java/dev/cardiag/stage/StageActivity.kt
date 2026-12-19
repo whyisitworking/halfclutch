@@ -4,8 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
-import dev.cardiag.CardiagApp
-import dev.cardiag.MainActivity
+import dev.cardiag.app.CardiagApp
+import dev.cardiag.app.MainActivity
 import dev.cardiag.board.SimBoard
 import dev.cardiag.board.TimedLine
 import dev.cardiag.board.readCanlog

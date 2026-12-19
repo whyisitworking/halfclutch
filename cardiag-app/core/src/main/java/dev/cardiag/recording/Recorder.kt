@@ -29,7 +29,7 @@ class Recorder(
     private val now: () -> Long,
     wallClock: () -> Long,
 ) : LiveSource, BoardUser {
-    override val carName = profile.name
+    override val carTitle = profile.title
     override val strip = RecorderStrip(profile.ids)
     override val history = LineHistory()
     private val stats = LiveStats(profile, strip, history, now)

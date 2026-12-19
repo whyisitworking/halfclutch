@@ -46,14 +46,15 @@ class CarProfile private constructor(private val file: ProfileFile) {
     @Serializable
     private data class ProfileFile(
         val name: String,
-        val fullName: String,
+        val title: String,
         val engineComputer: Computer,
         val ids: List<String>,
         val signals: List<Signal>,
     )
 
     val name: String get() = file.name
-    val fullName: String get() = file.fullName
+    /** Model, engine size and fuel, as the screen shows it. The app cannot read these from the car. */
+    val title: String get() = file.title
 
     /** Message types the car broadcasts, in the order the recorder page shows them. */
     val ids: List<Int> = file.ids.map { it.toInt(16) }

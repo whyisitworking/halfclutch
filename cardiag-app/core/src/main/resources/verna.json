@@ -1,6 +1,6 @@
 {
   "name": "Verna",
-  "fullName": "Hyundai Verna 1.6 CRDi",
+  "title": "Hyundai Verna, 1.6 L diesel",
   "bus": {
     "bitsPerSecond": 500000,
     "idBits": 11

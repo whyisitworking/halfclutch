@@ -1,5 +1,6 @@
-package dev.cardiag
+package dev.cardiag.app
 
+import dev.cardiag.BuildConfig
 import android.app.Application
 import dev.cardiag.usb.UsbBoards
 import android.os.StatFs

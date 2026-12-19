@@ -16,13 +16,14 @@ class LiveTextTest {
     )
     private val connected = RecorderState(link = Link.LISTENING)
     private val recording = connected.copy(recording = true, sinceMs = 10_000)
-    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText(state, s, nowMs, Locale.US)
+    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText("Hyundai Verna, 1.6 L diesel", state, s, nowMs, Locale.US)
 
-    @Test fun theThreeStates() {
-        assertEquals("Not connected", text(RecorderState()).status)
-        assertEquals("Connected", text(connected).status)
-        assertEquals("Recording", text(recording).status)
-        assertEquals("the ignition may be off, but the adapter is there", "Connected", text(RecorderState(Link.SILENT)).status)
+    /** A moving engine already says "connected", so the top names the car instead (the user, 2026-12-20). */
+    @Test fun theTopNamesTheCarAndSaysIfItIsRecording() {
+        assertEquals("Not connected" to "", text(RecorderState()).let { it.title to it.recording })
+        assertEquals("Hyundai Verna, 1.6 L diesel" to "", text(connected).let { it.title to it.recording })
+        assertEquals("Hyundai Verna, 1.6 L diesel" to "Recording 00:42", text(recording).let { it.title to it.recording })
+        assertEquals("Hyundai Verna, 1.6 L diesel" to "", text(RecorderState(Link.SILENT)).let { it.title to it.recording })
     }
 
     @Test fun asleepOnlyWithoutABoard() {
@@ -47,13 +48,13 @@ class LiveTextTest {
     )
 
     @Test fun whileRecording() = text(recording).let {
-        assertEquals("00:42", it.clock); assertEquals("Something felt off", it.button)
+        assertEquals("Something felt off", it.button)
         assertEquals(MainAction.MARK, it.action); assertTrue(it.stopVisible)
     }
 
-    @Test fun longDrivesShowHours() = assertEquals("1:02:05", text(recording, nowMs = 10_000 + 3_725_000).clock)
+    @Test fun longDrivesShowHours() = assertEquals("Recording 1:02:05", text(recording, nowMs = 10_000 + 3_725_000).recording)
 
-    @Test fun afterStopping() = assertEquals("Saved, 00:42", text(connected.copy(savedMs = 42_000)).status)
+    @Test fun afterStopping() = assertEquals("Saved, 00:42", text(connected.copy(savedMs = 42_000)).recording)
 
     @Test fun recordingChangesNothingElse() {
         val a = text(connected); val b = text(recording)
@@ -70,8 +71,8 @@ class LiveTextTest {
     }
 
     @Test fun theSampleIsNeverTakenForTheCar() = text(connected.copy(demo = true)).let {
-        assertEquals("Sample drive", it.status); assertTrue(it.sample)
-        assertEquals("Recording sample", text(recording.copy(demo = true, demoDrive = true)).status)
+        assertEquals("Sample drive", it.title); assertTrue(it.sample)
+        assertEquals("Sample drive", text(recording.copy(demo = true, demoDrive = true)).title)
     }
 
     @Test fun permission() = text(RecorderState(Link.NEEDS_PERMISSION)).let {
@@ -80,7 +81,7 @@ class LiveTextTest {
     }
 
     @Test fun cableOut() = text(recording.copy(link = Link.NONE, paused = true)).let {
-        assertEquals("Recording paused", it.status); assertFalse(it.awake)
+        assertEquals("Recording paused", it.title); assertFalse(it.awake)
         assertEquals("The cable came out.", it.sentence)
         assertEquals("End the drive now", it.button); assertEquals(MainAction.END_DRIVE, it.action)
         assertFalse("one way to end it is enough", it.stopVisible)
@@ -90,7 +91,7 @@ class LiveTextTest {
         assertEquals("The car has gone quiet.", text(RecorderState(Link.SILENT)).sentence)
         assertEquals("This isn’t a Cardiag adapter.", text(RecorderState(Link.NOT_OUR_BOARD)).sentence)
         assertEquals("This adapter needs newer software.", text(RecorderState(Link.TOO_OLD)).sentence)
-        assertEquals("Connecting", text(RecorderState(Link.CONNECTING)).status)
+        assertEquals("Connecting", text(RecorderState(Link.CONNECTING)).title)
         assertEquals("Less than 500 MB left.", text(recording.copy(storageLow = true)).sentence)
         assertEquals("The drive could not be saved.", text(connected.copy(storageFailed = true)).sentence)
     }

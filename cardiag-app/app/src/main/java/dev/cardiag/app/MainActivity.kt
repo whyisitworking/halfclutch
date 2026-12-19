@@ -1,4 +1,4 @@
-package dev.cardiag
+package dev.cardiag.app
 
 import dev.cardiag.recording.Link
 import android.Manifest

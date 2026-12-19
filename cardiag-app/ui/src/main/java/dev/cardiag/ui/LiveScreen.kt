@@ -75,7 +75,7 @@ fun LiveScreen(car: LiveSource, engine: EngineState, nowMs: () -> Long, drives: 
     val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
     // the words change a few times a second at most; only the drawing follows every frame
-    val text by ticking(200, shown) { liveText(shown, car.snapshot(), nowMs()) }
+    val text by ticking(200, shown) { liveText(car.carTitle, shown, car.snapshot(), nowMs()) }
     val pager = rememberPagerState { PAGES.size }
 
     // the whole paper warms with the engine: read while drawing, so it never rebuilds the screen
@@ -84,8 +84,8 @@ fun LiveScreen(car: LiveSource, engine: EngineState, nowMs: () -> Long, drives: 
     Column(awake.fillMaxSize().drawBehind { drawRect(EnginePainter.warmPaper(range, engine.alive, engine.hot)) }.safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
             val mark = when { state.recording && !state.paused -> paper.red; text.awake -> paper.ink; else -> null }
-            StatusMark(text.status, mark, if (text.awake) paper.ink else paper.soft, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-            Text(text.clock, color = paper.ink, style = Body.copy(fontWeight = FontWeight.Medium))
+            StatusMark(text.title, mark, if (text.awake) paper.ink else paper.soft, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            Text(text.recording, color = if (state.recording) paper.red else paper.ink, style = Body.copy(fontWeight = FontWeight.Medium))
             if (text.sample && !state.recording) {
                 Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onEndSample).padding(start = 16.dp), contentAlignment = Alignment.Center) {
                     Text("End", color = paper.ink, style = Strong)

@@ -12,7 +12,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRIVES = os.path.join(HERE, "..", "samples", "drives")
-FONTS = os.path.join(HERE, "..", "cardiag-app", "app", "src", "main", "res", "font")
+FONTS = os.path.join(HERE, "..", "cardiag-app", "ui", "src", "main", "res", "font")
 CITY, WARM_IDLE, SHORT = "1797705265871", "1797707105762", "1797708944534"
 
 # name on the button, drive, from second, to second

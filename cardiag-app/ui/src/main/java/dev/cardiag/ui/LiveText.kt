@@ -13,8 +13,10 @@ enum class MainAction { SAMPLE, ALLOW, RECORD, MARK, END_DRIVE }
 
 /** Every word on the screen at one moment. */
 data class LiveText(
-    val status: String,
-    val clock: String,
+    /** The car, or why there is none. */
+    val title: String,
+    /** "Recording 00:42", "Saved, 00:42" or nothing. */
+    val recording: String,
     /** Connected, so in full colour; otherwise grey and dull. */
     val awake: Boolean,
     /** Showing the sample drive, not the car. */
@@ -27,8 +29,8 @@ data class LiveText(
     val stopVisible: Boolean,
 )
 
-/** Recording changes the status, the clock and the buttons, and nothing else (D31). */
-fun liveText(state: RecorderState, s: LiveSnapshot, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
+/** Recording changes the top right corner and the buttons, and nothing else (D31). */
+fun liveText(car: String, state: RecorderState, s: LiveSnapshot, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
     val number = NumberFormat.getIntegerInstance(locale)
     val awake = state.link == Link.LISTENING || state.link == Link.SILENT
     val (sentence, detail) = words(state, s, number)
@@ -40,8 +42,8 @@ fun liveText(state: RecorderState, s: LiveSnapshot, nowMs: Long, locale: Locale 
         else -> MainAction.SAMPLE
     }
     return LiveText(
-        status = status(state, awake),
-        clock = if (state.recording) clock(nowMs - state.sinceMs) else "",
+        title = title(car, state, awake),
+        recording = recording(state, nowMs),
         awake = awake,
         sample = state.demo,
         numbers = numbers(awake, s, number),
@@ -59,12 +61,20 @@ fun liveText(state: RecorderState, s: LiveSnapshot, nowMs: Long, locale: Locale 
     )
 }
 
-private fun status(state: RecorderState, awake: Boolean, saved: Long? = state.savedMs) = when {
+private fun recording(state: RecorderState, nowMs: Long): String {
+    val saved = state.savedMs
+    return when {
+        state.paused -> clock(nowMs - state.sinceMs)
+        state.recording -> "Recording ${clock(nowMs - state.sinceMs)}"
+        saved != null -> "Saved, ${clock(saved)}"
+        else -> ""
+    }
+}
+
+private fun title(car: String, state: RecorderState, awake: Boolean) = when {
     state.paused -> "Recording paused"
-    state.recording -> if (state.demoDrive) "Recording sample" else "Recording"
-    saved != null -> "Saved, ${clock(saved)}"
     state.demo -> "Sample drive"
-    awake -> "Connected"
+    awake -> car
     state.link == Link.CONNECTING -> "Connecting"
     else -> "Not connected"
 }
