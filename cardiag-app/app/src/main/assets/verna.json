@@ -1,0 +1,14 @@
+{
+  "name": "Verna",
+  "fullName": "Hyundai Verna 1.6 CRDi",
+  "bus": { "bitsPerSecond": 500000, "idBits": 11 },
+  "engineComputer": { "request": "7E0", "reply": "7E8" },
+  "ids": ["0A0", "0A1", "18F", "260", "2A0", "2C0", "316", "329", "545", "350", "4F0", "580", "5E4", "690", "5A0", "5A1", "5A2"],
+  "signals": [
+    {
+      "key": "engine_speed", "name": "Engine speed", "unit": "rpm", "area": "engine", "status": "likely",
+      "broadcast": { "id": "316", "start": 2, "length": 2, "littleEndian": true, "scale": 0.25 },
+      "note": "Reads 0 with the engine off and 789 to 793 at idle in the captures of 2026-12-18. To be confirmed against Mode 01."
+    }
+  ]
+}
