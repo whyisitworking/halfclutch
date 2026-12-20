@@ -15,20 +15,26 @@ enum class MainAction { SAMPLE, ALLOW, WAIT, RECORD, MARK, END_DRIVE }
 /** The square beside the title. */
 internal enum class StatusMark { EMPTY, FULL, RED }
 
-/** Every word on the screen at one moment. */
+/** The numbers and the sentence below the pages. */
+internal data class Readout(
+    /** In full colour; otherwise grey and dull. */
+    val awake: Boolean,
+    val numbers: List<Pair<String, String>>,
+    val sentence: String,
+    /** What to do about it, if anything. */
+    val detail: String = "",
+)
+
+/** Every word on the live screen at one moment. */
 internal data class LiveText(
     /** The car, or why there is none. */
     val title: String,
     /** "Recording 00:42", "Saved, 00:42" or nothing. */
     val recording: String,
     val mark: StatusMark,
-    /** Connected, so in full colour; otherwise grey and dull. */
-    val awake: Boolean,
     /** Showing the sample drive, not the car. */
     val sample: Boolean,
-    val numbers: List<Pair<String, String>>,
-    val sentence: String,
-    val detail: String,
+    val readout: Readout,
     val button: String,
     val action: MainAction,
 )
@@ -40,7 +46,7 @@ internal data class LiveText(
 internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: Float, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
     val number = NumberFormat.getIntegerInstance(locale)
     val awake = state.connected
-    val (sentence, detail) = words(state, s, heat, number)
+    val (sentence, detail) = words(state, s, heat)
     val action = when {
         // before all else: the adapter is there, and only this stands in the way
         state.link == Link.NEEDS_PERMISSION -> MainAction.ALLOW
@@ -54,11 +60,8 @@ internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: 
         title = title(car, state, awake),
         recording = recording(state, nowMs),
         mark = when { state.recording && !state.paused -> StatusMark.RED; awake -> StatusMark.FULL; else -> StatusMark.EMPTY },
-        awake = awake,
         sample = state.demo,
-        numbers = numbers(awake, s, number),
-        sentence = sentence,
-        detail = detail,
+        readout = Readout(awake, numbers(awake, s, number), sentence, detail),
         button = when (action) {
             MainAction.SAMPLE -> "Watch a sample drive"
             MainAction.ALLOW -> "Ask Android"
@@ -70,6 +73,13 @@ internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: 
         action = action,
     )
 }
+
+/** What is shown of a past drive at one moment. [waiting] means that moment is still being read. */
+internal fun replayReadout(s: LiveSnapshot, heat: Float, waiting: Boolean, locale: Locale = Locale.getDefault()) = Readout(
+    awake = true,
+    numbers = numbers(true, s, NumberFormat.getIntegerInstance(locale)),
+    sentence = doing(s, heat) ?: if (waiting) "One moment." else "Nothing was recorded here.",
+)
 
 /** What has been kept of this drive's moments, and whether the driver is being listened to. */
 internal data class Kept(val marks: Int, val words: Int, val wordsLost: Int, val hearing: Hearing)
@@ -117,10 +127,8 @@ private fun numbers(awake: Boolean, s: LiveSnapshot, number: NumberFormat): List
     )
 }
 
-private fun words(state: RecorderState, s: LiveSnapshot, heat: Float, number: NumberFormat): Pair<String, String> {
-    val counted = "${number.format(s.frames)} messages, ${s.types} types, ${errors(s.errors)}"
-    val rpm = s.engine
-    return when {
+private fun words(state: RecorderState, s: LiveSnapshot, heat: Float): Pair<String, String> =
+    when {
         state.link == Link.NEEDS_PERMISSION -> "Allow Cardiag to use the adapter." to "Tick “always” and Android asks only once."
         state.paused -> "The cable came out." to "Plug it back in within a minute to carry on."
         state.storageFailed -> "The drive could not be saved." to "Check the space on this phone, then record again."
@@ -131,19 +139,21 @@ private fun words(state: RecorderState, s: LiveSnapshot, heat: Float, number: Nu
             Link.NOT_OUR_BOARD -> "This isn’t a Cardiag adapter." to "The app has left it alone."
             Link.TOO_OLD -> "This adapter needs newer software." to "Update it, then plug it in again."
             Link.SILENT -> "The car has gone quiet." to "This is normal when the ignition is off."
-            Link.LISTENING -> when {
-                rpm == null -> "Hearing your car."
-                rpm <= RUNNING_RPM -> "The ignition is on and the engine is off."
-                (s.speed ?: 1f) < 1 -> "Idling, steady."
-                heat > .6f -> "Working hard."
-                heat > .25f -> "Pulling."
-                else -> "Cruising."
-            } to counted
+            Link.LISTENING -> (doing(s, heat) ?: "Hearing your car.") to ""
         }
     }
-}
 
-private fun errors(n: Int) = when (n) { 0 -> "no errors"; 1 -> "1 error"; else -> "$n errors" }
+/** What the engine is doing, or null if its speed is not known. */
+private fun doing(s: LiveSnapshot, heat: Float): String? {
+    val rpm = s.engine ?: return null
+    return when {
+        rpm <= RUNNING_RPM -> "The ignition is on and the engine is off."
+        (s.speed ?: 1f) < 1 -> "Idling, steady."
+        heat > .6f -> "Working hard."
+        heat > .25f -> "Pulling."
+        else -> "Cruising."
+    }
+}
 
 /** 00:42, or 1:02:05 from an hour on. */
 internal fun clock(ms: Long): String {

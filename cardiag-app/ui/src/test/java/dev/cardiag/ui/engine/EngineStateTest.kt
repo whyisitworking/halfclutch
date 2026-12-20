@@ -7,7 +7,7 @@ import org.junit.Test
 
 class EngineStateTest {
     private var connected = true
-    private val engine = EngineState({ LiveSnapshot(1, 1, 1, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f) }, { connected })
+    private val engine = EngineState({ LiveSnapshot(1, 1, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f) }, { connected })
     private fun run(fromMs: Long, toMs: Long) { for (t in fromMs..toMs step 16) engine.advance(.016f, t) }
 
     /** The paper stops where it was, as on the website, instead of rolling halfway off and freezing there. */
@@ -25,4 +25,40 @@ class EngineStateTest {
         engine.advance(.016f, 9_000)
         assertEquals(9_000, engine.timeMs)
     }
+
+    private var moment = 0L
+    private val past = EngineState({ LiveSnapshot(0, 0, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f) }, momentAt = { moment })
+
+    /** Paused, a past drive stands still and costs nothing, once its colours have settled. */
+    @Test fun aPausedDriveStandsStill() {
+        for (t in 0..3_000L step 16) { moment = t; past.advance(.016f, t) }
+        val crank = past.crank
+        for (t in 3_000..12_000L step 16) past.advance(.016f, t)
+        assertEquals(crank, past.crank, 0.0)
+        assertEquals(0f, past.shakeX, 0f)
+        assertTrue(past.resting)
+        val frame = past.frame
+        past.advance(.016f, 12_016)
+        assertEquals("nothing is drawn again", frame, past.frame)
+        moment = 60_000
+        past.advance(.016f, 12_032)
+        assertEquals("until another moment is chosen", 60_000, past.momentMs)
+        assertEquals(false, past.resting)
+    }
+
+    /** What arrives last must still be drawn, though nothing else moves. */
+    @Test fun itDoesNotRestWhileTheDriveIsStillBeingRead() {
+        var waiting = true
+        val unread = EngineState({ LiveSnapshot.Empty }, momentAt = { 5_000 }, isWaiting = { waiting }, awake = true)
+        for (t in 0..2_000L step 16) unread.advance(.016f, t)
+        assertEquals(false, unread.resting)
+        waiting = false
+        val frame = unread.frame
+        unread.advance(.016f, 2_016)
+        assertEquals(frame + 1, unread.frame)
+        unread.advance(.016f, 2_032)
+        assertTrue(unread.resting)
+    }
+
+    @Test fun aPastDriveIsInFullColourAtOnce() = assertEquals(1f, EngineState({ LiveSnapshot.Empty }, awake = true).alive, 0f)
 }

@@ -10,6 +10,7 @@ import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.RecorderStrip
 import dev.cardiag.live.Flag
+import dev.cardiag.live.WarmthFlag
 import dev.cardiag.live.LineHistory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,18 +51,10 @@ class Recorder(
 
     init { clerk.start() }
 
-    override fun snapshot(): LiveSnapshot = stats.snapshot(now())
+    override fun snapshot(): LiveSnapshot = stats.snapshot()
 
-    override fun flags(): List<Flag> {
-        val warm = stats.warmAtMs ?: return clerk.flags
-        // asked for on every frame, so a new list is made only when something changed
-        val kept = withWarmth
-        if (kept.atMs == warm && kept.marks === clerk.flags) return kept.all
-        return WithWarmth(warm, clerk.flags).also { withWarmth = it }.all
-    }
-
-    private class WithWarmth(val atMs: Long, val marks: List<Flag>) { val all = marks + Flag(atMs, "Fully warm", byYou = false) }
-    private var withWarmth = WithWarmth(-1, emptyList())
+    private val warmth = WarmthFlag()
+    override fun flags(): List<Flag> = warmth.beside(clerk.flags, stats.warmAtMs)
 
     fun record() = clerk.record()
     fun stop() = clerk.stop()

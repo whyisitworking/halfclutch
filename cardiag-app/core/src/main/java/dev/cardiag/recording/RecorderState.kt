@@ -1,9 +1,6 @@
 package dev.cardiag.recording
 
-import dev.cardiag.live.Flag
-import dev.cardiag.live.LineHistory
-import dev.cardiag.live.LiveSnapshot
-import dev.cardiag.live.RecorderStrip
+import dev.cardiag.live.Instruments
 import kotlinx.coroutines.flow.StateFlow
 
 /** What the app has to do with a board right now. */
@@ -40,19 +37,13 @@ data class RecorderState(
 ) {
     /** An adapter, or a sample, is being read: the screen is awake. */
     val connected get() = link == Link.LISTENING || link == Link.SILENT
+
+    /** The phone must not dim: the adapter is there, or a drive is being recorded. */
+    val keepsAwake get() = (connected && !demo) || recording
 }
 
 /** All the screens need to know about a car, live. */
-interface LiveSource {
+interface LiveSource : Instruments {
     val state: StateFlow<RecorderState>
     val carTitle: String
-    val redLineRpm: Float
-    val strip: RecorderStrip
-    val history: LineHistory
-
-    /** Everything for one drawn frame. */
-    fun snapshot(): LiveSnapshot
-
-    /** The flags on the paper: the user's marks, and what the app noticed by itself. */
-    fun flags(): List<Flag>
 }

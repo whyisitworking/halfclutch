@@ -8,6 +8,7 @@ import dev.cardiag.drive.Gap
 import dev.cardiag.drive.Mark
 import dev.cardiag.drive.Source
 import dev.cardiag.live.Flag
+import dev.cardiag.live.markedByYou
 import dev.cardiag.words.wav
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -176,7 +177,7 @@ internal class DriveClerk(
             is Job.Stop -> act(life.stop(t), t)
             is Job.MarkNow -> writer?.let {
                 it.mark(Mark(sinceStart(job.atMs), by = "you", kind = "button"))
-                flags = flags.takeLast(KEPT_FLAGS) + Flag(job.atMs, "Felt off", byYou = true)
+                flags = flags.takeLast(KEPT_FLAGS) + markedByYou(job.atMs)
                 state.update { s -> s.copy(marks = s.marks + 1) }
             }
             // the drive may have ended while the driver was still speaking

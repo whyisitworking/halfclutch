@@ -52,11 +52,11 @@ internal fun Words(text: String, style: TextStyle, modifier: Modifier = Modifier
 
 /** Something to press, and perhaps to hold. It fades a little under the finger, as on the reference page. */
 @Composable
-internal fun Modifier.pressable(enabled: Boolean = true, holdLabel: String? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
+internal fun Modifier.pressable(enabled: Boolean = true, clickLabel: String? = null, holdLabel: String? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
     val touches = remember { MutableInteractionSource() }
     val pressed = touches.collectIsPressedAsState()
     return graphicsLayer { alpha = if (pressed.value) .8f else 1f }
-        .combinedClickable(touches, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
+        .combinedClickable(touches, indication = null, enabled = enabled, role = Role.Button, onClickLabel = clickLabel, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
 }
 
 /** Follows one part of a state, so that whoever uses it is rebuilt only when that part changes. */

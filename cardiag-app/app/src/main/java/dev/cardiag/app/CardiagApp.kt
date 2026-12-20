@@ -8,12 +8,15 @@ import android.os.SystemClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
+import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.motion.MotionLog
 import dev.cardiag.recording.BoardKeeper
 import dev.cardiag.recording.DriveLibrary
+import dev.cardiag.recording.DrivePlayer
 import dev.cardiag.recording.DriveShapes
 import dev.cardiag.recording.Recorder
+import dev.cardiag.ui.Replay
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.PhoneMicrophone
 import dev.cardiag.words.WordTaker
@@ -22,6 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -45,7 +51,10 @@ class CardiagApp : Application() {
     val words by lazy { WordTaker(recorder, PhoneMicrophone(this)) }
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
     val shares by lazy { DriveShares(this, store, profile) }
-    val engine by lazy { EngineState(recorder::snapshot) { recorder.state.value.connected } }
+    val engine by lazy { EngineState(recorder::snapshot, isConnected = { recorder.state.value.connected }) }
+    private val mutableReplay = MutableStateFlow<Replay?>(null)
+    /** The past drive that is open, if any. It outlives the screen, so turning the phone does not start it over. */
+    val replay: StateFlow<Replay?> = mutableReplay.asStateFlow()
     private val usb by lazy { UsbBoards(this) }
     val boards by lazy { BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } } }
     private var leaving: Job? = null
@@ -71,12 +80,24 @@ class CardiagApp : Application() {
 
     /** Turning the phone or a quick look elsewhere should not stop anything, so this waits a moment. */
     fun inBackground() {
+        replay.value?.player?.pause()
         words.stop() // Android silences the microphone of an app that cannot be seen
         leaving = scope.launch {
             delay(LET_GO_AFTER_MS)
             if (recorder.state.value.demo) stopSample()
             boards.inFront(false)
         }
+    }
+
+    /** Starts playing a past drive. A live car is still listened to, and recorded, meanwhile. */
+    fun openDrive(drive: DriveInfo) {
+        closeDrive()
+        mutableReplay.value = Replay(DrivePlayer(drive, store, profile))
+    }
+
+    fun closeDrive() {
+        mutableReplay.value?.player?.close()
+        mutableReplay.value = null
     }
 
     /** Plays a piece of a real drive through everything a car's messages go through. */

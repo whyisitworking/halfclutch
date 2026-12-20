@@ -556,7 +556,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Decisions (the user's), after the first real drives and a preview played from them ([live-screen-real-drive.html](design/live-screen-real-drive.html)):**
 - Show the values that can be read by listening: road speed, coolant temperature and engine effort, besides engine speed.
 - The engine line runs to about 4,500 rpm, where the red zone starts.
-- The pistons move at a quarter of real speed (they were 22 times slower).
+- The pistons move at a quarter of real speed (they were 22 times slower). *Changed to a third by D39.*
 - Draw at 120 Hz. Battery does not matter. This replaces the 60 Hz rule. (Measured 2026-12-20: the user's phone gives 120 only for about 2.5 seconds after a touch, then 60, although the app keeps asking for 120.)
 - The "Dramatic" intensity: cylinders flare, the exhaust glows and pulses, the engine shakes, and the whole screen warms.
 - One screen. It is grey and dull when nothing is connected and comes alive when connected. The status reads "Not connected", "Connected" or "Recording". There is no Home screen. Past drives are a third page beside Engine and Recorder.
@@ -592,3 +592,19 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **As Claude's calls:** the mark is stamped when the finger goes down. After a long press the driver can let go: the phone vibrates and beeps twice, then listens until 2 seconds of quiet, 20 seconds at most, and beeps once. Pressing the button again ends it at once. If nothing is said within 6 seconds, only the mark is kept. Music from the phone is asked to pause meanwhile. The microphone permission is asked with the first real Record. Listening ends when the app leaves the screen. The microphone is on only then. The rest of D30 stands: English, on the phone, offline, after the drive, with the sound kept on the phone.
 
 **Status:** Decided. The short press and the notification's Mark action already work. The long press and the recording of the words are built (2026-12-20) and checked on an emulator, but not yet with a real voice on the phone or in the car. Voice to text is not built.
+
+## D39. Past drives play on the live screen, and changes after the first long drive (2026-12-20)
+
+**Decision (the user's), after driving with the app:**
+- The pistons move at a third of real speed (a quarter in D37).
+- With the adapter connected and the app open, the screen does not dim, recording or not.
+- The line counting messages, types and errors is gone from the live screen.
+- Pressing a past drive plays it on the same screen as the live car, one step deeper than the list. Only the top and the bottom differ: the top has a way back to the list, the bottom a seek bar and play/pause.
+
+**Chosen by the user from drawings** ([replay-2026-12-20.png](design/approved/replay-2026-12-20.png), version A): the seek bar is the drive's own line, with the played part in colour and a tick for each marked moment; the tabs are Engine and Recorder only; a drive starts playing as soon as it is opened; plugging in the adapter does not leave the replay.
+
+**As Claude's calls:** the top shows the day and time of the drive. The second line under the sentence stays for what it was also used for, saying what to do ("Then switch on the ignition."). The phone also stays awake while a drive plays, but not for the sample or a paused drive. Playing pauses when the app is left. A live car goes on being recorded while a past drive is watched.
+
+**How:** the live car and a past drive are two sources of the same interface (`Instruments`), drawn by the same `CarScreen`. `DrivePlayer` reads the whole drive once, through the same code as live messages, and keeps only what the drawing needs.
+
+**Status:** see TIMELINE, 2026-12-20.

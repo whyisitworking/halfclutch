@@ -7,8 +7,7 @@ const val RUNNING_RPM = 40f
 internal fun effort(torquePercent: Float, rpm: Float) = if (rpm < RUNNING_RPM) 0f else torquePercent / 100
 
 /** Everything the screen shows at one moment. Null means "not known", never zero. */
-class LiveSnapshot(
-    val frames: Long,
+data class LiveSnapshot(
     val framesPerSecond: Int,
     val types: Int,
     val errors: Int,
@@ -24,6 +23,6 @@ class LiveSnapshot(
     val egr: Float? = null,
 ) {
     companion object {
-        val Empty = LiveSnapshot(0, 0, 0, 0, null, null, null, null)
+        val Empty = LiveSnapshot(0, 0, 0, null, null, null, null)
     }
 }

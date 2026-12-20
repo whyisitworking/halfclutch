@@ -24,8 +24,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.cardiag.ui.R
+import dev.cardiag.live.Instruments
 import dev.cardiag.live.LiveSnapshot
-import dev.cardiag.recording.LiveSource
 import dev.cardiag.ui.PaperRange
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -36,10 +36,19 @@ import kotlin.math.sin
 
 /**
  * What moves in the drawing. Both pages share one, and it outlives the screen, so that neither a
- * swipe nor a change of theme restarts the engine.
+ * swipe nor a change of theme restarts the engine. [momentAt] turns the time of a frame into the
+ * moment to show: the same for a live car, a place in the drive for a past one. While that moment
+ * stands still, so does everything, unless it [isWaiting] to be read. Grey is for a missing adapter,
+ * so a past drive is [awake] from the start.
  */
 @Stable
-class EngineState(private val snapshot: () -> LiveSnapshot, private val isConnected: () -> Boolean) {
+class EngineState(
+    private val snapshot: () -> LiveSnapshot,
+    private val isConnected: () -> Boolean = { true },
+    private val momentAt: (frameMs: Long) -> Long = { it },
+    private val isWaiting: () -> Boolean = { false },
+    awake: Boolean = false,
+) {
     internal var latest = LiveSnapshot.Empty
         private set
     internal var connected = false
@@ -58,10 +67,11 @@ class EngineState(private val snapshot: () -> LiveSnapshot, private val isConnec
     internal val dots = GasDots(1)
     private val glow = Glow()
     private var seconds = 0f
-    private var waking = 0f
+    private var waking = if (awake) 1f else 0f
+    private var waited = false
 
     /** 0 asleep, 1 awake, already eased. Read it only while drawing. */
-    internal var alive by mutableFloatStateOf(0f)
+    internal var alive by mutableFloatStateOf(waking)
         private set
 
     /** How red everything is. Read it only while drawing. */
@@ -72,28 +82,41 @@ class EngineState(private val snapshot: () -> LiveSnapshot, private val isConnec
     internal var frame by mutableLongStateOf(0L)
         private set
 
-    /** Nothing on the screen moves: asleep, and the last of the colour has gone. */
-    internal val resting get() = !isConnected() && waking == 0f && hot == 0f
+    /** The moment being shown, as something that can be followed. */
+    internal val momentMs: Long get() { frame; return timeMs }
+
+    /** Nothing on the screen moved in the last [advance]: asleep or paused, and the colours have settled. */
+    internal var resting = false
+        private set
 
     /** [still] shows each moment without movement, for people who turned animations off. */
-    internal fun advance(dtSeconds: Float, nowMs: Long, still: Boolean = false) {
+    internal fun advance(dtSeconds: Float, frameMs: Long, still: Boolean = false) {
+        val moment = momentAt(frameMs)
+        val before = latest
+        val waitedBefore = waited // what came last must still be drawn once
+        waited = isWaiting()
         connected = isConnected()
         latest = if (connected) snapshot() else LiveSnapshot.Empty
-        if (connected || timeMs == 0L) timeMs = nowMs // the paper stops where it was
-        seconds += dtSeconds
+        val moves = connected && moment != timeMs
+        if (connected || timeMs == 0L) timeMs = moment // without a connection the paper stops where it was
         val goal = if (connected) 1f else 0f
+        val heat = EngineMotion.heat(latest.effort ?: 0f)
+        resting = !moves && turned == 0.0 && waking == goal && glow.heat == heat && latest == before && !waitedBefore && !waited
+        if (resting) return
+        seconds += dtSeconds
         waking = if (still) goal else waking + (goal - waking) * (1 - exp(-dtSeconds * if (connected) WAKES else FALLS_ASLEEP))
         if (abs(goal - waking) < .001f) waking = goal
         alive = EngineMotion.smooth(waking)
-        glow.step(if (still) 10f else dtSeconds, EngineMotion.heat(latest.effort ?: 0f))
+        glow.step(if (still) 10f else dtSeconds, heat)
         hot = glow.heat
         val rpm = latest.engine ?: 0f
-        turned = if (still) 0.0 else dtSeconds * rpm / 60.0 / EngineMotion.SLOWED
+        val runs = moves && !still
+        turned = if (runs) dtSeconds * rpm / 60.0 / EngineMotion.SLOWED else 0.0
         crank += turned
-        val shake = if (connected && !still) rpm / 3500 * .35f + hot * .9f else 0f
+        val shake = if (runs) rpm / 3500 * .35f + hot * .9f else 0f
         shakeX = sin(seconds * 97) * shake
         shakeY = cos(seconds * 83) * shake
-        if (!still) dots.step(dtSeconds, rpm, latest.egr ?: 0f, crank)
+        if (!still && (runs || !connected)) dots.step(dtSeconds, rpm, latest.egr ?: 0f, crank)
         frame++
     }
 
@@ -118,7 +141,7 @@ internal fun RunEngine(state: EngineState) {
             while (true) {
                 if (state.resting) delay(RESTING_MS)
                 withFrameNanos { now ->
-                    if (!state.resting) state.advance(((now - last) / 1e9f).coerceAtMost(.05f), (now + offset) / 1_000_000)
+                    state.advance(((now - last) / 1e9f).coerceAtMost(.05f), (now + offset) / 1_000_000)
                     last = now
                 }
             }
@@ -138,7 +161,7 @@ internal fun rememberEnginePainter(range: PaperRange, fullRpm: Float): EnginePai
 
 /** The moving engine with its speed line below. */
 @Composable
-internal fun EngineCanvas(state: EngineState, painter: EnginePainter, car: LiveSource, modifier: Modifier = Modifier) {
+internal fun EngineCanvas(state: EngineState, painter: EnginePainter, car: Instruments, modifier: Modifier = Modifier) {
     Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
         inDrawingUnits(state, painter) { canvas, leftEdge ->
             painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.dots, state.hot, leftEdge, state.connected)
@@ -148,7 +171,7 @@ internal fun EngineCanvas(state: EngineState, painter: EnginePainter, car: LiveS
 }
 
 @Composable
-internal fun RecorderCanvas(state: EngineState, painter: EnginePainter, car: LiveSource, modifier: Modifier = Modifier) {
+internal fun RecorderCanvas(state: EngineState, painter: EnginePainter, car: Instruments, modifier: Modifier = Modifier) {
     Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
         inDrawingUnits(state, painter) { canvas, _ -> painter.recorder(canvas, car.strip, car.history, state.timeMs, car.flags(), state.connected) }
     }
@@ -172,4 +195,4 @@ private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EngineP
 }
 
 private const val FRAMES_PER_SECOND = 120f
-private const val RESTING_MS = 200L
+private const val RESTING_MS = 100L

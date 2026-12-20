@@ -1,6 +1,7 @@
 package dev.cardiag.ui.engine
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -17,8 +18,8 @@ internal object EngineMotion {
     const val EXHAUST_OPENS = .25f
     const val INTAKE_OPENS = .5f
 
-    /** A quarter of the real engine's speed, as the user chose: lively, yet every stroke can be followed. */
-    const val SLOWED = 4f
+    /** A third of the real engine's speed, as the user chose after driving with a quarter. */
+    const val SLOWED = 3f
 
     private val ORDER = intArrayOf(0, 3, 1, 2) // position of each cylinder in the firing order 1-3-4-2
 
@@ -63,7 +64,7 @@ internal class Glow {
 
     fun step(dtSeconds: Float, towards: Float) {
         heat += (towards - heat) * (1 - exp(-dtSeconds * if (towards > heat) COMES else GOES))
-        if (heat < .0005f) heat = 0f
+        if (abs(towards - heat) < .0005f) heat = towards
     }
 
     private companion object {

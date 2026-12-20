@@ -18,7 +18,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.cardiag.drive.DriveInfo
-import dev.cardiag.ui.LiveScreen
+import dev.cardiag.ui.CardiagScreen
 import dev.cardiag.ui.MainAction
 import dev.cardiag.ui.ScreenActions
 import kotlinx.coroutines.launch
@@ -83,7 +83,9 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val sharing by app.shares.state.collectAsStateWithLifecycle()
         // a sample that is not being recorded ends with Back; otherwise Back leaves the app as usual
         BackHandler(enabled = state.demo && !state.recording) { app.stopSample() }
-        LiveScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, actions = this)
+        val replay by app.replay.collectAsStateWithLifecycle()
+        BackHandler(enabled = replay != null) { app.closeDrive() }
+        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, replay, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -108,6 +110,10 @@ class MainActivity : ComponentActivity(), ScreenActions {
     override fun stopRecording() = app.recorder.stop()
 
     override fun endSample() = app.stopSample()
+
+    override fun open(drive: DriveInfo) = app.openDrive(drive)
+
+    override fun closeDrive() = app.closeDrive()
 
     override fun share(drive: DriveInfo) {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }

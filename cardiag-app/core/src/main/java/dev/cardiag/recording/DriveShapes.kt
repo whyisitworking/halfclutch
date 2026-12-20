@@ -1,7 +1,6 @@
 package dev.cardiag.recording
 
 import dev.cardiag.board.BoardListener
-import dev.cardiag.board.SlcanParser
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
@@ -24,7 +23,7 @@ class DriveShapes(private val store: DriveStore, private val profile: CarProfile
         var filled = 0
         var rpm = 0f
         var effort = 0f
-        val parser = SlcanParser(object : BoardListener {
+        val listener = object : BoardListener {
             override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
                 val i = (tMs * POINTS / (drive.lengthMs + 1)).toInt().coerceIn(0, POINTS - 1)
                 while (filled < i) { filled++; shape.rpm[filled] = rpm; shape.effort[filled] = effort }
@@ -34,18 +33,8 @@ class DriveShapes(private val store: DriveStore, private val profile: CarProfile
             override fun onReply(text: String) = Unit
             override fun onRefused() = Unit
             override fun onDamaged() = Unit
-        })
-        val buffer = ByteArray(64)
-        val wanted = setOfNotNull(profile.engineSpeed?.id, profile.torque?.id).map { "%03X".format(it).toByteArray() }
-        store.readRaw(drive.id) { t, row, from, length ->
-            // a million messages an hour or more: only the few that matter are taken apart
-            if (length in 5 until buffer.size && wanted.any { it[0] == row[from + 1] && it[1] == row[from + 2] && it[2] == row[from + 3] }) {
-                tMs = t
-                System.arraycopy(row, from, buffer, 0, length)
-                buffer[length] = '\r'.code.toByte()
-                parser.feed(buffer, length + 1)
-            }
         }
+        store.replay(drive.id, listener, onlyIds = setOfNotNull(profile.engineSpeed?.id, profile.torque?.id)) { tMs = it }
         return shape
     }
 

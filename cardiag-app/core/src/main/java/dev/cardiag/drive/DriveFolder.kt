@@ -64,10 +64,11 @@ internal class DriveFolder(val path: File) {
 
     /**
      * Hands over each stored message, oldest first, in a buffer that is reused: the message starts
-     * at `from` and is `length` long. A log cut off by a crash ends where it was cut.
+     * at `from` and is `length` long. A log cut off by a crash ends where it was cut. Stops soon after
+     * [wanted] says no.
      */
-    fun eachMessage(each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) {
-        for (part in parts()) eachRow(part) { row, length ->
+    fun eachMessage(wanted: () -> Boolean = { true }, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) {
+        for (part in parts()) eachRow(part, wanted) { row, length ->
             var t = 0L
             var i = 0
             while (i < length && row[i] in DIGITS) t = t * 10 + (row[i++] - '0'.code.toByte())
@@ -89,14 +90,14 @@ internal class DriveFolder(val path: File) {
     private fun parts(): List<File> = path.listFiles { f -> f.name.startsWith("raw-") }.orEmpty()
         .sortedBy { it.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0 }
 
-    private fun eachRow(part: File, each: (row: ByteArray, length: Int) -> Unit) {
+    private fun eachRow(part: File, wanted: () -> Boolean = { true }, each: (row: ByteArray, length: Int) -> Unit) {
         // Reads in plain chunks: a BufferedReader drops what it already holds when a cut-off file ends.
         val chunk = ByteArray(BUFFER)
         var row = ByteArray(256)
         var length = 0
         try {
             GZIPInputStream(part.inputStream(), BUFFER).use { input ->
-                while (true) {
+                while (wanted()) {
                     val n = input.read(chunk)
                     if (n < 0) break
                     for (i in 0 until n) {

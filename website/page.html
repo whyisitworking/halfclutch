@@ -26,7 +26,7 @@ canvas{display:block;flex:0 0 100%;width:100%;aspect-ratio:390/500;scroll-snap-a
 .nums{display:grid;grid-template-columns:repeat(3,1fr);margin:0 22px;padding-top:14px}
 .nums div:nth-child(2){text-align:center}.nums div:nth-child(3){text-align:right}
 .nums b{display:block;font:600 36px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.nums span{font-size:14px;color:var(--soft)}
-.note{margin:12px 22px 14px;min-height:46px;line-height:1.5}.note b{font-weight:600;display:block}.note span{color:var(--soft)}
+.note{margin:12px 22px 14px;min-height:46px;display:flex;flex-direction:column;justify-content:center;line-height:1.5}.note b{font-weight:600;display:block}.note span{color:var(--soft)}
 .acts{display:flex;margin:0 16px 18px;height:72px}
 .acts button{height:72px;border-radius:4px;font:600 20px Barlow,"Avenir Next",sans-serif;cursor:pointer;white-space:nowrap}
 .acts button:active{opacity:.8}
@@ -49,7 +49,7 @@ canvas{display:block;flex:0 0 100%;width:100%;aspect-ratio:390/500;scroll-snap-a
 <div class="tabs" role="tablist"><button role="tab" id="t0">Engine</button><button role="tab" id="t1">Recorder</button><button role="tab" id="t2">Drives</button><i id="bar"></i></div>
 <div class="nums"><div><b id="n1"></b><span>rpm</span></div><div><b id="n2"></b><span>km/h</span></div><div><b id="n3"></b><span>°C coolant</span></div></div>
 <p class="note"><b id="say"></b><span id="cnt"></span></p><div class="acts"><button class="mark" id="mark"><i></i><span id="ml">Record</span></button><button class="stop" id="stop" aria-label="Stop recording"><i></i></button></div></div>
-<div class="side"><h1>Cardiag</h1><p>A car’s own engine, live on a phone. Every number and flash of red comes from a real drive in a Hyundai Verna. The pistons follow the real engine, at a quarter of its speed.</p>
+<div class="side"><h1>Cardiag</h1><p>A car’s own engine, live on a phone. Every number and flash of red comes from a real drive in a Hyundai Verna. The pistons follow the real engine, at a third of its speed.</p>
 <h2>Part of the drive</h2><div class="btns" id="nav"></div>
 <h2>View</h2><div class="btns"><button id="night" aria-pressed="false">Night</button><button id="hold">Pause</button></div></div></main><script>
 const $=i=>document.getElementById(i),TAU=Math.PI*2,W=390,H=500,DPR=Math.max(2,devicePixelRatio||1);
@@ -61,7 +61,7 @@ const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(L(v,b[i],C(k))))})`,heat=e=>he
 // message ids and measured periods (ms)
 const IDS=[['0A0',10],['0A1',10],['18F',10],['260',10],['2A0',10],['2C0',10],['316',10],['329',10],['545',10],['350',20],['4F0',20],['580',20],['5E4',100],['690',100],['5A0',1000],['5A1',1005],['5A2',1000]];
 const CL=/*CLIPS*/,RMAX=4500,SUB=20;
-let cl=1,SLOW=4,LEVEL=2,alive=0,want=1,night=false,hotNow=0,vib=0;
+let cl=1,SLOW=3,LEVEL=2,alive=0,want=1,night=false,hotNow=0,vib=0;
 function at0(t){const d=CL[cl][1],n=d[0].length,x=C(t*SUB,0,n-1.001),i=x|0,k=x-i;return d.map(a=>L(a[i],a[i+1],k))}
 const LV=[[.38,.5],[.14,.5],[.08,.42]],heatOf=e=>S((e-LV[LEVEL][0])/LV[LEVEL][1]);
 function sim(t){const[a,b,v,c0]=at0(t),e=b/100*(want?1:0);return{t,rpm:want?a:0,eff:e,v,temp:c0,egr:0,listen:1}}
@@ -141,7 +141,7 @@ function draw(){const s=sim(T);s.hot=s_hot=hotNow;P=blend(night?DULLN:DULL,night
  $('bar').style.transform=`translateX(${w*100}%)`;[0,1,2].forEach(i=>$('t'+i).setAttribute('aria-selected',Math.round(w)==i));
  $('st').textContent=want?'Hyundai Verna, 1.6 L diesel':'Not connected';$('ph').classList.toggle('on',rec&&!!want);$('ph').classList.toggle('lk',!!want);$('clk').textContent=rec&&want?'Recording '+mmss(recT):'';$('clk').style.color='var(--red)';
  $('n1').textContent=want?(Math.round(s.rpm/10)*10).toLocaleString('en-IN'):'–';$('n2').textContent=want?Math.round(s.v):'–';$('n3').textContent=want?Math.round(s.temp):'–';$('n1').style.color=want&&LEVEL?mix(P.ir,P.rr,hotNow):'';
- $('say').textContent=!want?'Plug in the adapter to wake the engine.':s.v<1?'Idling, steady.':hotNow>.6?'Working hard.':hotNow>.25?'Pulling.':'Cruising.';$('cnt').textContent=want?`${Math.round(T*1073+9000).toLocaleString('en-IN')} messages, 17 types, no errors`:'Then switch on the ignition.';
+ $('say').textContent=!want?'Plug in the adapter to wake the engine.':s.v<1?'Idling, steady.':hotNow>.6?'Working hard.':hotNow>.25?'Pulling.':'Cruising.';$('cnt').textContent=want?'':'Then switch on the ignition.';
  $('ml').textContent=!want?'Watch a sample drive':rec?'Something felt off':'Record';[...$('nav').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==cl))}
 function tick(dt){alive+=(want-alive)*(1-Math.exp(-dt*(want?2.6:4)));if(want){T+=dt;if(rec)recT+=dt;if(T>CL[cl][1][0].length/SUB){T=0;marks=[]}}const s=sim(T);dCrank=dt*s.rpm/60/SLOW;crank+=dCrank;const g=want?heat(s.eff):0;hotNow+=(g-hotNow)*(1-Math.exp(-dt*(g>hotNow?14:LEVEL?1.6:14)));vib=want?(s.rpm/3500)*.35+hotNow*.9:0;step(s,dt)}
 function settle(){for(let i=0;i<60;i++){const s=sim(T);crank+=.01;step(s,.016)}draw()}

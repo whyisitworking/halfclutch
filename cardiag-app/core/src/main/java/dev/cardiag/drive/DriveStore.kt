@@ -52,7 +52,8 @@ class DriveStore(private val root: File, private val appVersion: String, private
     }
 
     /** Every stored message, as [DriveFolder.eachMessage] hands it over. */
-    fun readRaw(id: String, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) = folder(id).eachMessage(each)
+    fun readRaw(id: String, wanted: () -> Boolean = { true }, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) =
+        folder(id).eachMessage(wanted, each)
 
     /**
      * Writes a drive as one zip: raw.log with its pieces joined, the notes as they are, and [extra]

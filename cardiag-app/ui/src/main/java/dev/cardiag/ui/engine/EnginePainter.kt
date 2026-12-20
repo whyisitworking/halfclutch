@@ -408,10 +408,10 @@ internal class EnginePainter(
         for (row in strip.ids.indices) {
             val y = ROWS_TOP + (row + 1) * rowHeight - 1
             canvas.line(x0, y, PEN_X, y, .7f, rule)
-            strip.read(row, from, ticks)
-            idText.alpha = if (strip.heard(row)) 255 else 90
+            strip.read(row, from, ticks, untilMs = nowMs)
+            idText.alpha = if (strip.heard(row, nowMs)) 255 else 90
             canvas.drawText(names(strip)[row], 18f, y, idText)
-            val rare = strip.rare(row)
+            val rare = strip.rare(row, nowMs)
             for (i in 0 until ticks.count) {
                 val x = x(ticks.tMs[i], nowMs)
                 val top = y - ticks.height[i] * (rowHeight - 4)
@@ -446,7 +446,7 @@ internal class EnginePainter(
      */
     private fun trace(canvas: Canvas, history: LineHistory, nowMs: Long, x0: Float, top: Float, bottom: Float, wash: Boolean): Float {
         // starts a little before the edge, so the lingering redness is right from the start
-        history.read(nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong() - LEAD_IN_MS, window)
+        history.read(nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong() - LEAD_IN_MS, window, untilMs = nowMs)
         if (window.count == 0) return bottom
         fun y(rpm: Float) = bottom - rpm / fullRpm * (bottom - top)
         var glow = 0f
@@ -464,8 +464,8 @@ internal class EnginePainter(
         while (start < window.count) {
             val level = levels[start]
             var end = start
-            while (end + 1 < window.count && levels[end + 1] == level) end++
-            val last = min(end + 1, window.count - 1) // joins on to the next stretch
+            while (end + 1 < window.count && levels[end + 1] == level && !window.gapAfter(end)) end++
+            val last = if (window.gapAfter(end)) end else min(end + 1, window.count - 1) // joins on to the next stretch
             val endX = if (last == window.count - 1 && !stale) PEN_X else x(window.tMs[last], nowMs)
             if (wash && level > 0) {
                 shape.rewind()

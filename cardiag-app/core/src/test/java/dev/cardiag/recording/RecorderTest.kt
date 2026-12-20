@@ -70,7 +70,7 @@ class RecorderTest {
 
     @Test fun nothingSavedBeforeRecord() {
         attach(sim()); pass(60_000)
-        assertTrue(recorder.snapshot().frames > 60_000)
+        assertTrue(recorder.snapshot().framesPerSecond > 1_000)
         assertEquals(0, store.list().size)
     }
 
@@ -86,11 +86,14 @@ class RecorderTest {
 
     @Test fun noFramesLostAtTwiceTheLoad() {
         attach(sim(speed = 2f)); record()
-        val before = recorder.snapshot().frames
         pass(10_000); stop()
-        val heard = recorder.snapshot().frames - before
-        assertTrue("$heard", heard > 20_000)
-        assertEquals(heard, linesOf(store.list().single().id).size.toLong())
+        val drive = store.list().single()
+        val kept = linesOf(drive.id).map { it.text }
+        assertTrue("${kept.size}", kept.size > 20_000)
+        // exactly what the board sent, round and round, with nothing left out
+        fun sent(from: Int) = kept.indices.all { kept[it] == capture[(from + it) % capture.size].text }
+        assertTrue("a message is missing", capture.indices.any(::sent))
+        assertTrue("${drive.gaps}", drive.gaps.isEmpty())
         assertEquals(0, recorder.snapshot().errors)
     }
 

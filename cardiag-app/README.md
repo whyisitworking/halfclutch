@@ -6,7 +6,9 @@ An Android app that shows a car's engine live and records every message the car 
 
 ## The screen
 
-One screen, grey and still until the adapter is connected, then alive. Three pages: **Engine**, **Recorder** and **Drives**. How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared whether or not the adapter is connected.
+One screen, grey and still until the adapter is connected, then alive. Three pages: **Engine**, **Recorder** and **Drives**. How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared and played whether or not the adapter is connected.
+
+Pressing a past drive plays it on the same screen, one step deeper: `CarScreen` holds everything the two have in common, `LiveScreen` and `ReplayScreen` add what stands above and below it. With the adapter connected the phone does not dim.
 
 ## Modules
 
@@ -25,9 +27,9 @@ In `:core`:
 | `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`), a pretend one (`SimBoard`) |
 | `car` | What the bytes of one car mean, read from [`verna.json`](core/src/main/resources/verna.json) |
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
-| `live` | The newest values (`LiveStats`), the engine line and the recorder paper |
+| `live` | The newest values (`LiveStats`), the engine line and the recorder paper: together the `Instruments` the screen is drawn from |
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
-| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines |
+| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one |
 
 ## How a message travels
 
@@ -41,6 +43,8 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 - **The words thread** lives only while the driver is being listened to. It owns the microphone, and hands the finished sound to the clerk. If that cannot be saved, the drive goes on.
 - **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.
 - **The screen never hears of a single message.** `EngineState` takes one snapshot per frame and is read only while drawing, so a frame recomposes and lays out nothing. Words are looked at five times a second, and each piece of the screen is rebuilt only when its own words change. Colours are read only while drawing.
+
+**Playing a past drive.** `DrivePlayer` reads the raw log once, on a thread of its own, through the same `LiveStats`, `LineHistory` and `RecorderStrip` as live messages. Live, these remember a few seconds; for a past drive they forget nothing, so any moment can be shown at once. It plays from the start while the rest is still being read. Time passes only as frames are drawn, so it never runs on unseen.
 
 `EnginePainter` draws on a plain Android canvas and reuses its paints, paths and arrays. Dots and ticks go out in batches, and the cylinder walls and their hatching are drawn once and reused.
 

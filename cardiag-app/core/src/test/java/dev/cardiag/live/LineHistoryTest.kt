@@ -32,6 +32,13 @@ class LineHistoryTest {
         assertEquals(true, out.stale(1_500))
     }
 
+    @Test fun knowsWhereNothingWasRecorded() {
+        val h = LineHistory(64)
+        for (t in listOf(0L, 100L, 5_000L, 5_100L)) h.add(t, 800f, null)
+        h.read(0, out, untilMs = 5_050)
+        assertEquals(listOf(false, true, false), (0 until out.count).map(out::gapAfter))
+    }
+
     @Test fun thinsOutFastSamples() {
         val h = LineHistory(64)
         for (i in 0..99) h.add(i * 10L, 1f, null)
