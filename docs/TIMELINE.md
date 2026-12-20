@@ -56,7 +56,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-21
 
-- **First try in another car, a friend's Honda City:** with the adapter in its OBD port, the board's screen said "NO BUS", which means it received no valid message at 500 kbit/s. Not yet known: whether the ignition was on, which City generation it is, and which pins its OBD port has. Listening alone cannot tell apart a port that stays quiet until asked (a gateway), a different bit rate and no CAN on those pins. The adapter worked in the Verna before and after nothing was changed.
+- **First try in another car, a friend's Honda City:** with the adapter in its OBD port, the board's screen said "NO BUS", which means it received no valid message at 500 kbit/s. The car is a 2022 City, the engine was running and the plug was seated twice. Most likely the car has a gateway that passes only diagnostic answers to the port, which community reports describe for many newer cars (not confirmed for this model). If so, Cardiag can read that car only by asking standard read-only questions (service 01), which needs the new transceiver. Not yet checked: which pins the port has.
 
 ## 2026-12-20
 
