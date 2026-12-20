@@ -94,6 +94,8 @@ The app reuses ELM Check's tested pieces by copying them where they fit: the req
 6. **Health of the recording**: gaps, dropped frames, faults, missed replies.
 
 ### Marking a moment
+**Changed by D38 (2026-12-20): taps are dropped.** The on-screen button and the notification's Mark action mark a moment, beside the automatic marks. Everything about taps below and elsewhere in this document no longer applies. Whether spoken words are still recorded is open.
+
 Chosen by the user (D29, D30): taps heard by the microphone, plus automatic marks. The on-screen button and the notification's Mark action stay.
 
 - **Three taps:** mark the moment. **Four taps:** mark it, then record the driver speaking and turn the words into text.

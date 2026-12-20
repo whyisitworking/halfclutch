@@ -486,7 +486,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Rejected for now:** a spoken phrase, a whistle, the motion sensor as the tap detector, steering-wheel buttons, and a car control read from the bus. A small Bluetooth button is the fallback if taps prove unreliable.
 
-**Status:** Tap counts changed by D30. Untested, not built.
+**Status:** Tap counts changed by D30. Taps dropped by D38, never built; the automatic marks and the button stand.
 
 ## D30. Three taps mark; four taps mark and record the driver's words (2026-12-19)
 
@@ -496,7 +496,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Language:** English only (the user, 2026-12-19).
 
-**Status:** Decided, untested, not built.
+**Status:** Taps dropped by D38, never built. Whether the words are still recorded, and what starts it, is open.
 
 ## D31. Recording starts with a Record button (2026-12-19)
 
@@ -580,3 +580,15 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - The release build is shrunk by R8.
 
 **Status:** built, and the look approved by the user on 2026-12-20. This version has not been tried in the car.
+
+## D38. No taps: the button marks a moment (2026-12-20)
+
+**Decision (the user's):** Taps on the dashboard are not used. A moment is marked with the "Something felt off" button. This replaces the taps of D29 and D30.
+
+**Why:** The user found the button easy to press, and tapping takes a hand off the steering wheel just the same.
+
+**What follows:** no listening for taps, no page that teaches them (part of D34's screens), and no sound recording of taps in a drive. Automatic marks stay as decided in D29.
+
+**Open:** whether the driver's spoken words are still recorded (D30), now that four taps no longer start it.
+
+**Status:** Decided. The button and the notification's Mark action already work; nothing has to be removed from the app.

@@ -21,7 +21,7 @@ Service centres have the tools but test a parked car in a garage. Cardiag record
 ## Operating Context
 - The phone connects by USB cable to an RP2350 board on the car's OBD port. The phone runs on battery meanwhile.
 - The app is dormant until the board is plugged in. Connected with the app open shows full live telemetry; recording starts only with Record.
-- Three taps on the dashboard mark a moment; four taps also record the driver's words, which become text on the phone.
+- The "Something felt off" button marks a moment (D38).
 - Finished drives are shared as a package with any LLM, which writes the report.
 
 ## Capabilities and Constraints
