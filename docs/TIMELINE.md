@@ -54,6 +54,10 @@ The latest state is at the top. Each dated block lists what happened, linking to
    - then the PCB (D25).
 9. Cardiag Android app (D27): compare speed and temperature with the dashboard, and pull and replug the cable a few times. On the same drive, long-press the button and speak a few times, at different speeds and with music, to collect the voice samples that decide the voice to text. Then the rest of plan 2 (voice to text, automatic marks) and plan 3 (a drive's details and the file for an LLM). Taps are dropped (D38).
 
+## 2026-12-21
+
+- **First try in another car, a friend's Honda City:** with the adapter in its OBD port, the board's screen said "NO BUS", which means it received no valid message at 500 kbit/s. Not yet known: whether the ignition was on, which City generation it is, and which pins its OBD port has. Listening alone cannot tell apart a port that stays quiet until asked (a gateway), a different bit rate and no CAN on those pins. The adapter worked in the Verna before and after nothing was changed.
+
 ## 2026-12-20
 
 - **The app no longer assumes the Verna (D40):** it recognises the car by its messages and treats any other as unknown, to try it in a friend's Honda City. A replay also says "Recording" when a drive is being recorded meanwhile (D39). A code review found 3 important and 5 minor faults; two important ones were fixed, the third (a VIN that a car may broadcast) is written down in D40; of the minor ones, a single stray message id still hides the values until the next silence, and a replay remembers types it does not show. A UI reviewer checked all spacing. Tested on an emulator with a pretend other car; not yet with a real one.
