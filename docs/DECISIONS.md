@@ -496,7 +496,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Language:** English only (the user, 2026-12-19).
 
-**Status:** Taps dropped by D38, never built. Whether the words are still recorded, and what starts it, is open.
+**Status:** Taps dropped by D38, never built. The words are still recorded, started by a long press (D38).
 
 ## D31. Recording starts with a Record button (2026-12-19)
 
@@ -581,14 +581,14 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Status:** built, and the look approved by the user on 2026-12-20. This version has not been tried in the car.
 
-## D38. No taps: the button marks a moment (2026-12-20)
+## D38. No taps: press the button to mark, long-press it to speak (2026-12-20)
 
-**Decision (the user's):** Taps on the dashboard are not used. A moment is marked with the "Something felt off" button. This replaces the taps of D29 and D30.
+**Decision (the user's):** Taps on the dashboard are not used. A moment is marked with the "Something felt off" button: a short press only marks it, a long press marks it and records the driver's words, which become text. This replaces the taps of D29 and D30.
 
 **Why:** The user found the button easy to press, and tapping takes a hand off the steering wheel just the same.
 
 **What follows:** no listening for taps, no page that teaches them (part of D34's screens), and no sound recording of taps in a drive. Automatic marks stay as decided in D29.
 
-**Open:** whether the driver's spoken words are still recorded (D30), now that four taps no longer start it.
+**As Claude's calls:** the mark is stamped when the finger goes down. After a long press the driver can let go: the phone beeps and vibrates, then listens until 2 seconds of quiet, 20 seconds at most. If nothing is said, only the mark is kept. The microphone is on only then. The rest of D30 stands: English, on the phone, offline, after the drive, with the sound kept on the phone.
 
-**Status:** Decided. The button and the notification's Mark action already work; nothing has to be removed from the app.
+**Status:** Decided. The short press and the notification's Mark action already work. The long press and voice to text are not built.
