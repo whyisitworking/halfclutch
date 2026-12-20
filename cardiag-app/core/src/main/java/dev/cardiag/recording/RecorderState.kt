@@ -25,6 +25,10 @@ data class RecorderState(
     val driveId: String? = null,
     /** Moments marked and saved in this drive. */
     val marks: Int = 0,
+    /** Times the driver spoke about a moment, saved in this drive. */
+    val words: Int = 0,
+    /** Times the phone could not save them. The drive goes on. */
+    val wordsLost: Int = 0,
     /** Length of the drive that was just saved. */
     val savedMs: Long? = null,
     /** The phone is nearly full: marks and readings are kept, messages are not. */

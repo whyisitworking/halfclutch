@@ -32,6 +32,12 @@ class DriveStore(private val root: File, private val appVersion: String, private
 
     fun marks(id: String): List<Mark> = folder(id).readMarks()
 
+    /** Keeps the sound of what the driver said about the mark at [tMs]. It stays on the phone: [export] leaves it out. */
+    fun saveWords(id: String, tMs: Long, sound: ByteArray) = folder(id).write(wordsFile(id, tMs), sound)
+
+    /** The sound kept for the mark at [tMs], which may not exist. */
+    fun wordsFile(id: String, tMs: Long) = folder(id).wordsFile(tMs)
+
     /** Drives that a crash left open, or whose notes are damaged. Quick. */
     fun unfinished(): List<String> = ids().filter { folder(it).readInfo()?.ended != true }
 

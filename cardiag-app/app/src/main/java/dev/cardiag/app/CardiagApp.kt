@@ -15,6 +15,8 @@ import dev.cardiag.recording.DriveLibrary
 import dev.cardiag.recording.DriveShapes
 import dev.cardiag.recording.Recorder
 import dev.cardiag.ui.engine.EngineState
+import dev.cardiag.words.PhoneMicrophone
+import dev.cardiag.words.WordTaker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +42,7 @@ class CardiagApp : Application() {
 
     // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
     val recorder by lazy { Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis) }
+    val words by lazy { WordTaker(recorder, PhoneMicrophone(this)) }
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
     val shares by lazy { DriveShares(this, store, profile) }
     val engine by lazy { EngineState(recorder::snapshot) { recorder.state.value.connected } }
@@ -68,6 +71,7 @@ class CardiagApp : Application() {
 
     /** Turning the phone or a quick look elsewhere should not stop anything, so this waits a moment. */
     fun inBackground() {
+        words.stop() // Android silences the microphone of an app that cannot be seen
         leaving = scope.launch {
             delay(LET_GO_AFTER_MS)
             if (recorder.state.value.demo) stopSample()

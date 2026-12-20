@@ -65,7 +65,11 @@ class Recorder(
 
     fun record() = clerk.record()
     fun stop() = clerk.stop()
-    fun mark() = clerk.mark()
+    /** Marks the moment [atMs], which may be a little while ago. */
+    fun mark(atMs: Long = now()) = clerk.mark(atMs)
+
+    /** Keeps what the driver said about the moment marked [atMs]. */
+    internal fun words(atMs: Long, samples: ShortArray) = clerk.words(atMs, samples)
     fun motion(values: String) = clerk.motion(values)
     internal val backlog get() = clerk.backlog
 

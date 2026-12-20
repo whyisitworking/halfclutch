@@ -1,6 +1,6 @@
 package dev.cardiag.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicText
@@ -50,12 +50,13 @@ internal object Type {
 @Composable
 internal fun Words(text: String, style: TextStyle, modifier: Modifier = Modifier, color: ColorProducer) = BasicText(text, modifier, style, color = color)
 
-/** Something to press. It fades a little under the finger, as on the reference page. */
+/** Something to press, and perhaps to hold. It fades a little under the finger, as on the reference page. */
 @Composable
-internal fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+internal fun Modifier.pressable(enabled: Boolean = true, holdLabel: String? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
     val touches = remember { MutableInteractionSource() }
     val pressed = touches.collectIsPressedAsState()
-    return graphicsLayer { alpha = if (pressed.value) .8f else 1f }.clickable(touches, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+    return graphicsLayer { alpha = if (pressed.value) .8f else 1f }
+        .combinedClickable(touches, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
 }
 
 /** Follows one part of a state, so that whoever uses it is rebuilt only when that part changes. */

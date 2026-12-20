@@ -589,6 +589,6 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **What follows:** no listening for taps, no page that teaches them (part of D34's screens), and no sound recording of taps in a drive. Automatic marks stay as decided in D29.
 
-**As Claude's calls:** the mark is stamped when the finger goes down. After a long press the driver can let go: the phone beeps and vibrates, then listens until 2 seconds of quiet, 20 seconds at most. If nothing is said, only the mark is kept. The microphone is on only then. The rest of D30 stands: English, on the phone, offline, after the drive, with the sound kept on the phone.
+**As Claude's calls:** the mark is stamped when the finger goes down. After a long press the driver can let go: the phone vibrates and beeps twice, then listens until 2 seconds of quiet, 20 seconds at most, and beeps once. Pressing the button again ends it at once. If nothing is said within 6 seconds, only the mark is kept. Music from the phone is asked to pause meanwhile. The microphone permission is asked with the first real Record. Listening ends when the app leaves the screen. The microphone is on only then. The rest of D30 stands: English, on the phone, offline, after the drive, with the sound kept on the phone.
 
-**Status:** Decided. The short press and the notification's Mark action already work. The long press and voice to text are not built.
+**Status:** Decided. The short press and the notification's Mark action already work. The long press and the recording of the words are built (2026-12-20) and checked on an emulator, but not yet with a real voice on the phone or in the car. Voice to text is not built.

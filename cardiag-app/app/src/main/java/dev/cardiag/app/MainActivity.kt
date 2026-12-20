@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.cardiag.drive.DriveInfo
@@ -25,13 +26,23 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity(), ScreenActions {
     private val app get() = application as CardiagApp
 
-    // Whatever the answer, the drive is recorded; without it there is just no notification.
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.recorder.record() }
+    // Whatever the answers, the drive is recorded; there is just no notification, or no spoken words.
+    private val askBeforeDrive = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { app.recorder.record() }
+
+    /** The mark that waits for words while Android asks about the microphone. */
+    private var spokenMark = 0L
+    private val askMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.words.listen(spokenMark) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
         setContent { Screen() }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(SPOKEN_MARK, spokenMark)
     }
 
     override fun onStart() {
@@ -50,23 +61,29 @@ class MainActivity : ComponentActivity(), ScreenActions {
         app.boards.check()
     }
 
+    /** The first drive asks for everything it can use, while the car is most likely still parked. */
     private fun record() {
-        val ask = Build.VERSION.SDK_INT >= 33 && !app.recorder.state.value.demo &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            !getPreferences(MODE_PRIVATE).getBoolean(ASKED, false)
-        if (!ask) return app.recorder.record()
-        getPreferences(MODE_PRIVATE).edit().putBoolean(ASKED, true).apply()
-        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val wanted = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { !may(it) && !asked.getBoolean(it, false) }
+        if (wanted.isEmpty() || app.recorder.state.value.demo) return app.recorder.record()
+        asked.edit { wanted.forEach { putBoolean(it, true) } }
+        askBeforeDrive.launch(wanted.toTypedArray())
     }
+
+    private val asked get() = getPreferences(MODE_PRIVATE)
+    private fun may(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     @Composable
     private fun Screen() {
         val state by app.recorder.state.collectAsStateWithLifecycle()
+        val hearing by app.words.state.collectAsStateWithLifecycle()
         val drives by app.library.drives.collectAsStateWithLifecycle()
         val sharing by app.shares.state.collectAsStateWithLifecycle()
         // a sample that is not being recorded ends with Back; otherwise Back leaves the app as usual
         BackHandler(enabled = state.demo && !state.recording) { app.stopSample() }
-        LiveScreen(app.recorder, app.engine, SystemClock::elapsedRealtime, drives, sharing, actions = this)
+        LiveScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -74,10 +91,18 @@ class MainActivity : ComponentActivity(), ScreenActions {
             MainAction.SAMPLE -> app.startSample()
             MainAction.ALLOW -> app.boards.ask()
             MainAction.RECORD -> record()
-            MainAction.MARK -> app.recorder.mark()
+            // while the driver is being listened to, a press says they are done
+            MainAction.MARK -> if (!app.words.finish()) app.recorder.mark()
             MainAction.END_DRIVE -> app.recorder.stop()
             MainAction.WAIT -> Unit
         }
+    }
+
+    override fun markAndListen(heldMs: Long) {
+        if (app.words.finish()) return
+        spokenMark = SystemClock.elapsedRealtime() - heldMs
+        app.recorder.mark(spokenMark)
+        if (may(Manifest.permission.RECORD_AUDIO)) app.words.listen(spokenMark) else askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     override fun stopRecording() = app.recorder.stop()
@@ -88,5 +113,5 @@ class MainActivity : ComponentActivity(), ScreenActions {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }
     }
 
-    private companion object { const val ASKED = "asked_for_notifications" }
+    private companion object { const val SPOKEN_MARK = "spoken_mark" }
 }

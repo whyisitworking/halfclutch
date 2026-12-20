@@ -16,12 +16,14 @@ import java.util.zip.GZIPOutputStream
 
 /**
  * The files of one drive, and how each is written: drive.json, raw-0.log.gz (then raw-1 and so on
- * after each pause), marks.jsonl and motion.csv. The raw log has the format of tools/canlog.py.
+ * after each pause), marks.jsonl, motion.csv, and words-<time of the mark>.wav for each time the
+ * driver spoke. The raw log has the format of tools/canlog.py.
  */
 internal class DriveFolder(val path: File) {
     val marksFile = File(path, "marks.jsonl")
     val motionFile = File(path, "motion.csv")
     val infoFile = File(path, "drive.json")
+    fun wordsFile(tMs: Long) = File(path, "words-$tMs.wav")
 
     fun readInfo(): DriveInfo? = try {
         json.decodeFromString<DriveInfo>(infoFile.readText())
@@ -31,11 +33,13 @@ internal class DriveFolder(val path: File) {
         null // damaged: it can be rebuilt from the raw log
     }
 
-    /** Replaces the old one in a single step, so a crash leaves either the old or the new, never half of one. */
-    fun writeInfo(info: DriveInfo) {
-        val fresh = File(path, "drive.json.new")
-        FileOutputStream(fresh).use { it.write(json.encodeToString(info).toByteArray()); it.fd.sync() }
-        Files.move(fresh.toPath(), infoFile.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
+    fun writeInfo(info: DriveInfo) = write(infoFile, json.encodeToString(info).toByteArray())
+
+    /** Writes a whole file in a single step, so a crash leaves either the old or the new, never half of one. */
+    fun write(file: File, bytes: ByteArray) {
+        val fresh = File(path, "${file.name}.new")
+        FileOutputStream(fresh).use { it.write(bytes); it.fd.sync() }
+        Files.move(fresh.toPath(), file.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
     }
 
     fun readMarks(): List<Mark> {

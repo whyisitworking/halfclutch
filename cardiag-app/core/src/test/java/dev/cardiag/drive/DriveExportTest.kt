@@ -30,6 +30,14 @@ class DriveExportTest {
         assertTrue("button" in files.getValue("marks.jsonl"))
     }
 
+    /** The driver's voice stays on the phone. */
+    @Test fun leavesOutTheSoundOfTheDriversWords() {
+        val drive = store.create(1, 1011, demo = false)
+        drive.frame(0, line, line.size); drive.mark(Mark(5, "you", "button")); store.saveWords(drive.id, 5, ByteArray(100)); drive.close()
+        assertTrue("kept on the phone", store.wordsFile(drive.id, 5).length() == 100L)
+        assertTrue(unzip(drive.id).keys.none { "words" in it })
+    }
+
     /** A pause leaves two pieces and a crash an unfinished one; whoever receives the drive gets one whole log. */
     @Test fun joinsThePiecesIntoOneLog() {
         val first = store.create(1_000, 1011, demo = false).apply { frame(0, line, line.size); close() }

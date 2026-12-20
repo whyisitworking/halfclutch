@@ -30,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,12 +60,15 @@ import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.ui.engine.RecorderCanvas
 import dev.cardiag.ui.engine.RunEngine
 import dev.cardiag.ui.engine.rememberEnginePainter
+import dev.cardiag.words.Hearing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What the user can ask for. */
 interface ScreenActions {
     fun press(action: MainAction)
+    /** Mark what was felt when the finger came down, [heldMs] ago, and listen to what the driver says about it. */
+    fun markAndListen(heldMs: Long)
     fun stopRecording()
     fun endSample()
     fun share(drive: DriveInfo)
@@ -80,7 +83,7 @@ data class Sharing(val packing: String? = null, val failed: String? = null)
  * words are looked at five times a second, and each piece is rebuilt only when it changes itself.
  */
 @Composable
-fun LiveScreen(car: LiveSource, engine: EngineState, nowMs: () -> Long, drives: List<PastDrive>, sharing: Sharing, actions: ScreenActions) {
+fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, drives: List<PastDrive>, sharing: Sharing, actions: ScreenActions) {
     val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
     val text = ticking(200, shown) { liveText(car.carTitle, shown, car.snapshot(), engine.hot, nowMs()) }
@@ -99,7 +102,7 @@ fun LiveScreen(car: LiveSource, engine: EngineState, nowMs: () -> Long, drives: 
             Tabs(pager, inks)
             Numbers(text, inks)
             Message(text, inks)
-            Buttons(text, state.marks, inks, actions)
+            Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions)
         }
     }
 }
@@ -208,19 +211,27 @@ private fun Message(text: State<LiveText>, inks: Inks) {
 }
 
 @Composable
-private fun Buttons(text: State<LiveText>, marks: Int, inks: Inks, actions: ScreenActions) {
+private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: ScreenActions) {
     val action by text.part { it.action }
     val label by text.part { it.button }
     val awake by text.part { it.awake }
-    // said only once the mark is really on storage
-    var shownMarks by remember { mutableIntStateOf(marks) }
-    var justMarked by remember { mutableStateOf(false) }
-    LaunchedEffect(marks) { val more = marks > shownMarks; shownMarks = marks; if (more) { justMarked = true; delay(1_800); justMarked = false } }
-    val saved = justMarked && action == MainAction.MARK
+    // said only once it is really on storage
+    var seen by remember { mutableStateOf(kept) }
+    var news by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(kept) { news = notice(seen, kept); seen = kept; if (news != null) { delay(1_800); news = null } }
+    val marking = action == MainAction.MARK
+    val told = news.takeIf { marking }
+    val listening = marking && kept.hearing.listening
+    val heldMs = LocalViewConfiguration.current.longPressTimeoutMillis
+    val hold = if (marking) ({ actions.markAndListen(heldMs) }) else null
 
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp).height(IntrinsicSize.Min)) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).pressable(enabled = action != MainAction.WAIT) { actions.press(action) }.drawBehind {
+            Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).pressable(
+                enabled = action != MainAction.WAIT,
+                holdLabel = if (listening) "finish speaking" else "mark it and say what happened",
+                onHold = hold,
+            ) { actions.press(action) }.drawBehind {
                 val corner = CornerRadius(4.dp.toPx())
                 val line = 2.dp.toPx()
                 if (awake) drawRoundRect(inks.ink, cornerRadius = corner)
@@ -229,11 +240,11 @@ private fun Buttons(text: State<LiveText>, marks: Int, inks: Inks, actions: Scre
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (action == MainAction.RECORD) Spacer(Modifier.size(18.dp).drawBehind { drawCircle(inks.red) })
-            Words(if (saved) "Moment saved" else label, Type.button.copy(textAlign = TextAlign.Center), Modifier.semantics { if (saved) liveRegion = LiveRegionMode.Polite }) {
+            Words(if (listening) "Listening…" else told ?: label, Type.button.copy(textAlign = TextAlign.Center), Modifier.semantics { if (told != null) liveRegion = LiveRegionMode.Polite }) {
                 if (awake) inks.paper else inks.soft
             }
         }
-        AnimatedVisibility(action == MainAction.MARK, enter = expandHorizontally(SLIDE), exit = shrinkHorizontally(SLIDE)) {
+        AnimatedVisibility(marking, enter = expandHorizontally(SLIDE), exit = shrinkHorizontally(SLIDE)) {
             Spacer(
                 Modifier.padding(start = 10.dp).width(72.dp).fillMaxHeight().heightIn(min = 72.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" }.drawBehind {
                     val line = 2.dp.toPx()

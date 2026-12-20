@@ -93,6 +93,34 @@ class DriveClerkTest {
         assertEquals(1, state.value.marks)
     }
 
+    /** A long press is known only after half a second, so its mark belongs a little earlier. */
+    @Test fun aMarkMayBeAboutAMomentAgoButNotBeforeTheDrive() {
+        start(); clerk.record(); clerk.settle(); clock.ms += 3_000
+        clerk.mark(clock.ms - 500); clerk.mark(clock.ms - 9_000); clerk.settle()
+        assertEquals(listOf(2_500L, 0L), store.marks(store.list().single().id).map { it.tMs })
+    }
+
+    @Test fun wordsAreKeptWithTheirMarkEvenIfTheDriveHasJustEnded() {
+        start(); clerk.record(); clerk.settle(); clock.ms += 3_000
+        clerk.mark(clock.ms); clerk.words(clock.ms, ShortArray(16)); clerk.settle()
+        assertEquals(1, state.value.words)
+        clock.ms += 1_000
+        clerk.mark(clock.ms); clerk.stop(); clerk.words(clock.ms, ShortArray(16)); clerk.settle()
+        val drive = store.list().single()
+        assertTrue(drive.ended)
+        assertTrue(store.wordsFile(drive.id, 3_000).exists() && store.wordsFile(drive.id, 4_000).exists())
+    }
+
+    /** The words are an extra; the drive is what matters. */
+    @Test fun wordsThatCannotBeSavedDoNotEndTheDrive() {
+        start(); clerk.record(); clerk.settle(); clock.ms += 3_000
+        store.wordsFile(store.list().single().id, 3_000).mkdirs() // in the way
+        clerk.words(clock.ms, ShortArray(16)); clerk.settle()
+        assertTrue(state.value.recording)
+        assertFalse(state.value.storageFailed)
+        assertEquals(0 to 1, state.value.words to state.value.wordsLost)
+    }
+
     @Test fun aDriveEndedBySilenceIsAsLongAsWhatWasHeard() {
         start(); clerk.record(); clerk.settle(); clock.ms += 4_000; clerk.frame(clock.ms, line); clerk.settle()
         clock.ms += 60_000

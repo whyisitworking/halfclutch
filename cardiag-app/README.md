@@ -26,6 +26,7 @@ In `:core`:
 | `car` | What the bytes of one car mean, read from [`verna.json`](core/src/main/resources/verna.json) |
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
 | `live` | The newest values (`LiveStats`), the engine line and the recorder paper |
+| `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
 | `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines |
 
 ## How a message travels
@@ -37,6 +38,7 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 
 - **The reader thread** owns the adapter. It never touches storage or the screen.
 - **The clerk thread** owns the drive. Everything that decides about a drive reaches it, in order, through one queue, so it needs no locks. It rests 50 ms between handfuls of messages instead of waking for each. If storage falls about 20 seconds behind, messages are given up and the gap is written into the drive.
+- **The words thread** lives only while the driver is being listened to. It owns the microphone, and hands the finished sound to the clerk. If that cannot be saved, the drive goes on.
 - **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.
 - **The screen never hears of a single message.** `EngineState` takes one snapshot per frame and is read only while drawing, so a frame recomposes and lays out nothing. Words are looked at five times a second, and each piece of the screen is rebuilt only when its own words change. Colours are read only while drawing.
 
@@ -44,9 +46,9 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 
 ## Drives on storage
 
-One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` (more after a pause), `marks.jsonl`, `motion.csv`, and `shape.bin`, which can always be made again. The raw log is in `tools/canlog.py`'s format. Everything reaches storage every five seconds. After a crash the app reads a log up to its last flush and closes the drive properly on the next start.
+One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` (more after a pause), `marks.jsonl`, `motion.csv`, `words-<time of the mark>.wav` for each time the driver spoke, and `shape.bin`, which can always be made again. The raw log is in `tools/canlog.py`'s format. Everything reaches storage every five seconds. After a crash the app reads a log up to its last flush and closes the drive properly on the next start.
 
-**Sharing** packs a drive into one zip: every message the car broadcasts by itself, the notes, the motion readings, and `signals.json`, which says what the bytes mean and how sure that is.
+**Sharing** packs a drive into one zip: every message the car broadcasts by itself, the notes, the motion readings, and `signals.json`, which says what the bytes mean and how sure that is. The sound of the driver's words is left out.
 
 ## Build and test
 

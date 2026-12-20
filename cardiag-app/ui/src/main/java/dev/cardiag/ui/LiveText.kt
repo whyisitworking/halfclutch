@@ -4,6 +4,7 @@ import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
+import dev.cardiag.words.Hearing
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -69,6 +70,21 @@ internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: 
         action = action,
     )
 }
+
+/** What has been kept of this drive's moments, and whether the driver is being listened to. */
+internal data class Kept(val marks: Int, val words: Int, val wordsLost: Int, val hearing: Hearing)
+
+/** What the button says for a moment, once what was asked is really done; null if nothing new was. */
+internal fun notice(before: Kept, after: Kept): String? = when {
+    after.words > before.words -> "Words saved"
+    after.wordsLost > before.wordsLost -> "Words not saved"
+    after.hearing.endedWith(Hearing.Problem.NOTHING_HEARD, before.hearing) -> "Nothing heard"
+    after.hearing.endedWith(Hearing.Problem.NO_MICROPHONE, before.hearing) -> "Microphone is off"
+    after.marks > before.marks -> "Moment saved"
+    else -> null
+}
+
+private fun Hearing.endedWith(what: Hearing.Problem, before: Hearing) = endings > before.endings && problem == what
 
 private fun recording(state: RecorderState, nowMs: Long): String {
     val saved = state.savedMs

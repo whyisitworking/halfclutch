@@ -3,6 +3,7 @@ package dev.cardiag.ui
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
+import dev.cardiag.words.Hearing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,6 +12,26 @@ import dev.cardiag.ui.engine.EngineMotion
 import java.util.Locale
 
 class LiveTextTest {
+    @Test fun theButtonSaysWhatWasDoneOnceItIs() {
+        val before = Kept(marks = 1, words = 1, wordsLost = 0, Hearing())
+        fun ended(problem: Hearing.Problem?) = Hearing(endings = 1, problem = problem)
+        assertEquals(null, notice(before, before))
+        assertEquals("Moment saved", notice(before, before.copy(marks = 2)))
+        assertEquals("the mark is saved before the words", "Moment saved", notice(before, before.copy(marks = 2, hearing = Hearing(listening = true))))
+        assertEquals("Words saved", notice(before, before.copy(words = 2, hearing = ended(null))))
+        assertEquals("Words not saved", notice(before, before.copy(wordsLost = 1, hearing = ended(null))))
+        assertEquals("Nothing heard", notice(before, before.copy(hearing = ended(Hearing.Problem.NOTHING_HEARD))))
+        assertEquals("a new drive counts from nothing", null, notice(before, Kept(0, 0, 0, Hearing())))
+    }
+
+    /** Refused at once, the screen sees the mark and the refusal together, and the next refusal looks like the last. */
+    @Test fun aRefusedMicrophoneIsSaidEveryTime() {
+        val first = Kept(marks = 1, words = 0, wordsLost = 0, Hearing(endings = 1, problem = Hearing.Problem.NO_MICROPHONE))
+        assertEquals("Microphone is off", notice(Kept(0, 0, 0, Hearing()), first))
+        assertEquals("Microphone is off", notice(first, first.copy(marks = 2, hearing = first.hearing.copy(endings = 2))))
+        assertEquals("but not for a plain mark after it", "Moment saved", notice(first, first.copy(marks = 2)))
+    }
+
     private fun car(rpm: Float = 1_452f, speed: Float = 38f, effort: Float = .12f, errors: Int = 0) = LiveSnapshot(
         25_430, 1073, 17, errors, rpm, speed, effort, 88.5f,
     )

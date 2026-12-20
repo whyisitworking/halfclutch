@@ -8,6 +8,7 @@ import dev.cardiag.drive.Gap
 import dev.cardiag.drive.Mark
 import dev.cardiag.drive.Source
 import dev.cardiag.live.Flag
+import dev.cardiag.words.wav
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.IOException
@@ -37,7 +38,8 @@ internal class DriveClerk(
         class Unplugged(override val tMs: Long) : Job
         class Record(override val tMs: Long) : Job
         class Stop(override val tMs: Long) : Job
-        class MarkNow(override val tMs: Long) : Job
+        class MarkNow(override val tMs: Long, val atMs: Long) : Job
+        class Words(override val tMs: Long, val atMs: Long, val samples: ShortArray) : Job
         class Motion(override val tMs: Long, val values: String) : Job
         class Lost(override val tMs: Long, val fromMs: Long) : Job
         class DroppedByBoard(override val tMs: Long) : Job
@@ -76,7 +78,8 @@ internal class DriveClerk(
 
     fun record() = jobs.put(Job.Record(now()))
     fun stop() = jobs.put(Job.Stop(now()))
-    fun mark() = jobs.put(Job.MarkNow(now()))
+    fun mark(atMs: Long = now()) = jobs.put(Job.MarkNow(now(), atMs))
+    fun words(atMs: Long, samples: ShortArray) = jobs.put(Job.Words(now(), atMs, samples))
     fun plugged(version: Int, demo: Boolean) = jobs.put(Job.Plugged(now(), version, if (demo) Source.DEMO else Source.BOARD))
     fun unplugged() = jobs.put(Job.Unplugged(now()))
     fun damagedLine() { if (wantsFrames) jobs.put(Job.Damaged(now())) }
@@ -146,6 +149,9 @@ internal class DriveClerk(
         return jobs.poll(TICK_MS, TimeUnit.MILLISECONDS)
     }
 
+    /** A moment ago may have been just before the drive began. */
+    private fun sinceStart(atMs: Long) = (atMs - zero).coerceAtLeast(0)
+
     private fun drivesChanged() = state.update { it.copy(drives = it.drives + 1) }
 
     private fun keep(drive: DriveWriter, t: Long) {
@@ -169,9 +175,18 @@ internal class DriveClerk(
             is Job.Record -> source?.let { act(life.record(it, t), t) }
             is Job.Stop -> act(life.stop(t), t)
             is Job.MarkNow -> writer?.let {
-                it.mark(Mark(t - zero, by = "you", kind = "button"))
-                flags = flags.takeLast(KEPT_FLAGS) + Flag(t, "Felt off", byYou = true)
+                it.mark(Mark(sinceStart(job.atMs), by = "you", kind = "button"))
+                flags = flags.takeLast(KEPT_FLAGS) + Flag(job.atMs, "Felt off", byYou = true)
                 state.update { s -> s.copy(marks = s.marks + 1) }
+            }
+            // the drive may have ended while the driver was still speaking
+            is Job.Words -> lastId?.let {
+                try {
+                    store.saveWords(it, sinceStart(job.atMs), wav(job.samples))
+                    state.update { s -> s.copy(words = s.words + 1) }
+                } catch (_: IOException) {
+                    state.update { s -> s.copy(wordsLost = s.wordsLost + 1) } // the drive matters more, and goes on
+                }
             }
             is Job.Motion -> writer?.motion("${t - zero},${job.values}")
             is Job.Lost -> writer?.gap(Gap(job.fromMs - zero, t - zero, "lost"))
@@ -187,7 +202,7 @@ internal class DriveClerk(
                 zero = t
                 lostFrom.set(-1)
                 writer = store.create(wallClock(), boardVersion, demo = source == Source.DEMO).also { lastId = it.id }
-                state.update { it.copy(marks = 0) }
+                state.update { it.copy(marks = 0, words = 0, wordsLost = 0) }
                 showRecording()
             }
             Effect.CONTINUE -> {
