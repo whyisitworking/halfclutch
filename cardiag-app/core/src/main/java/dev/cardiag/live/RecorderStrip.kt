@@ -7,9 +7,10 @@ import kotlin.math.sqrt
  * The ticks on the recorder paper, one row for each type of message. A tick stands for six messages
  * and is taller when more of them changed. Ticks are never crowded closer than [CLOSEST_MS], however
  * busy the car is, because more lines than that flicker. It holds the last seconds of a live car, or
- * the whole of a past drive. Written by one thread, read by the drawing.
+ * the whole of a past drive. Every type is remembered; [ids] says which are shown. Written by one
+ * thread, read by the drawing.
  */
-class RecorderStrip internal constructor(val ids: List<Int>, capacity: Int = KEPT) {
+class RecorderStrip internal constructor(private val capacity: Int = KEPT) {
     class Ticks(capacity: Int = KEPT) {
         val tMs = LongArray(capacity)
         val height = FloatArray(capacity)
@@ -26,12 +27,15 @@ class RecorderStrip internal constructor(val ids: List<Int>, capacity: Int = KEP
         var every = 0.0
     }
 
-    private val rows = Array(ids.size) { Row(capacity) }
-    private val rowOf = IntArray(0x800) { id -> ids.indexOf(id) }
+    private val rows = arrayOfNulls<Row>(0x800)
+
+    /** The types on the paper, from the top down. */
+    @Volatile var ids: List<Int> = emptyList()
+        internal set
 
     @Synchronized internal fun onFrame(id: Int, changedBits: Int, tMs: Long) {
-        if (id !in rowOf.indices) return
-        val row = rows.getOrNull(rowOf[id]) ?: return
+        if (id !in rows.indices) return
+        val row = rows[id] ?: Row(capacity).also { rows[id] = it }
         val ticks = row.ticks
         row.messages++
         if (ticks.size > 0 && (row.messages < MESSAGES_PER_TICK || tMs - row.at < CLOSEST_MS - SLACK_MS)) {
@@ -60,20 +64,24 @@ class RecorderStrip internal constructor(val ids: List<Int>, capacity: Int = KEP
     }
 
     /** Whether the car had sent this type at all by then. */
-    @Synchronized fun heard(row: Int, atMs: Long = Long.MAX_VALUE) = rows[row].ticks.upTo(atMs) > 0
+    @Synchronized fun heard(id: Int, atMs: Long = Long.MAX_VALUE) = (rows[id]?.ticks?.upTo(atMs) ?: 0) > 0
 
     /** Sent so seldom, at that moment, that its ticks need to be heavier to be seen. */
-    @Synchronized fun rare(row: Int, atMs: Long = Long.MAX_VALUE): Boolean {
-        val ticks = rows[row].ticks
+    @Synchronized fun rare(id: Int, atMs: Long = Long.MAX_VALUE): Boolean {
+        val ticks = rows[id]?.ticks ?: return false
         val newest = ticks.upTo(atMs) - 1
         return newest > 0 && ticks.time(newest) - ticks.time(newest - 1) >= RARE_MS
     }
 
-    @Synchronized internal fun clear() = rows.forEach { it.ticks.clear(); it.messages = 0; it.every = 0.0 }
+    @Synchronized internal fun clear() {
+        rows.fill(null)
+        ids = emptyList()
+    }
 
     /** Copies the ticks between two moments, oldest first. */
-    @Synchronized fun read(row: Int, fromMs: Long, into: Ticks, untilMs: Long = Long.MAX_VALUE) {
-        val ticks = rows[row].ticks
+    @Synchronized fun read(id: Int, fromMs: Long, into: Ticks, untilMs: Long = Long.MAX_VALUE) {
+        into.count = 0
+        val ticks = rows[id]?.ticks ?: return
         val end = ticks.upTo(untilMs)
         val first = maxOf(ticks.before(fromMs), end - into.tMs.size)
         into.count = maxOf(end - first, 0)
@@ -95,6 +103,6 @@ class RecorderStrip internal constructor(val ids: List<Int>, capacity: Int = KEP
         const val KEPT = 256
 
         /** One that forgets nothing for [lengthMs]. */
-        internal fun whole(ids: List<Int>, lengthMs: Long) = RecorderStrip(ids, (lengthMs / CLOSEST_MS).toInt() + 2)
+        internal fun whole(lengthMs: Long) = RecorderStrip((lengthMs / CLOSEST_MS).toInt() + 2)
     }
 }

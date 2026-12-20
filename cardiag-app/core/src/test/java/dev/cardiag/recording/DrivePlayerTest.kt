@@ -56,10 +56,10 @@ class DrivePlayerTest {
     @Test fun anyMomentLooksAsItDidLive() {
         val p = play().read()
         val clock = FakeClock(0)
-        val strip = RecorderStrip(verna.ids); val history = LineHistory()
+        val strip = RecorderStrip(); val history = LineHistory()
         val live = LiveStats(verna, strip, history, clock)
         val parser = SlcanParser(live)
-        var due = 1_000L
+        var due = 2_500L // a live car takes a second to be recognised, a past one is known from the start
         val a = LineHistory.Window(); val b = LineHistory.Window()
         val x = RecorderStrip.Ticks(); val y = RecorderStrip.Ticks()
         for (l in pull) {
@@ -72,7 +72,7 @@ class DrivePlayerTest {
                 history.read(due - 1_000, a); p.history.read(due - 1_000, b, untilMs = due)
                 assertEquals(a.tMs.take(a.count), b.tMs.take(b.count)); assertEquals(a.rpm.take(a.count), b.rpm.take(b.count))
                 assertEquals(a.load.take(a.count), b.load.take(b.count))
-                for (row in verna.ids.indices) {
+                for (row in verna.ids) {
                     strip.read(row, due - 1_000, x, untilMs = due); p.strip.read(row, due - 1_000, y, untilMs = due)
                     assertEquals(x.tMs.take(x.count), y.tMs.take(y.count))
                     assertEquals("row $row at $due", strip.rare(row, due), p.strip.rare(row, due))

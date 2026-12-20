@@ -16,7 +16,7 @@ class DriveExportTest {
 
     private fun unzip(id: String): Map<String, String> {
         val out = ByteArrayOutputStream()
-        store.export(id, onlyIds = setOf(0x2C0), extra = mapOf("signals.json" to "{}"), to = out)
+        store.export(id, wanted = { it == 0x2C0 }, extra = mapOf("signals.json" to "{}"), to = out)
         val zip = ZipInputStream(ByteArrayInputStream(out.toByteArray()))
         return generateSequence { zip.nextEntry }.associate { it.name to zip.readBytes().decodeToString() }
     }

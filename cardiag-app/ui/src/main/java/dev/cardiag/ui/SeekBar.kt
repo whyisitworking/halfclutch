@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
@@ -57,7 +56,7 @@ internal fun SeekBar(replay: Replay, shape: DriveShape?, inks: Inks, modifier: M
             setProgress { replay.show((it * player.lengthMs).toLong()); player.letGo(); true }
         },
     ) {
-        Spacer(Modifier.fillMaxWidth().height(46.dp).driveLine(shape, inks) { played }.drawBehind {
+        Spacer(Modifier.fillMaxWidth().weight(1f).driveLine(shape, inks) { played }.drawBehind {
             val tick = Size(2.4.dp.toPx(), 9.dp.toPx())
             for (mark in marks) drawRect(inks.ink, Offset(size.width * mark.tMs / player.lengthMs - tick.width / 2, 0f), tick)
             val x = size.width * played

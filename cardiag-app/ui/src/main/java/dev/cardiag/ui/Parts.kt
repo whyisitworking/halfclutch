@@ -20,6 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -48,7 +49,8 @@ internal object Type {
 
 /** Text whose colour is read while drawing, so that a change of colour rebuilds nothing. */
 @Composable
-internal fun Words(text: String, style: TextStyle, modifier: Modifier = Modifier, color: ColorProducer) = BasicText(text, modifier, style, color = color)
+internal fun Words(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, color: ColorProducer) =
+    BasicText(text, modifier, style, overflow = TextOverflow.Ellipsis, maxLines = maxLines, color = color)
 
 /** Something to press, and perhaps to hold. It fades a little under the finger, as on the reference page. */
 @Composable

@@ -603,8 +603,22 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Chosen by the user from drawings** ([replay-2026-12-20.png](design/approved/replay-2026-12-20.png), version A): the seek bar is the drive's own line, with the played part in colour and a tick for each marked moment; the tabs are Engine and Recorder only; a drive starts playing as soon as it is opened; plugging in the adapter does not leave the replay.
 
-**As Claude's calls:** the top shows the day and time of the drive. The second line under the sentence stays for what it was also used for, saying what to do ("Then switch on the ignition."). The phone also stays awake while a drive plays, but not for the sample or a paused drive. Playing pauses when the app is left. A live car goes on being recorded while a past drive is watched.
+**As Claude's calls:** the top shows the day and time of the drive. The second line under the sentence stays for what it was also used for, saying what to do ("Then switch on the ignition."). The phone also stays awake while a drive plays, but not for the sample or a paused drive. Playing pauses when the app is left. A live car goes on being recorded while a past drive is watched, and the top of the replay then says "Recording" with its time in red (the user's choice, 2026-12-20).
 
 **How:** the live car and a past drive are two sources of the same interface (`Instruments`), drawn by the same `CarScreen`. `DrivePlayer` reads the whole drive once, through the same code as live messages, and keeps only what the drawing needs.
 
 **Status:** see TIMELINE, 2026-12-20.
+
+## D40. The app works with any car, and reads only the one it recognises (2026-12-20)
+
+**Decision (the user's):** the car's name is no longer fixed in the app, because the user wants to try it in a friend's Honda City.
+
+**As Claude's calls:**
+- The app recognises the Verna by its messages: all 17 broadcast types of `verna.json` and no other. All 13 recordings so far that hold any messages (9 from the phone, 4 from the Mac) show exactly these within a second. Only then does the car's name stand at the top and are values read out of the bytes.
+- Any other car is called "Connected". The engine stands still; the numbers show messages, types and errors; the sentence says "This car is new to Cardiag. Its messages can be recorded, but not read yet." Nothing is guessed from the Verna's meanings.
+- After two seconds of silence the car is checked again, because the adapter can be moved to another car while the phone stays plugged in.
+- The recorder page shows the 17 most frequent types of a car it does not know.
+- A share of an unknown car holds everything it broadcast (ids below 0x700, and 29-bit ids other than 18DAxxxx and 18DBxxxx), and no `signals.json`. **Some makes broadcast the car's identity number (VIN) in ordinary messages, so such a share may contain it.** This widens the rule of D37, which holds for the Verna as before.
+- Known limit: the adapter listens only at 500 kbit/s.
+
+**Spacing, after a review the user asked for:** 8 dp more between the top bar and what is below it, and one left and right edge of 22 dp for words, charts and buttons. The room comes from smaller gaps lower down, so the engine keeps its size.

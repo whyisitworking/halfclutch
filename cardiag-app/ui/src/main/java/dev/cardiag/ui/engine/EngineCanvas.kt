@@ -26,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.cardiag.ui.R
 import dev.cardiag.live.Instruments
 import dev.cardiag.live.LiveSnapshot
+import dev.cardiag.ui.MARGIN
 import dev.cardiag.ui.PaperRange
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -187,7 +188,7 @@ private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EngineP
         canvas.save()
         canvas.translate(shift, 0f)
         canvas.scale(scale, scale)
-        painter.prepare(scale)
+        painter.prepare(scale, marginAt = (MARGIN.toPx() - shift) / scale)
         painter.dress(state.alive, state.hot)
         draw(canvas, -shift / scale)
         canvas.restore()

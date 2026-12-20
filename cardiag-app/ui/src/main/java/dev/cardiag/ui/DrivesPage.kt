@@ -32,7 +32,7 @@ import java.time.LocalDate
 @Composable
 internal fun DrivesPage(drives: List<PastDrive>, sharing: Sharing, inks: Inks, onOpen: (DriveInfo) -> Unit, onShare: (DriveInfo) -> Unit) {
     val today = remember(drives) { LocalDate.now() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {
         item(contentType = "line") { Line(inks.range.awake.ink) }
         if (drives.isEmpty()) item {
             Words("Your drives will draw themselves here.", Type.row, Modifier.padding(top = 14.dp)) { inks.ink }
@@ -54,7 +54,7 @@ private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks:
                 when (info.id) { sharing.packing -> "Packing…"; sharing.failed -> "No room to pack it"; else -> lengthText(info.lengthMs) },
                 Type.row,
             ) { inks.ink }
-            Box(Modifier.offset(x = 12.dp).size(48.dp).pressable(free) { onShare(info) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.offset(x = 15.dp).size(48.dp).pressable(free) { onShare(info) }, contentAlignment = Alignment.Center) {
                 Image(painterResource(R.drawable.ic_share), "Share the drive of $title", colorFilter = ColorFilter.tint(if (free) inks.ink else inks.soft))
             }
         }

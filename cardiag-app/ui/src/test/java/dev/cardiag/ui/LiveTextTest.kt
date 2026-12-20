@@ -33,7 +33,7 @@ class LiveTextTest {
     }
 
     private fun car(rpm: Float = 1_452f, speed: Float = 38f, effort: Float = .12f, errors: Int = 0) = LiveSnapshot(
-        1073, 17, errors, rpm, speed, effort, 88.5f,
+        true, 1073, 17, errors, rpm, speed, effort, 88.5f,
     )
     private val connected = RecorderState(link = Link.LISTENING)
     private val recording = connected.copy(recording = true, sinceMs = 10_000)
@@ -63,8 +63,8 @@ class LiveTextTest {
     )
 
     @Test fun aCarWhoseBytesAreUnknownShowsItsMessages() = assertEquals(
-        listOf("1,073" to "messages a second", "17" to "types", "0" to "errors"),
-        text(connected, LiveSnapshot(1073, 17, 0, null, null, null, null)).readout.numbers,
+        listOf("1,073" to "messages/s", "17" to "types", "0" to "errors"),
+        text(connected, LiveSnapshot(false, 1073, 17, 0, null, null, null, null)).readout.numbers,
     )
 
     @Test fun whileRecording() = text(recording).let {
@@ -137,9 +137,29 @@ class LiveTextTest {
         val heat = EngineMotion.heat(.12f)
         val past = replayReadout(car(), heat, waiting = false, Locale.US)
         assertEquals(text(connected).readout, past)
-        val nothing = LiveSnapshot(0, 17, 0, null, null, null, null)
+        val nothing = LiveSnapshot(true, 0, 17, 0, null, null, null, null)
         assertEquals("One moment.", replayReadout(nothing, 0f, waiting = true).sentence)
         assertEquals("Nothing was recorded here.", replayReadout(nothing, 0f, waiting = false).sentence)
+    }
+
+    /** Another car is named "Connected" and not read, live or later (the user, 2026-12-20). */
+    @Test fun anotherCarIsNeverCalledByTheKnownOnesName() {
+        val stranger = LiveSnapshot(false, 1073, 40, 0, null, null, null, null)
+        assertEquals("Connected", text(connected, stranger).title)
+        assertEquals("This car is new to Cardiag.", text(connected, stranger).readout.sentence)
+        assertEquals(text(connected, stranger).readout, replayReadout(stranger, 0f, waiting = false, Locale.US))
+        val unclear = stranger.copy(known = null)
+        assertEquals("Connected", text(connected, unclear).title)
+        assertEquals("no numbers that vanish a second later", "–", text(connected, unclear).readout.numbers[0].first)
+        assertEquals("Hearing your car.", text(connected, unclear).readout.sentence)
+    }
+
+    /** Watching an old drive must not make anyone forget the one being recorded (the user, 2026-12-20). */
+    @Test fun aPastDriveSaysWhatIsBeingRecorded() {
+        assertEquals("Recording 00:42", recordingElsewhere(recording, 52_000))
+        assertEquals("Recording paused", recordingElsewhere(recording.copy(link = Link.NONE, paused = true), 52_000))
+        assertEquals("", recordingElsewhere(connected, 52_000))
+        assertEquals("a saved drive is no news here", "", recordingElsewhere(connected.copy(savedMs = 42_000), 52_000))
     }
 
     /** With the adapter the phone never dims, recording or not (the user, 2026-12-20). */

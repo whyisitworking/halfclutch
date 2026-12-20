@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.recording.share
 import dev.cardiag.ui.Sharing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +54,7 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         val started = Instant.ofEpochMilli(drive.startedAtMs).atZone(ZoneId.systemDefault())
         val file = File(folder, "Cardiag ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
         try {
-            file.outputStream().use { store.export(drive.id, profile.ids.toSet(), mapOf("signals.json" to profile.text), it) }
+            file.outputStream().use { store.share(drive.id, profile, it) }
         } catch (e: IOException) {
             file.delete()
             throw e

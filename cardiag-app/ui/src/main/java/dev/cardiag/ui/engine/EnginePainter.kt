@@ -94,6 +94,8 @@ internal class EnginePainter(
     private var wallHatching: Bitmap? = null
     /** Pixels per drawing unit, from [prepare]. */
     private var scale = 1f
+    /** Where the words and the charts start: in line with everything else on the screen. */
+    private var margin = 0f
     private var wallsScale = 0f
     private val wallsAt = RectF(0f, WALLS_TOP, WIDTH, WALLS_BOTTOM)
     private val window = LineHistory.Window()
@@ -164,7 +166,8 @@ internal class EnginePainter(
     }
 
     /** Call before drawing, with the pixels per drawing unit. */
-    fun prepare(pixelsPerUnit: Float) {
+    fun prepare(pixelsPerUnit: Float, marginAt: Float) {
+        margin = marginAt
         scale = pixelsPerUnit
     }
 
@@ -242,8 +245,8 @@ internal class EnginePainter(
         }
         canvas.restore()
         if (!connected) return
-        canvas.drawText("Exhaust out", 18f, 15f, label)
-        canvas.drawText("Air in", 18f, INTAKE_Y - 14, label)
+        canvas.drawText("Exhaust out", margin, 15f, label)
+        canvas.drawText("Air in", margin, INTAKE_Y - 14, label)
     }
 
     private fun moment(canvas: Canvas, on: Boolean, crank: Double, dots: GasDots, effort: Float, hot: Float, egr: Float?) {
@@ -376,12 +379,12 @@ internal class EnginePainter(
 
     /** Engine speed under the engine: height is speed, redness and thickness are effort. */
     fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean) {
-        canvas.line(18f, 495f, 370f, 495f, 1f, rule)
+        canvas.line(margin, 495f, 370f, 495f, 1f, rule)
         // what was is gone with the connection; the line starts anew with the next one
-        val y = if (connected) trace(canvas, history, nowMs, 18f, 382f, 495f, wash = true) else 495f
-        if (connected) flags(canvas, flags, nowMs, 18f, 376f, 474f)
+        val y = if (connected) trace(canvas, history, nowMs, margin, 382f, 495f, wash = true) else 495f
+        if (connected) flags(canvas, flags, nowMs, margin, 376f, 474f)
         nib(canvas, y, 376f)
-        canvas.drawText("Engine speed", 18f, 364f, lineLabel)
+        canvas.drawText("Engine speed", margin, 364f, lineLabel)
         val effort = s.effort ?: return
         val percent = (effort * 100).roundToInt()
         if (percent != effortPercent) { effortPercent = percent; effortText = "Effort $percent %" }
@@ -391,7 +394,7 @@ internal class EnginePainter(
 
     /** The recorder page: the engine line above one row for each message type. */
     fun recorder(canvas: Canvas, strip: RecorderStrip, history: LineHistory, nowMs: Long, flags: List<Flag>, connected: Boolean) {
-        val x0 = 56f
+        val x0 = margin + 38
         var t = nowMs - nowMs % 1000
         while (t > 0) {
             val x = x(t, nowMs)
@@ -399,19 +402,20 @@ internal class EnginePainter(
             canvas.line(x, 4f, x, 500f, .8f, rule)
             t -= 1000
         }
-        val rowHeight = (500f - ROWS_TOP - 5) / strip.ids.size
+        val ids = strip.ids // once, because it may change meanwhile
+        val rowHeight = (500f - ROWS_TOP - 5) / ROWS
         val from = nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong()
-        val room = strip.ids.size * RecorderStrip.KEPT * 4
+        val room = maxOf(ids.size, ROWS) * RecorderStrip.KEPT * 4
         if (thin.size < room) { thin = FloatArray(room); thick = FloatArray(room) }
         var nThin = 0
         var nThick = 0
-        for (row in strip.ids.indices) {
+        for ((row, id) in ids.withIndex()) {
             val y = ROWS_TOP + (row + 1) * rowHeight - 1
             canvas.line(x0, y, PEN_X, y, .7f, rule)
-            strip.read(row, from, ticks, untilMs = nowMs)
-            idText.alpha = if (strip.heard(row, nowMs)) 255 else 90
-            canvas.drawText(names(strip)[row], 18f, y, idText)
-            val rare = strip.rare(row, nowMs)
+            strip.read(id, from, ticks, untilMs = nowMs)
+            idText.alpha = if (strip.heard(id, nowMs)) 255 else 90
+            canvas.drawText(names(ids)[row], margin, y, idText)
+            val rare = strip.rare(id, nowMs)
             for (i in 0 until ticks.count) {
                 val x = x(ticks.tMs[i], nowMs)
                 val top = y - ticks.height[i] * (rowHeight - 4)
@@ -433,8 +437,8 @@ internal class EnginePainter(
 
     private var namesFor: List<Int>? = null
     private var idNames: List<String> = emptyList()
-    private fun names(strip: RecorderStrip): List<String> {
-        if (namesFor !== strip.ids) { namesFor = strip.ids; idNames = strip.ids.map { "%03X".format(it) } }
+    private fun names(ids: List<Int>): List<String> {
+        if (namesFor !== ids) { namesFor = ids; idNames = ids.map { "%03X".format(it) } }
         return idNames
     }
 
@@ -548,6 +552,8 @@ internal class EnginePainter(
         private const val EGR_Y = 54f
         private const val GAS = 22
         private const val ROWS_TOP = 96f
+        /** Room for this many types, as in the approved picture. */
+        private const val ROWS = 17
         private const val LEVELS = 32
         private const val LEAD_IN_MS = 650
         private const val WHITE = -1

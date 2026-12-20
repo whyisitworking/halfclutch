@@ -1,5 +1,7 @@
 package dev.cardiag.live
 
+import kotlin.math.abs
+
 /**
  * Values with their times, oldest first. It grows until it holds [most] entries; after that each new
  * one takes the place of the oldest. Times never go backwards. Not thread-safe.
@@ -41,6 +43,13 @@ internal class TimedRing(private val most: Int, columns: Int) {
 
     /** How many entries are as old as [tMs] or older. */
     fun upTo(tMs: Long) = if (tMs == Long.MAX_VALUE) size else before(tMs + 1)
+
+    /** The value at [tMs], at most [staleMs] old. Just before the very first one, that one is the best there is. */
+    fun around(tMs: Long, staleMs: Long): Float? {
+        if (size == 0) return null
+        val entry = maxOf(upTo(tMs) - 1, 0)
+        return if (abs(tMs - time(entry)) > staleMs) null else value(0, entry)
+    }
 
     private fun slot(entry: Int) = ((written - size + entry) % times.size).toInt()
 }

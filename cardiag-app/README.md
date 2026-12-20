@@ -52,7 +52,7 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 
 One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` (more after a pause), `marks.jsonl`, `motion.csv`, `words-<time of the mark>.wav` for each time the driver spoke, and `shape.bin`, which can always be made again. The raw log is in `tools/canlog.py`'s format. Everything reaches storage every five seconds. After a crash the app reads a log up to its last flush and closes the drive properly on the next start.
 
-**Sharing** packs a drive into one zip: every message the car broadcasts by itself, the notes, the motion readings, and `signals.json`, which says what the bytes mean and how sure that is. The sound of the driver's words is left out.
+**Sharing** packs a drive into one zip: every message the car broadcasts by itself, the notes, the motion readings, and for the car it knows, `signals.json`, which says what the bytes mean and how sure that is. The sound of the driver's words is left out.
 
 ## Build and test
 
@@ -64,7 +64,7 @@ One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` 
 ./gradlew :app:assembleDebug
 ```
 
-The debug and benchmark builds contain a stage that opens the app on a pretend adapter playing a real drive; `--ef speed 2` plays it twice as fast:
+The debug and benchmark builds contain a stage that opens the app on a pretend adapter playing a real drive; `--ef speed 2` plays it twice as fast, and `--ez stranger true` pretends to be another car:
 
 ```bash
 adb shell am start -n dev.cardiag/dev.cardiag.stage.StageActivity --ef speed 2
@@ -74,11 +74,12 @@ Use the `benchmark` build for timing; a debug build is several times slower.
 
 ## Another car
 
-Add a second profile beside `verna.json` and choose between them in `CardiagApp`. A test fails if anything else in the code mentions the car or one of its message ids.
+`CarCheck` recognises the car in `verna.json` by its message types; any other car is recorded and shown, but nothing is read out of its bytes (D40). To read a second car, add a profile beside `verna.json` and let `CarCheck` choose between them. A test fails if anything else in the code mentions the car or one of its message ids.
 
 ## Known limits
 
 - Only engine speed is confirmed. Speed, effort, pedal, temperature and voltage are likely; `verna.json` says why.
-- The car's name comes from the profile. The app cannot read it from the car while it only listens.
+- The car's name comes from the profile, once the car is recognised.
+- The adapter listens only at 500 kbit/s. Some cars send little or nothing at the OBD port unless asked.
 - Timed on one phone (CPH2649, OnePlus) on 2026-12-20. The app can draw 120 frames a second there, but the phone only allows that for about 2.5 seconds after a touch. Then its own idle rule (`OTI: handleIdle` in the system log) holds the app to 60, although the app still asks for 120. The panel itself often stays at 120, so Android's "Show refresh rate" overlay reads 120 while the app draws 60; count the app's frames (`dumpsys gfxinfo`) instead. In 12 alternating 8-second runs, both pages drew about 60 a second untouched and 120 a second touched, with no late frame. Charging makes no difference. When timing, keep touches the same between runs: a run that mixes the two gives a number in between. No run was longer than about 45 seconds.
 - With a font size above 125 %, the words inside the drawing stop growing.

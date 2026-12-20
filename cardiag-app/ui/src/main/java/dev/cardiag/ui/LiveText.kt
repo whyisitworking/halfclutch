@@ -57,7 +57,7 @@ internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: 
         else -> MainAction.SAMPLE
     }
     return LiveText(
-        title = title(car, state, awake),
+        title = title(car.takeIf { s.known == true }, state, awake),
         recording = recording(state, nowMs),
         mark = when { state.recording && !state.paused -> StatusMark.RED; awake -> StatusMark.FULL; else -> StatusMark.EMPTY },
         sample = state.demo,
@@ -78,8 +78,18 @@ internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: 
 internal fun replayReadout(s: LiveSnapshot, heat: Float, waiting: Boolean, locale: Locale = Locale.getDefault()) = Readout(
     awake = true,
     numbers = numbers(true, s, NumberFormat.getIntegerInstance(locale)),
-    sentence = doing(s, heat) ?: if (waiting) "One moment." else "Nothing was recorded here.",
+    sentence = doing(s, heat) ?: when { s.unreadable -> NEW_CAR; waiting -> "One moment."; else -> "Nothing was recorded here." },
+    detail = if (s.unreadable) NOT_READ else "",
 )
+
+private const val NEW_CAR = "This car is new to Cardiag."
+private const val NOT_READ = "Its messages can be recorded, but not read yet."
+
+/** Messages come, but from a car that is not the one the app can read. */
+private val LiveSnapshot.unreadable get() = known == false && framesPerSecond > 0
+
+/** What a past drive says about the one being recorded meanwhile, which goes on unseen. */
+internal fun recordingElsewhere(state: RecorderState, nowMs: Long) = if (state.paused) PAUSED else if (state.recording) recording(state, nowMs) else ""
 
 /** What has been kept of this drive's moments, and whether the driver is being listened to. */
 internal data class Kept(val marks: Int, val words: Int, val wordsLost: Int, val hearing: Hearing)
@@ -106,17 +116,19 @@ private fun recording(state: RecorderState, nowMs: Long): String {
     }
 }
 
-private fun title(car: String, state: RecorderState, awake: Boolean) = when {
-    state.paused -> "Recording paused"
+private const val PAUSED = "Recording paused"
+
+private fun title(car: String?, state: RecorderState, awake: Boolean) = when {
+    state.paused -> PAUSED
     state.demo -> "Sample drive"
-    awake -> car
+    awake -> car ?: "Connected"
     state.link == Link.CONNECTING -> "Connecting"
     else -> "Not connected"
 }
 
 private fun numbers(awake: Boolean, s: LiveSnapshot, number: NumberFormat): List<Pair<String, String>> = when {
-    awake && s.engine == null && s.speed == null && s.coolant == null && s.framesPerSecond > 0 -> listOf(
-        number.format(s.framesPerSecond) to "messages a second",
+    awake && s.unreadable -> listOf(
+        number.format(s.framesPerSecond) to "messages/s",
         "${s.types}" to "types",
         number.format(s.errors) to if (s.errors == 1) "error" else "errors",
     )
@@ -139,7 +151,7 @@ private fun words(state: RecorderState, s: LiveSnapshot, heat: Float): Pair<Stri
             Link.NOT_OUR_BOARD -> "This isn’t a Cardiag adapter." to "The app has left it alone."
             Link.TOO_OLD -> "This adapter needs newer software." to "Update it, then plug it in again."
             Link.SILENT -> "The car has gone quiet." to "This is normal when the ignition is off."
-            Link.LISTENING -> (doing(s, heat) ?: "Hearing your car.") to ""
+            Link.LISTENING -> if (s.unreadable) NEW_CAR to NOT_READ else (doing(s, heat) ?: "Hearing your car.") to ""
         }
     }
 

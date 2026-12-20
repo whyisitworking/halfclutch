@@ -19,6 +19,7 @@ class DriveShapes(private val store: DriveStore, private val profile: CarProfile
     /** Each point is the value at its moment; one that was not heard repeats the one before. */
     private fun workOut(drive: DriveInfo): DriveShape {
         val shape = DriveShape(FloatArray(POINTS), FloatArray(POINTS))
+        if (store.check(drive.id, profile, whole = true).known != true) return shape // another car: its engine speed cannot be read
         var tMs = 0L
         var filled = 0
         var rpm = 0f
@@ -65,6 +66,6 @@ class DriveShapes(private val store: DriveStore, private val profile: CarProfile
         private const val FILE = "shape.bin"
 
         /** Raise it when the lines are worked out differently, so that old ones are made again. */
-        private const val VERSION = 3
+        private const val VERSION = 4
     }
 }

@@ -2,7 +2,10 @@ package dev.cardiag.recording
 
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.SlcanParser
+import dev.cardiag.car.CarCheck
+import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
+import java.io.OutputStream
 
 /**
  * Reads a past drive's messages to [listener], telling [at] the time of each first. With [onlyIds]
@@ -22,3 +25,31 @@ internal fun DriveStore.replay(id: String, listener: BoardListener, onlyIds: Set
         }
     }
 }
+
+/**
+ * Whether a past drive was in the car of [profile]. The first seconds tell, which is quick; the
+ * [whole] drive tells for certain, even if the adapter was moved to another car on the way.
+ */
+internal fun DriveStore.check(id: String, profile: CarProfile, whole: Boolean = false): CarCheck {
+    val check = CarCheck(profile)
+    var first = -1L
+    var now = 0L
+    val listener = object : BoardListener {
+        override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = check.hear(id, now)
+        override fun onReply(text: String) = Unit
+        override fun onRefused() = Unit
+        override fun onDamaged() = Unit
+    }
+    replay(id, listener, wanted = { whole || now - first < CHECK_MS || check.known == null }) { now = it; if (first < 0) first = it }
+    return check
+}
+
+/**
+ * Writes a drive as one zip for someone else: what the car broadcast by itself, the notes, and, if
+ * it is the car of [profile], what its bytes mean. Slow for a long drive.
+ */
+fun DriveStore.share(id: String, profile: CarProfile, to: OutputStream) =
+    if (check(id, profile, whole = true).known == true) export(id, { it in profile.ids }, mapOf("signals.json" to profile.text), to)
+    else export(id, CarCheck::isBroadcast, emptyMap(), to)
+
+private const val CHECK_MS = 10_000L

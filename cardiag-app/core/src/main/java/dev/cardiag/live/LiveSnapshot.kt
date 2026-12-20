@@ -8,6 +8,8 @@ internal fun effort(torquePercent: Float, rpm: Float) = if (rpm < RUNNING_RPM) 0
 
 /** Everything the screen shows at one moment. Null means "not known", never zero. */
 data class LiveSnapshot(
+    /** Whether this is a car whose messages can be read. Null until it is clear. */
+    val known: Boolean?,
     val framesPerSecond: Int,
     val types: Int,
     val errors: Int,
@@ -23,6 +25,6 @@ data class LiveSnapshot(
     val egr: Float? = null,
 ) {
     companion object {
-        val Empty = LiveSnapshot(0, 0, 0, null, null, null, null)
+        val Empty = LiveSnapshot(null, 0, 0, 0, null, null, null, null)
     }
 }

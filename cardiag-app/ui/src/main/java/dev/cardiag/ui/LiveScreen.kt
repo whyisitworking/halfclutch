@@ -98,7 +98,7 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
     val mark by text.part { it.mark }
     val awake by text.part { it.readout.awake }
     val canEnd by text.part { it.sample && it.action != MainAction.MARK }
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 22.dp, end = 22.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().topBar(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.size(10.dp).drawBehind {
             val color = if (mark == StatusMark.RED) inks.red else inks.ink
             val line = 1.5.dp.toPx()
@@ -127,7 +127,7 @@ private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: Scre
     val heldMs = LocalViewConfiguration.current.longPressTimeoutMillis
     val hold = if (marking) ({ actions.markAndListen(heldMs) }) else null
 
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp).height(IntrinsicSize.Min)) {
+    Row(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 16.dp).height(IntrinsicSize.Min)) {
         Row(
             Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).pressable(
                 enabled = action != MainAction.WAIT,
@@ -148,7 +148,7 @@ private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: Scre
         }
         AnimatedVisibility(marking, enter = expandHorizontally(settle()), exit = shrinkHorizontally(settle())) {
             Spacer(
-                Modifier.padding(start = 10.dp).width(72.dp).fillMaxHeight().heightIn(min = 72.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" }.drawBehind {
+                Modifier.padding(start = 12.dp).width(72.dp).fillMaxHeight().heightIn(min = 72.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" }.drawBehind {
                     val line = 2.dp.toPx()
                     val square = 22.dp.toPx()
                     drawRoundRect(inks.ink, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(4.dp.toPx()), Stroke(line))

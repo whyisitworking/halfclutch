@@ -93,7 +93,7 @@ private fun Pages(pager: PagerState, car: Instruments, engine: EngineState, rang
 private fun Tabs(pager: PagerState, names: List<String>, inks: Inks) {
     val scope = rememberCoroutineScope()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 22.dp).selectableGroup().drawBehind {
+        Modifier.fillMaxWidth().padding(horizontal = MARGIN).selectableGroup().drawBehind {
             drawRect(inks.ink, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
             // read while drawing, so the bar follows the finger and rebuilds nothing
             val at = pager.currentPage + pager.currentPageOffsetFraction
@@ -115,7 +115,7 @@ private fun Tabs(pager: PagerState, names: List<String>, inks: Inks) {
 @Composable
 private fun Numbers(readout: State<Readout>, inks: Inks) {
     val numbers by readout.part { it.numbers }
-    Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 14.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 12.dp)) {
         numbers.forEachIndexed { i, (number, unit) ->
             Column(
                 Modifier.weight(1f).semantics(mergeDescendants = true) {},
@@ -134,8 +134,14 @@ private fun Message(readout: State<Readout>, inks: Inks) {
     val sentence by readout.part { it.sentence }
     val detail by readout.part { it.detail }
     val awake by readout.part { it.awake }
-    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 14.dp).heightIn(min = 46.dp), Arrangement.Center) {
+    Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 10.dp, bottom = 12.dp).heightIn(min = 46.dp), Arrangement.Center) {
         Words(sentence, Type.strong) { if (awake) inks.ink else inks.soft }
         if (detail.isNotEmpty()) Words(detail, Type.body) { inks.soft }
     }
 }
+
+/** Where everything on the screen starts and ends. */
+internal val MARGIN = 22.dp
+
+/** The bar at the top of every screen: always as high, so that what is below it stands in the same place. */
+internal fun Modifier.topBar() = heightIn(min = 60.dp).padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 8.dp)

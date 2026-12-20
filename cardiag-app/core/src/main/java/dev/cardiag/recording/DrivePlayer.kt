@@ -1,5 +1,6 @@
 package dev.cardiag.recording
 
+import dev.cardiag.car.CarCheck
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
@@ -25,15 +26,15 @@ import kotlin.concurrent.thread
  * draws says how time passes, by [advance]. All but the reading belongs to the main thread.
  */
 class DrivePlayer internal constructor(
-    val drive: DriveInfo, private val store: DriveStore, profile: CarProfile, inBackground: (read: () -> Unit) -> Unit,
+    val drive: DriveInfo, private val store: DriveStore, private val profile: CarProfile, inBackground: (read: () -> Unit) -> Unit,
 ) : Instruments, Closeable {
     constructor(drive: DriveInfo, store: DriveStore, profile: CarProfile) : this(drive, store, profile, { read -> thread(name = "drive reader") { read() } })
 
     val lengthMs = drive.lengthMs.coerceAtLeast(1)
     override val redLineRpm = profile.redLineRpm
-    override val strip = RecorderStrip.whole(profile.ids, lengthMs)
+    override val strip = RecorderStrip.whole(lengthMs)
     override val history = LineHistory.whole(lengthMs)
-    private val stats = LiveStats(profile, strip, history, now = { readTo }, keepMs = lengthMs)
+    @Volatile private var stats = stats(CarCheck(profile))
     private val warmth = WarmthFlag()
 
     private val mutablePlaying = MutableStateFlow(true)
@@ -58,17 +59,21 @@ class DrivePlayer internal constructor(
 
     init { inBackground(::read) }
 
+    private fun stats(check: CarCheck) = LiveStats(profile, strip, history, now = { readTo }, keepMs = lengthMs, check = check)
+
     private fun read() {
         try {
             mutableMarks.value = store.marks(drive.id).filter { it.by == "you" }.map { markedByYou(it.tMs) }
         } catch (_: IOException) {
             // the drive can be played without them
         }
+        // known from the first message on, where a live car takes a second
+        val stats = stats(store.check(drive.id, profile)).also { stats = it }
         store.replay(drive.id, stats, wanted = { !closed }) { readTo = it }
         readTo = Long.MAX_VALUE
     }
 
-    override fun snapshot(): LiveSnapshot = stats.snapshot(positionMs)
+    override fun snapshot(): LiveSnapshot = stats.snapshot(positionMs).let { if (drive.damagedLines == 0) it else it.copy(errors = drive.damagedLines) }
     override fun flags(): List<Flag> = warmth.beside(marks.value, stats.warmAtMs)
 
     /** It is now [clockMs], on any clock that runs evenly. Returns the moment of the drive to show. */

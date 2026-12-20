@@ -11,7 +11,7 @@ import dev.cardiag.board.TimedLine
 
 /**
  * Opens the real app on a pretend adapter, for screenshots and timing. Options:
- * `--ef speed 2` plays the messages faster; `--el from 10000 --el to 10050` repeats one moment.
+ * `--ez stranger true` pretends to be another car; `--ef speed 2` plays the messages faster; `--el from 10000 --el to 10050` repeats one moment.
  */
 class StageActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,7 +21,8 @@ class StageActivity : Activity() {
         val to = intent.getLongExtra("to", Long.MAX_VALUE)
         (application as CardiagApp).recorder.attach {
             val lines = (application as CardiagApp).sampleDrive()
-            SimBoard(lines.filter { it.tMs in from until to }.map { TimedLine(it.tMs - from, it.text) }, SystemClock::elapsedRealtime, speed)
+            val stranger = intent.getBooleanExtra("stranger", false)
+            SimBoard(lines.filter { it.tMs in from until to }.map { TimedLine(it.tMs - from, if (stranger) it.text.replace("t2C0", "t17C") else it.text) }, SystemClock::elapsedRealtime, speed)
         }
         startActivity(Intent(this, MainActivity::class.java))
         finish()

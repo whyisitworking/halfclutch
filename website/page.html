@@ -14,7 +14,7 @@ h2{font:600 24px/1.2 "Barlow Condensed","Avenir Next Condensed",sans-serif;margi
 :focus-visible{outline:3px solid #c92f16;outline-offset:2px}
 .ph{--paper:#f3efe6;--ink:#14181a;--soft:#48483f;--red:#d9381e;width:100%;max-width:390px;border-radius:38px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 20px 38px -14px rgba(20,24,22,.5);font-size:15px;font-variant-numeric:tabular-nums}
 .ph.night{--paper:#121617;--ink:#dfe2d8;--soft:#a3aba6;--red:#f0553a}
-.top{display:flex;justify-content:space-between;align-items:center;padding:22px 22px 8px;font-weight:500}
+.top{display:flex;justify-content:space-between;align-items:center;padding:22px 22px 16px;font-weight:500}
 .rec{display:flex;align-items:center;gap:8px}.rec i{width:10px;height:10px;border:1.5px solid var(--ink)}.on .rec i{background:var(--red);border-color:var(--red)}
 .pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .pages::-webkit-scrollbar{display:none}
@@ -23,18 +23,18 @@ canvas{display:block;flex:0 0 100%;width:100%;aspect-ratio:390/500;scroll-snap-a
 .tabs button{min-height:48px;border:0;background:none;color:var(--soft);font:500 16px Barlow,"Avenir Next",sans-serif;cursor:pointer}
 .tabs button[aria-selected=true]{color:var(--ink);font-weight:600}
 .tabs i{position:absolute;left:0;bottom:-1px;width:50%;height:4px;background:var(--ink)}
-.nums{display:grid;grid-template-columns:repeat(3,1fr);margin:0 22px;padding-top:14px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);margin:0 22px;padding-top:12px}
 .nums div:nth-child(2){text-align:center}.nums div:nth-child(3){text-align:right}
 .nums b{display:block;font:600 36px/1 "Barlow Condensed","Avenir Next Condensed",sans-serif}.nums span{font-size:14px;color:var(--soft)}
-.note{margin:12px 22px 14px;min-height:46px;display:flex;flex-direction:column;justify-content:center;line-height:1.5}.note b{font-weight:600;display:block}.note span{color:var(--soft)}
-.acts{display:flex;margin:0 16px 18px;height:72px}
+.note{margin:10px 22px 12px;min-height:46px;display:flex;flex-direction:column;justify-content:center;line-height:1.5}.note b{font-weight:600;display:block}.note span{color:var(--soft)}
+.acts{display:flex;margin:0 22px 16px;height:72px}
 .acts button{height:72px;border-radius:4px;font:600 20px Barlow,"Avenir Next",sans-serif;cursor:pointer;white-space:nowrap}
 .acts button:active{opacity:.8}
 .mark{flex:1;border:0;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;gap:12px}
 .mark i{width:18px;height:18px;border-radius:50%;background:var(--red)}.on .mark i{display:none}
 .stop{width:0;padding:0;margin-left:0;border:0 solid var(--ink);background:none;overflow:hidden;visibility:hidden;display:grid;place-items:center;transition:width .28s cubic-bezier(.16,1,.3,1),margin-left .28s cubic-bezier(.16,1,.3,1)}
 .stop i{width:22px;height:22px;background:var(--ink)}
-.on .stop{width:72px;margin-left:10px;border-width:2px;visibility:visible}
+.on .stop{width:72px;margin-left:12px;border-width:2px;visibility:visible}
 @media(prefers-reduced-motion:reduce){.stop{transition:none}}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:16px 12px 40px;gap:28px}.ph{margin:0 auto}}
 
@@ -120,11 +120,11 @@ function trace(s,x0,x1,yt,yb,wash){const n=Math.floor(Math.min(x1-x0,s.t*PX)/2);
 function paper(s,x0,x1,top){c.strokeStyle=P.rule;c.lineWidth=.8;for(let k=Math.floor(s.t);k>=0;k--){const x=x1-(s.t-k)*PX;if(x<x0)break;line([x,top],[x,H])}}
 function flags(s,x0,x1,top,fy){c.font='600 14px Barlow,"Avenir Next",sans-serif';c.textAlign='left';c.textBaseline='alphabetic';for(const m of [{t:WARM,n:'Fully warm',w:1},...marks]){const x=x1-(s.t-m.t)*PX,w=c.measureText(m.n).width+12;if(s.t<m.t||x<x0)continue;c.strokeStyle=P.ink;c.lineWidth=m.w?1.2:2.4;line([x,top],[x,H]);if(x-x0<w)continue;c.fillStyle=m.w?P.paper:P.ink;c.fillRect(x-w,fy,w,21);if(m.w)c.strokeRect(x-w,fy,w,21);c.fillStyle=m.w?P.ink:P.paper;c.fillText(m.n,x-w+6,fy+15.5)}}
 function nib(x1,y,top){c.strokeStyle=P.red;c.lineWidth=1.5;line([x1,top],[x1,H]);c.fillStyle=P.red;c.beginPath();c.moveTo(x1,y);c.lineTo(x1+11,y-6);c.lineTo(x1+11,y+6);c.fill()}
-function engineLine(s){const x0=18,x1=370,top=352;c.strokeStyle=P.rule;c.lineWidth=1;line([x0,H-5],[x1,H-5]);const y=trace(s,x0,x1,top+30,H-5,true);flags(s,x0,x1,top+24,H-26);nib(x1,y,top+24);
+function engineLine(s){const x0=22,x1=370,top=352;c.strokeStyle=P.rule;c.lineWidth=1;line([x0,H-5],[x1,H-5]);const y=trace(s,x0,x1,top+30,H-5,true);flags(s,x0,x1,top+24,H-26);nib(x1,y,top+24);
  c.font='500 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=P.ink;c.fillText('Engine speed',x0,top+12);if(want){c.textAlign='right';c.font='600 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=mix(P.ir,P.rr,LEVEL?s.hot:0);c.fillText(`Effort ${Math.round(s.eff*100)} %`,372,top+12);c.textAlign='left'}}
-function recorder(s){const x0=56,x1=370,r0=96,dy=(H-r0-5)/17,wake=C((s.t-.3)/2.5);paper(s,x0,x1,4);
+function recorder(s){const x0=60,x1=370,r0=96,dy=(H-r0-5)/17,wake=C((s.t-.3)/2.5);paper(s,x0,x1,4);
  c.font='500 14px "Barlow Condensed","Avenir Next Condensed",sans-serif';c.textBaseline='alphabetic';
- IDS.forEach(([id,p],i)=>{const y=r0+(i+1)*dy-1;c.globalAlpha=wake*17>i?1:.35;c.fillStyle=P.ink;c.fillText(id,18,y);c.globalAlpha=1;
+ IDS.forEach(([id,p],i)=>{const y=r0+(i+1)*dy-1;c.globalAlpha=wake*17>i?1:.35;c.fillStyle=P.ink;c.fillText(id,22,y);c.globalAlpha=1;
   c.strokeStyle=P.rule;c.lineWidth=.7;line([x0,y],[x1,y]);const born=.3+i/17*2.5;if(s.t<born)return;
   const st=p*6/1000*PX;c.strokeStyle=P.ink;c.lineWidth=p>=100?2:1;c.beginPath();
   for(let k=Math.floor(s.t*PX/st);k>=0;k--){const x=x1-(s.t*PX-k*st);if(x<x0||k*st/PX<born)break;const e=EFF(k*st/PX),a=p<=10?.28+Math.abs(Math.sin(k*.23+i*1.7))*(.12+e*.55)*(i%3?1:.4):p<=20?.5+.2*Math.sin(k*.4+i):.85;c.moveTo(x,y);c.lineTo(x,y-a*(dy-4))}c.stroke()});
@@ -137,7 +137,7 @@ const off=document.createElement('canvas');off.width=W*DPR;off.height=346*DPR;co
 function draw(){const s=sim(T);s.hot=s_hot=hotNow;P=blend(night?DULLN:DULL,night?NIGHT:DAY,S(alive));const tint=LEVEL==2?hotNow*.13:0;if(tint)P={...P,paper:mix(hex(P.paper),P.rr,tint),pr:P.pr.map((v,i)=>L(v,P.rr[i],tint))};
  const st=$('ph').style;for(const n of ['paper','ink','soft','red'])st.setProperty('--'+n,P[n]);st.setProperty('--rule',P.rule);
  const w=where();CT.forEach((x,i)=>{if(Math.abs(w-i)>=1)return;c=x;c.fillStyle=P.paper;c.fillRect(0,0,W,H);if(i)return recorder(s);
-  const sh=LEVEL==2&&want?vib:0,sx=Math.sin(T*97)*sh,sy=Math.cos(T*83)*sh,keep=crank,n=Math.min(7,Math.max(1,Math.ceil(dCrank*26)));for(let j=0;j<n;j++){crank=keep-dCrank*.85*j/n;c=oc;c.fillStyle=P.paper;c.fillRect(0,0,W,346);engine(s);x.globalAlpha=1/(j+1);x.drawImage(off,sx,sy,W,346)}x.globalAlpha=1;crank=keep;c=x;if(want){c.font='500 13px Barlow,"Avenir Next",sans-serif';c.textBaseline='alphabetic';c.textAlign='left';c.fillStyle=P.ink;c.fillText('Exhaust out',18,15);c.fillText('Air in',18,YI-14)}engineLine(s)});
+  const sh=LEVEL==2&&want?vib:0,sx=Math.sin(T*97)*sh,sy=Math.cos(T*83)*sh,keep=crank,n=Math.min(7,Math.max(1,Math.ceil(dCrank*26)));for(let j=0;j<n;j++){crank=keep-dCrank*.85*j/n;c=oc;c.fillStyle=P.paper;c.fillRect(0,0,W,346);engine(s);x.globalAlpha=1/(j+1);x.drawImage(off,sx,sy,W,346)}x.globalAlpha=1;crank=keep;c=x;if(want){c.font='500 13px Barlow,"Avenir Next",sans-serif';c.textBaseline='alphabetic';c.textAlign='left';c.fillStyle=P.ink;c.fillText('Exhaust out',22,15);c.fillText('Air in',22,YI-14)}engineLine(s)});
  $('bar').style.transform=`translateX(${w*100}%)`;[0,1,2].forEach(i=>$('t'+i).setAttribute('aria-selected',Math.round(w)==i));
  $('st').textContent=want?'Hyundai Verna, 1.6 L diesel':'Not connected';$('ph').classList.toggle('on',rec&&!!want);$('ph').classList.toggle('lk',!!want);$('clk').textContent=rec&&want?'Recording '+mmss(recT):'';$('clk').style.color='var(--red)';
  $('n1').textContent=want?(Math.round(s.rpm/10)*10).toLocaleString('en-IN'):'–';$('n2').textContent=want?Math.round(s.v):'–';$('n3').textContent=want?Math.round(s.temp):'–';$('n1').style.color=want&&LEVEL?mix(P.ir,P.rr,hotNow):'';

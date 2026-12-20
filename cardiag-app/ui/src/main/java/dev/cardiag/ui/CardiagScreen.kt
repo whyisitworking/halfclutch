@@ -39,7 +39,7 @@ fun CardiagScreen(
         label = "screen",
     ) { shown ->
         if (shown == null) kept.SaveableStateProvider("live") { LiveScreen(car, hearing, engine, nowMs, drives, sharing, actions) }
-        else ReplayScreen(shown, drives.firstOrNull { it.info.id == shown.player.drive.id }?.shape, actions::closeDrive)
+        else ReplayScreen(shown, drives.firstOrNull { it.info.id == shown.player.drive.id }?.shape, state, nowMs, actions::closeDrive)
     }
 }
 

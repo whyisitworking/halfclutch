@@ -57,10 +57,10 @@ class DriveStore(private val root: File, private val appVersion: String, private
 
     /**
      * Writes a drive as one zip: raw.log with its pieces joined, the notes as they are, and [extra]
-     * files. Only messages with an id in [onlyIds] go in: what the car broadcasts by itself. Answers
+     * files. Only messages whose id is [wanted] go in: what the car broadcasts by itself. Answers
      * to another tester, which could hold the car's identity, stay on the phone. Slow for a long drive.
      */
-    fun export(id: String, onlyIds: Set<Int>, extra: Map<String, String>, to: OutputStream) {
+    fun export(id: String, wanted: (id: Int) -> Boolean, extra: Map<String, String>, to: OutputStream) {
         val folder = folder(id)
         ZipOutputStream(to).use { zip ->
             zip.putNextEntry(ZipEntry("raw.log"))
@@ -68,7 +68,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
             out.write(folder.header(info(id)))
             out.write("# only messages the car broadcasts by itself\n".toByteArray())
             folder.eachMessage { tMs, row, from, length ->
-                if (length > 4 && row[from] == 't'.code.toByte() && idAt(row, from + 1) in onlyIds) {
+                if (idAt(row, from, length).let { it >= 0 && wanted(it) }) {
                     out.write(tMs.toString().toByteArray(Charsets.US_ASCII))
                     out.write(' '.code)
                     out.write(row, from, length)
@@ -106,10 +106,12 @@ class DriveStore(private val root: File, private val appVersion: String, private
         return base.copy(frames = frames, lengthMs = length, ended = true)
     }
 
-    /** The three hex digits of an id, or -1. */
-    private fun idAt(row: ByteArray, at: Int): Int {
+    /** The id of a message, 3 hex digits after a t or 8 after a T; or -1. */
+    private fun idAt(row: ByteArray, from: Int, length: Int): Int {
+        val digits = when (row[from].toInt()) { 't'.code -> 3; 'T'.code -> 8; else -> return -1 }
+        if (length < digits + 2) return -1
         var id = 0
-        for (i in at until at + 3) id = (id shl 4) or Character.digit(row[i].toInt(), 16).also { if (it < 0) return -1 }
+        for (i in from + 1..from + digits) id = (id shl 4) or Character.digit(row[i].toInt(), 16).also { if (it < 0) return -1 }
         return id
     }
 }

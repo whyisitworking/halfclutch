@@ -32,7 +32,7 @@ class Recorder(
 ) : LiveSource, BoardUser {
     override val carTitle = profile.title
     override val redLineRpm = profile.redLineRpm
-    override val strip = RecorderStrip(profile.ids)
+    override val strip = RecorderStrip()
     override val history = LineHistory()
     private val stats = LiveStats(profile, strip, history, now)
     private val mutableState = MutableStateFlow(RecorderState())

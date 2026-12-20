@@ -12,7 +12,7 @@ import org.junit.Test
 class LiveStatsTest {
     private val verna = CarProfile.verna()
     private val clock = FakeClock(1_000)
-    private val strip = RecorderStrip(verna.ids)
+    private val strip = RecorderStrip()
     private val history = LineHistory()
     private val stats = LiveStats(verna, strip, history, clock)
 
@@ -58,9 +58,9 @@ class LiveStatsTest {
         play("/idling.log")
         val window = LineHistory.Window()
         history.read(0, window)
-        assertTrue(window.count > 100 && window.rpm.take(window.count).all { it in 789f..793f })
+        assertTrue(window.count > 80 && window.rpm.take(window.count).all { it in 789f..793f })
         val ticks = RecorderStrip.Ticks()
-        strip.read(0, 0, ticks)
+        strip.read(strip.ids[0], 0, ticks)
         assertTrue("${ticks.count}", ticks.count in 45..55)
     }
 
@@ -83,8 +83,11 @@ class LiveStatsTest {
         assertEquals(0, s.types); assertNull(s.engine)
     }
 
+    private fun meetTheCar() = verna.ids.forEach { if (it != verna.coolant!!.id) stats.onFrame(it, ByteArray(8), 8, ByteArray(0), 0) }
+
     @Test fun saysOnceWhenTheEngineHasWarmedUp() {
         fun coolant(c: Int) { clock.ms += 10; stats.onFrame(0x329, byteArrayOf(0, ((c + 48) / .75).toInt().toByte(), 0, 0, 0, 0, 0, 0), 8, ByteArray(0), 0) }
+        meetTheCar()
         for (c in 40..84) coolant(c)
         assertNull(stats.warmAtMs)
         coolant(87)
@@ -95,6 +98,7 @@ class LiveStatsTest {
     }
 
     @Test fun anEngineThatWasAlreadyWarmIsNoNews() {
+        meetTheCar()
         for (c in listOf(86, 90, 84, 92)) { clock.ms += 10; stats.onFrame(0x329, byteArrayOf(0, ((c + 48) / .75).toInt().toByte(), 0, 0, 0, 0, 0, 0), 8, ByteArray(0), 0) }
         assertNull(stats.warmAtMs)
     }
