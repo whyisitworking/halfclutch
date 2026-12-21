@@ -38,7 +38,6 @@ class CarProfile private constructor(
 ) {
     @Serializable
     private data class ProfileFile(
-        val cylinders: Int,
         val firingOrder: List<Int>,
         val redLineRpm: Float,
         val coldBelowCelsius: Float,
@@ -48,7 +47,7 @@ class CarProfile private constructor(
     )
 
     init {
-        require(file.firingOrder.sorted() == (1..file.cylinders).toList()) { "the firing order must name each of the ${file.cylinders} cylinders once" }
+        require(file.firingOrder.sorted() == (1..file.firingOrder.size).toList()) { "the firing order must name each cylinder once: ${file.firingOrder}" }
     }
 
     /** The cylinders, numbered from 1, in the order they fire. Their number is its size. */
@@ -80,7 +79,7 @@ class CarProfile private constructor(
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        private fun load(text: String) = CarProfile(json.decodeFromString<ProfileFile>(text), text)
+        internal fun load(text: String) = CarProfile(json.decodeFromString<ProfileFile>(text), text)
 
         /** The user's car, the only one so far. */
         fun verna() = load(checkNotNull(CarProfile::class.java.getResource("/verna.json")).readText())

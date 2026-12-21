@@ -1,5 +1,8 @@
 package dev.cardiag.ui.engine
 
+import dev.cardiag.live.Flag
+import dev.cardiag.live.Instruments
+import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -7,7 +10,7 @@ import org.junit.Test
 
 class EngineStateTest {
     private var connected = true
-    private val engine = EngineState({ LiveSnapshot(true, 1, 1, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f) }, FOUR, { connected })
+    private val engine = EngineState(car { LiveSnapshot(true, 1, 1, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f) }, { connected })
     private fun run(fromMs: Long, toMs: Long) { for (t in fromMs..toMs step 16) engine.advance(.016f, t) }
 
     /** The paper stops where it was, as on the website, instead of rolling halfway off and freezing there. */
@@ -27,7 +30,7 @@ class EngineStateTest {
     }
 
     private var moment = 0L
-    private val past = EngineState({ LiveSnapshot(true, 0, 0, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f) }, FOUR, momentAt = { moment })
+    private val past = EngineState(car { LiveSnapshot(true, 0, 0, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f) }, momentAt = { moment })
 
     /** Paused, a past drive stands still and costs nothing, once its colours have settled. */
     @Test fun aPausedDriveStandsStill() {
@@ -49,7 +52,7 @@ class EngineStateTest {
     /** What arrives last must still be drawn, though nothing else moves. */
     @Test fun itDoesNotRestWhileTheDriveIsStillBeingRead() {
         var waiting = true
-        val unread = EngineState({ LiveSnapshot.Empty }, FOUR, momentAt = { 5_000 }, isWaiting = { waiting }, awake = true)
+        val unread = EngineState(car { LiveSnapshot.Empty }, momentAt = { 5_000 }, isWaiting = { waiting }, awake = true)
         for (t in 0..2_000L step 16) unread.advance(.016f, t)
         assertEquals(false, unread.resting)
         waiting = false
@@ -60,9 +63,16 @@ class EngineStateTest {
         assertTrue(unread.resting)
     }
 
-    @Test fun aPastDriveIsInFullColourAtOnce() = assertEquals(1f, EngineState({ LiveSnapshot.Empty }, FOUR, awake = true).alive, 0f)
+    @Test fun aPastDriveIsInFullColourAtOnce() = assertEquals(1f, EngineState(car { LiveSnapshot.Empty }, awake = true).alive, 0f)
 
-    @Test(expected = IllegalArgumentException::class) fun anEngineTheDrawingHasNoRoomForIsRefused() { EngineState({ LiveSnapshot.Empty }, listOf(1, 2, 3)) }
+    @Test(expected = IllegalArgumentException::class) fun anEngineTheDrawingHasNoRoomForIsRefused() { EngineState(car(listOf(1, 2, 3)) { LiveSnapshot.Empty }) }
 }
 
-private val FOUR = listOf(1, 3, 4, 2)
+/** A car that is only drawn: all the engine reads of it. */
+private fun car(firingOrder: List<Int> = listOf(1, 3, 4, 2), now: () -> LiveSnapshot) = object : Instruments {
+    override val redLineRpm = 4_500f
+    override val firingOrder = firingOrder
+    override val history: LineHistory get() = error("the engine does not read the paper")
+    override fun snapshot() = now()
+    override fun flags() = emptyList<Flag>()
+}

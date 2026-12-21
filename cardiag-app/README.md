@@ -8,14 +8,16 @@ An Android app that shows a car's engine live and records every message the car 
 
 One screen, grey and still until the adapter is connected, then alive: the engine, its speed line, three numbers and a sentence. Past drives are a list one step deeper, opened by the clock at the top (D41). How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared and played whether or not the adapter is connected.
 
-Pressing a past drive plays it on the same screen as the live car, one step deeper than the list; Back goes one step at a time. `CarScreen` holds everything the two have in common, `LiveScreen` and `ReplayScreen` add what stands above and below it. With the adapter connected the phone does not dim.
+Pressing a past drive plays it on the same screen as the live car, one step deeper than the list. The sample drive is also one step deeper than the car, with "← Sample drive" in place of the status. `Navigation` alone knows where the user is (the car, the list, or a drive being played) and moves one step at a time, so Back can never land anywhere else. `CarScreen` holds everything the live car and a past drive have in common, `LiveScreen` and `ReplayScreen` add what stands above and below it, and `Bars.kt` holds the margins, the top bar and its icons that every screen shares. With the adapter connected the phone does not dim.
+
+The engine moves by the car's profile: its firing order, which also gives the number of cylinders, decides when each one fires and how fast the air in the shared pipe moves (D43). The drawing has room for four cylinders and refuses any other number.
 
 ## Modules
 
 | Module | What it knows | Depends on |
 |---|---|---|
 | `:core` | The adapter's protocol, the car, drives on storage, live values, when to record. Plain Kotlin, no Android. | nothing |
-| `:ui` | The screen and the engine drawing. Compose, no logic about cars or files. | `:core` |
+| `:ui` | The screens, where the user is, and the engine drawing, moved by the car's firing order. Compose, no logic about messages or files. | `:core` |
 | `:app` | Android: USB, the recording service, sensors, sharing, and putting it all together. | `:ui`, `:core` |
 
 The compiler enforces this: `:core` cannot see Android, and `:ui` cannot see USB or services.
@@ -25,7 +27,7 @@ In `:core`:
 | Package | Job |
 |---|---|
 | `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`), a pretend one (`SimBoard`) |
-| `car` | What the bytes of one car mean, read from [`verna.json`](core/src/main/resources/verna.json) |
+| `car` | What the bytes of one car mean, and its engine's firing order, read from [`verna.json`](core/src/main/resources/verna.json) |
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
 | `live` | The newest values (`LiveStats`), the engine line and its flags: together the `Instruments` the screen is drawn from |
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
@@ -80,6 +82,7 @@ Use the `benchmark` build for timing; a debug build is several times slower.
 
 - Only engine speed is confirmed. Speed, effort, pedal, temperature and voltage are likely; `verna.json` says why.
 - The car's name is never shown: an adapter that only listens cannot ask for it (D41).
+- A car the app does not recognise is drawn with the Verna's profile: its four cylinders and red line. Harmless while its engine stands still (D40), but it will matter once a second car can be read.
 - The adapter listens only at 500 kbit/s. Some cars send little or nothing at the OBD port unless asked.
 - Timed on one phone (CPH2649, OnePlus) on 2026-12-20. The app can draw 120 frames a second there, but the phone only allows that for about 2.5 seconds after a touch. Then its own idle rule (`OTI: handleIdle` in the system log) holds the app to 60, although the app still asks for 120. The panel itself often stays at 120, so Android's "Show refresh rate" overlay reads 120 while the app draws 60; count the app's frames (`dumpsys gfxinfo`) instead. In 12 alternating 8-second runs, the Engine and Recorder pages (before D41) drew about 60 a second untouched and 120 a second touched, with no late frame. Charging makes no difference. When timing, keep touches the same between runs: a run that mixes the two gives a number in between. No run was longer than about 45 seconds.
 - With a font size above 125 %, the words inside the drawing stop growing.

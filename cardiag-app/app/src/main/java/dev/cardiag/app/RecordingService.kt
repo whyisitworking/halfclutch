@@ -1,7 +1,6 @@
 package dev.cardiag.app
 
 import dev.cardiag.R
-import dev.cardiag.recording.Recorder
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
 import android.app.Notification

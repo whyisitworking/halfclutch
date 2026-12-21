@@ -13,6 +13,13 @@ import java.io.File
 class CarProfileTest {
     private val verna = CarProfile.verna()
 
+    @Test fun theVernaHasFourCylindersFiring1342() = assertEquals(listOf(1, 3, 4, 2), verna.firingOrder)
+
+    /** The engine is drawn and moved from it, so a cylinder named twice or left out must not get that far. */
+    @Test(expected = IllegalArgumentException::class) fun aFiringOrderMustNameEachCylinderOnce() {
+        CarProfile.load(verna.text.replace("\"firingOrder\": [1, 3, 4, 2]", "\"firingOrder\": [1, 3, 3, 2]"))
+    }
+
     private fun bytes(hex: String) = hex.split(" ").map { it.toInt(16).toByte() }.toByteArray()
 
     private fun speedsIn(capture: String): List<Float> {

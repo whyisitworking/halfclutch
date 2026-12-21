@@ -3,9 +3,7 @@ package dev.cardiag.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -31,10 +27,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -42,33 +36,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
 import kotlinx.coroutines.delay
-
-/** What the user can ask for. */
-interface ScreenActions {
-    fun press(action: MainAction)
-    /** Mark what was felt when the finger came down, [heldMs] ago, and listen to what the driver says about it. */
-    fun markAndListen(heldMs: Long)
-    fun stopRecording()
-    fun endSample()
-    fun share(drive: DriveInfo)
-    /** Play a past drive. */
-    fun open(drive: DriveInfo)
-    /** Back from a past drive to the list. */
-    fun closeDrive()
-    /** The list of past drives, one step deeper than the car. */
-    fun openDrives()
-    /** Back from the list to the car. */
-    fun closeDrives()
-}
-
-/** The drive being packed for sharing, and the last one that could not be. */
-data class Sharing(val packing: String? = null, val failed: String? = null)
 
 /** The car as it is now: grey and still until the adapter is connected, then alive. Laid out as website/page.html. */
 @Composable
@@ -77,7 +49,7 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
     val shown = savedBriefly(state)
     val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs()) }
     CarScreen(
-        car, engine, text.part { it.readout },
+        engine, text.part { it.readout },
         top = { inks -> TopBar(text, inks, actions) },
         bottom = { inks -> Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions) },
     )
@@ -105,7 +77,7 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
     val mark by text.part { it.mark }
     val awake by text.part { it.readout.awake }
     val sample by text.part { it.sample }
-    if (sample) return BackBar("Sample drive", "End the sample", inks, actions::endSample) {
+    if (sample) return BackBar("Sample drive", "End the sample", inks, actions::back) {
         Words(status, Type.medium) { if (mark == StatusMark.RED) inks.red else inks.ink }
     }
     Row(Modifier.fillMaxWidth().topBar(), verticalAlignment = Alignment.CenterVertically) {
@@ -118,9 +90,7 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
             when { mark == StatusMark.RED -> inks.red; awake -> inks.ink; else -> inks.soft }
         }
         // as quiet as the status without an adapter, though past drives can be opened either way
-        Box(Modifier.width(36.dp).height(38.dp).requiredSize(48.dp).offset(x = 9.dp).pressable(onClick = actions::openDrives), contentAlignment = Alignment.Center) {
-            Image(painterResource(R.drawable.ic_history), "Your drives", colorFilter = ColorFilter.tint(if (awake) inks.range.awake.ink else inks.range.asleep.soft))
-        }
+        BarIcon(R.drawable.ic_history, "Your drives", if (awake) inks.range.awake.ink else inks.range.asleep.soft, atEnd = true, actions::openDrives)
     }
 }
 

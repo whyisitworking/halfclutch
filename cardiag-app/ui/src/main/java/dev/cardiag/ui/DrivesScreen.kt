@@ -27,6 +27,9 @@ import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.PastDrive
 import java.time.LocalDate
 
+/** The drive being packed for sharing, and the last one that could not be. */
+data class Sharing(val packing: String? = null, val failed: String? = null)
+
 /**
  * Every past drive, newest first, each with its own line and a way to send it somewhere; a press
  * plays it. They are the user's with or without an adapter, so this screen never sleeps.
@@ -37,7 +40,7 @@ internal fun DrivesScreen(drives: List<PastDrive>, sharing: Sharing, actions: Sc
     val inks = remember(range) { Inks.awake(range) }
     val today = remember(drives) { LocalDate.now() }
     Screen(inks) {
-        BackBar("Drives", "Back to the car", inks, actions::closeDrives)
+        BackBar("Drives", "Back to the car", inks, actions::back)
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {
             item(contentType = "line") { Line(inks.range.awake.ink) }
             if (drives.isEmpty()) item {

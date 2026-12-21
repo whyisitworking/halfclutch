@@ -6,6 +6,7 @@ Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) ove
 
 - [docs/TIMELINE.md](docs/TIMELINE.md): current state ("Now"), what's next, and a dated history.
 - [docs/DECISIONS.md](docs/DECISIONS.md): numbered decisions (D1, D2, …) with reasons and status.
+- [docs/story/](docs/story/): the story of a stretch of work, in the order it happened: what was asked, found, drawn and chosen, and why. Add one after a day of design work.
 - [docs/CIRCUIT.md](docs/CIRCUIT.md): the RP2350 USB CAN adapter circuit (D10).
 - [elm-check/README.md](elm-check/README.md): the Android adapter-checking app.
 

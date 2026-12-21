@@ -1,0 +1,34 @@
+package dev.cardiag.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NavigationTest {
+    private val left = mutableListOf<String>()
+    private val navigation = Navigation<String> { left += it }
+
+    @Test fun backGoesOneStepAtATime() {
+        navigation.showDrives(); navigation.play("drive 1")
+        assertEquals(Place.Playing("drive 1"), navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Drives, navigation.place.value)
+        assertEquals("a drive no longer played is let go", listOf("drive 1"), left)
+        assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
+        assertFalse("Back at the car is Android's", navigation.back())
+    }
+
+    @Test fun anotherDriveTakesThePlaceOfTheOneBeingPlayed() {
+        navigation.showDrives(); navigation.play("drive 1"); navigation.play("drive 2")
+        assertEquals(listOf("drive 1"), left)
+        assertEquals("drive 2", navigation.playing)
+    }
+
+    @Test fun theListOpensOnlyFromTheCar() {
+        navigation.showDrives(); navigation.play("drive 1"); navigation.showDrives()
+        assertEquals("drive 1", navigation.playing)
+        navigation.back(); navigation.back()
+        assertNull(navigation.playing)
+    }
+}

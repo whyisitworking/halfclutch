@@ -1,0 +1,49 @@
+package dev.cardiag.ui
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Where the user is: the live car, one step deeper the list of past drives, one deeper still a drive being played (D41). */
+sealed interface Place<out T> {
+    val depth: Int
+
+    data object Live : Place<Nothing> { override val depth = 0 }
+
+    data object Drives : Place<Nothing> { override val depth = 1 }
+
+    data class Playing<T>(val drive: T) : Place<T> { override val depth = 2 }
+}
+
+/**
+ * Moves between the [Place]s, one step at a time, so no other way between them can be written.
+ * [leave] lets go of a drive that is no longer played. It outlives the screen, so turning the phone
+ * does not start a drive over.
+ */
+class Navigation<T>(private val leave: (T) -> Unit) {
+    private val mutablePlace = MutableStateFlow<Place<T>>(Place.Live)
+    val place: StateFlow<Place<T>> = mutablePlace.asStateFlow()
+
+    /** The drive being played, if one is. */
+    val playing: T? get() = (place.value as? Place.Playing)?.drive
+
+    fun showDrives() {
+        if (place.value == Place.Live) mutablePlace.value = Place.Drives
+    }
+
+    /** Plays [drive], from the list or in place of the one being played. */
+    fun play(drive: T) {
+        playing?.let(leave)
+        mutablePlace.value = Place.Playing(drive)
+    }
+
+    /** One step back. False at the live car, where Back is not the app's to take. */
+    fun back(): Boolean {
+        when (val now = place.value) {
+            Place.Live -> return false
+            Place.Drives -> mutablePlace.value = Place.Live
+            is Place.Playing -> { leave(now.drive); mutablePlace.value = Place.Drives }
+        }
+        return true
+    }
+}

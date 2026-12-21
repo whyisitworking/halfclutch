@@ -14,23 +14,40 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.PastDrive
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
 
-/** The whole app: the live car; one step deeper the list of past drives; and one deeper still, a past drive. */
+/** What the user can ask for. */
+interface ScreenActions {
+    fun press(action: MainAction)
+    /** Mark what was felt when the finger came down, [heldMs] ago, and listen to what the driver says about it. */
+    fun markAndListen(heldMs: Long)
+    /** The square beside the big button; the big button ends a drive only when its cable came out. */
+    fun stopRecording()
+    fun share(drive: DriveInfo)
+    /** The list of past drives, one step deeper than the car. */
+    fun openDrives()
+    /** Play a past drive. */
+    fun open(drive: DriveInfo)
+    /** One step back: from a drive to the list, from the list or the sample to the car. */
+    fun back()
+}
+
+/** The whole app: the live car; one step deeper the list of past drives or the sample; and one deeper still, a past drive. */
 @Composable
 fun CardiagScreen(
     car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long,
-    drives: List<PastDrive>, sharing: Sharing, drivesShown: Boolean, replay: Replay?, actions: ScreenActions,
+    drives: List<PastDrive>, sharing: Sharing, place: Place<Replay>, actions: ScreenActions,
 ) {
     val state by car.state.collectAsStateWithLifecycle()
-    val playing = replay?.player?.playing?.collectAsStateWithLifecycle()?.value ?: false
+    val playing = (place as? Place.Playing)?.drive?.player?.playing?.collectAsStateWithLifecycle()?.value ?: false
     // so that Back leads to the same place in the list
     val kept = rememberSaveableStateHolder()
     AnimatedContent(
-        Place(if (replay != null) 2 else if (drivesShown) 1 else 0, replay),
+        place,
         if (state.keepsAwake || playing) Modifier.keepScreenOn() else Modifier,
         transitionSpec = {
             val side = if (targetState.depth < initialState.depth) -1 else 1
@@ -38,17 +55,14 @@ fun CardiagScreen(
         },
         contentKey = { it.depth },
         label = "screen",
-    ) { place ->
-        when (place.depth) {
-            0 -> LiveScreen(car, hearing, engine, nowMs, actions)
-            1 -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
-            else -> place.replay?.let { ReplayScreen(it, drives.firstOrNull { d -> d.info.id == it.player.drive.id }?.shape, state, nowMs, actions::closeDrive) }
+    ) { shown ->
+        when (shown) {
+            Place.Live -> LiveScreen(car, hearing, engine, nowMs, actions)
+            Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
+            is Place.Playing -> ReplayScreen(shown.drive, drives.firstOrNull { it.info.id == shown.drive.player.drive.id }?.shape, state, nowMs, actions::back)
         }
     }
 }
-
-/** How deep the user is, and the drive being played when that deep. */
-private data class Place(val depth: Int, val replay: Replay?)
 
 /** How things move into place: quickly, then gently, as on the reference page. */
 internal fun <T> settle() = tween<T>(280, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))

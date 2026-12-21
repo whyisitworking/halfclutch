@@ -16,6 +16,7 @@ import dev.cardiag.recording.DriveLibrary
 import dev.cardiag.recording.DrivePlayer
 import dev.cardiag.recording.DriveShapes
 import dev.cardiag.recording.Recorder
+import dev.cardiag.ui.Navigation
 import dev.cardiag.ui.Replay
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.PhoneMicrophone
@@ -25,9 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -51,13 +49,9 @@ class CardiagApp : Application() {
     val words by lazy { WordTaker(recorder, PhoneMicrophone(this)) }
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
     val shares by lazy { DriveShares(this, store, profile) }
-    val engine by lazy { EngineState(recorder::snapshot, recorder.firingOrder, isConnected = { recorder.state.value.connected }) }
-    private val mutableReplay = MutableStateFlow<Replay?>(null)
-    /** The past drive that is open, if any. It outlives the screen, so turning the phone does not start it over. */
-    val replay: StateFlow<Replay?> = mutableReplay.asStateFlow()
-    private val mutableDrivesShown = MutableStateFlow(false)
-    /** Whether the list of past drives is open, under the drive being played if there is one. */
-    val drivesShown: StateFlow<Boolean> = mutableDrivesShown.asStateFlow()
+    val engine by lazy { EngineState(recorder, isConnected = { recorder.state.value.connected }) }
+    /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
+    val navigation = Navigation<Replay> { it.player.close() }
     private val usb by lazy { UsbBoards(this) }
     val boards by lazy { BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } } }
     private var leaving: Job? = null
@@ -83,7 +77,7 @@ class CardiagApp : Application() {
 
     /** Turning the phone or a quick look elsewhere should not stop anything, so this waits a moment. */
     fun inBackground() {
-        replay.value?.player?.pause()
+        navigation.playing?.player?.pause()
         words.stop() // Android silences the microphone of an app that cannot be seen
         leaving = scope.launch {
             delay(LET_GO_AFTER_MS)
@@ -93,19 +87,7 @@ class CardiagApp : Application() {
     }
 
     /** Starts playing a past drive. A live car is still listened to, and recorded, meanwhile. */
-    fun openDrive(drive: DriveInfo) {
-        closeDrive()
-        mutableReplay.value = Replay(DrivePlayer(drive, store, profile))
-    }
-
-    fun closeDrive() {
-        mutableReplay.value?.player?.close()
-        mutableReplay.value = null
-    }
-
-    fun showDrives() { mutableDrivesShown.value = true }
-
-    fun hideDrives() { mutableDrivesShown.value = false }
+    fun openDrive(drive: DriveInfo) = navigation.play(Replay(DrivePlayer(drive, store, profile)))
 
     /** Plays a piece of a real drive through everything a car's messages go through. */
     fun startSample() = recorder.attach(demo = true) {

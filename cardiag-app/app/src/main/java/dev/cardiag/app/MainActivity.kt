@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.ui.CardiagScreen
 import dev.cardiag.ui.MainAction
+import dev.cardiag.ui.Place
 import dev.cardiag.ui.ScreenActions
 import kotlinx.coroutines.launch
 
@@ -81,14 +82,10 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val hearing by app.words.state.collectAsStateWithLifecycle()
         val drives by app.library.drives.collectAsStateWithLifecycle()
         val sharing by app.shares.state.collectAsStateWithLifecycle()
-        // the sample is one step deeper than the car: Back ends it, and saves it if it was being recorded
-        BackHandler(enabled = state.demo) { app.stopSample() }
-        val drivesShown by app.drivesShown.collectAsStateWithLifecycle()
-        val replay by app.replay.collectAsStateWithLifecycle()
-        // one step back at a time: from a past drive to the list, from the list to the car
-        BackHandler(enabled = drivesShown && replay == null) { app.hideDrives() }
-        BackHandler(enabled = replay != null) { app.closeDrive() }
-        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, drivesShown, replay, actions = this)
+        val place by app.navigation.place.collectAsStateWithLifecycle()
+        // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded
+        BackHandler(enabled = place != Place.Live || state.demo) { back() }
+        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, place, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -112,15 +109,13 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun stopRecording() = app.recorder.stop()
 
-    override fun endSample() = app.stopSample()
-
     override fun open(drive: DriveInfo) = app.openDrive(drive)
 
-    override fun closeDrive() = app.closeDrive()
+    override fun openDrives() = app.navigation.showDrives()
 
-    override fun openDrives() = app.showDrives()
-
-    override fun closeDrives() = app.hideDrives()
+    override fun back() {
+        if (!app.navigation.back()) app.stopSample()
+    }
 
     override fun share(drive: DriveInfo) {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }

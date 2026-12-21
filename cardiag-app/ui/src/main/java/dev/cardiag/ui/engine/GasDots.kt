@@ -47,6 +47,8 @@ internal class GasDots(seed: Int, private val cylinders: Cylinders) {
     private val wasCylinder = cylinder.copyOf()
     private val wasTravelled = travelled.copyOf()
     private val from = FloatArray(2)
+    /** Into each cylinder, out of it, and back round through the EGR valve into the one [Cylinders.across] from it. */
+    private val paths = arrayOf(INTO, OUT_OF, Array(CYLINDER_X.size) { egrPath(it, cylinders.across(it)) })
     private val point = FloatArray(2)
 
     init { collect() }
@@ -59,7 +61,7 @@ internal class GasDots(seed: Int, private val cylinders: Cylinders) {
         leg.copyInto(wasLeg); cylinder.copyInto(wasCylinder); travelled.copyInto(wasTravelled)
         for (i in 0 until COUNT) {
             if (leg[i] != IN && travelled[i] <= 0 && open(crankTurns, cylinder[i], EngineMotion.EXHAUST_OPENS) < .2f) continue
-            val path = PATHS[leg[i]][cylinder[i]]
+            val path = paths[leg[i]][cylinder[i]]
             val end = if (leg[i] == OUT) path.length else path.length - 4
             travelled[i] += speed * pace[i] * dt
             if (travelled[i] < end) continue
@@ -88,7 +90,7 @@ internal class GasDots(seed: Int, private val cylinders: Cylinders) {
         exhaust.count = 0; egrBehind.count = 0; air.count = 0; egrFront.count = 0
         for (i in 0 until COUNT) {
             if (travelled[i] < 0) continue
-            PATHS[leg[i]][cylinder[i]].at(travelled[i], point)
+            paths[leg[i]][cylinder[i]].at(travelled[i], point)
             val behind = point[1] <= EXHAUST_Y + 12
             val set = when (leg[i]) {
                 IN -> air
@@ -98,7 +100,7 @@ internal class GasDots(seed: Int, private val cylinders: Cylinders) {
             // only along the same path: a dot that turned the corner into another one starts afresh
             val same = leg[i] == wasLeg[i] && cylinder[i] == wasCylinder[i] && wasTravelled[i] >= 0
             val streak = if (same) (travelled[i] - wasTravelled[i]).coerceAtLeast(0f) * EngineMotion.SHUTTER else 0f
-            PATHS[leg[i]][cylinder[i]].at(travelled[i] - streak, from)
+            paths[leg[i]][cylinder[i]].at(travelled[i] - streak, from)
             // gas still rising from its own exhaust valve is in the exhaust pipe, whichever way it goes next
             set.add(from[0] + offX[i], from[1] + offY[i], point[0] + offX[i], point[1] + offY[i])
         }
@@ -145,7 +147,13 @@ internal class GasDots(seed: Int, private val cylinders: Cylinders) {
          * drawing in at once, and the air in the shared pipe moves that much faster or slower than a
          * piston. Shown at [SHARE] of that, as the user chose from a demo (D42, D43).
          */
-        fun speed(rpm: Float, cylinders: Int) = rpm / EngineMotion.SLOWED / 60 * 4 * EngineMotion.THROW * cylinders / 4 * SHARE
+        fun speed(rpm: Float, cylinders: Int) = rpm / EngineMotion.SLOWED / 60 * PISTON_PER_TURN * cylinders / STROKES * SHARE
+
+        /** Two strokes, each twice the crank's throw. */
+        private const val PISTON_PER_TURN = 4 * EngineMotion.THROW
+
+        /** Of the four, a cylinder draws in during one. */
+        private const val STROKES = 4
 
         /** All of it was too fast to follow; a quarter of it, as in D41, too slow. */
         private const val SHARE = .5f
@@ -155,13 +163,12 @@ internal class GasDots(seed: Int, private val cylinders: Cylinders) {
         private const val EGR = 2
         private const val EDGE = -8f
         private const val VALVE_Y = HEAD - 6
-        private val PATHS = arrayOf(
-            Array(CYLINDER_X.size) { Path(EDGE, INTAKE_Y, CYLINDER_X[it] - 14, INTAKE_Y, CYLINDER_X[it] - 14, VALVE_Y) },
-            Array(CYLINDER_X.size) { Path(CYLINDER_X[it] + 14, VALVE_Y, CYLINDER_X[it] + 14, EXHAUST_Y, EDGE, EXHAUST_Y) },
-            Array(CYLINDER_X.size) {
-                val into = CYLINDER_X[(it + CYLINDER_X.size / 2) % CYLINDER_X.size] - 14
-                Path(CYLINDER_X[it] + 14, VALVE_Y, CYLINDER_X[it] + 14, EXHAUST_Y, EGR_X, EXHAUST_Y, EGR_X, INTAKE_Y, into, INTAKE_Y, into, VALVE_Y)
-            },
-        )
+        private val INTO = Array(CYLINDER_X.size) { Path(EDGE, INTAKE_Y, CYLINDER_X[it] - 14, INTAKE_Y, CYLINDER_X[it] - 14, VALVE_Y) }
+        private val OUT_OF = Array(CYLINDER_X.size) { Path(CYLINDER_X[it] + 14, VALVE_Y, CYLINDER_X[it] + 14, EXHAUST_Y, EDGE, EXHAUST_Y) }
+
+        private fun egrPath(from: Int, into: Int): Path {
+            val x = CYLINDER_X[into] - 14
+            return Path(CYLINDER_X[from] + 14, VALVE_Y, CYLINDER_X[from] + 14, EXHAUST_Y, EGR_X, EXHAUST_Y, EGR_X, INTAKE_Y, x, INTAKE_Y, x, VALVE_Y)
+        }
     }
 }

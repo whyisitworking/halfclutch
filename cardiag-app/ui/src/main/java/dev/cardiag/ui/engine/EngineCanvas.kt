@@ -36,17 +36,15 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * What moves in the drawing. It outlives the screen, so that a change of theme does not restart
- * the engine. [momentAt] turns the time of a frame into the moment to show: the same for a live
- * car, a place in the drive for a past one. While that moment
- * stands still, so does everything, unless it [isWaiting] to be read. Grey is for a missing adapter,
- * so a past drive is [awake] from the start.
+ * What moves in the drawing of [car], live or past. It outlives the screen, so that a change of
+ * theme does not restart the engine. [momentAt] turns the time of a frame into the moment to show:
+ * the same for a live car, a place in the drive for a past one. While that moment stands still, so
+ * does everything, unless it [isWaiting] to be read. Grey is for a missing adapter, so a past drive
+ * is [awake] from the start.
  */
 @Stable
 class EngineState(
-    private val snapshot: () -> LiveSnapshot,
-    /** The car's cylinders, numbered from 1, in the order they fire. */
-    firingOrder: List<Int>,
+    internal val car: Instruments,
     private val isConnected: () -> Boolean = { true },
     private val momentAt: (frameMs: Long) -> Long = { it },
     private val isWaiting: () -> Boolean = { false },
@@ -67,7 +65,7 @@ class EngineState(
         private set
     internal var shakeY = 0f
         private set
-    internal val cylinders = Cylinders(firingOrder).also {
+    internal val cylinders = Cylinders(car.firingOrder).also {
         require(it.count == GasDots.CYLINDER_X.size) { "the engine is drawn with ${GasDots.CYLINDER_X.size} cylinders, not ${it.count}" }
     }
     internal val dots = GasDots(1, cylinders)
@@ -102,7 +100,7 @@ class EngineState(
         val waitedBefore = waited // what came last must still be drawn once
         waited = isWaiting()
         connected = isConnected()
-        latest = if (connected) snapshot() else LiveSnapshot.Empty
+        latest = if (connected) car.snapshot() else LiveSnapshot.Empty
         val moves = connected && moment != timeMs
         if (connected || timeMs == 0L) timeMs = moment // without a connection the paper stops where it was
         val goal = if (connected) 1f else 0f
@@ -167,11 +165,11 @@ internal fun rememberEnginePainter(range: PaperRange, fullRpm: Float): EnginePai
 
 /** The moving engine with its speed line below. */
 @Composable
-internal fun EngineCanvas(state: EngineState, painter: EnginePainter, car: Instruments, modifier: Modifier = Modifier) {
+internal fun EngineCanvas(state: EngineState, painter: EnginePainter, modifier: Modifier = Modifier) {
     Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
         inDrawingUnits(state, painter) { canvas ->
             painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.cylinders, state.dots, state.hot, state.connected)
-            painter.speedLine(canvas, state.latest, car.history, state.timeMs, car.flags(), state.hot, state.connected)
+            painter.speedLine(canvas, state.latest, state.car.history, state.timeMs, state.car.flags(), state.hot, state.connected)
         }
     }
 }
