@@ -49,6 +49,9 @@ class ScanPlanTest {
         return asked
     }
 
+    /** What a scan with a first check to the engine asked after its address sweep (which asks 22 F190 at every other id too). */
+    private fun afterSweep(asked: List<Request>) = asked.drop(1 + ((0x700..0x7F7).count() - 2) * 3)
+
     private fun key(r: Request) = "%03X:".format(r.to) + r.payload.joinToString("") { "%02X".format(it) }
 
     private fun engineOnly(): Car = Car().apply {
@@ -82,17 +85,20 @@ class ScanPlanTest {
         assertEquals(ENGINE, firstCheck.to)
         val sweepEnd = asked.indexOfFirst { it.to == ENGINE && it.service == 0x01 && it !== firstCheck }
         val sweep = asked.subList(1, sweepEnd)
-        assertEquals((0x700..0x7F7).count { it != ENGINE && it != 0x7DF } * 2, sweep.size)
+        assertEquals((0x700..0x7F7).count { it != ENGINE && it != 0x7DF } * 3, sweep.size)
         assertTrue(sweep.none { it.to == ENGINE || it.to == 0x7DF })
         assertEquals(sweep.map { it.to }, sweep.map { it.to }.sorted())
-        assertEquals(listOf(listOf(1, 0), listOf(0x1A, 0x80)), sweep.take(2).map { it.payload.map { b -> b.toInt() and 0xFF } })
+        // D52: a third question, 22 F190, after 01 00 and 1A 80, at every id
+        val three = listOf(listOf(1, 0), listOf(0x1A, 0x80), listOf(0x22, 0xF1, 0x90))
+        assertEquals(three, sweep.take(3).map { it.payload.map { b -> b.toInt() and 0xFF } })
+        assertTrue(sweep.chunked(3).all { c -> c.map { it.payload.map { b -> b.toInt() and 0xFF } } == three && c.all { it.to == c[0].to } })
     }
 
     @Test fun moduleThatAccepts22IsAskedAll65536IdsF1First() {
         val car = engineOnly()
         car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
         val asked = run(ScanPlan(true, ENGINE), car)
-        val q22 = asked.filter { it.to == 0x7E1 && it.service == 0x22 }
+        val q22 = afterSweep(asked).filter { it.to == 0x7E1 && it.service == 0x22 }
         assertEquals(65_536, q22.size)
         val ids = q22.map { ((it.payload[1].toInt() and 0xFF) shl 8) or (it.payload[2].toInt() and 0xFF) }
         assertEquals(65_536, ids.toSet().size)
@@ -188,14 +194,14 @@ class ScanPlanTest {
     }
 
     @Test fun resumeContinuesWhereItStoppedWithIdenticalOrder() {
-        val car = engineOnly()
+        val car = troubled()
         car.module(0x7E1, accept22 = false)["0100"] = listOf(0x41, 0x00, 0x80, 0, 0, 0)
         val whole = ScanPlan(true, ENGINE)
         val wholeAnswers = mutableListOf<Answer>()
         val wholeAsked = mutableListOf<Request>()
         while (true) { val r = whole.next() ?: break; wholeAsked += r; val a = car.answer(r); wholeAnswers += a; whole.answered(a) }
 
-        for (cut in listOf(1, 1_000, 1_300)) {
+        for (cut in listOf(1, 1_000, 1_300, 741, wholeAsked.size - 20, wholeAsked.size - 3)) {
             val resumed = ScanPlan.resume(true, ENGINE, wholeAnswers.take(cut))
             assertEquals(cut, resumed.asked)
             val rest = mutableListOf<Request>()
@@ -235,7 +241,7 @@ class ScanPlanTest {
         val car = engineOnly()
         car.module(0x7E1)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
         for (p in listOf("22F190", "22F187", "22F189", "22F18C")) car.modules[0x7E1]!![p] = Silent
-        val asked = run(ScanPlan(true, ENGINE), car).filter { it.to == 0x7E1 && it.service == 0x22 }
+        val asked = afterSweep(run(ScanPlan(true, ENGINE), car)).filter { it.to == 0x7E1 && it.service == 0x22 }
         assertEquals(4, asked.size)
     }
 
@@ -244,7 +250,7 @@ class ScanPlanTest {
         car.module(0x7E1)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
         car.modules[0x7E1]!!["22F190"] = 0x31
         for (p in listOf("22F187", "22F189", "22F18C")) car.modules[0x7E1]!![p] = 0x11
-        val asked = run(ScanPlan(true, ENGINE), car).filter { it.to == 0x7E1 && it.service == 0x22 }
+        val asked = afterSweep(run(ScanPlan(true, ENGINE), car)).filter { it.to == 0x7E1 && it.service == 0x22 }
         assertEquals(65_536, asked.size)
     }
 
@@ -267,7 +273,7 @@ class ScanPlanTest {
         val rest = mutableListOf<Request>()
         while (true) { val r = resumed.next() ?: break; rest += r; resumed.answered(car.answer(r)) }
         assertEquals(asked.drop(100).map(::key), rest.map(::key))
-        val sweepSize = ((0x700..0x7F7).count() - 2) * 2
+        val sweepSize = ((0x700..0x7F7).count() - 2) * 3
         assertTrue(asked.subList(1, 1 + sweepSize).none { it.to == ENGINE || it.to == 0x7DF })
         assertEquals(ENGINE, asked[1 + sweepSize].to)
     }
@@ -302,5 +308,83 @@ class ScanPlanTest {
         assertTrue(runCatching { ScanPlan(true, 0x7F8) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue("the broadcast is not a module", runCatching { ScanPlan(true, 0x7DF) }.exceptionOrNull() is IllegalArgumentException)
         ScanPlan(true, 0x7F7)
+    }
+
+    // D52
+
+    @Test fun theSweepFindsAModuleThatOnlyAnswers22F190EvenWithARefusal() {
+        val car = engineOnly()
+        car.module(0x7C0).also { it["0100"] = Silent; it["1A80"] = Silent; it["22F190"] = 0x11 }
+        val plan = ScanPlan(true, ENGINE)
+        run(plan, car)
+        assertEquals(listOf(ENGINE, 0x7C0), plan.modules)
+        val car2 = engineOnly()
+        car2.module(0x7C0).also { it["0100"] = Silent; it["1A80"] = Silent; it["22F190"] = Silent }
+        val plan2 = ScanPlan(true, ENGINE)
+        run(plan2, car2)
+        assertEquals(listOf(ENGINE), plan2.modules)
+    }
+
+    @Test fun theSweepWaitsOneHundredFiftyOnTheThirdQuestionToo() {
+        val plan = ScanPlan(false, ENGINE)
+        repeat(2) { val r = plan.next()!!; plan.answered(Answer(r, Outcome.NO_REPLY, null, 0, ByteArray(0), 0)) }
+        val third = plan.next()!!
+        assertEquals(0x22, third.service)
+        assertEquals(150, plan.waitMs)
+        assertEquals(3, plan.sweepTotal / ((0x700..0x7F7).count() - 2))
+    }
+
+    private fun troubled(): Car = engineOnly().apply {
+        modules[ENGINE]!!.also {
+            it["0600"] = listOf(0x46, 0x00, 0xC0, 0x00, 0x00, 0x01) // MIDs 01, 02 and 20
+            it["0620"] = listOf(0x46, 0x20, 0x80, 0x00, 0x00, 0x00) // MID 21
+            // 19 02: availability mask FF, then code + status records: a repeat, then a record cut short
+            it["1902FF"] = listOf(0x59, 0x02, 0xFF, 0x12, 0x34, 0x56, 0x2F, 0xAB, 0xCD, 0xEF, 0x08, 0x12, 0x34, 0x56, 0x2F, 0x01, 0x02)
+        }
+    }
+
+    @Test fun eachModuleIsAskedTheD52QuestionsAfterTheRestInOrder() {
+        val m = run(ScanPlan(true, ENGINE), troubled()).filter { it.to == ENGINE }.map { key(it).drop(4) }
+        val tail = m.drop(m.indexOf("22F18C") + 1)
+        assertEquals(listOf(
+            "0600", "0620", "0601", "0602", "0621",
+            "0A",
+            "1800FF00", "1802FF00",
+            "1901FF", "1902FF", "190A", "1903",
+            "1904123456FF", "1906123456FF", "1904ABCDEFFF", "1906ABCDEFFF",
+        ), tail)
+    }
+
+    @Test fun noD52FollowUpsWhenTheirListIsNotAnswered() {
+        for (how in listOf<Any>(0x12, Silent)) {
+            val car = troubled()
+            car.modules[ENGINE]!!.also { it["0600"] = how; it["1902FF"] = how }
+            val m = run(ScanPlan(true, ENGINE), car).filter { it.to == ENGINE }.map { key(it).drop(4) }
+            assertEquals(listOf("0600"), m.filter { it.startsWith("06") })
+            assertEquals(listOf("1901FF", "1902FF", "190A", "1903"), m.filter { it.startsWith("19") })
+            assertTrue(m.containsAll(listOf("0A", "1800FF00", "1802FF00")))
+        }
+    }
+
+    @Test fun atMostThirtyTwoCodesAreFollowedUpInReplyOrder() {
+        val car = engineOnly()
+        val records = (0 until 40).flatMap { listOf(0x10, it, 0x00, 0x08) }
+        car.modules[ENGINE]!!["1902FF"] = listOf(0x59, 0x02, 0xFF) + records
+        val m = run(ScanPlan(true, ENGINE), car).filter { it.to == ENGINE }.map { key(it).drop(4) }
+        val follow = m.filter { it.startsWith("1904") || it.startsWith("1906") }
+        assertEquals(64, follow.size)
+        assertEquals((0 until 32).flatMap { listOf("190410%02X00FF".format(it), "190610%02X00FF".format(it)) }, follow)
+    }
+
+    @Test fun theTotalCountsTheD52QuestionsBeforeAModuleIsAsked() {
+        val plan = ScanPlan(true, ENGINE)
+        val r = plan.next()!!
+        plan.answered(engineOnly().answer(r))
+        val perModule = 1 + 1 + 2 + 1 + 256 + 256 + 4 + /* D52: */ 1 + 1 + 2 + 4
+        assertEquals(1 + ((0x700..0x7F7).count() - 2) * 3 + perModule, plan.total)
+        val car = troubled()
+        var n = 0
+        while (true) { val q = plan.next() ?: break; plan.answered(car.answer(q)); n++; assertTrue(plan.total >= plan.asked) }
+        assertEquals(plan.asked, plan.total)
     }
 }

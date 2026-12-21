@@ -75,10 +75,14 @@ class Replies {
         else settle(atMs, Outcome.CUT_SHORT, null, b.copyOf(have), declared)
     }
 
-    /** The parameter bytes after the service that a reply echoes: 22 has two, 03 and 07 none, the rest one. */
+    /**
+     * The parameter bytes after the service that a reply echoes: 22 has two (the id); 03, 07, 0A (a count of codes,
+     * ISO 15031-5) and 18 (KWP2000's number of codes, ISO 14230-3) none; the rest one: 01, 02, 09 and 06 their PID,
+     * type or MID, 1A and 21 their local id, 19 its sub-function (ISO 14229-1).
+     */
     private fun echoed(req: Request): ByteArray {
         val p = req.payload
-        val n = when (req.service) { 0x03, 0x07 -> 0; 0x22 -> 2; else -> 1 }
+        val n = when (req.service) { 0x03, 0x07, 0x0A, 0x18 -> 0; 0x22 -> 2; else -> 1 }
         return p.copyOfRange(1, minOf(p.size, 1 + n))
     }
 
@@ -162,6 +166,6 @@ class Replies {
         const val TRICKLE_MS = 300
         const val NEGATIVE: Byte = 0x7F
         const val WAIT = 0x78
-        val REQUEST_SERVICES = setOf(0x01, 0x02, 0x03, 0x07, 0x09, 0x1A, 0x21, 0x22)
+        val REQUEST_SERVICES = Request.READ_ONLY
     }
 }

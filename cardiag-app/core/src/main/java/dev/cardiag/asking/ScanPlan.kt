@@ -3,7 +3,7 @@ package dev.cardiag.asking
 /**
  * What a scan asks, in what order, and how a stopped scan picks up again (spec §1–§2). Read-only: every request
  * is built with [Request.of]. One question at a time; [next] hands out the same request until it is [answered].
- * Order: a first check, a sweep of every module id with `01 00` and `1A 80`, then each module that answered anything,
+ * Order: a first check, a sweep of every module id with `01 00`, `1A 80` and `22 F190` (D52), then each module that answered anything,
  * in the order found, gets its whole list of questions (see [ModuleQuestions]).
  * Confined to the one thread that drives the asker. The car's own ids are never named here: [engineId] comes in.
  */
@@ -32,7 +32,7 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
 
     private var pending: Request? = null
     private var sweepIds: IntArray = IntArray(0)
-    private var sweepAt = 0 // index over sweepIds.size * 2: 01 00 then 1A 80 for each id
+    private var sweepAt = 0 // index over sweepIds.size * SWEEP_QUESTIONS: 01 00, 1A 80, then 22 F190 for each id
     private var moduleAt = 0
     private var current: ModuleQuestions? = null
 
@@ -41,7 +41,7 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
     override val waitMs: Int get() = if (phase == Phase.SWEEP) SWEEP_WAIT_MS else WAIT_MS
 
     /** The sweep's own questions: how many it has, and how many are answered. */
-    val sweepTotal: Int get() = sweepIds.size * 2
+    val sweepTotal: Int get() = sweepIds.size * SWEEP_QUESTIONS
     val sweepAsked: Int get() = sweepAt
 
     /** The module being asked its list, in [Phase.MODULES]. */
@@ -52,7 +52,7 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
         val inFlight = if (pending != null) 1 else 0
         val rest = when (phase) {
             Phase.FIRST_CHECK -> if (pending == null) 1 else 0
-            Phase.SWEEP -> sweepIds.size * 2 - sweepAt + found.size * ModuleQuestions.BASE
+            Phase.SWEEP -> sweepIds.size * SWEEP_QUESTIONS - sweepAt + found.size * ModuleQuestions.BASE
             Phase.MODULES -> (current?.remaining() ?: 0) + (found.size - moduleAt - 1).coerceAtLeast(0) * ModuleQuestions.BASE
             Phase.DONE -> 0
         }
@@ -71,9 +71,13 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
             Phase.DONE -> return null
             Phase.FIRST_CHECK -> return if (firstCheckPassed == null) Request.of(engineId ?: BROADCAST, 0x01, 0x00) else null
             Phase.SWEEP -> {
-                if (sweepAt >= sweepIds.size * 2) { startModules(); continue }
-                val id = sweepIds[sweepAt / 2]
-                return if (sweepAt % 2 == 0) Request.of(id, 0x01, 0x00) else Request.of(id, 0x1A, 0x80)
+                if (sweepAt >= sweepIds.size * SWEEP_QUESTIONS) { startModules(); continue }
+                val id = sweepIds[sweepAt / SWEEP_QUESTIONS]
+                return when (sweepAt % SWEEP_QUESTIONS) {
+                    0 -> Request.of(id, 0x01, 0x00)
+                    1 -> Request.of(id, 0x1A, 0x80)
+                    else -> Request.of(id, 0x22, 0xF1, 0x90) // a module that speaks only UDS (D52)
+                }
             }
             Phase.MODULES -> {
                 val m = current
@@ -128,6 +132,8 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
         private const val BROADCAST = 0x7DF
         private val MODULE_IDS = 0x700..0x7F7
         private const val SWEEP_WAIT_MS = 150
+        /** 01 00, 1A 80 and 22 F190 at each id. */
+        private const val SWEEP_QUESTIONS = 3
         private const val WAIT_MS = 1_500
 
         /** A module "answered anything" if something of a reply came back, even a refusal or a short or odd one. */

@@ -221,4 +221,39 @@ class RepliesTest {
         assertNull(r.send(7, 0x7D9, "21 00 22 00 00 0F 49 62"))
         assertTrue(r.pending(8))
     }
+
+    // D52's services: what each positive reply echoes (ISO 15031-5 for 06/0A, ISO 14230-3 for 18, ISO 14229-1 for 19)
+
+    @Test fun mode06EchoesTheMid() {
+        val r = ask(0x7D1, 0x06, 0x01)
+        assertNull("a reply about another MID is not this one's", r.send(5, 0x7D9, "07 46 02 0B 24 00 10 00"))
+        val a = r.send(6, 0x7D9, "07 46 01 0B 24 00 10 00")!!
+        assertEquals(Outcome.ANSWERED, a.outcome)
+        assertArrayEquals(hex("46 01 0B 24 00 10 00"), a.bytes)
+    }
+
+    @Test fun mode0AEchoesNothing() {
+        val a = ask(0x7D1, 0x0A).send(5, 0x7D9, "04 4A 01 01 23 00 00 00")!!
+        assertEquals(Outcome.ANSWERED, a.outcome)
+        assertArrayEquals(hex("4A 01 01 23"), a.bytes)
+    }
+
+    @Test fun kwp18EchoesNothingItStartsWithTheNumberOfCodes() {
+        val a = ask(0x7D1, 0x18, 0x02, 0xFF, 0x00).send(5, 0x7D9, "05 58 01 12 34 E0 00 00")!!
+        assertEquals(Outcome.ANSWERED, a.outcome)
+        assertArrayEquals(hex("58 01 12 34 E0"), a.bytes)
+        assertEquals(Outcome.REFUSED, ask(0x7D1, 0x18, 0x00, 0xFF, 0x00).send(5, 0x7D9, "03 7F 18 11 00 00 00 00")!!.outcome)
+    }
+
+    @Test fun uds19EchoesTheSubFunction() {
+        val r = ask(0x7D1, 0x19, 0x02, 0xFF)
+        assertNull("a late 19 01 reply", r.send(5, 0x7D9, "06 59 01 FF 01 00 02 00"))
+        assertNull(r.send(6, 0x7D9, "10 0B 59 02 FF 12 34 56"))
+        val a = r.send(7, 0x7D9, "21 2F AB CD EF 08 00 00")!!
+        assertEquals(Outcome.ANSWERED, a.outcome)
+        assertArrayEquals(hex("59 02 FF 12 34 56 2F AB CD EF 08"), a.bytes)
+        val s = ask(0x7D1, 0x19, 0x04, 0x12, 0x34, 0x56, 0xFF)
+        assertEquals(Outcome.ANSWERED, s.send(5, 0x7D9, "07 59 04 12 34 56 2F 00")!!.outcome)
+        assertEquals(0x31, ask(0x7D1, 0x19, 0x06, 0x12, 0x34, 0x56, 0xFF).send(5, 0x7D9, "03 7F 19 31 00 00 00 00")!!.code)
+    }
 }

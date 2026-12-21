@@ -33,6 +33,14 @@ class SimCar {
         fun cutShort(payload: String, vararg reply: Int) = apply { answers[payload] = Answer.CutShort(Answer.Data(reply.toList())) }
         fun slow(payload: String, overMs: Long, vararg reply: Int) = apply { answers[payload] = Answer.Slow(Answer.Data(reply.toList()), overMs) }
         fun elsewhere(payload: String, id: Int, vararg reply: Int) = apply { answers[payload] = Answer.Elsewhere(id, Answer.Data(reply.toList())) }
+        /** D52: answers 19 02 FF with availability mask FF and each 3-byte [codes] with status 08 (confirmed), as ISO 14229-1 lays it out. */
+        fun troubleCodes(vararg codes: Int) = answer("1902FF", 0x59, 0x02, 0xFF, *codes.flatMap { listOf(it shr 16, (it shr 8) and 0xFF, it and 0xFF, 0x08) }.toIntArray())
+        /** D52: 06 00 with MIDs 01 and 02 supported, and their test results. */
+        fun onBoardTests() = apply {
+            answer("0600", 0x46, 0x00, 0xC0, 0x00, 0x00, 0x00)
+            answer("0601", 0x46, 0x01, 0x0B, 0x24, 0x00, 0x10, 0x00, 0x00, 0x00, 0x20)
+            answer("0602", 0x46, 0x02, 0x0B, 0x24, 0x00, 0x11, 0x00, 0x00, 0x00, 0x20)
+        }
     }
 
     private val modules = mutableMapOf<Int, Module>()

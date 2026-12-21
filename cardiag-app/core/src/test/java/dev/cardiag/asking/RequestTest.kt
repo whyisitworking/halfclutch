@@ -7,7 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RequestTest {
-    private val readOnly = setOf(0x01, 0x02, 0x03, 0x07, 0x09, 0x1A, 0x21, 0x22)
+    /** D2's services and D52's four (06, 0A, 18, 19); the same list as firmware/core/guard.c and tools/canlog.py. */
+    private val readOnly = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22)
 
     @Test fun makesTheBoardsLine() {
         assertEquals("t7E080221010000000000", Request.of(0x7E0, 0x21, 0x01)!!.slcan())
@@ -15,7 +16,17 @@ class RequestTest {
     }
 
     @Test fun refusesEveryServiceThatCouldChangeTheCar() {
-        for (service in listOf(0x10, 0x14, 0x27, 0x2E, 0x31, 0x3E, 0x85)) assertNull("$service", Request.of(0x7E0, service, 0x01))
+        for (service in listOf(0x04, 0x08, 0x10, 0x11, 0x14, 0x17, 0x27, 0x28, 0x2E, 0x2F, 0x31, 0x34, 0x3B, 0x3D, 0x3E, 0x85)) {
+            assertNull("$service", Request.of(0x7E0, service, 0x01))
+            assertNull("$service", Request.of(0x7DF, service, 0xFF, 0xFF, 0xFF))
+        }
+    }
+
+    @Test fun theFourD52ServicesAreMade() {
+        assertEquals("t7E080206000000000000", Request.of(0x7E0, 0x06, 0x00)!!.slcan())
+        assertEquals("t7DF8010A000000000000", Request.of(0x7DF, 0x0A)!!.slcan())
+        assertEquals("t7D18041802FF00000000", Request.of(0x7D1, 0x18, 0x02, 0xFF, 0x00)!!.slcan())
+        assertEquals("t7F78061904123456FF00", Request.of(0x7F7, 0x19, 0x04, 0x12, 0x34, 0x56, 0xFF)!!.slcan())
     }
 
     @Test fun refusesIdsOutsideTheModuleRange() {
