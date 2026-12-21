@@ -47,12 +47,14 @@ static bus_stats_t bus_stats;
 
 static bool can_running;
 static volatile bool tx_enabled;        // can2040 owns the transmit pin
-// Ids the car uses (D46). Writers: the interrupt (heard_mark on every received
-// frame) and send_guarded (heard_on_sent when a request is queued), which runs
-// in the main loop and in the interrupt. Main-loop writes and the guard check
-// that precedes them run with interrupts off, so a read-modify-write is never
-// torn and "once a request to X is accepted, X+8 is refused" holds even for
-// requests pipelined in one USB read. Bits are only ever set.
+// Ids the car uses, and the pending reply id of our last request (D46,
+// Ruling Y). Writers: the interrupt (heard_mark on every received frame,
+// heard_follow_tester after the tester sees it) and send_guarded (heard_expire
+// and heard_on_sent when a request is queued), which runs in the main loop and
+// in the interrupt. Main-loop writes and the guard check that precedes them
+// run with interrupts off, so a read-modify-write is never torn and "once a
+// request to X is accepted, X+8 is refused until its reply is over" holds even
+// for requests pipelined in one USB read. Heard bits are only ever set.
 static heard_t heard;
 static tester_t tester;                 // touched only in the interrupt
 static uint32_t tx_started_main;        // frames queued from the main loop
@@ -72,12 +74,15 @@ static uint32_t now_ms(void) {
 static bool send_guarded(const can_frame_t *frame) {
     if (!tx_enabled || frame->extended || frame->remote)
         return false;
-    // Check the guard and mark the reply id (id + 8) as one step, before the
-    // frame is queued: a later request to that id is then refused at once.
+    // Check the guard and make the reply id (id + 8) pending as one step,
+    // before the frame is queued: a later request to that id is then refused
+    // at once, until the reply is over or its deadline passes.
+    uint32_t now = now_ms();
     uint32_t irq_state = save_and_disable_interrupts();
+    heard_expire(&heard, now);
     bool allowed = guard_tx_frame_allowed(&heard, frame->id, frame->data, frame->dlc);
     if (allowed)
-        heard_on_sent(&heard, frame);
+        heard_on_sent(&heard, frame, now);
     restore_interrupts(irq_state);
     if (!allowed)
         return false;
@@ -116,7 +121,10 @@ static void on_can_event(struct can2040 *cd, uint32_t notify, struct can2040_msg
     // Flow control is sent from here, not the main loop: the ECU allows only
     // a short time for it.
     can_frame_t fc;
-    if (tx_enabled && tester_on_received(&tester, &frame, now_ms(), &fc) && send_guarded(&fc))
+    bool was_armed = tester.armed;
+    bool answer = tester_on_received(&tester, &frame, now_ms(), &fc);
+    heard_follow_tester(&heard, &tester, was_armed);
+    if (tx_enabled && answer && send_guarded(&fc))
         tx_started_irq = tx_started_irq + 1;
 }
 
@@ -297,6 +305,9 @@ static void poll_host_commands(slcan_state_t *state) {
             if (tx_fault)
                 status |= SLCAN_STATUS_TX_FAULT;
             slcan_request_t req;
+            uint32_t irq_state = save_and_disable_interrupts();
+            heard_expire(&heard, now_ms()); // so a stale pending id is not refused
+            restore_interrupts(irq_state);
             reply_len = slcan_handle_command(state, line, line_len, status, reply, &req);
             if (line_len > 0 && line[0] == 'F') {
                 dropped_reported = dropped;

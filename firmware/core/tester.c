@@ -49,3 +49,12 @@ bool tester_on_received(tester_t *t, const can_frame_t *f, uint32_t now_ms, can_
         return false;
     }
 }
+
+void heard_follow_tester(heard_t *h, const tester_t *t, bool was_armed) {
+    if (!was_armed)
+        return;
+    if (t->armed)
+        heard_hold(h, t->request_id + 8, t->deadline_ms);
+    else
+        heard_reply_over(h, t->request_id + 8);
+}

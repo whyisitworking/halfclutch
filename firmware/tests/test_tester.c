@@ -126,6 +126,46 @@ static void never_arms_outside_the_physical_range(void) {
     CHECK(fc.id == 0x7E0);
 }
 
+// The board's glue (main.c): after each received frame, heard_follow_tester
+// lets the pending reply id go when the tester disarms, and holds it while
+// "please wait" keeps the tester waiting (Ruling Y).
+static void the_pending_reply_id_follows_the_tester(void) {
+    heard_t h;
+    heard_init(&h);
+    tester_init(&t);
+    can_frame_t req = frame(0x7E0, 0x02, 0x21, 0x01, 0);
+    heard_on_sent(&h, &req, 0); // queued
+    heard_follow_tester(&h, &t, false); // a frame before ours went out: nothing to follow yet
+    CHECK(heard_refuses(&h, 0x7E8));
+    tester_on_sent(&t, &req, 1); // sent
+    bool was = t.armed;
+    CHECK(!rx(0x7E8, 0x03, 0x7F, 0x21, 0x78, 50)); // please wait
+    heard_follow_tester(&h, &t, was);
+    heard_expire(&h, TESTER_PENDING_WINDOW_MS + 10);
+    CHECK(heard_refuses(&h, 0x7E8)); // held past the first deadline
+    was = t.armed;
+    CHECK(rx(0x7E8, 0x10, 0x28, 0x61, 0x01, 4000)); // first frame: the tester disarms
+    heard_follow_tester(&h, &t, was);
+    CHECK(!h.pending);
+}
+
+static void a_silent_module_lets_its_reply_id_go_after_the_window(void) {
+    heard_t h;
+    heard_init(&h);
+    tester_init(&t);
+    can_frame_t req = frame(0x7D1, 0x02, 0x21, 0x01, 0);
+    heard_on_sent(&h, &req, 0);
+    tester_on_sent(&t, &req, 0);
+    bool was = t.armed;
+    CHECK(!rx(0x316, 0x05, 0, 0, 0, 100)); // broadcast traffic inside the window
+    heard_follow_tester(&h, &t, was);
+    CHECK(heard_refuses(&h, 0x7D9));
+    was = t.armed;
+    CHECK(!rx(0x316, 0x05, 0, 0, 0, TESTER_REPLY_WINDOW_MS + 1)); // window over
+    heard_follow_tester(&h, &t, was);
+    CHECK(!heard_refuses(&h, 0x7D9));
+}
+
 int main(void) {
     RUN(arms_for_any_physical_id_0x700_to_0x7F7);
     RUN(never_arms_outside_the_physical_range);
@@ -138,5 +178,7 @@ int main(void) {
     RUN(survives_clock_wraparound);
     RUN(only_requests_arm_it);
     RUN(ignores_odd_frames_from_the_ecu);
+    RUN(the_pending_reply_id_follows_the_tester);
+    RUN(a_silent_module_lets_its_reply_id_go_after_the_window);
     return TEST_SUMMARY();
 }

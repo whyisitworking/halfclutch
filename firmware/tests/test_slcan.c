@@ -131,6 +131,17 @@ static void requests_follow_the_heard_set(void) {
     CHECK(line_is(cmd("t7F880221010000000000", false), "\a"));
 }
 
+static void a_request_to_a_pending_reply_id_is_refused(void) {
+    init();
+    cmd("O", false);
+    CHECK(line_is(cmd("t7E080221010000000000", false), "z\r"));
+    heard_on_sent(&heard, &req.frame, 0); // what the board does when it queues it
+    CHECK(line_is(cmd("t7E880221010000000000", false), "\a")); // the ECU may be about to answer there
+    CHECK(line_is(cmd("t7F080221010000000000", false), "z\r")); // the next block of the sweep is not skipped
+    heard_reply_over(&heard, 0x7E8);
+    CHECK(line_is(cmd("t7E880221010000000000", false), "z\r"));
+}
+
 static void a_missing_heard_set_refuses_physical_ids(void) {
     slcan_init(&st, NULL);
     cmd("O", false);
@@ -214,6 +225,7 @@ int main(void) {
     RUN(starts_listen_only_and_refuses_transmit);
     RUN(open_enables_guarded_transmit);
     RUN(requests_follow_the_heard_set);
+    RUN(a_request_to_a_pending_reply_id_is_refused);
     RUN(a_missing_heard_set_refuses_physical_ids);
     RUN(listen_and_close_disable_transmit);
     RUN(only_read_requests_get_through);
