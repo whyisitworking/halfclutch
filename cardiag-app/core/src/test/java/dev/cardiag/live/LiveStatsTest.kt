@@ -12,9 +12,8 @@ import org.junit.Test
 class LiveStatsTest {
     private val verna = CarProfile.verna()
     private val clock = FakeClock(1_000)
-    private val strip = RecorderStrip()
     private val history = LineHistory()
-    private val stats = LiveStats(verna, strip, history, clock)
+    private val stats = LiveStats(verna, history, clock)
 
     private fun play(capture: String) {
         val parser = SlcanParser(stats)
@@ -59,9 +58,6 @@ class LiveStatsTest {
         val window = LineHistory.Window()
         history.read(0, window)
         assertTrue(window.count > 80 && window.rpm.take(window.count).all { it in 789f..793f })
-        val ticks = RecorderStrip.Ticks()
-        strip.read(strip.ids[0], 0, ticks)
-        assertTrue("${ticks.count}", ticks.count in 45..55)
     }
 
     @Test fun aSilentBusStopsTheEngine() {

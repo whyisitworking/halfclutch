@@ -3,9 +3,13 @@ package dev.cardiag.ui.engine
 import dev.cardiag.live.RUNNING_RPM
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
 import dev.cardiag.live.Flag
@@ -13,14 +17,12 @@ import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.ui.Inks
 import dev.cardiag.ui.PaperRange
-import dev.cardiag.live.RecorderStrip
 import dev.cardiag.ui.engine.EngineMotion.CRANK_Y
 import dev.cardiag.ui.engine.EngineMotion.HEAD
 import dev.cardiag.ui.engine.GasDots.Companion.CYLINDER_X
 import dev.cardiag.ui.engine.GasDots.Companion.EGR_X
 import dev.cardiag.ui.engine.GasDots.Companion.EXHAUST_Y
 import dev.cardiag.ui.engine.GasDots.Companion.INTAKE_Y
-import dev.cardiag.ui.engine.PaperFeed.PEN_X
 import dev.cardiag.ui.engine.PaperFeed.UNITS_PER_SECOND
 import dev.cardiag.ui.mix
 import kotlin.math.PI
@@ -36,16 +38,15 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Draws the live screen's two pages exactly as website/page.html does, on a plain Android canvas, so
- * the same code can move to a SurfaceView if Compose ever proves too slow. Everything is in drawing
- * units, 390 x 500. Paints, paths and arrays are reused from frame to frame, and dots and ticks go
- * out in batches.
+ * Draws the engine and its speed line exactly as website/page.html does, on a plain Android canvas,
+ * so the same code can move to a SurfaceView if Compose ever proves too slow. Everything is in
+ * drawing units, 390 x 500. Paints, paths and arrays are reused from frame to frame, and dots go out
+ * in batches.
  */
 internal class EnginePainter(
     private val range: PaperRange,
     medium: Typeface,
     semibold: Typeface,
-    condensed: Typeface,
     textScale: Float,
     /** The top of the speed line: the red zone of the car's rev counter. */
     private val fullRpm: Float,
@@ -53,7 +54,6 @@ internal class EnginePainter(
     // the colours of this frame, from [dress]
     private var ink = 0
     private var red = 0
-    private var rule = 0
     private var soft = 0
     private var metal = 0
     private var paperColor = 0
@@ -62,8 +62,6 @@ internal class EnginePainter(
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
-    /** For the ticks: exactly upright, so smoothing their edges would cost time and show nothing. */
-    private val upright = Paint().apply { isAntiAlias = false; style = Paint.Style.STROKE }
     private val paperStroke = Paint(stroke)
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val outline = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -71,7 +69,6 @@ internal class EnginePainter(
     private val lineLabel = text(medium, 15f * textScale)
     private val effortLabel = text(semibold, 15f * textScale).apply { textAlign = Paint.Align.RIGHT }
     private val flagText = text(semibold, 14f * textScale)
-    private val idText = text(condensed, 14f * min(textScale, 1.15f))
 
     private fun text(face: Typeface, size: Float) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         typeface = face
@@ -94,16 +91,23 @@ internal class EnginePainter(
     private var wallHatching: Bitmap? = null
     /** Pixels per drawing unit, from [prepare]. */
     private var scale = 1f
-    /** Where the words and the charts start: in line with everything else on the screen. */
+    /** Where the words start: in line with everything else on the screen. */
     private var margin = 0f
+    /** The pen, where "now" is on the paper: on the right margin, also in line with everything else. */
+    private var pen = 0f
+    /** Where the screen's left edge falls: the pipes and the paper run off it. */
+    private var edge = 0f
+    /** Fades the oldest part of the paper out towards the screen's edge. */
+    private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private var fadeFrom = Float.NaN
+    /** The wash under the speed line, coloured along its length as the website does. */
+    private val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val washStops = FloatArray(LEVELS + 1) { it / LEVELS.toFloat() }
+    private val washColors = IntArray(LEVELS + 1)
     private var wallsScale = 0f
     private val wallsAt = RectF(0f, WALLS_TOP, WIDTH, WALLS_BOTTOM)
     private val window = LineHistory.Window()
     private val levels = IntArray(window.tMs.size)
-    private val ticks = RecorderStrip.Ticks()
-    /** Room for every tick of every row, so a busy car can never push the lower rows off the paper. */
-    private var thin = FloatArray(0)
-    private var thick = FloatArray(0)
     private val gasX = Array(4) { FloatArray(GAS) }
     private val gasY = Array(4) { FloatArray(GAS) }
     private var left = Float.NaN
@@ -123,17 +127,14 @@ internal class EnginePainter(
         val redNow = mix(asleep.red, awake.red, alive)
         ink = mix(asleep.ink, awake.ink, alive).toArgb()
         red = redNow.toArgb()
-        rule = mix(asleep.rule, awake.rule, alive).toArgb()
         soft = mix(asleep.soft, awake.soft, alive).toArgb()
         metal = mix(asleep.metal, awake.metal, alive).toArgb()
         air = mix(asleep.air, awake.air, alive).toArgb()
         paperColor = mix(mix(asleep.paper, awake.paper, alive), redNow, hot * Inks.TINT).toArgb()
         paperFill.color = paperColor
         paperStroke.color = paperColor
-        upright.color = ink
         label.color = ink
         lineLabel.color = ink
-        idText.color = ink
     }
 
     private fun hatch(): FloatArray {
@@ -165,10 +166,18 @@ internal class EnginePainter(
         }
     }
 
-    /** Call before drawing, with the pixels per drawing unit. */
-    fun prepare(pixelsPerUnit: Float, marginAt: Float) {
-        margin = marginAt
+    /** Call before drawing, with the pixels per drawing unit and where the screen's margins and left edge fall. */
+    fun prepare(pixelsPerUnit: Float, marginAt: Float, penAt: Float, edgeAt: Float) {
         scale = pixelsPerUnit
+        margin = marginAt
+        pen = penAt
+        edge = edgeAt
+        if (edge != fadeFrom) {
+            fadeFrom = edge
+            // over the leftmost quarter of the screen, which is as wide as the drawing plus twice what is left of it
+            val to = edge + (WIDTH - 2 * edge) / 4
+            fade.shader = LinearGradient(edge, 0f, to, 0f, 0, WHITE, Shader.TileMode.CLAMP)
+        }
     }
 
     private fun prepareWalls() {
@@ -224,9 +233,9 @@ internal class EnginePainter(
     /**
      * The whole engine. [turned] is how far the crank went since the last frame: at high revs the
      * frame is averaged over several moments, as a camera would, so the motion stays smooth.
-     * [leftEdge] is where the screen's left edge falls, so the pipes run off it.
      */
-    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, dots: GasDots, hot: Float, leftEdge: Float, connected: Boolean) {
+    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, dots: GasDots, hot: Float, connected: Boolean) {
+        val leftEdge = edge
         buildPipes(leftEdge)
         prepareWalls()
         val on = (s.engine ?: 0f) > RUNNING_RPM
@@ -377,80 +386,38 @@ internal class EnginePainter(
         canvas.drawPath(valve, fill)
     }
 
-    /** Engine speed under the engine: height is speed, redness and thickness are effort. */
+    /**
+     * Engine speed under the engine: height is speed, redness and thickness are effort. The paper runs
+     * from the screen's left edge, where it fades out, to the pen on the right margin.
+     */
     fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean) {
-        canvas.line(margin, 495f, 370f, 495f, 1f, rule)
         // what was is gone with the connection; the line starts anew with the next one
-        val y = if (connected) trace(canvas, history, nowMs, margin, 382f, 495f, wash = true) else 495f
-        if (connected) flags(canvas, flags, nowMs, margin, 376f, 474f)
-        nib(canvas, y, 376f)
+        var y = 495f
+        if (connected) {
+            canvas.saveLayer(edge, LAYER_TOP, pen, 500f, null)
+            y = trace(canvas, history, nowMs, 382f, 495f)
+            flags(canvas, flags, nowMs)
+            canvas.drawRect(edge, LAYER_TOP, pen, 500f, fade)
+            canvas.restore()
+        }
+        nib(canvas, y)
         canvas.drawText("Engine speed", margin, 364f, lineLabel)
         val effort = s.effort ?: return
         val percent = (effort * 100).roundToInt()
         if (percent != effortPercent) { effortPercent = percent; effortText = "Effort $percent %" }
         effortLabel.color = blend(ink, red, hot)
-        canvas.drawText(effortText, 372f, 364f, effortLabel)
+        canvas.drawText(effortText, pen, 364f, effortLabel)
     }
 
-    /** The recorder page: the engine line above one row for each message type. */
-    fun recorder(canvas: Canvas, strip: RecorderStrip, history: LineHistory, nowMs: Long, flags: List<Flag>, connected: Boolean) {
-        val x0 = margin + 38
-        var t = nowMs - nowMs % 1000
-        while (t > 0) {
-            val x = x(t, nowMs)
-            if (x < x0) break
-            canvas.line(x, 4f, x, 500f, .8f, rule)
-            t -= 1000
-        }
-        val ids = strip.ids // once, because it may change meanwhile
-        val rowHeight = (500f - ROWS_TOP - 5) / ROWS
-        val from = nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong()
-        val room = maxOf(ids.size, ROWS) * RecorderStrip.KEPT * 4
-        if (thin.size < room) { thin = FloatArray(room); thick = FloatArray(room) }
-        var nThin = 0
-        var nThick = 0
-        for ((row, id) in ids.withIndex()) {
-            val y = ROWS_TOP + (row + 1) * rowHeight - 1
-            canvas.line(x0, y, PEN_X, y, .7f, rule)
-            strip.read(id, from, ticks, untilMs = nowMs)
-            idText.alpha = if (strip.heard(id, nowMs)) 255 else 90
-            canvas.drawText(names(ids)[row], margin, y, idText)
-            val rare = strip.rare(id, nowMs)
-            for (i in 0 until ticks.count) {
-                val x = x(ticks.tMs[i], nowMs)
-                val top = y - ticks.height[i] * (rowHeight - 4)
-                if (rare) {
-                    thick[nThick++] = x; thick[nThick++] = y; thick[nThick++] = x; thick[nThick++] = top
-                } else {
-                    thin[nThin++] = x; thin[nThin++] = y; thin[nThin++] = x; thin[nThin++] = top
-                }
-            }
-        }
-        upright.strokeWidth = 1f
-        canvas.drawLines(thin, 0, nThin, upright)
-        upright.strokeWidth = 2f
-        canvas.drawLines(thick, 0, nThick, upright)
-        val y = if (connected) trace(canvas, history, nowMs, x0, 30f, 86f, wash = false) else 86f
-        flags(canvas, flags, nowMs, x0, 4f, 4f)
-        nib(canvas, y, 4f)
-    }
-
-    private var namesFor: List<Int>? = null
-    private var idNames: List<String> = emptyList()
-    private fun names(ids: List<Int>): List<String> {
-        if (namesFor !== ids) { namesFor = ids; idNames = ids.map { "%03X".format(it) } }
-        return idNames
-    }
-
-    private fun x(tMs: Long, nowMs: Long) = PaperFeed.x(tMs, nowMs, scale)
+    private fun x(tMs: Long, nowMs: Long) = PaperFeed.x(tMs, nowMs, scale, pen)
 
     /**
      * Draws the line and returns the height of its newest point. The redness lingers along the line
      * as it does in the engine. Stretches of equal redness are drawn as one path each.
      */
-    private fun trace(canvas: Canvas, history: LineHistory, nowMs: Long, x0: Float, top: Float, bottom: Float, wash: Boolean): Float {
+    private fun trace(canvas: Canvas, history: LineHistory, nowMs: Long, top: Float, bottom: Float): Float {
         // starts a little before the edge, so the lingering redness is right from the start
-        history.read(nowMs - ((PEN_X - x0) / UNITS_PER_SECOND * 1000).toLong() - LEAD_IN_MS, window, untilMs = nowMs)
+        history.read(nowMs - ((pen - edge) / UNITS_PER_SECOND * 1000).toLong() - LEAD_IN_MS, window, untilMs = nowMs)
         if (window.count == 0) return bottom
         fun y(rpm: Float) = bottom - rpm / fullRpm * (bottom - top)
         var glow = 0f
@@ -463,24 +430,34 @@ internal class EnginePainter(
         // with no news for a while the line stops where it was, instead of pretending nothing changed
         val stale = window.stale(nowMs)
         canvas.save()
-        canvas.clipRect(x0, top - 12, PEN_X, bottom + 3)
+        canvas.clipRect(edge, top - 12, pen, bottom + 3)
+        // the wash under the line: one shape for each stretch without a gap, its redness following the line smoothly
+        var from = 0
+        while (from < window.count) {
+            var to = from
+            while (to + 1 < window.count && !window.gapAfter(to)) to++
+            val x0 = x(window.tMs[from], nowMs)
+            val x1 = if (to == window.count - 1 && !stale) pen else x(window.tMs[to], nowMs)
+            if (x1 > x0) {
+                shape.rewind()
+                shape.moveTo(x0, bottom)
+                for (i in from..to) shape.lineTo(x(window.tMs[i], nowMs), y(window.rpm[i]))
+                shape.lineTo(x1, y(window.rpm[to]))
+                shape.lineTo(x1, bottom)
+                shape.close()
+                for (k in washColors.indices) washColors[k] = see(red, .5f * levels[from + ((to - from) * washStops[k]).roundToInt()] / LEVELS)
+                wash.shader = LinearGradient(x0, 0f, x1, 0f, washColors, washStops, Shader.TileMode.CLAMP)
+                canvas.drawPath(shape, wash)
+            }
+            from = to + 1
+        }
         var start = 0
         while (start < window.count) {
             val level = levels[start]
             var end = start
             while (end + 1 < window.count && levels[end + 1] == level && !window.gapAfter(end)) end++
             val last = if (window.gapAfter(end)) end else min(end + 1, window.count - 1) // joins on to the next stretch
-            val endX = if (last == window.count - 1 && !stale) PEN_X else x(window.tMs[last], nowMs)
-            if (wash && level > 0) {
-                shape.rewind()
-                shape.moveTo(x(window.tMs[start], nowMs), bottom)
-                for (i in start..last) shape.lineTo(x(window.tMs[i], nowMs), y(window.rpm[i]))
-                shape.lineTo(endX, y(window.rpm[last]))
-                shape.lineTo(endX, bottom)
-                shape.close()
-                fill.color = see(red, .5f * level / LEVELS)
-                canvas.drawPath(shape, fill)
-            }
+            val endX = if (last == window.count - 1 && !stale) pen else x(window.tMs[last], nowMs)
             // one ribbon whose thickness follows the redness point by point, so stretches meet without a notch
             fun half(i: Int) = 1.1f + 3f * levels[i] / LEVELS
             shape.rewind()
@@ -510,35 +487,40 @@ internal class EnginePainter(
         return (0xFF shl 24) or part(16) or part(8) or part(0)
     }
 
-    private fun flags(canvas: Canvas, flags: List<Flag>, nowMs: Long, x0: Float, top: Float, labelTop: Float) {
+    /**
+     * A pole for each flag, from the pennant at the top of the paper to its foot. The user's are solid
+     * and say nothing; the app's own are outlined and say what they mark.
+     */
+    private fun flags(canvas: Canvas, flags: List<Flag>, nowMs: Long) {
         for (i in flags.indices) {
             val flag = flags[i]
             val x = x(flag.tMs, nowMs)
-            if (x < x0 || flag.tMs > nowMs) continue
-            canvas.line(x, top, x, 500f, if (flag.byYou) 2.4f else 1.2f, ink)
-            val w = flagText.measureText(flag.label) + 12
-            if (x - x0 < w) continue
-            val h = flagText.textSize * 1.5f
-            if (flag.byYou) {
+            if (x < edge - PENNANT_WIDTH || flag.tMs > nowMs) continue
+            val label = flag.label
+            canvas.line(x, PENNANT_TOP, x, 500f, if (label == null) 2.4f else 1.2f, ink)
+            shape.rewind()
+            shape.moveTo(x, PENNANT_TOP); shape.lineTo(x + PENNANT_WIDTH, PENNANT_TOP + PENNANT_HEIGHT / 2); shape.lineTo(x, PENNANT_TOP + PENNANT_HEIGHT); shape.close()
+            if (label == null) {
                 fill.color = ink
-                canvas.drawRect(x - w, labelTop, x, labelTop + h, fill)
-                flagText.color = paperColor
-            } else {
-                canvas.drawRect(x - w, labelTop, x, labelTop + h, paperFill)
-                stroke.strokeWidth = 1.2f
-                canvas.drawRect(x - w, labelTop, x, labelTop + h, stroke)
-                flagText.color = ink
+                canvas.drawPath(shape, fill)
+                continue
             }
-            canvas.drawText(flag.label, x - w + 6, labelTop + h * .74f, flagText)
+            canvas.drawPath(shape, paperFill)
+            stroke.strokeWidth = 1.2f
+            stroke.color = ink
+            canvas.drawPath(shape, stroke)
+            // said only once there is room for it before the pen
+            if (x + PENNANT_WIDTH + 4 + flagText.measureText(label) > pen) continue
+            flagText.color = ink
+            canvas.drawText(label, x + PENNANT_WIDTH + 4, PENNANT_TOP + PENNANT_HEIGHT, flagText)
         }
     }
 
-    private fun nib(canvas: Canvas, y: Float, top: Float) {
-        canvas.line(PEN_X, top, PEN_X, 500f, 1.5f, red)
-        shape.rewind()
-        shape.moveTo(PEN_X, y); shape.lineTo(PEN_X + 11, y - 6); shape.lineTo(PEN_X + 11, y + 6); shape.close()
+    /** The pen: a red upright line, with a dot where the engine's speed is now. */
+    private fun nib(canvas: Canvas, y: Float) {
+        canvas.line(pen, PAPER_TOP, pen, 500f, 1.5f, red)
         fill.color = red
-        canvas.drawPath(shape, fill)
+        canvas.drawCircle(pen, y, NIB_RADIUS, fill)
     }
 
     companion object {
@@ -551,9 +533,13 @@ internal class EnginePainter(
         private const val WALLS_BOTTOM = HEAD + WALL + 2
         private const val EGR_Y = 54f
         private const val GAS = 22
-        private const val ROWS_TOP = 96f
-        /** Room for this many types, as in the approved picture. */
-        private const val ROWS = 17
+        private const val PAPER_TOP = 376f
+        /** Above the pennants and their words, below "Engine speed". */
+        private const val LAYER_TOP = 366f
+        private const val PENNANT_TOP = 372f
+        private const val PENNANT_WIDTH = 12f
+        private const val PENNANT_HEIGHT = 9f
+        private const val NIB_RADIUS = 4.5f
         private const val LEVELS = 32
         private const val LEAD_IN_MS = 650
         private const val WHITE = -1

@@ -4,9 +4,10 @@ package dev.cardiag.live
  * Engine speed and load over time: the last seconds of a live car, or the whole of a past drive.
  * Written by one thread, read by the drawing.
  */
-class LineHistory internal constructor(capacity: Int = 512) {
+class LineHistory internal constructor(capacity: Int = 1024) {
     /** A reusable copy of part of the history, oldest first. Unknown load is NaN. */
-    class Window(capacity: Int = 512) {
+    /** Room for about 20 seconds: more than the widest screen shows. */
+    class Window(capacity: Int = 1024) {
         val tMs = LongArray(capacity)
         val rpm = FloatArray(capacity)
         val load = FloatArray(capacity)

@@ -81,11 +81,14 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val hearing by app.words.state.collectAsStateWithLifecycle()
         val drives by app.library.drives.collectAsStateWithLifecycle()
         val sharing by app.shares.state.collectAsStateWithLifecycle()
-        // a sample that is not being recorded ends with Back; otherwise Back leaves the app as usual
-        BackHandler(enabled = state.demo && !state.recording) { app.stopSample() }
+        // the sample is one step deeper than the car: Back ends it, and saves it if it was being recorded
+        BackHandler(enabled = state.demo) { app.stopSample() }
+        val drivesShown by app.drivesShown.collectAsStateWithLifecycle()
         val replay by app.replay.collectAsStateWithLifecycle()
+        // one step back at a time: from a past drive to the list, from the list to the car
+        BackHandler(enabled = drivesShown && replay == null) { app.hideDrives() }
         BackHandler(enabled = replay != null) { app.closeDrive() }
-        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, replay, actions = this)
+        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, drivesShown, replay, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -114,6 +117,10 @@ class MainActivity : ComponentActivity(), ScreenActions {
     override fun open(drive: DriveInfo) = app.openDrive(drive)
 
     override fun closeDrive() = app.closeDrive()
+
+    override fun openDrives() = app.showDrives()
+
+    override fun closeDrives() = app.hideDrives()
 
     override fun share(drive: DriveInfo) {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }

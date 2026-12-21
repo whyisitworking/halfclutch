@@ -38,7 +38,6 @@ class CarProfile private constructor(
 ) {
     @Serializable
     private data class ProfileFile(
-        val title: String,
         val redLineRpm: Float,
         val coldBelowCelsius: Float,
         val warmFromCelsius: Float,
@@ -46,15 +45,12 @@ class CarProfile private constructor(
         val signals: List<Signal>,
     )
 
-    /** Model, engine size and fuel, as the screen shows it. The app cannot read these from the car. */
-    val title: String get() = file.title
-
     /** Where the red zone of the rev counter starts. */
     val redLineRpm: Float get() = file.redLineRpm
     val coldBelowCelsius: Float get() = file.coldBelowCelsius
     val warmFromCelsius: Float get() = file.warmFromCelsius
 
-    /** Message types the car broadcasts, in the order the recorder page shows them. */
+    /** Message types the car broadcasts; [CarCheck] knows the car by them. */
     val ids: List<Int> = file.ids.map { it.toInt(16) }
     internal val signals: List<Signal> get() = file.signals
 

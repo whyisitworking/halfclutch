@@ -46,7 +46,7 @@ internal class GasDots(seed: Int) {
     fun step(dtSeconds: Float, rpm: Float, egr: Float, crankTurns: Double) {
         if (rpm <= RUNNING_RPM) return
         val dt = dtSeconds.coerceIn(0f, .05f)
-        val speed = (40 + rpm / 2600 * 150) * 2.1f
+        val speed = speed(rpm)
         for (i in 0 until COUNT) {
             if (leg[i] != IN && travelled[i] <= 0 && open(crankTurns, cylinder[i], EngineMotion.EXHAUST_OPENS) < .2f) continue
             val path = PATHS[leg[i]][cylinder[i]]
@@ -123,6 +123,12 @@ internal class GasDots(seed: Int) {
         const val INTAKE_Y = 78f
         const val EGR_X = 363.5f
         val CYLINDER_X = floatArrayOf(76f, 152f, 228f, 304f)
+
+        /** Drawing units a second: in step with the pistons, so twice the engine speed is twice the air's (D41). */
+        fun speed(rpm: Float) = rpm / EngineMotion.SLOWED * AIR_PER_SLOWED_RPM
+
+        /** As fast at the red zone as it was before D41. */
+        private const val AIR_PER_SLOWED_RPM = .42f
 
         private const val IN = 0
         private const val OUT = 1

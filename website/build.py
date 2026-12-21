@@ -52,7 +52,7 @@ def main():
         shown.append([name, length, [r[1] for r in some], [r[2] for r in some]])
     css = ""
     for family, weight, file in (("Barlow", 400, "barlow_regular"), ("Barlow", 500, "barlow_medium"), ("Barlow", 600, "barlow_semibold"),
-                                 ("Barlow Condensed", 500, "barlow_condensed_medium"), ("Barlow Condensed", 600, "barlow_condensed_semibold")):
+                                 ("Barlow Condensed", 600, "barlow_condensed_semibold")):
         with open(os.path.join(FONTS, file + ".ttf"), "rb") as f:
             data = base64.b64encode(f.read()).decode()
         css += f'@font-face{{font-family:"{family}";font-weight:{weight};src:url(data:font/ttf;base64,{data})}}\n'

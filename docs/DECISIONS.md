@@ -622,3 +622,21 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Known limit: the adapter listens only at 500 kbit/s.
 
 **Spacing, after a review the user asked for:** 8 dp more between the top bar and what is below it, and one left and right edge of 22 dp for words, charts and buttons. The room comes from smaller gaps lower down, so the engine keeps its size.
+
+## D41. One screen without tabs; past drives behind a clock; no car name (2026-12-21)
+
+**Decisions (the user's), after looking at the app, each chosen from drawings:**
+- The air in the pipes moves in step with the pistons: its speed is in proportion to the slowed engine speed. Before, it grew only about 45 % between 1,500 and 2,500 rpm.
+- The engine-speed line runs from the screen's left edge, like the pipes, and fades out towards it. No baseline. At the right end only the red pen line, with a red dot for the speed now (was a triangle). The pen and "Effort %" stand on the right margin on every phone.
+- A marked moment is a full-height pole with a pennant at the top. The user's are solid and say nothing; the app's own ("Fully warm") are outlined and say what they mark.
+- The button says "Mark moment" (was "Something felt off", which felt negative). This changes D38's wording only.
+- The Recorder page is removed, and with it the tabs and the paging. It can come back from git history (the `cardiag-app` branch before D41).
+- Past drives are a screen of their own, opened by a clock icon at the top right; its bar says "Drives". Live → Drives → a past drive; Back goes one step at a time.
+- The top bar says only whether there is a car and whether it is being recorded: "Not connected", "Connecting", "Connected", "Recording 00:42" in red, "Saved, 00:42", or "Recording paused, 00:42". The car's name is gone, because a listen-only adapter cannot read it from the car (it came from `verna.json`). This replaces D37's "the car's model at the top".
+- The sample drive is opened from the live screen, so it has a way back instead of "End": its bar reads "← Sample drive", with "Recording 00:12" in red on the right while it is recorded. The arrow and Android's Back end the sample, saving the recording if there is one.
+
+**As Claude's calls:** the air is as fast at 4,500 rpm as before, so about 112 drawing units a second at idle (was 181); the fade covers the leftmost quarter of the screen; the code that held the car's name is deleted; the notification's Mark action says "Mark moment" too.
+
+**After an independent code review and a UI review (Claude's calls):** the flags' pennants were cut off at the top and are whole now; the words of the app's own flags wait until they fit before the pen; the red wash under the line is one shape whose redness follows the line, as on the website, instead of bands (an older fault); the history icon is grey without an adapter, as the words beside it; the speed line keeps about 20 seconds, enough for the widest screen.
+
+**Status:** built on branch `claude/live-screen-rework-3d2c57` (design note [2026-12-21-live-screen-rework-design.md](superpowers/specs/2026-12-21-live-screen-rework-design.md)); see TIMELINE, 2026-12-21.

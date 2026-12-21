@@ -1,11 +1,13 @@
 package dev.cardiag.live
 
-/** A flag on the paper. [byYou] marks are solid, the app's own are outlined. */
-class Flag(val tMs: Long, val label: String, val byYou: Boolean)
+/** A flag on the paper. The user's marks are solid and say nothing; the app's own are outlined and have a [label]. */
+class Flag(val tMs: Long, val label: String? = null) {
+    val byYou get() = label == null
+}
 
 /** Adds "Fully warm" to the user's marks. Asked for on every frame, so a new list is made only when something changed. */
 internal class WarmthFlag {
-    private class Both(val marks: List<Flag>, val warmAtMs: Long) { val all = marks + Flag(warmAtMs, "Fully warm", byYou = false) }
+    private class Both(val marks: List<Flag>, val warmAtMs: Long) { val all = marks + Flag(warmAtMs, "Fully warm") }
     private var kept: Both? = null
 
     fun beside(marks: List<Flag>, warmAtMs: Long?): List<Flag> {
@@ -16,4 +18,4 @@ internal class WarmthFlag {
 }
 
 /** How a moment the user marked stands on the paper. */
-internal fun markedByYou(tMs: Long) = Flag(tMs, "Felt off", byYou = true)
+internal fun markedByYou(tMs: Long) = Flag(tMs)

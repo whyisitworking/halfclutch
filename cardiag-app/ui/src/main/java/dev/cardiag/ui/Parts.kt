@@ -41,8 +41,6 @@ internal object Type {
     val medium = body.copy(fontWeight = FontWeight.Medium)
     val strong = body.copy(fontWeight = FontWeight.SemiBold)
     val unit = body.copy(fontSize = 14.sp, lineHeight = 21.sp)
-    val tab = medium.copy(fontSize = 16.sp, lineHeight = 24.sp)
-    val openTab = strong.copy(fontSize = 16.sp, lineHeight = 24.sp)
     val row = strong.copy(fontSize = 17.sp, lineHeight = 25.5.sp)
     val button = strong.copy(fontSize = 20.sp, lineHeight = 24.sp)
 }

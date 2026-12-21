@@ -15,14 +15,14 @@ class PaperFeedTest {
         val ticks = List(80) { start - it * 60L }
         val gaps = (0..400).map { frame ->
             val now = start + frame * 1000L / 60
-            ticks.map { (PaperFeed.x(it, now, scale) * scale) }.zipWithNext { a, b -> (a - b).roundToInt() }
+            ticks.map { (PaperFeed.x(it, now, scale, 370f) * scale) }.zipWithNext { a, b -> (a - b).roundToInt() }
         }
         assertEquals(1, gaps.toSet().size)
     }
 
     @Test fun movesAtTheApprovedSpeed() {
         val now = 987_654_321L
-        assertEquals(370f, PaperFeed.x(now, now, scale), 0f)
-        assertTrue(abs(370f - 62f - PaperFeed.x(now - 1_000, now, scale)) < .3f)
+        assertEquals(360f, PaperFeed.x(now, now, scale, 360f), 0f)
+        assertTrue(abs(360f - 62f - PaperFeed.x(now - 1_000, now, scale, 360f)) < .3f)
     }
 }

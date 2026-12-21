@@ -55,6 +55,9 @@ class CardiagApp : Application() {
     private val mutableReplay = MutableStateFlow<Replay?>(null)
     /** The past drive that is open, if any. It outlives the screen, so turning the phone does not start it over. */
     val replay: StateFlow<Replay?> = mutableReplay.asStateFlow()
+    private val mutableDrivesShown = MutableStateFlow(false)
+    /** Whether the list of past drives is open, under the drive being played if there is one. */
+    val drivesShown: StateFlow<Boolean> = mutableDrivesShown.asStateFlow()
     private val usb by lazy { UsbBoards(this) }
     val boards by lazy { BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } } }
     private var leaving: Job? = null
@@ -99,6 +102,10 @@ class CardiagApp : Application() {
         mutableReplay.value?.player?.close()
         mutableReplay.value = null
     }
+
+    fun showDrives() { mutableDrivesShown.value = true }
+
+    fun hideDrives() { mutableDrivesShown.value = false }
 
     /** Plays a piece of a real drive through everything a car's messages go through. */
     fun startSample() = recorder.attach(demo = true) {

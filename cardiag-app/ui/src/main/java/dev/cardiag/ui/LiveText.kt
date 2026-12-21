@@ -12,10 +12,10 @@ import kotlin.math.roundToInt
 /** What the big button does. */
 enum class MainAction { SAMPLE, ALLOW, WAIT, RECORD, MARK, END_DRIVE }
 
-/** The square beside the title. */
+/** The square beside the status. */
 internal enum class StatusMark { EMPTY, FULL, RED }
 
-/** The numbers and the sentence below the pages. */
+/** The numbers and the sentence below the engine. */
 internal data class Readout(
     /** In full colour; otherwise grey and dull. */
     val awake: Boolean,
@@ -27,10 +27,9 @@ internal data class Readout(
 
 /** Every word on the live screen at one moment. */
 internal data class LiveText(
-    /** The car, or why there is none. */
-    val title: String,
-    /** "Recording 00:42", "Saved, 00:42" or nothing. */
-    val recording: String,
+    /** Whether there is a car, and whether it is being recorded: "Connected", "Recording 00:42", "Saved, 00:42", …; of the sample only the last two. */
+    val status: String,
+    /** Red while recording, as the [status] then is. */
     val mark: StatusMark,
     /** Showing the sample drive, not the car. */
     val sample: Boolean,
@@ -40,10 +39,10 @@ internal data class LiveText(
 )
 
 /**
- * Recording changes the top right corner and the buttons, and nothing else (D31). [heat] is how red
- * the engine looks, so that the words say what the eye sees.
+ * Recording changes the status and the buttons, and nothing else (D31). [heat] is how red the engine
+ * looks, so that the words say what the eye sees.
  */
-internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: Float, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
+internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
     val number = NumberFormat.getIntegerInstance(locale)
     val awake = state.connected
     val (sentence, detail) = words(state, s, heat)
@@ -57,8 +56,7 @@ internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: 
         else -> MainAction.SAMPLE
     }
     return LiveText(
-        title = title(car.takeIf { s.known == true }, state, awake),
-        recording = recording(state, nowMs),
+        status = status(state, awake, nowMs),
         mark = when { state.recording && !state.paused -> StatusMark.RED; awake -> StatusMark.FULL; else -> StatusMark.EMPTY },
         sample = state.demo,
         readout = Readout(awake, numbers(awake, s, number), sentence, detail),
@@ -67,7 +65,7 @@ internal fun liveText(car: String, state: RecorderState, s: LiveSnapshot, heat: 
             MainAction.ALLOW -> "Ask Android"
             MainAction.WAIT -> "One moment"
             MainAction.RECORD -> "Record"
-            MainAction.MARK -> "Something felt off"
+            MainAction.MARK -> "Mark moment"
             MainAction.END_DRIVE -> "End the drive now"
         },
         action = action,
@@ -109,7 +107,6 @@ private fun Hearing.endedWith(what: Hearing.Problem, before: Hearing) = endings 
 private fun recording(state: RecorderState, nowMs: Long): String {
     val saved = state.savedMs
     return when {
-        state.paused -> clock(nowMs - state.sinceMs)
         state.recording -> "Recording ${clock(nowMs - state.sinceMs)}"
         saved != null -> "Saved, ${clock(saved)}"
         else -> ""
@@ -118,10 +115,12 @@ private fun recording(state: RecorderState, nowMs: Long): String {
 
 private const val PAUSED = "Recording paused"
 
-private fun title(car: String?, state: RecorderState, awake: Boolean) = when {
-    state.paused -> PAUSED
-    state.demo -> "Sample drive"
-    awake -> car ?: "Connected"
+/** A listen-only adapter cannot ask the car its name, so the app never says one (D41). */
+private fun status(state: RecorderState, awake: Boolean, nowMs: Long) = when {
+    state.paused -> "$PAUSED, ${clock(nowMs - state.sinceMs)}"
+    state.recording || state.savedMs != null -> recording(state, nowMs)
+    state.demo -> "" // the way back says it is the sample
+    awake -> "Connected"
     state.link == Link.CONNECTING -> "Connecting"
     else -> "Not connected"
 }

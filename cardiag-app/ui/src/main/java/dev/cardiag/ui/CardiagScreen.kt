@@ -19,29 +19,36 @@ import dev.cardiag.recording.PastDrive
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
 
-/** The whole app: the live car, and one step deeper a past drive. */
+/** The whole app: the live car; one step deeper the list of past drives; and one deeper still, a past drive. */
 @Composable
 fun CardiagScreen(
     car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long,
-    drives: List<PastDrive>, sharing: Sharing, replay: Replay?, actions: ScreenActions,
+    drives: List<PastDrive>, sharing: Sharing, drivesShown: Boolean, replay: Replay?, actions: ScreenActions,
 ) {
     val state by car.state.collectAsStateWithLifecycle()
     val playing = replay?.player?.playing?.collectAsStateWithLifecycle()?.value ?: false
-    // so that Back leads to the same page and the same place in the list
+    // so that Back leads to the same place in the list
     val kept = rememberSaveableStateHolder()
     AnimatedContent(
-        replay,
+        Place(if (replay != null) 2 else if (drivesShown) 1 else 0, replay),
         if (state.keepsAwake || playing) Modifier.keepScreenOn() else Modifier,
         transitionSpec = {
-            val side = if (targetState == null) -1 else 1
+            val side = if (targetState.depth < initialState.depth) -1 else 1
             (slideInHorizontally(settle()) { it / 6 * side } + fadeIn(settle())) togetherWith (slideOutHorizontally(settle()) { -it / 6 * side } + fadeOut(settle()))
         },
+        contentKey = { it.depth },
         label = "screen",
-    ) { shown ->
-        if (shown == null) kept.SaveableStateProvider("live") { LiveScreen(car, hearing, engine, nowMs, drives, sharing, actions) }
-        else ReplayScreen(shown, drives.firstOrNull { it.info.id == shown.player.drive.id }?.shape, state, nowMs, actions::closeDrive)
+    ) { place ->
+        when (place.depth) {
+            0 -> LiveScreen(car, hearing, engine, nowMs, actions)
+            1 -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
+            else -> place.replay?.let { ReplayScreen(it, drives.firstOrNull { d -> d.info.id == it.player.drive.id }?.shape, state, nowMs, actions::closeDrive) }
+        }
     }
 }
+
+/** How deep the user is, and the drive being played when that deep. */
+private data class Place(val depth: Int, val replay: Replay?)
 
 /** How things move into place: quickly, then gently, as on the reference page. */
 internal fun <T> settle() = tween<T>(280, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))

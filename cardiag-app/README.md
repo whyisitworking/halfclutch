@@ -6,9 +6,9 @@ An Android app that shows a car's engine live and records every message the car 
 
 ## The screen
 
-One screen, grey and still until the adapter is connected, then alive. Three pages: **Engine**, **Recorder** and **Drives**. How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared and played whether or not the adapter is connected.
+One screen, grey and still until the adapter is connected, then alive: the engine, its speed line, three numbers and a sentence. Past drives are a list one step deeper, opened by the clock at the top (D41). How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared and played whether or not the adapter is connected.
 
-Pressing a past drive plays it on the same screen, one step deeper: `CarScreen` holds everything the two have in common, `LiveScreen` and `ReplayScreen` add what stands above and below it. With the adapter connected the phone does not dim.
+Pressing a past drive plays it on the same screen as the live car, one step deeper than the list; Back goes one step at a time. `CarScreen` holds everything the two have in common, `LiveScreen` and `ReplayScreen` add what stands above and below it. With the adapter connected the phone does not dim.
 
 ## Modules
 
@@ -27,7 +27,7 @@ In `:core`:
 | `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`), a pretend one (`SimBoard`) |
 | `car` | What the bytes of one car mean, read from [`verna.json`](core/src/main/resources/verna.json) |
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
-| `live` | The newest values (`LiveStats`), the engine line and the recorder paper: together the `Instruments` the screen is drawn from |
+| `live` | The newest values (`LiveStats`), the engine line and its flags: together the `Instruments` the screen is drawn from |
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
 | `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one |
 
@@ -44,9 +44,9 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 - **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.
 - **The screen never hears of a single message.** `EngineState` takes one snapshot per frame and is read only while drawing, so a frame recomposes and lays out nothing. Words are looked at five times a second, and each piece of the screen is rebuilt only when its own words change. Colours are read only while drawing.
 
-**Playing a past drive.** `DrivePlayer` reads the raw log once, on a thread of its own, through the same `LiveStats`, `LineHistory` and `RecorderStrip` as live messages. Live, these remember a few seconds; for a past drive they forget nothing, so any moment can be shown at once. It plays from the start while the rest is still being read. Time passes only as frames are drawn, so it never runs on unseen.
+**Playing a past drive.** `DrivePlayer` reads the raw log once, on a thread of its own, through the same `LiveStats` and `LineHistory` as live messages. Live, these remember a few seconds; for a past drive they forget nothing, so any moment can be shown at once. It plays from the start while the rest is still being read. Time passes only as frames are drawn, so it never runs on unseen.
 
-`EnginePainter` draws on a plain Android canvas and reuses its paints, paths and arrays. Dots and ticks go out in batches, and the cylinder walls and their hatching are drawn once and reused.
+`EnginePainter` draws on a plain Android canvas and reuses its paints, paths and arrays. Dots go out in batches, and the cylinder walls and their hatching are drawn once and reused.
 
 ## Drives on storage
 
@@ -79,7 +79,7 @@ Use the `benchmark` build for timing; a debug build is several times slower.
 ## Known limits
 
 - Only engine speed is confirmed. Speed, effort, pedal, temperature and voltage are likely; `verna.json` says why.
-- The car's name comes from the profile, once the car is recognised.
+- The car's name is never shown: an adapter that only listens cannot ask for it (D41).
 - The adapter listens only at 500 kbit/s. Some cars send little or nothing at the OBD port unless asked.
-- Timed on one phone (CPH2649, OnePlus) on 2026-12-20. The app can draw 120 frames a second there, but the phone only allows that for about 2.5 seconds after a touch. Then its own idle rule (`OTI: handleIdle` in the system log) holds the app to 60, although the app still asks for 120. The panel itself often stays at 120, so Android's "Show refresh rate" overlay reads 120 while the app draws 60; count the app's frames (`dumpsys gfxinfo`) instead. In 12 alternating 8-second runs, both pages drew about 60 a second untouched and 120 a second touched, with no late frame. Charging makes no difference. When timing, keep touches the same between runs: a run that mixes the two gives a number in between. No run was longer than about 45 seconds.
+- Timed on one phone (CPH2649, OnePlus) on 2026-12-20. The app can draw 120 frames a second there, but the phone only allows that for about 2.5 seconds after a touch. Then its own idle rule (`OTI: handleIdle` in the system log) holds the app to 60, although the app still asks for 120. The panel itself often stays at 120, so Android's "Show refresh rate" overlay reads 120 while the app draws 60; count the app's frames (`dumpsys gfxinfo`) instead. In 12 alternating 8-second runs, the Engine and Recorder pages (before D41) drew about 60 a second untouched and 120 a second touched, with no late frame. Charging makes no difference. When timing, keep touches the same between runs: a run that mixes the two gives a number in between. No run was longer than about 45 seconds.
 - With a font size above 125 %, the words inside the drawing stop growing.

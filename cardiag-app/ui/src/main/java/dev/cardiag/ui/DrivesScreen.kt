@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -28,17 +27,25 @@ import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.PastDrive
 import java.time.LocalDate
 
-/** Every past drive, newest first, each with its own line and a way to send it somewhere; a press plays it. */
+/**
+ * Every past drive, newest first, each with its own line and a way to send it somewhere; a press
+ * plays it. They are the user's with or without an adapter, so this screen never sleeps.
+ */
 @Composable
-internal fun DrivesPage(drives: List<PastDrive>, sharing: Sharing, inks: Inks, onOpen: (DriveInfo) -> Unit, onShare: (DriveInfo) -> Unit) {
+internal fun DrivesScreen(drives: List<PastDrive>, sharing: Sharing, actions: ScreenActions) {
+    val range = paperRange()
+    val inks = remember(range) { Inks.awake(range) }
     val today = remember(drives) { LocalDate.now() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {
-        item(contentType = "line") { Line(inks.range.awake.ink) }
-        if (drives.isEmpty()) item {
-            Words("Your drives will draw themselves here.", Type.row, Modifier.padding(top = 14.dp)) { inks.ink }
-            Words("Connect the adapter, press Record and go for a drive.", Type.body) { inks.soft }
+    Screen(inks) {
+        BackBar("Drives", "Back to the car", inks, actions::closeDrives)
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {
+            item(contentType = "line") { Line(inks.range.awake.ink) }
+            if (drives.isEmpty()) item {
+                Words("Your drives will draw themselves here.", Type.row, Modifier.padding(top = 14.dp)) { inks.ink }
+                Words("Connect the adapter, press Record and go for a drive.", Type.body) { inks.soft }
+            }
+            items(drives, key = { it.info.id }, contentType = { "drive" }) { DriveRow(it, today, sharing, inks, actions::open, actions::share) }
         }
-        items(drives, key = { it.info.id }, contentType = { "drive" }) { DriveRow(it, today, sharing, inks, onOpen, onShare) }
     }
 }
 

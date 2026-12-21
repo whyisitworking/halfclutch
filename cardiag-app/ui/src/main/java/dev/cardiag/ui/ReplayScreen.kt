@@ -1,30 +1,23 @@
 package dev.cardiag.ui
 
 import android.os.SystemClock
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
@@ -55,21 +48,13 @@ internal fun ReplayScreen(replay: Replay, shape: DriveShape?, live: RecorderStat
     val recording = ticking(200, live) { recordingElsewhere(live, nowMs()) }
     CarScreen(
         player, replay.engine, readout,
-        top = { inks -> BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, recording, live.paused, inks, onBack) },
+        top = { inks ->
+            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, "Back to your drives", inks, onBack) {
+                Words(recording.value, Type.medium) { if (live.paused) inks.ink else inks.red }
+            }
+        },
         bottom = { inks -> Transport(replay, shape, inks) },
     )
-}
-
-@Composable
-private fun BackBar(title: String, recording: State<String>, paused: Boolean, inks: Inks, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().topBar(), verticalAlignment = Alignment.CenterVertically) {
-        // the arrow's tip lines up with everything below it, and can be pressed well around it
-        Box(Modifier.width(36.dp).height(38.dp).requiredSize(48.dp).offset(x = (-9).dp).pressable(onClick = onBack), contentAlignment = Alignment.Center) {
-            Image(painterResource(R.drawable.ic_back), "Back to your drives", colorFilter = ColorFilter.tint(inks.range.awake.ink))
-        }
-        Words(title, Type.row, Modifier.weight(1f), maxLines = 1) { inks.ink }
-        Words(recording.value, Type.medium) { if (paused) inks.ink else inks.red }
-    }
 }
 
 @Composable

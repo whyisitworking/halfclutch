@@ -36,9 +36,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * What moves in the drawing. Both pages share one, and it outlives the screen, so that neither a
- * swipe nor a change of theme restarts the engine. [momentAt] turns the time of a frame into the
- * moment to show: the same for a live car, a place in the drive for a past one. While that moment
+ * What moves in the drawing. It outlives the screen, so that a change of theme does not restart
+ * the engine. [momentAt] turns the time of a frame into the moment to show: the same for a live
+ * car, a place in the drive for a past one. While that moment
  * stands still, so does everything, unless it [isWaiting] to be read. Grey is for a missing adapter,
  * so a past drive is [awake] from the start.
  */
@@ -156,7 +156,7 @@ internal fun rememberEnginePainter(range: PaperRange, fullRpm: Float): EnginePai
     val fontScale = LocalDensity.current.fontScale
     return remember(range, fullRpm, fontScale) {
         fun face(id: Int) = checkNotNull(ResourcesCompat.getFont(context, id))
-        EnginePainter(range, face(R.font.barlow_medium), face(R.font.barlow_semibold), face(R.font.barlow_condensed_medium), fontScale.coerceIn(1f, 1.25f), fullRpm)
+        EnginePainter(range, face(R.font.barlow_medium), face(R.font.barlow_semibold), fontScale.coerceIn(1f, 1.25f), fullRpm)
     }
 }
 
@@ -164,22 +164,15 @@ internal fun rememberEnginePainter(range: PaperRange, fullRpm: Float): EnginePai
 @Composable
 internal fun EngineCanvas(state: EngineState, painter: EnginePainter, car: Instruments, modifier: Modifier = Modifier) {
     Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
-        inDrawingUnits(state, painter) { canvas, leftEdge ->
-            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.dots, state.hot, leftEdge, state.connected)
+        inDrawingUnits(state, painter) { canvas ->
+            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.dots, state.hot, state.connected)
             painter.speedLine(canvas, state.latest, car.history, state.timeMs, car.flags(), state.hot, state.connected)
         }
     }
 }
 
-@Composable
-internal fun RecorderCanvas(state: EngineState, painter: EnginePainter, car: Instruments, modifier: Modifier = Modifier) {
-    Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
-        inDrawingUnits(state, painter) { canvas, _ -> painter.recorder(canvas, car.strip, car.history, state.timeMs, car.flags(), state.connected) }
-    }
-}
-
-/** Fits the 390 x 500 drawing to the space there is, in the middle. */
-private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EnginePainter, draw: (android.graphics.Canvas, Float) -> Unit) {
+/** Fits the 390 x 500 drawing to the space there is, in the middle, and tells the painter where the screen's margins and edge fall. */
+private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EnginePainter, draw: (android.graphics.Canvas) -> Unit) {
     state.frame // read here, so that a new frame draws again
     val scale = min(size.width / EnginePainter.WIDTH, size.height / EnginePainter.HEIGHT)
     val shift = (size.width - EnginePainter.WIDTH * scale) / 2
@@ -188,9 +181,9 @@ private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EngineP
         canvas.save()
         canvas.translate(shift, 0f)
         canvas.scale(scale, scale)
-        painter.prepare(scale, marginAt = (MARGIN.toPx() - shift) / scale)
+        painter.prepare(scale, marginAt = (MARGIN.toPx() - shift) / scale, penAt = (size.width - MARGIN.toPx() - shift) / scale, edgeAt = -shift / scale)
         painter.dress(state.alive, state.hot)
-        draw(canvas, -shift / scale)
+        draw(canvas)
         canvas.restore()
     }
 }

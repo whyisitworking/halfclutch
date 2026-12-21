@@ -7,7 +7,6 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveStats
-import dev.cardiag.live.RecorderStrip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,8 +39,8 @@ class AnotherCarTest {
 
     @Test fun liveNothingIsReadOutOfIt() {
         val clock = FakeClock(0)
-        val strip = RecorderStrip(); val history = LineHistory()
-        val stats = LiveStats(verna, strip, history, clock)
+        val history = LineHistory()
+        val stats = LiveStats(verna, history, clock)
         val parser = SlcanParser(stats)
         for (l in lines) {
             clock.ms = l.tMs
@@ -53,15 +52,13 @@ class AnotherCarTest {
         assertEquals(false, s.known); assertEquals(17, s.types)
         assertTrue("${s.framesPerSecond}", s.framesPerSecond > 1_000)
         assertEquals(LineHistory.Window().also { history.read(0, it) }.count, 0)
-        assertTrue(0x17C in strip.ids && strip.heard(0x17C))
         assertNull(stats.warmAtMs)
     }
 
     /** Only the car's end of the adapter is moved, so the phone never sees a new connection. */
     @Test fun movedFromTheKnownCarWithoutANewConnection() {
         val clock = FakeClock(0)
-        val strip = RecorderStrip(); val history = LineHistory()
-        val stats = LiveStats(verna, strip, history, clock)
+        val stats = LiveStats(verna, LineHistory(), clock)
         val parser = SlcanParser(stats)
         fun play(fromMs: Long, all: List<dev.cardiag.board.TimedLine>, each: () -> Unit = {}) {
             for (l in all) { clock.ms = fromMs + l.tMs; val bytes = (l.text + "\r").toByteArray(); parser.feed(bytes, bytes.size); each() }
@@ -97,9 +94,6 @@ class AnotherCarTest {
         val s = player.snapshot()
         assertEquals(false, s.known); assertNull(s.engine)
         assertTrue("${s.framesPerSecond}", s.framesPerSecond in 1_000..1_150)
-        val ticks = RecorderStrip.Ticks()
-        player.strip.read(0x17C, 4_000, ticks, untilMs = 5_000)
-        assertTrue("${ticks.count}", ticks.count > 10)
     }
 
     @Test fun itsLineStaysFlat() = assertTrue(DriveShapes(store, verna).of(drive()).rpm.all { it == 0f })

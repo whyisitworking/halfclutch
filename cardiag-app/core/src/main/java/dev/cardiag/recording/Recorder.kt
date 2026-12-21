@@ -8,7 +8,6 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
-import dev.cardiag.live.RecorderStrip
 import dev.cardiag.live.Flag
 import dev.cardiag.live.WarmthFlag
 import dev.cardiag.live.LineHistory
@@ -30,11 +29,9 @@ class Recorder(
     private val now: () -> Long,
     wallClock: () -> Long,
 ) : LiveSource, BoardUser {
-    override val carTitle = profile.title
     override val redLineRpm = profile.redLineRpm
-    override val strip = RecorderStrip()
     override val history = LineHistory()
-    private val stats = LiveStats(profile, strip, history, now)
+    private val stats = LiveStats(profile, history, now)
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)

@@ -9,7 +9,6 @@ import dev.cardiag.live.Instruments
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
-import dev.cardiag.live.RecorderStrip
 import dev.cardiag.live.WarmthFlag
 import dev.cardiag.live.markedByYou
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +31,6 @@ class DrivePlayer internal constructor(
 
     val lengthMs = drive.lengthMs.coerceAtLeast(1)
     override val redLineRpm = profile.redLineRpm
-    override val strip = RecorderStrip.whole(lengthMs)
     override val history = LineHistory.whole(lengthMs)
     @Volatile private var stats = stats(CarCheck(profile))
     private val warmth = WarmthFlag()
@@ -59,7 +57,7 @@ class DrivePlayer internal constructor(
 
     init { inBackground(::read) }
 
-    private fun stats(check: CarCheck) = LiveStats(profile, strip, history, now = { readTo }, keepMs = lengthMs, check = check)
+    private fun stats(check: CarCheck) = LiveStats(profile, history, now = { readTo }, keepMs = lengthMs, check = check)
 
     private fun read() {
         try {

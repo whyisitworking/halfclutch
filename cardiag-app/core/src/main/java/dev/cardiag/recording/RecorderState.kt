@@ -45,6 +45,4 @@ data class RecorderState(
 /** All the screens need to know about a car, live. */
 interface LiveSource : Instruments {
     val state: StateFlow<RecorderState>
-    /** The name of the one car the app can read; whether this is it, the [snapshot] says. */
-    val carTitle: String
 }

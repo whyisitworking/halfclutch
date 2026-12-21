@@ -11,9 +11,9 @@ class CarCheckTest {
 
     @Test fun knownOnceEveryTypeHasCome() {
         hear(verna.ids.dropLast(1), 0, 900)
-        assertNull(check.known); assertEquals(emptyList<Int>(), check.rows)
+        assertNull(check.known)
         hear(verna.ids, 900, 910)
-        assertEquals(true, check.known); assertEquals(verna.ids, check.rows)
+        assertEquals(true, check.known)
     }
 
     /** Another model of the same make may send all the same types and more: its bytes may mean something else. */
@@ -35,22 +35,7 @@ class CarCheckTest {
 
     @Test fun anotherTesterDoesNotMakeItAnotherCar() {
         hear(verna.ids + listOf(0x7DF, 0x7E0, 0x7E8, 0x18DAF110), 0, 1_000)
-        assertEquals(true, check.known); assertEquals(verna.ids, check.rows)
-    }
-
-    @Test fun showsTheMostFrequentTypesOfAnotherCar() {
-        val fast = List(20) { 0x200 + it }
-        for (t in 0L until 3_000 step 10) { if (t % 100 == 0L) check.hear(0x100, t); fast.forEach { check.hear(it, t) } }
-        assertEquals(CarCheck.MOST_ROWS, check.rows.size)
-        assertEquals("by number among equals", check.rows.sorted(), check.rows)
-        assertEquals("the slow one gives way", false, 0x100 in check.rows)
-    }
-
-    @Test fun aQuietCarGetsARowForEachNewType() {
-        hear(listOf(0x300, 0x100), 0, 3_000)
-        assertEquals(listOf(0x100, 0x300), check.rows)
-        check.hear(0x050, 3_000); check.hear(0x050, 3_010); check.hear(0x18FEF100, 3_020)
-        assertEquals("those already shown stay where they are", listOf(0x100, 0x300, 0x050), check.rows)
+        assertEquals(true, check.known)
     }
 
     @Test fun aNewConnectionStartsOver() {

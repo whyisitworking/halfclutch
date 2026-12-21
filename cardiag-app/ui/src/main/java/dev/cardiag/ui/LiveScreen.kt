@@ -3,6 +3,7 @@ package dev.cardiag.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -12,9 +13,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,8 +31,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -40,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
-import dev.cardiag.recording.PastDrive
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
@@ -58,6 +61,10 @@ interface ScreenActions {
     fun open(drive: DriveInfo)
     /** Back from a past drive to the list. */
     fun closeDrive()
+    /** The list of past drives, one step deeper than the car. */
+    fun openDrives()
+    /** Back from the list to the car. */
+    fun closeDrives()
 }
 
 /** The drive being packed for sharing, and the last one that could not be. */
@@ -65,16 +72,14 @@ data class Sharing(val packing: String? = null, val failed: String? = null)
 
 /** The car as it is now: grey and still until the adapter is connected, then alive. Laid out as website/page.html. */
 @Composable
-internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, drives: List<PastDrive>, sharing: Sharing, actions: ScreenActions) {
+internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, actions: ScreenActions) {
     val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
-    val text = ticking(200, shown) { liveText(car.carTitle, shown, car.snapshot(), engine.hot, nowMs()) }
+    val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs()) }
     CarScreen(
         car, engine, text.part { it.readout },
         top = { inks -> TopBar(text, inks, actions) },
         bottom = { inks -> Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions) },
-        // past drives are the user's with or without the adapter, so this page never sleeps
-        drives = { range -> DrivesPage(drives, sharing, remember(range) { Inks.awake(range) }, actions::open, actions::share) },
     )
 }
 
@@ -90,24 +95,31 @@ private fun savedBriefly(state: RecorderState): RecorderState {
     return if (showSaved || state.recording) state else state.copy(savedMs = null)
 }
 
-/** The car, or why there is none; and on the right whether it is being recorded. */
+/**
+ * Whether there is a car and whether it is being recorded; on the right the way to past drives.
+ * The sample is one step deeper than the car, so it has a way back instead, which also ends it.
+ */
 @Composable
 private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
-    val title by text.part { it.title }
-    val recording by text.part { it.recording }
+    val status by text.part { it.status }
     val mark by text.part { it.mark }
     val awake by text.part { it.readout.awake }
-    val canEnd by text.part { it.sample && it.action != MainAction.MARK }
+    val sample by text.part { it.sample }
+    if (sample) return BackBar("Sample drive", "End the sample", inks, actions::endSample) {
+        Words(status, Type.medium) { if (mark == StatusMark.RED) inks.red else inks.ink }
+    }
     Row(Modifier.fillMaxWidth().topBar(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.size(10.dp).drawBehind {
             val color = if (mark == StatusMark.RED) inks.red else inks.ink
             val line = 1.5.dp.toPx()
             if (mark == StatusMark.EMPTY) drawRect(color, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), style = Stroke(line)) else drawRect(color)
         })
-        Words(title, Type.medium, Modifier.weight(1f).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) { if (awake) inks.ink else inks.soft }
-        Words(recording, Type.medium) { if (mark == StatusMark.RED) inks.red else inks.ink }
-        if (canEnd) Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 38.dp).pressable(onClick = actions::endSample), contentAlignment = Alignment.CenterEnd) {
-            Words("End", Type.strong) { inks.ink }
+        Words(status, Type.medium, Modifier.weight(1f).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+            when { mark == StatusMark.RED -> inks.red; awake -> inks.ink; else -> inks.soft }
+        }
+        // as quiet as the status without an adapter, though past drives can be opened either way
+        Box(Modifier.width(36.dp).height(38.dp).requiredSize(48.dp).offset(x = 9.dp).pressable(onClick = actions::openDrives), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.ic_history), "Your drives", colorFilter = ColorFilter.tint(if (awake) inks.range.awake.ink else inks.range.asleep.soft))
         }
     }
 }

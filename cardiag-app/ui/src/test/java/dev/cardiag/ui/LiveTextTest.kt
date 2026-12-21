@@ -37,14 +37,14 @@ class LiveTextTest {
     )
     private val connected = RecorderState(link = Link.LISTENING)
     private val recording = connected.copy(recording = true, sinceMs = 10_000)
-    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText("Hyundai Verna, 1.6 L diesel", state, s, EngineMotion.heat(s.effort ?: 0f), nowMs, Locale.US)
+    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText(state, s, EngineMotion.heat(s.effort ?: 0f), nowMs, Locale.US)
 
-    /** A moving engine already says "connected", so the top names the car instead (the user, 2026-12-20). */
-    @Test fun theTopNamesTheCarAndSaysIfItIsRecording() {
-        assertEquals("Not connected" to "", text(RecorderState()).let { it.title to it.recording })
-        assertEquals("Hyundai Verna, 1.6 L diesel" to "", text(connected).let { it.title to it.recording })
-        assertEquals("Hyundai Verna, 1.6 L diesel" to "Recording 00:42", text(recording).let { it.title to it.recording })
-        assertEquals("Hyundai Verna, 1.6 L diesel" to "", text(RecorderState(Link.SILENT)).let { it.title to it.recording })
+    /** A listen-only adapter cannot ask the car its name, so the top never says one (D41). */
+    @Test fun theTopSaysWhetherThereIsACarAndWhetherItIsRecorded() {
+        assertEquals("Not connected" to StatusMark.EMPTY, text(RecorderState()).let { it.status to it.mark })
+        assertEquals("Connected" to StatusMark.FULL, text(connected).let { it.status to it.mark })
+        assertEquals("Recording 00:42" to StatusMark.RED, text(recording).let { it.status to it.mark })
+        assertEquals("Connected", text(RecorderState(Link.SILENT)).status)
     }
 
     @Test fun asleepOnlyWithoutABoard() {
@@ -68,13 +68,13 @@ class LiveTextTest {
     )
 
     @Test fun whileRecording() = text(recording).let {
-        assertEquals("Something felt off", it.button)
+        assertEquals("Mark moment", it.button)
         assertEquals(MainAction.MARK, it.action)
     }
 
-    @Test fun longDrivesShowHours() = assertEquals("Recording 1:02:05", text(recording, nowMs = 10_000 + 3_725_000).recording)
+    @Test fun longDrivesShowHours() = assertEquals("Recording 1:02:05", text(recording, nowMs = 10_000 + 3_725_000).status)
 
-    @Test fun afterStopping() = assertEquals("Saved, 00:42", text(connected.copy(savedMs = 42_000)).recording)
+    @Test fun afterStopping() = assertEquals("Saved, 00:42", text(connected.copy(savedMs = 42_000)).status)
 
     @Test fun recordingChangesNothingElse() {
         val a = text(connected); val b = text(recording)
@@ -91,8 +91,8 @@ class LiveTextTest {
     }
 
     @Test fun theSampleIsNeverTakenForTheCar() = text(connected.copy(demo = true)).let {
-        assertEquals("Sample drive", it.title); assertTrue(it.sample)
-        assertEquals("Sample drive", text(recording.copy(demo = true, demoDrive = true)).title)
+        assertEquals("", it.status); assertTrue(it.sample)
+        assertEquals("recording says so, even of the sample", "Recording 00:42", text(recording.copy(demo = true, demoDrive = true)).status)
     }
 
     @Test fun permission() = text(RecorderState(Link.NEEDS_PERMISSION)).let {
@@ -101,7 +101,7 @@ class LiveTextTest {
     }
 
     @Test fun cableOut() = text(recording.copy(link = Link.NONE, paused = true)).let {
-        assertEquals("Recording paused", it.title); assertFalse(it.readout.awake)
+        assertEquals("Recording paused, 00:42", it.status); assertFalse(it.readout.awake)
         assertEquals("The cable came out.", it.readout.sentence)
         assertEquals("End the drive now", it.button); assertEquals(MainAction.END_DRIVE, it.action)
     }
@@ -110,7 +110,7 @@ class LiveTextTest {
         assertEquals("The car has gone quiet.", text(RecorderState(Link.SILENT)).readout.sentence)
         assertEquals("This isn’t a Cardiag adapter.", text(RecorderState(Link.NOT_OUR_BOARD)).readout.sentence)
         assertEquals("This adapter needs newer software.", text(RecorderState(Link.TOO_OLD)).readout.sentence)
-        assertEquals("Connecting", text(RecorderState(Link.CONNECTING)).title)
+        assertEquals("Connecting", text(RecorderState(Link.CONNECTING)).status)
         assertEquals("Less than 500 MB left.", text(recording.copy(storageLow = true)).readout.sentence)
         assertEquals("The drive could not be saved.", text(connected.copy(storageFailed = true)).readout.sentence)
     }
@@ -131,7 +131,7 @@ class LiveTextTest {
 
     /** The words say what the eye sees: the engine still glows just after a pull. */
     @Test fun theWordsFollowTheGlow() =
-        assertEquals("Working hard.", liveText("", connected, car(effort = 0f), heat = .9f, nowMs = 0, locale = Locale.US).readout.sentence)
+        assertEquals("Working hard.", liveText(connected, car(effort = 0f), heat = .9f, nowMs = 0, locale = Locale.US).readout.sentence)
 
     @Test fun aPastDriveReadsLikeTheLiveOne() {
         val heat = EngineMotion.heat(.12f)
@@ -145,11 +145,11 @@ class LiveTextTest {
     /** Another car is named "Connected" and not read, live or later (the user, 2026-12-20). */
     @Test fun anotherCarIsNeverCalledByTheKnownOnesName() {
         val stranger = LiveSnapshot(false, 1073, 40, 0, null, null, null, null)
-        assertEquals("Connected", text(connected, stranger).title)
+        assertEquals("Connected", text(connected, stranger).status)
         assertEquals("This car is new to Cardiag.", text(connected, stranger).readout.sentence)
         assertEquals(text(connected, stranger).readout, replayReadout(stranger, 0f, waiting = false, Locale.US))
         val unclear = stranger.copy(known = null)
-        assertEquals("Connected", text(connected, unclear).title)
+        assertEquals("Connected", text(connected, unclear).status)
         assertEquals("no numbers that vanish a second later", "–", text(connected, unclear).readout.numbers[0].first)
         assertEquals("Hearing your car.", text(connected, unclear).readout.sentence)
     }

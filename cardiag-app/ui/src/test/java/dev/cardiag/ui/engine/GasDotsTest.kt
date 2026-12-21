@@ -32,6 +32,11 @@ class GasDotsTest {
         assertArrayEquals(before, dots.air.xy, 0f)
     }
 
+    @Test fun airKeepsPaceWithThePistons() {
+        assertEquals(2 * GasDots.speed(1500f), GasDots.speed(3000f), .01f)
+        assertEquals(630f, GasDots.speed(4500f), 1f)
+    }
+
     @Test fun longPauseDoesNotThrowDotsAway() {
         val dots = GasDots(1)
         dots.step(30f, 2500f, .2f, 3.0)

@@ -14,7 +14,6 @@ import dev.cardiag.car.Decoder
  */
 internal class LiveStats(
     private val profile: CarProfile,
-    private val strip: RecorderStrip,
     private val history: LineHistory,
     private val now: () -> Long,
     keepMs: Long = 0,
@@ -55,7 +54,6 @@ internal class LiveStats(
     private var inSecond = 0
 
     private val seen = BooleanArray(0x800)
-    private val last = LongArray(0x800)
     private val strangers = HashSet<Int>()
     private val buckets = IntArray(BUCKETS)
     private val bucketOf = LongArray(BUCKETS) { -1 }
@@ -88,7 +86,6 @@ internal class LiveStats(
         check.hear(id, t)
         val known = check.known == true
         if (wasKnown == true && !known) forgetValues()
-        if (strip.ids !== check.rows) strip.ids = check.rows
         val bucket = t / BUCKET_MS
         val slot = (bucket % BUCKETS).toInt()
         if (bucketOf[slot] != bucket) { bucketOf[slot] = bucket; buckets[slot] = 0 }
@@ -97,12 +94,7 @@ internal class LiveStats(
             if (strangers.add(id)) types++
             return
         }
-        var bits = 0L
-        for (i in 0 until length) bits = (bits shl 8) or (data[i].toLong() and 0xFF)
-        val changed = if (seen[id]) java.lang.Long.bitCount(bits xor last[id]) else 0
         if (!seen[id]) { seen[id] = true; types++ }
-        last[id] = bits
-        strip.onFrame(id, changed, t)
         if (!known) return
         for (v in values) if (v.id == id) v.hear(data, length, t)
         if (id == engine.id) history.add(t, engine.now, torque.fresh(t)?.let { effort(it, engine.now) })
@@ -144,7 +136,6 @@ internal class LiveStats(
         seen.fill(false); strangers.clear(); buckets.fill(0); bucketOf.fill(-1)
         types = 0; errors = 0
         check.reset()
-        strip.clear()
         forgetValues()
     }
 

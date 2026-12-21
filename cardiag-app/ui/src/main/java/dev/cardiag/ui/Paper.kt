@@ -57,7 +57,6 @@ internal fun paperRange() = if (isSystemInDarkTheme()) NightRange else DayRange
 internal class Inks(val range: PaperRange, private val alive: () -> Float, private val hot: () -> Float) {
     val ink get() = mix(range.asleep.ink, range.awake.ink, alive())
     val soft get() = mix(range.asleep.soft, range.awake.soft, alive())
-    val rule get() = mix(range.asleep.rule, range.awake.rule, alive())
     val red get() = mix(range.asleep.red, range.awake.red, alive())
 
     /** The background. The whole of it warms a little when the engine works hard. */
