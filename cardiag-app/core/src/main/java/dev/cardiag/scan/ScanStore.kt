@@ -5,7 +5,6 @@ import dev.cardiag.asking.VinMask
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.BufferedOutputStream
-import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -96,20 +95,21 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     /**
      * One zip: scan.json, results.csv, results-set-aside.csv if there is one, and raw.log (its pieces joined).
-     * The car's VIN, wherever a reply holds it, is blanked in all but scan.json (which never has it).
+     * The car's VIN, wherever a reply holds it, is blanked in all but scan.json (which never has it). Everything
+     * streams, row by row and line by line; without a VIN the files go in unchanged.
      */
     fun export(id: String, to: OutputStream) {
         val folder = folder(id)
-        val vin = VinMask.find(folder.readAnswers()) ?: VinMask.find(folder.readAsideAnswers())
+        // the VIN is settled before anything is written, so that no file goes out unmasked
+        val vin = folder.findVin() ?: VinMask.findInRawLog { folder.copyRaw(it) }
         ZipOutputStream(to).use { zip ->
             for (file in listOf(folder.infoFile, folder.resultsFile, folder.asideFile)) if (file.exists()) {
                 zip.putNextEntry(ZipEntry(file.name))
                 if (vin == null || file == folder.infoFile) file.inputStream().use { it.copyTo(zip) }
-                else zip.write(VinMask.maskCsv(file.readBytes(), vin))
+                else file.inputStream().use { VinMask.maskCsv(it, zip, vin) }
             }
             zip.putNextEntry(ZipEntry("raw.log"))
-            if (vin == null) folder.copyRaw(zip)
-            else zip.write(VinMask.maskRawLog(ByteArrayOutputStream().also { folder.copyRaw(it) }.toByteArray(), vin))
+            if (vin == null) folder.copyRaw(zip) else VinMask.maskRawLog({ folder.copyRaw(it) }, vin, zip)
         }
     }
 

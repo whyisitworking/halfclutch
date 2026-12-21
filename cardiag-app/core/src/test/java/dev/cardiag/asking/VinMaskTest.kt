@@ -70,7 +70,51 @@ class VinMaskTest {
     }
 
     @Test fun rawLogWithoutTheVinIsUnchanged() {
-        val log = "# h\n1 t7E88" + "1014" + "490201414243\n2 t7E88" + "21" + "44454647484950\n"
+        val log = "# h\n1 t7E88" + "1014" + "490201010203\n2 t7E88" + "21" + "04050607080910\n"
         assertEquals(log, String(VinMask.maskRawLog(log.toByteArray(), vin)))
+    }
+
+    private val payload = byteArrayOf(0x49, 0x02, 0x01) + vin // 20 bytes: 6 + 7 + 7
+
+    private fun first(id: String = "t7E88") = "$id" + "1014" + hex(payload.copyOfRange(0, 6))
+    private fun c1(id: String = "t7E88") = "$id" + "21" + hex(payload.copyOfRange(6, 13))
+    private fun c2(id: String = "t7E88") = "$id" + "22" + hex(payload.copyOfRange(13, 20))
+
+    /** The longest run of the VIN's characters that survives in the hex of [out]'s data. */
+    private fun longestLeak(out: String): Int {
+        var best = 0
+        for (i in vin.indices) for (j in i + 1..vin.size) if (out.contains(hex(vin.copyOfRange(i, j)))) best = maxOf(best, j - i)
+        return best
+    }
+
+    private fun log(vararg lines: String) = lines.withIndex().joinToString("") { (i, l) -> "${i + 1} $l\n" }
+
+    @Test fun aReplyCutAfterTheFirstConsecutiveFrameLeaksNoRun() {
+        val out = String(VinMask.maskRawLog(log(first(), c1()).toByteArray(), vin))
+        assertTrue(out, longestLeak(out) < 6)
+    }
+
+    @Test fun aDroppedMiddleFrameLeaksNoRun() {
+        val out = String(VinMask.maskRawLog(log(first(), c2()).toByteArray(), vin))
+        assertTrue(out, longestLeak(out) < 6)
+    }
+
+    @Test fun aTwentyNineBitReplyIsMasked() {
+        val id = "T18DAF1108"
+        val out = String(VinMask.maskRawLog(log("${id}1014" + hex(payload.copyOfRange(0, 6)), "${id}21" + hex(payload.copyOfRange(6, 13)), "${id}22" + hex(payload.copyOfRange(13, 20))).toByteArray(), vin))
+        assertTrue(out, longestLeak(out) < 6)
+        assertTrue(out, out.contains("T18DAF1108" + "1014490201" + "585858"))
+    }
+
+    @Test fun aReplyOnAnIdOutsideTheDiagnosticRangeIsMasked() {
+        val out = String(VinMask.maskRawLog(log(first("t1238"), c1("t1238"), c2("t1238")).toByteArray(), vin))
+        assertTrue(out, longestLeak(out) < 6)
+    }
+
+    @Test fun csvRunsOfSixAreMasked() {
+        val csv = ("t_ms,module,request,outcome,code,declared,bytes,from\n" +
+            "1,7E0,0902,CUT_SHORT,,20,${hex(byteArrayOf(0x49, 0x02, 0x01) + vin.copyOfRange(0, 8))},\n").toByteArray()
+        val out = String(VinMask.maskCsv(csv, vin))
+        assertTrue(out, longestLeak(out) < 6)
     }
 }

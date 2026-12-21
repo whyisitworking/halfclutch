@@ -1,70 +1,88 @@
 package dev.cardiag.asking
 
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+
 /**
  * Finds the car's VIN in the answers of a scan and blanks it (every character becomes 'X') wherever it was
  * kept, so that nothing shared names the car. A VIN is the 17 ASCII bytes of a 09 02 reply (`49 02 <count> <vin>`,
- * the count byte is absent on some modules) or of a KWP 1A 90 reply (`5A 90 <vin>`).
+ * the count byte is absent on some modules) or of a KWP 1A 90 reply (`5A 90 <vin>`). Only the first VIN found is
+ * masked. Besides whole VINs, any run of [MIN_RUN] or more bytes equal to a piece of the VIN is blanked, so that a
+ * reply cut short or missing a frame leaks no more than a few characters. All of it streams: nothing here holds a
+ * whole log.
  */
 object VinMask {
     private const val LENGTH = 17
+    internal const val MIN_RUN = 6
     private const val X: Byte = 0x58
 
     /** The VIN from the first ANSWERED reply that holds 17 plausible characters, or null. */
     fun find(answers: List<Answer>): ByteArray? {
-        for (a in answers) {
-            if (a.outcome != Outcome.ANSWERED) continue
-            val b = a.bytes
-            val starts = when {
-                b.size >= 2 && b[0] == 0x49.toByte() && b[1] == 0x02.toByte() -> intArrayOf(3, 2)
-                b.size >= 2 && b[0] == 0x5A.toByte() && b[1] == 0x90.toByte() -> intArrayOf(2)
-                else -> continue
-            }
-            for (s in starts) if (b.size >= s + LENGTH) {
-                val vin = b.copyOfRange(s, s + LENGTH)
-                if (vin.all(::plausible)) return vin
-            }
+        for (a in answers) vinOf(a)?.let { return it }
+        return null
+    }
+
+    /** The VIN in one answer, if it is ANSWERED and holds one. */
+    fun vinOf(a: Answer): ByteArray? = if (a.outcome == Outcome.ANSWERED) vinIn(a.bytes, a.bytes.size) else null
+
+    /** The VIN at the start of a reply payload `b[0 until n]` (09 02 or 1A 90 positive reply), or null. */
+    fun vinIn(b: ByteArray, n: Int): ByteArray? {
+        if (n < 2) return null
+        val starts = when {
+            b[0] == 0x49.toByte() && b[1] == 0x02.toByte() -> intArrayOf(3, 2)
+            b[0] == 0x5A.toByte() && b[1] == 0x90.toByte() -> intArrayOf(2)
+            else -> return null
+        }
+        for (s in starts) if (n >= s + LENGTH) {
+            val vin = b.copyOfRange(s, s + LENGTH)
+            if (vin.all(::plausible)) return vin
         }
         return null
     }
 
     private fun plausible(c: Byte): Boolean {
-        val ch = c.toInt().toChar()
+        val ch = (c.toInt() and 0xFF).toChar()
         return (ch in 'A'..'Z' && ch != 'I' && ch != 'O' && ch != 'Q') || ch in '0'..'9'
     }
 
-    /** [bytes] with every occurrence of [vin] replaced by 'X's. */
+    /** [bytes] with every run of [MIN_RUN] or more bytes that equals a piece of [vin] replaced by 'X's. */
     fun mask(bytes: ByteArray, vin: ByteArray): ByteArray {
         val out = bytes.clone()
-        var i = 0
-        while (i + vin.size <= bytes.size) {
-            if (matches(bytes, i, vin)) { for (k in vin.indices) out[i + k] = X; i += vin.size } else i++
-        }
+        val hit = BooleanArray(bytes.size)
+        runs(bytes, bytes.size, vin, hit)
+        for (i in out.indices) if (hit[i]) out[i] = X
         return out
     }
 
-    private fun matches(b: ByteArray, at: Int, vin: ByteArray): Boolean {
-        for (k in vin.indices) if (b[at + k] != vin[k]) return false
-        return true
+    /** Sets hit[i] for every byte of `b[0 until n]` inside a run of [MIN_RUN]+ bytes equal to a substring of [vin]. */
+    internal fun runs(b: ByteArray, n: Int, vin: ByteArray, hit: BooleanArray) {
+        for (i in 0..n - MIN_RUN) {
+            val c = b[i]
+            var j = 0
+            while (j <= vin.size - MIN_RUN) {
+                if (vin[j] == c) {
+                    var l = 1
+                    while (i + l < n && j + l < vin.size && b[i + l] == vin[j + l]) l++
+                    if (l >= MIN_RUN) for (k in i until i + l) hit[k] = true
+                }
+                j++
+            }
+        }
     }
 
     /**
-     * results.csv or results-set-aside.csv text with the VIN blanked in the bytes column (the seventh, hex).
+     * results.csv or results-set-aside.csv with the VIN blanked in the bytes column (the seventh, hex), row by row.
      * Rows that are not in the file's format are kept as they are.
      */
-    fun maskCsv(csv: ByteArray, vin: ByteArray): ByteArray {
-        val out = StringBuilder()
-        val text = String(csv, Charsets.ISO_8859_1)
-        var start = 0
-        while (start < text.length) {
-            var end = text.indexOf('\n', start)
-            val hasNewline = end >= 0
-            if (!hasNewline) end = text.length
-            out.append(maskRow(text.substring(start, end), vin))
-            if (hasNewline) out.append('\n')
-            start = end + 1
+    fun maskCsv(input: InputStream, out: OutputStream, vin: ByteArray) {
+        input.bufferedReader(Charsets.ISO_8859_1).forEachLine { row ->
+            out.write(maskRow(row, vin).toByteArray(Charsets.ISO_8859_1))
+            out.write('\n'.code)
         }
-        return out.toString().toByteArray(Charsets.ISO_8859_1)
     }
+
+    fun maskCsv(csv: ByteArray, vin: ByteArray): ByteArray = ByteArrayOutputStream().also { maskCsv(csv.inputStream(), it, vin) }.toByteArray()
 
     private fun maskRow(row: String, vin: ByteArray): String {
         val f = row.split(',').toMutableList()
@@ -72,77 +90,35 @@ object VinMask {
         val bytes = unhex(f[6]) ?: return row
         val masked = mask(bytes, vin)
         if (masked.contentEquals(bytes)) return row
-        f[6] = masked.joinToString("") { "%02X".format(it) }
+        f[6] = buildString { for (b in masked) append("%02X".format(b)) }
         return f.joinToString(",")
     }
 
-    private fun unhex(s: String): ByteArray? =
-        if (s.length % 2 != 0 || !s.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }) null
-        else ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+    private fun unhex(s: String): ByteArray? {
+        if (s.length % 2 != 0) return null
+        val out = ByteArray(s.length / 2)
+        for (i in out.indices) {
+            val hi = Character.digit(s[2 * i], 16)
+            val lo = Character.digit(s[2 * i + 1], 16)
+            if (hi < 0 || lo < 0) return null
+            out[i] = (hi * 16 + lo).toByte()
+        }
+        return out
+    }
 
     /**
-     * The raw log (lines `<t_ms> t<III><L><hex>`, `#` header lines) with the VIN blanked. Replies are put back
-     * together per id (any 0x700..0x7FF), since a VIN spans a first frame and consecutive frames; the data bytes
-     * of the frames that held it are rewritten in place, so every line keeps its layout.
+     * The VIN of the first 09 02 / 1A 90 reply in a raw log (lines `<t_ms> t<III><L><hex>` or `T<8 hex id>…`, `#` header
+     * lines), or null. [source] writes the log into the stream it is given; it is read as it goes, and stops early.
      */
-    fun maskRawLog(log: ByteArray, vin: ByteArray): ByteArray {
-        val text = String(log, Charsets.ISO_8859_1)
-        val lines = text.split('\n').map { StringBuilder(it) }
-        val conversations = HashMap<Int, Conversation>()
-        for ((n, line) in lines.withIndex()) {
-            val frame = Frame.parse(line) ?: continue
-            if (frame.id !in 0x700..0x7FF || frame.length < 1) continue
-            val kind = frame.byte(0) shr 4
-            val skip = when (kind) { 0 -> 1; 1 -> 2; 2 -> 1; else -> continue }
-            if (kind != 2) conversations.remove(frame.id)?.blank(lines, vin)
-            val c = if (kind == 2) conversations[frame.id] ?: continue else Conversation().also { conversations[frame.id] = it }
-            // a single frame carries its own length; first and consecutive frames carry all they have room for
-            val upto = if (kind == 0) minOf(frame.length, 1 + (frame.byte(0) and 0x0F)) else frame.length
-            for (k in skip until upto) c.add(frame.byte(k), n, frame.hexAt(k))
-        }
-        for (c in conversations.values) c.blank(lines, vin)
-        return lines.joinToString("\n").toByteArray(Charsets.ISO_8859_1)
-    }
+    fun findInRawLog(source: (OutputStream) -> Unit): ByteArray? = RawLogMask.find(source)
 
-    /** One reply's payload bytes, each with where its two hex digits sit in the log. */
-    private class Conversation {
-        private val data = ArrayList<Byte>()
-        private val lineOf = ArrayList<Int>()
-        private val hexOf = ArrayList<Int>()
+    /**
+     * Copies the raw log from [source] to [to] with the VIN blanked, in two streaming passes ([source] is called
+     * twice). Replies are put back together per id, whatever the id, so a VIN spread over a first frame and
+     * consecutive frames is found; the data hex of the affected frames is rewritten in place and every line keeps its layout.
+     */
+    fun maskRawLog(source: (OutputStream) -> Unit, vin: ByteArray, to: OutputStream) = RawLogMask.mask(source, vin, to)
 
-        fun add(b: Int, line: Int, hex: Int) { data.add(b.toByte()); lineOf.add(line); hexOf.add(hex) }
-
-        fun blank(lines: List<StringBuilder>, vin: ByteArray) {
-            val bytes = data.toByteArray()
-            var i = 0
-            while (i + vin.size <= bytes.size) {
-                if (matches(bytes, i, vin)) {
-                    for (k in vin.indices) { val l = lines[lineOf[i + k]]; l[hexOf[i + k]] = '5'; l[hexOf[i + k] + 1] = '8' }
-                    i += vin.size
-                } else i++
-            }
-        }
-    }
-
-    /** A `t<III><L><hex>` frame inside one log line; [start] is where the 't' is. */
-    private class Frame(val id: Int, val length: Int, private val dataAt: Int, private val line: CharSequence) {
-        fun hexAt(k: Int) = dataAt + 2 * k
-        fun byte(k: Int): Int = line.substring(hexAt(k), hexAt(k) + 2).toInt(16)
-
-        companion object {
-            fun parse(line: StringBuilder): Frame? {
-                val t = line.indexOf(" t")
-                if (t < 0 || line.isNotEmpty() && line[0] == '#') return null
-                val s = t + 1
-                if (line.length < s + 5) return null
-                val id = line.substring(s + 1, s + 4).toIntOrNull(16) ?: return null
-                val len = line.substring(s + 4, s + 5).toIntOrNull(16) ?: return null
-                val dataAt = s + 5
-                if (len > 8 || line.length < dataAt + 2 * len) return null
-                val hex = line.substring(dataAt, dataAt + 2 * len)
-                if (!hex.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }) return null
-                return Frame(id, len, dataAt, line)
-            }
-        }
-    }
+    fun maskRawLog(log: ByteArray, vin: ByteArray): ByteArray =
+        ByteArrayOutputStream().also { out -> maskRawLog({ it.write(log) }, vin, out) }.toByteArray()
 }

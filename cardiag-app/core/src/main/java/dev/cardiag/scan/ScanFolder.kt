@@ -3,6 +3,7 @@ package dev.cardiag.scan
 import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
+import dev.cardiag.asking.VinMask
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.BufferedOutputStream
@@ -105,9 +106,19 @@ internal class ScanFolder(val path: File) {
         }
     }
 
-    /** The answers in the side file that rebuild; rows that do not are skipped. */
-    fun readAsideAnswers(): List<Answer> =
-        if (!asideFile.exists()) emptyList() else asideFile.readLines(Charsets.ISO_8859_1).drop(1).mapNotNull { answerOf(it) }
+    /**
+     * The first VIN in results.csv, else in the side file, read row by row. A row that does not rebuild is skipped,
+     * not a stopping place, so that a damaged row hides nothing after it.
+     */
+    fun findVin(): ByteArray? {
+        for (f in listOf(resultsFile, asideFile)) if (f.exists()) {
+            val vin = f.bufferedReader(Charsets.ISO_8859_1).useLines { rows ->
+                rows.mapNotNull { row -> answerOf(row)?.let(VinMask::vinOf) }.firstOrNull()
+            }
+            if (vin != null) return vin
+        }
+        return null
+    }
 
     /**
      * Raw lines as "<t> <text>", pieces joined, with a newline between pieces if one ended without it.

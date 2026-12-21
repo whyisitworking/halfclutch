@@ -222,4 +222,86 @@ class ScanStoreTest {
         assertTrue(files["results.csv"]!!.contains("490201" + "58".repeat(17)))
         assertTrue(files["raw.log"]!!.contains("22" + "58".repeat(7)))
     }
+
+    private val vinText = "ABCDEFGH123456789"
+    private fun hexOf(b: ByteArray) = b.joinToString("") { "%02X".format(it) }
+    private val vinReply = byteArrayOf(0x49, 0x02, 0x01) + vinText.toByteArray()
+
+    private fun zipOf(id: String): Map<String, ByteArray> {
+        val out = ByteArrayOutputStream(); store.export(id, out)
+        val files = mutableMapOf<String, ByteArray>()
+        ZipInputStream(out.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.forEach { files[it.name] = z.readBytes() } }
+        return files
+    }
+
+    private fun frames(w: ScanWriter, t: Long) {
+        w.frame(t, ("t7E88" + "1014" + hexOf(vinReply.copyOfRange(0, 6))).toByteArray())
+        w.frame(t + 1, ("t7E88" + "21" + hexOf(vinReply.copyOfRange(6, 13))).toByteArray())
+        w.frame(t + 2, ("t7E88" + "22" + hexOf(vinReply.copyOfRange(13, 20))).toByteArray())
+    }
+
+    @Test fun aVinAnswerAfterADamagedRowIsStillFound() {
+        val w = store.create(info())
+        w.answer(answer(1)); w.close()
+        File(tmp.root, "scans/${w.id}/results.csv").appendText("this row is damaged\n")
+        val again = store.reopen(w.id)
+        again.answer(Answer(Request.of(0x7E0, 0x09, 0x02)!!, Outcome.ANSWERED, null, 20, vinReply, 5, 0x7E8)); again.close()
+        val csv = String(zipOf(w.id)["results.csv"]!!)
+        assertFalse(csv, csv.contains(hexOf(vinText.toByteArray())))
+        assertTrue(csv, csv.contains("58585858585858"))
+    }
+
+    @Test fun aVinHeldOnlyInTheAsideFileIsMasked() {
+        val w = store.create(info())
+        w.answer(answer(1))
+        w.answer(Answer(Request.of(0x7E0, 0x09, 0x02)!!, Outcome.ANSWERED, null, 20, vinReply, 5, 0x7E8))
+        frames(w, 7); w.close()
+        store.setAside(w.id, 1)
+        val files = zipOf(w.id)
+        for ((name, bytes) in files) assertFalse(name, String(bytes).contains(hexOf(vinText.toByteArray()).substring(0, 12)))
+        assertTrue(files.keys.toString(), "results-set-aside.csv" in files)
+    }
+
+    @Test fun aVinOnlyInTheRawLogIsMasked() {
+        val w = store.create(info())
+        w.answer(answer(1)); frames(w, 7); w.close()
+        val raw = String(zipOf(w.id)["raw.log"]!!)
+        assertFalse(raw, raw.contains(hexOf(vinText.toByteArray()).substring(0, 12)))
+        assertTrue(raw, raw.contains("22" + "58".repeat(7)))
+    }
+
+    @Test fun withoutAVinTheFilesAreByteForByteTheStoredOnes() {
+        val w = store.create(info())
+        w.answer(answer(1)); w.frame(5, "t1238AABBCCDDEEFF00".toByteArray()); w.frame(6, "T18DAF11081014AABBCCDDEE".toByteArray()); w.close()
+        val files = zipOf(w.id)
+        val dir = File(tmp.root, "scans/${w.id}")
+        assertArrayEquals(File(dir, "results.csv").readBytes(), files["results.csv"])
+        assertArrayEquals(File(dir, "scan.json").readBytes(), files["scan.json"])
+        assertEquals("# start_epoch_ms=1000 port=usb\n5 t1238AABBCCDDEEFF00\n6 T18DAF11081014AABBCCDDEE\n", String(files["raw.log"]!!))
+    }
+
+    @Test fun aHugeRawLogIsMaskedWithoutHoldingIt() {
+        val w = store.create(info())
+        for (i in 0 until 300_000) w.frame(i.toLong(), "t1238${"%016X".format(i.toLong() * 7919)}".toByteArray())
+        frames(w, 300_001); w.close()
+        System.gc()
+        val rt = Runtime.getRuntime()
+        val before = rt.totalMemory() - rt.freeMemory()
+        var peak = 0L
+        val sink = ByteArrayOutputStream()
+        val sampling = object : java.io.OutputStream() {
+            var calls = 0
+            override fun write(b: Int) = sink.write(b)
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                sink.write(b, off, len)
+                if (++calls % 500 == 0) { System.gc(); peak = maxOf(peak, rt.totalMemory() - rt.freeMemory() - before - sink.size()) }
+            }
+        }
+        store.export(w.id, sampling)
+        val raw = ZipInputStream(sink.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.first { it.name == "raw.log" }.let { String(z.readBytes()) } }
+        assertFalse(raw.contains(hexOf(vinText.toByteArray()).substring(0, 12)))
+        assertTrue(raw.contains("22" + "58".repeat(7)))
+        assertEquals(300_005, raw.lines().size) // header, 300,000 frames, 3 reply frames, and the empty piece after the last newline
+        assertTrue("memory grew by ${peak / 1_000_000} MB", peak < 24_000_000)
+    }
 }
