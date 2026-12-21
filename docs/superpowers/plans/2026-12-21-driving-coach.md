@@ -24,7 +24,7 @@
 - **No numbers in phrases spoken while driving.** A test fails on any digit or number word in a spoken phrase.
 - **No scores, grades, streaks, badges or "good driving" percentages anywhere.**
 - **Nothing needs a look or a touch while driving.** Nothing pops up by itself.
-- **Never show a guess as a fact.** A rule whose signals aren't trusted stays off. A rule that needs `clutch_down` or `brake_on` is on only when both are `confirmed` in the profile, and speaking needs both too.
+- **A rule runs when every signal it needs is in the profile at "likely" or better.** No confirmation gate (the user, 2026-12-21: keep the build simple; add checks later only if a problem shows up).
 - **`samples/` is never edited.** Tests read it at `../../samples/drives/<id>/` from the `core` module's folder.
 - **Never print the car's VIN.**
 - **The look is `website/page.html` and the approved pictures** (`live-coach.png`, `pip.png`, in the notes folder's `coach-mock/`). Any visible change beyond them needs the user's approval first.
@@ -35,11 +35,10 @@
 
 ## Review Focus
 
-1. **The phone lying at an angle, or no motion reading at all.** Cornering can't be told, so the coach stays quiet; it never speaks while unsure. Tests in Task 6 (`notWhenTurningUnknown`) and Task 7 (the samples).
-2. **The cable pulled mid-drive, then plugged back within 2 s.** It must be the same drive: no summary, and the limits are not reset. Pulled for longer, it ends the drive, with a summary only after 3 minutes or more. Test in Task 7.
-3. **A long drive with one habit all the way (clutch down at every stop).** Rare says it once. Often says it at most every 2 minutes, and never more than one phrase in 60 s. Test in Task 6.
-4. **An unknown car, or the Verna profile with the pedal bits still "likely".** No pedal rules run and nothing is spoken; the summary holds only the other rules. Test in Task 8.
-5. **The voice failing to load (a missing model, a 32-bit phone).** The coach keeps watching and summarising; its sheet says "The voice could not start." Nothing crashes. Tested in Task 8 (step 7) and Task 9 (the sheet's line).
+**Simplified by the user (2026-12-21):** no confirmation gates or extra safety rails while building; they add complexity. Checks are added later, only when a problem shows up on the road. The two items below are the coach's own behaviour, not rails.
+
+1. **The cable pulled mid-drive, then plugged back within 2 s.** It must be the same drive: no summary, and the limits are not reset. Pulled for longer, it ends the drive, with a summary only after 3 minutes or more. Test in Task 7.
+2. **A long drive with one habit all the way (clutch down at every stop).** Rare says it once. Often says it at most every 2 minutes, and never more than one phrase in 60 s. Test in Task 6.
 
 ---
 
@@ -67,8 +66,7 @@ The user records the parked pedal test with the phone alone (spec, "Before build
 - [ ] **Step 5: Commit.** `git add tools/pedals.py tools/test_pedals.py && git commit -m "tools: check the parked pedal test from a shared drive"`
 
 When the user's test drive arrives, run the script on it.
-- If both verdicts are `confirmed`: Task 2 sets the status to `confirmed`, and the bits go into DECISIONS and the TIMELINE.
-- If either is not confirmed: stop and bring the output to the user (spec, "the bar for a rule").
+- If both verdicts are `confirmed`, set their status to `confirmed` in verna.json and note it in the TIMELINE. Nothing in the coach waits on it.
 
 ---
 
@@ -148,8 +146,7 @@ When the user's test drive arrives, run the script on it.
   - `@Serializable data class Rule(val id: String, val name: String, val reason: String, val kind: Kind, val needs: List<String>, val limits: Map<String, Float>, val phrases: List<String> = emptyList(), val praise: List<String> = emptyList(), val title: String, val improve: String, val well: String, val minChances: Int)`
     - `improve` and `well` are on-screen templates with `{n}` (times it happened) and `{chances}`.
   - `class RuleBook(val voice: String, val voiceFile: String, val rules: List<Rule>)` with:
-    - `fun active(profile: CarProfile): List<Rule>`. A rule is active when all its `needs` are trusted, and also, if it needs `clutch_down` or `brake_on`, both are confirmed.
-    - `fun canSpeak(profile: CarProfile): Boolean`, true when both pedal bits are confirmed.
+    - `fun active(profile: CarProfile): List<Rule>`. A rule is active when all its `needs` are trusted ("likely" or better).
     - `companion fun load(): RuleBook` from the resource.
 - File contents:
   - `"voice": "Imogen"`, with `"voiceFile": "gDT1nz7Ie36ZhL-C.safetensors"`.
@@ -178,7 +175,7 @@ When the user's test drive arrives, run the script on it.
   - `voiceIsImogen`.
   - `noNumbersInSpokenPhrases`: no phrase or praise matches `\d` or a number word from zero to twenty, hundred or thousand.
   - `phrasesAreShort`: 12 words or fewer.
-  - `pedalRulesOffUntilConfirmed`: `verna()` has `clutch-waiting` inactive and `straining` active, and `canSpeak` is false. With a test profile whose two pedal statuses are replaced by `confirmed` (`CarProfile.load(text.replace(…))`), all ten are active.
+  - `allTenActiveOnTheVerna`: `verna()` as it is (pedal bits "likely") has all ten rules active.
   - `unknownSignalTurnsARuleOff`.
 - [ ] **Step 2: Run them.** Expected: they fail.
 - [ ] **Step 3: Write `RuleBook` and the JSON.**
@@ -256,10 +253,10 @@ When the user's test drive arrives, run the script on it.
 - Rules from the spec, plus Claude's figures, which the tests pin down:
   - **Quiet moment** requires all of these:
     - moving steadily for 3 s or more, meaning speed changed by 3 km/h or less, the pedal by 15 points or less, the brake was off and the clutch up throughout;
-    - `turning == false` (null is not quiet);
+    - not turning (`turning != true`; unknown counts as not turning);
     - effort under 0.6;
     - not listening.
-  - **Standstill moment** requires: standing for 2 s or more, the clutch up or the speed 0 (praise and after-phrases are said there), the brake known, and not listening.
+  - **Standstill moment** requires: standing for 2 s or more, the clutch up or the speed 0 (praise and after-phrases are said there), and not listening.
   - **SILENT:** never.
   - **RARE:** only HABIT for SPOKEN rules, each rule once per drive, at least 10 minutes after the previous utterance, and only at a quiet moment.
   - **OFTEN:**
@@ -273,7 +270,7 @@ When the user's test drive arrives, run the script on it.
   - `silentNeverSpeaks`.
   - `rareSaysOnceAndWaitsTenMinutes`.
   - `rareIgnoresAfterRules`.
-  - `notWhileBraking`, `notWhileTurning`, `notWhenTurningUnknown`, `notWithClutchDown`, `notAtHighEffort`, `notWhileListening`.
+  - `notWhileBraking`, `notWhileTurning`, `speaksWhenTurningUnknown`, `notWithClutchDown`, `notAtHighEffort`, `notWhileListening`.
   - `dropsAfterThirtySeconds`.
   - `oftenRepeatsAfterTwoMinutes`.
   - `oftenSaysAfterRuleAtStandstill`.
@@ -297,7 +294,7 @@ When the user's test drive arrives, run the script on it.
 **Interfaces:**
 - Consumes: Tasks 3–6.
 - Produces:
-  - `interface CoachVoice { fun say(text: String, done: (ok: Boolean) -> Unit); fun stop() }`. `done` is called after the sound ends (`true`) or fails (`false`); one `false` sets `voiceOk` to false for the rest of the app's life.
+  - `interface CoachVoice { fun say(text: String, done: (ok: Boolean) -> Unit); fun stop() }`. `done` is called after the sound ends (`true`) or fails (`false`); the coach just carries on either way.
   - `@Serializable data class CoachSummary(val endedAtMs: Long, val minutes: Int, val description: String, val well: List<Item>, val improve: List<Item>)` with `@Serializable data class Item(val ruleId: String, val title: String, val line: String, val reason: String? = null, val saidAt: String? = null)`.
     - `fun headline(): String` returns, for example, "Drive done: two things went well, one to improve.", with counts as words and "one thing"/"two things" handled. When both lists are empty it returns "Drive done: nothing to say this time."
   - `fun summarise(rules: List<Rule>, detectors: List<Detector>, said: List<Pair<Utterance, Long>>, runningMs: Long, kmh: FloatArray, endedAtMs: Long, clock: (Long) -> String): CoachSummary?`. It returns null under 3 minutes of running. Its parts:
@@ -305,7 +302,7 @@ When the user's test drive arrives, run the script on it.
     - **improve:** the 2 rules with the most `found` (more than 0), ties broken by rule order. Each gets its reason, and `saidAt` from the speaker's log, or "Not said aloud".
     - **description:** the median moving speed under 25 km/h gives "mostly slow traffic", over 60 "mostly open road", anything else "town and open road". With minutes it reads, for example, "40 minutes, mostly slow traffic".
   - `class SummaryStore(file: File)` with `read(): CoachSummary?`, `write(s)`, `clear()`. A damaged file reads as null.
-  - `data class CoachState(val on: Boolean, val level: Level, val known: Boolean?, val canSpeak: Boolean, val voiceOk: Boolean, val speaking: String?, val lastSaid: Pair<String, Long>?, val flags: List<Flag>, val summary: CoachSummary?, val driving: Boolean)`
+  - `data class CoachState(val on: Boolean, val level: Level, val known: Boolean?, val speaking: String?, val lastSaid: Pair<String, Long>?, val flags: List<Flag>, val summary: CoachSummary?, val driving: Boolean)`
   - `class Coach(profile: CarProfile, book: RuleBook, store: SummaryStore, voice: CoachVoice?, now: () -> Long, clock: (Long) -> String) : BoardListener` with:
     - `val state: StateFlow<CoachState>`
     - `fun settings(on: Boolean, level: Level)`
@@ -319,7 +316,7 @@ When the user's test drive arrives, run the script on it.
     - It ends when no message has come for more than 2,000 ms (seen by `tick`) or on `unplugged()`. Then `summarise` runs and, if not null, is written to the store.
     - A stall (rpm 0 with messages still coming) doesn't end it.
   - **Flags:** each utterance said while driving adds `Flag(tMs, label = text)`. They are kept for the drive, in memory only.
-  - **Speaking only happens when** `on` is true, the level is not SILENT, `canSpeak` is true, the voice is not null, `voiceOk` is true, and the coach is in front. With any of those false, it still watches and summarises (only `on` and in front are needed for that).
+  - **Speaking only happens when** `on` is true, the level is not SILENT, the voice is not null, and the coach is in front. With the level SILENT it still watches and summarises.
   - **Recorder change:** `Recorder` gets `var coach: BoardListener? = null`. `Ear.onFrame` calls `coach?.onFrame(...)` after `stats`, but only when the board is not the demo (`!isDemo`). So the coach hears every real message on the reader thread, whether or not a drive is being recorded, and never the sample drive (spec: no coach on the sample or on replays, which don't go through `Ear`). Test: `RecorderTest.coachDoesNotHearTheSample`. That is the only edit to `Recorder.kt`.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -332,9 +329,8 @@ When the user's test drive arrives, run the script on it.
     - `replugWithinTwoSecondsSameDrive` (Review Focus 2);
     - `summaryWrittenAndClearedNextDrive`;
     - `notInFrontStopsWatching`;
-    - `noSpeakingWhenPedalsUnconfirmed` (Review Focus 4): the Verna profile as it is, a fake voice, a drive that would trigger clutch-waiting; expect no `say`, and a summary without pedal rules;
     - `flagPerUtterance`.
-  - `CoachOnSamplesTest`: play all three samples at OFTEN with the confirmed test profile and a fake voice that finishes at once. For every `say`, the moment then must satisfy the quiet or standstill rules: no brake, clutch up while moving, turning false. Any breach fails, naming the drive and ms. Each drive over 3 minutes gives a summary with no digits in any spoken text.
+  - `CoachOnSamplesTest`: play all three samples at OFTEN with the Verna profile and a fake voice that finishes at once. For every `say`, the moment then must satisfy the quiet or standstill rules: no brake, clutch up while moving, turning false. Any breach fails, naming the drive and ms. Each drive over 3 minutes gives a summary with no digits in any spoken text.
 - [ ] **Step 2: Run them.** Expected: they fail.
 - [ ] **Step 3: Write `Summary`, `SummaryStore` and `Coach`, and add the Recorder hook.**
 - [ ] **Step 4: Run them.** `./gradlew :core:test`. Expected: all pass, the existing tests included.
@@ -368,7 +364,7 @@ When the user's test drive arrives, run the script on it.
   - It sets `RAYON_NUM_THREADS=2` before the first `PhononTTS(...)`.
   - It loads on one thread of its own (`"coach voice"`) and keeps `PhononTTS` open.
   - `say` streams PCM into one `AudioTrack` with 24 kHz mono float, `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` and `CONTENT_TYPE_SPEECH`. It holds `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` while speaking and abandons it after.
-  - Any load failure (`UnsatisfiedLinkError`, `IllegalStateException`, a missing asset) makes that `say` and every later one call `done(false)` at once.
+  - If loading fails, `say` calls `done(false)` at once; catch it so the app never crashes. No other handling.
   - `stop()` interrupts the current phrase.
 
 - [ ] **Step 1: Write the failing test.** `phononAssetsArePresent`: `app/phonon/model/` has `config.json`, `model.safetensors`, `tokenizer.json` and `gDT1nz7Ie36ZhL-C.safetensors`, and `SOURCE.txt` names commit `18b05be6…`. Its failure message says to run `tools/phonon.sh`.
@@ -377,8 +373,7 @@ When the user's test drive arrives, run the script on it.
 - [ ] **Step 4: Run the test.** Expected: it passes.
 - [ ] **Step 5: Write `PhononVoice`, and wire it in `CardiagApp`.** `val coach by lazy { Coach(profile, RuleBook.load(), SummaryStore(File(filesDir, "coach-summary.json")), PhononVoice(this, book.voiceFile), SystemClock::elapsedRealtime, ::clockText) }`, where `book = RuleBook.load()` and `clockText(ms)` gives the phone's wall-clock time of that elapsed moment as "14:32", plus `recorder.coach = coach` and a 250 ms `tick` loop on `scope` while the board is attached. `MotionLog` also passes each reading to `coach.motion`. `WordTaker`'s listening state goes to `coach.listening`.
 - [ ] **Step 6: Build it, and check by ear on the phone.** Build and install a debug build with `./gradlew :app:installDebug`. Then trigger the stage activity (`adb shell am start -n dev.cardiag/dev.cardiag.stage.StageActivity …`) with a debug-only intent extra `sayTest`, which says "Next long stop, try neutral." Expected: Imogen speaks within half a second, and music playing on the phone ducks and comes back. Record the result and the APK size in the TIMELINE.
-- [ ] **Step 7: Check the failure path (Review Focus 5).** Delete `filesDir/phonon/model.safetensors` from a debug build and remove the asset copy step behind a debug extra. The app must open, the coach state must show `voiceOk == false`, and nothing crashes.
-- [ ] **Step 8: Commit.** Commit `phonon.sh`, the gradle files, `PhononTTS.kt`, `PhononVoice.kt`, the `CardiagApp` and `MotionLog` changes, and the test, with the message `feat(app): the coach speaks with Phonon 31M`. Do not commit the binaries.
+- [ ] **Step 7: Commit.** Commit `phonon.sh`, the gradle files, `PhononTTS.kt`, `PhononVoice.kt`, the `CardiagApp` and `MotionLog` changes, and the test, with the message `feat(app): the coach speaks with Phonon 31M`. Do not commit the binaries.
 
 ---
 
@@ -406,12 +401,10 @@ When the user's test drive arrives, run the script on it.
     - "Voice while driving";
     - "It may speak about" followed by the five SPOKEN rule names;
     - the foot line "The other five wait for the summary.";
-    - with an unknown car, only "The coach needs a car Cardiag can read.";
-    - when `!canSpeak`: "It can't speak yet: the clutch and brake signals are still being checked.";
-    - when `!voiceOk`: "The voice could not start."
+    - with an unknown car, only "The coach needs a car Cardiag can read."
   - On the sample drive and on replay there is no speaker icon.
 
-- [ ] **Step 1: Write the failing tests.** `iconStates` (each of the five, including grey when not connected); `unknownCarSheet`; `levelLines`; `cantSpeakYetLine`; `voiceFailedLine`.
+- [ ] **Step 1: Write the failing tests.** `iconStates` (each of the five, including grey when not connected); `unknownCarSheet`; `levelLines`.
 - [ ] **Step 2: Run them.** `./gradlew :ui:test`. Expected: they fail.
 - [ ] **Step 3: Write `CoachText`, the icons and `CoachSheet`, and the TopBar change.** Use Material's `ModalBottomSheet` on paper colours with the `Words` and `Type` of `Parts.kt`. The level choice is a three-way segmented row.
 - [ ] **Step 4: Run them, and build.** `./gradlew :ui:test :app:assembleDebug`. Expected: they pass.

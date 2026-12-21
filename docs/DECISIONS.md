@@ -747,11 +747,13 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Speed test (2026-12-21):** Gradium's own benchmark, built for Android, on the user's OnePlus (Snapdragon 8 Elite): a 4.5 s sentence starts in 37–67 ms and is ready in 0.6–0.7 s, 6–7x faster than it plays. So the recorded-clip fallback was dropped. Model and voices are Apache 2.0.
 
-**Limits kept:** it speaks only when the car is steady, never while braking, cornering, with the clutch down or with high effort; no numbers spoken while driving; nothing needs touching while driving; never a guess shown as a fact. Rules that need the clutch or brake bits stay off until those bits are confirmed.
+**Limits kept:** it speaks only when the car is steady, never while braking, cornering, with the clutch down or with high effort; no numbers spoken while driving; nothing needs touching while driving; never a guess shown as a fact.
+
+**Simplified by the user (2026-12-21, while building):** no confirmation gate and no extra safety rails; they add complexity. Rules run on signals marked "likely", so the clutch and brake rules and speaking don't wait for the parked pedal test. If cornering can't be told, it counts as not cornering. A voice that fails to load just stays silent. Checks are added later only if a problem shows up on the road.
 
 **Details:** [2026-12-21-driving-coach-design.md](superpowers/specs/2026-12-21-driving-coach-design.md).
 
-**Status:** Designed and approved; screens approved from drawings. Not built. Waits on the parked pedal test.
+**Status:** Designed and approved; screens approved from drawings. Being built on branch `driving-coach`. The parked pedal test confirms the bits when convenient; it blocks nothing.
 
 ## D48. Driving lessons: learn, practise, review (2026-12-21)
 

@@ -33,7 +33,7 @@ It is for the user first, who is a very experienced driver and wants to test the
 - Guilt or nagging. Rare says each thing at most once a drive.
 - Needing a look or a touch while driving.
 - Speaking at a busy moment: braking, cornering, changing gear, pulling hard, or while the driver is speaking after a long press on Mark moment.
-- Stating a guess as fact. A rule built on a signal that is not trustworthy stays off.
+- Stating a guess as fact. A rule needs its signals in the profile ("likely" is enough).
 
 ## Constraints
 
@@ -57,7 +57,7 @@ It is for the user first, who is a very experienced driver and wants to test the
 | **Brake on** | 329 byte 4, bit 1 (bit 0 is its opposite) | likely, **new**, not in `verna.json` |
 | Phone motion | accelerometer, gyroscope (`motion.csv`) | depends on how the phone is held |
 
-The clutch and brake bits came from comparing five drives (76 minutes; details in `driving-coach-signal-findings.md` in the notes folder). **Before the coach is built they must be confirmed:** parked, engine on, recording, press each pedal a few times. Then add both to `verna.json`. Until that is done, every rule that needs either bit stays off.
+The clutch and brake bits came from comparing five drives (76 minutes; details in `driving-coach-signal-findings.md` in the notes folder). Both are in `verna.json` as "likely", and the coach uses them as they are. A parked test (press each pedal a few times while recording) will confirm them when convenient; it blocks nothing.
 
 ## The ten rules
 
@@ -80,7 +80,7 @@ What the recordings so far show: standing with the clutch down was 45 % of stand
 
 **Rules are data.** Each rule has an entry in a rules file: id, name, reason, kind, the signals it needs, its thresholds, its phrases (as text) and its summary wording. The detection itself is a named piece of code the entry points to, because "not about to stop" or "not a pull-away" can't be written as a simple threshold. A new rule is a new entry, plus new code only if its shape is new. Thresholds can later be overridden per car (this engine's figures) without changing the rule.
 
-A rule whose signals are missing or not yet trusted is off. Rules can be run over recorded drives in tests, so a new rule can be tried on the existing drives before it speaks.
+A rule whose signals are missing from the profile is off. Rules can be run over recorded drives in tests, so a new rule can be tried on the existing drives before it speaks.
 
 ## The voice
 
@@ -120,7 +120,7 @@ Levels (the switch is separate from the level):
 
 At every level it speaks only after the car has been steady for about 3 s, and never while braking, cornering, with the clutch down, with high effort, or while the microphone is listening after a long press on Mark moment (D38). If a phrase can't be said within about 30 s of the moment, it is dropped, not saved for later. Music from the phone is lowered, not paused, while it speaks. The phrase is played as navigation-style speech so it plays through the car's speakers when the phone is connected to them.
 
-When in doubt (for example the phone is moving and cornering can't be told), it stays quiet.
+If cornering can't be told (no motion reading), it counts as not cornering.
 
 ## The screens (as approved)
 
@@ -174,7 +174,7 @@ The coach works whenever the known car is connected, whether or not a drive is b
 - The coach does not run on the sample drive or on past drives.
 - An item goes under "went well" when its rule had enough chances in the drive (for example at least five stops, or at least ten upshifts) and the habit did not happen, or upshifts fell in an easy rev band. "To improve" lists the rules with the most occurrences. At most two of each. No counts are compared between drives.
 - The words under the sentence stay about 15 s. They take the place of the second line's instruction (D39) for that time, and the instruction comes back after.
-- **The bar for a rule to be on:** every signal it needs is at least "likely" in the profile, and the clutch and brake bits are "confirmed" by the parked test. The speaking gate needs both bits, so the coach speaks only after the parked test, though it can be built and tested on recorded drives before that. If either bit turns out wrong, stop and bring it back to the user before going on.
+- **The bar for a rule to be on:** every signal it needs is at least "likely" in the profile. **Changed by the user (2026-12-21):** no confirmation gate and no extra safety rails while building; they add complexity. Checks are added later only if a problem shows up on the road.
 - **One coach drive:**
   - It starts when the known car's engine is turning.
   - It ends when the car's messages stop for more than 2 s (key off) or the adapter is unplugged.
@@ -204,10 +204,10 @@ The coach works whenever the known car is connected, whether or not a drive is b
 - Phrase wordings within the rules above.
 - The thread count (2 measured as enough) and whether to use the 8-bit weights.
 - Audio focus and output details.
-- The motion axes from a phone in an unknown position: use gravity to find "forward", and stay quiet when unsure.
+- The motion axes from a phone in an unknown position: use gravity to find "forward".
 - How the summary describes the drive ("mostly slow traffic") from speed alone.
 
 ## Before building
 
-1. Confirm the clutch and brake bits in a parked test, with the phone alone (the user can't take the Mac to the car). Ignition on, engine off, the app connected: press Record. Then, about 5 s apart: press the button to mark, press and release the clutch three times; mark, press and release the brake three times; mark, press both together once. Stop and share the drive. On the Mac, the bits must change with the pedals, in step with the marks, and nothing else in 329 bytes 3 and 4 may follow them. Then add them to `verna.json`, `signals.json` and the docs.
+1. When convenient (it blocks nothing), confirm the clutch and brake bits in a parked test, with the phone alone (the user can't take the Mac to the car). Ignition on, engine off, the app connected: press Record. Then, about 5 s apart: press the button to mark, press and release the clutch three times; mark, press and release the brake three times; mark, press both together once. Stop and share the drive. On the Mac, the bits must change with the pedals, in step with the marks, and nothing else in 329 bytes 3 and 4 may follow them. Then add them to `verna.json`, `signals.json` and the docs.
 2. (Done: D47 and the TIMELINE, 2026-12-21.)
