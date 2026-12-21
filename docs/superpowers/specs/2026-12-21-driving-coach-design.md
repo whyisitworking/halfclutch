@@ -99,11 +99,12 @@ What is known:
 
   Loading the model takes about 0.2 s, once. So every phrase is made when it is needed; no clips are made in advance. Two threads are enough and leave the other cores to the app.
 
+- **The voice is Imogen (the user's, 2026-12-21, "for now"; others may be tried later).** British English, female, from Gradium's `phonon-voices` catalog (`voices/gDT1nz7Ie36ZhL-C.safetensors`). The catalog is Apache 2.0, like the model. The voice is a setting in the rules data, not fixed in code, so changing it later is one line.
+
 What is not known:
 - Whether it stays as fast with the phone hot after a long drive, and what it costs in battery.
 - How it sounds through the car's speakers.
 - Speed on older phones (the build needs ARMv8.2, about every phone since 2019).
-- The licence of the voices, separate from the model's. Check it before anything is shared beyond the user's own phone.
 
 **No numbers in phrases spoken while driving** (see Decisions), so a phrase can never say a wrong figure while it can't be checked. Example: "Next long stop, try neutral."
 
@@ -200,7 +201,7 @@ The coach works whenever the known car is connected, whether or not a drive is b
 
 - Exact detector logic within the thresholds above, including how "steady", "cornering" and "about to stop" are told. These are first figures; tune them on the recorded drives and state the changes.
 - The rules file format and where it lives, and how per-car overrides attach to the profile.
-- Phrase wordings within the rules above, and choosing the Phonon voice.
+- Phrase wordings within the rules above.
 - The thread count (2 measured as enough) and whether to use the 8-bit weights.
 - Audio focus and output details.
 - The motion axes from a phone in an unknown position: use gravity to find "forward", and stay quiet when unsure.
@@ -208,5 +209,5 @@ The coach works whenever the known car is connected, whether or not a drive is b
 
 ## Before building
 
-1. Confirm the clutch and brake bits in the parked test. Add them to `verna.json`, `signals.json` and the docs.
+1. Confirm the clutch and brake bits in a parked test, with the phone alone (the user can't take the Mac to the car). Ignition on, engine off, the app connected: press Record. Then, about 5 s apart: press the button to mark, press and release the clutch three times; mark, press and release the brake three times; mark, press both together once. Stop and share the drive. On the Mac, the bits must change with the pedals, in step with the marks, and nothing else in 329 bytes 3 and 4 may follow them. Then add them to `verna.json`, `signals.json` and the docs.
 2. Add a D-entry for the coach to `docs/DECISIONS.md` and a line to `docs/TIMELINE.md`. This spec was written in a session not allowed to edit them.

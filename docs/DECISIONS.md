@@ -732,3 +732,38 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Details:** [2026-12-21-car-scan-design.md](superpowers/specs/2026-12-21-car-scan-design.md).
 
 **Status:** Designed and approved. Not built.
+
+## D47. A live driving coach that speaks, with Phonon 31M on the phone (2026-12-21)
+
+**Decisions (the user's):**
+- Cardiag coaches while driving, live. Past drives are not coached.
+- Ten fixed rules, each with its reason, then this engine's own figures. Rules are kept as data, so more can be added.
+- A Coach switch and three voice levels: Silent, Rare (default), Often.
+- A short summary after the drive: what went well, what to improve. A highlight video later.
+- When another app is in front, Cardiag carries on in picture-in-picture: the engine-speed line with effort under it, rpm and % effort, the speaker icon (version B of the drawings).
+- Phonon 31M runs on the phone and speaks everything, instead of recorded phrases. The voice is Imogen for now.
+
+**Why:** the app already reads what the driver does with the throttle, effort, engine speed and road speed; the phone adds motion. Everything but road judgement can be checked. The user, an experienced driver, will judge the advice.
+
+**Speed test (2026-12-21):** Gradium's own benchmark, built for Android, on the user's OnePlus (Snapdragon 8 Elite): a 4.5 s sentence starts in 37–67 ms and is ready in 0.6–0.7 s, 6–7x faster than it plays. So the recorded-clip fallback was dropped. Model and voices are Apache 2.0.
+
+**Limits kept:** it speaks only when the car is steady, never while braking, cornering, with the clutch down or with high effort; no numbers spoken while driving; nothing needs touching while driving; never a guess shown as a fact. Rules that need the clutch or brake bits stay off until those bits are confirmed.
+
+**Details:** [2026-12-21-driving-coach-design.md](superpowers/specs/2026-12-21-driving-coach-design.md).
+
+**Status:** Designed and approved; screens approved from drawings. Not built. Waits on the parked pedal test.
+
+## D48. Driving lessons: learn, practise, review (2026-12-21)
+
+**Decisions (the user's):**
+- Lessons in the app, one skill each: throttle control, brake control, fuel-saving habits, clutch control, smooth gear changes, warm-up. Started from the live screen.
+- Each lesson is learn (parked), practise (on a drive, only that skill), review (parked, against last time).
+- In a lesson, events the coach would hold until later may be spoken once the car is steady.
+- Only the last counted practice of each lesson is kept.
+- The live screen changes with it: the sentence sits just above the button, and the engine-speed graph fades at its top and bottom as it does at its left edge. The website should follow.
+
+**Why:** a coach that only corrects teaches slowly; a lesson explains first, then practises one thing. Longer speech is why Phonon runs on the phone (D47).
+
+**Details:** [2026-12-21-driving-lessons-design.md](superpowers/specs/2026-12-21-driving-lessons-design.md).
+
+**Status:** Designed and approved; screens approved from drawings. Not built. Built after the coach.
