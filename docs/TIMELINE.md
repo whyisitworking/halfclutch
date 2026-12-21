@@ -29,7 +29,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Next
 
-0. **Merge `home-actions` (D53) with the lessons work (D48)** (Lessons is already wired into `ActionRow` on `lessons`), then install on the phone.
+0. **Merge `lessons` (D48) into `cardiag-app`**, then install on the phone. (`home-actions`, D53, is already merged, at 4ee2eae.)
 0a. **Read the Learn texts as an expert** (D48): the six texts and the car claims to check, in one file the user was given. Then a **first lesson drive**, to tune pedal-jab and cold-effort.
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
    - (a0) ~~Flash `V1013` (D51), run the bench loopback, install the new build~~ done 2026-12-22.
@@ -75,6 +75,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-22
 
+- **Driving lessons: fixes from the whole-branch review (D48), on branch `lessons`.** "Stop the lesson" now stops a lesson being practised: no more lesson phrases, no review and no record for that drive, and a drive with the coach off ends. The phone's motion is read during a lesson with the coach off. The fuel lesson no longer speaks about gear changes, though its review still reports upshift revs. The after-drive rules the brake, gears and fuel lessons use have praise, said only in a lesson. The spoken review leaves out a row with no figure. The live words carry the lesson's name only while it is practised, and its row in the lessons list reads "Practising on this drive". Tests: `./gradlew test lint :app:assembleDebug` in `cardiag-app`: 717 tests, 0 failed; `python3 -m unittest` in `tools`: 39 tests OK. Not merged, not tried on a drive.
 - **Driving lessons built (D48), on branch `lessons`.** Six lessons (throttle, brakes, fuel, clutch, gears, warm-up), each learn, practise, review. Four lesson-only rules; a speaking schedule that fades as the driver gets it right; one record per lesson; five example clips; the lessons list and Lessons in the live screen's row; the engine line fading at top and bottom. Details and the departures from the drawings are in D48's "Built with". On the samples pedal-jab found nothing and cold-effort had no chances. Not merged, not tried on a drive. The six Learn texts went to the user to read as an expert.
 - **D53: every live-screen action at the bottom, drawn and built (branch `home-actions`).** The top bar keeps only the status. A labelled row above the big button holds, in the user's order, Scan, History, Lessons and Coach; "Drives" is renamed "History" wherever it shows. The website draws all four and the lessons list. The app has Scan, History and Coach; Lessons joins when D48's lessons, built on branch `lessons`, are merged. Tests: `./gradlew test :app:assembleDebug` in `cardiag-app`: 625 tests, 0 failed. Checked on a Small Phone emulator (not connected, connected, recording; History, Coach and Scan each open). Not installed on the phone.
 - **`V1014` flashed and the app installed.** The board answers `V1014`; the loopback test passed 20 runs of 5 pulses, 100 of 100. The release build went over the app on the phone with `adb install -r`, drives kept; it starts without a crash. Not yet tried on the car.
