@@ -92,6 +92,21 @@ class ScanStoreTest {
         store.setAskingOff("a", false); assertFalse(store.askingOff("a"))
     }
 
+    @Test fun twoDrivesInARowOffByFaultTurnAskingOffForTheCar() {
+        store.driveAsked("a", offByFault = true)
+        assertFalse(store.askingOff("a"))
+        store.driveAsked("a", offByFault = false) // a drive still asking at its end starts the count again
+        store.driveAsked("a", offByFault = true)
+        assertFalse(store.askingOff("a"))
+        store.driveAsked("a", offByFault = true)
+        assertTrue(store.askingOff("a"))
+        assertTrue("kept", ScanStore(File(tmp.root, "scans")).askingOff("a"))
+        // a scan's first check passing turns it on again, and the count starts again
+        store.setAskingOff("a", false)
+        store.driveAsked("a", offByFault = true)
+        assertFalse(store.askingOff("a"))
+    }
+
     @Test fun exportHoldsEverythingAndSurvivesACutRawLog() {
         val w = store.create(info())
         w.frame(5, "t1238AABBCCDDEEFF00".toByteArray()); w.answer(answer(1)); w.close()
@@ -100,6 +115,27 @@ class ScanStoreTest {
         ZipInputStream(out.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.forEach { names[it.name] = String(z.readBytes()) } }
         assertEquals(setOf("scan.json", "results.csv", "raw.log"), names.keys)
         assertTrue(names["raw.log"]!!.contains("5 t1238AABBCCDDEEFF00"))
+    }
+
+    @Test fun knownVinsAreTheOnesFoundInEachScanWithoutRepeats() {
+        val vin = "ABCDEFGH123456789".toByteArray()
+        val vinAnswer = Answer(Request.of(0x7E0, 9, 2)!!, Outcome.ANSWERED, null, 20, byteArrayOf(0x49, 2, 1) + vin, 100L, 0x7E8)
+        for (car in listOf("a", "b")) store.create(info(car = car)).apply { answer(vinAnswer); close() }
+        store.create(info(car = "c")).apply { answer(answer(1)); close() }
+        assertEquals(listOf("ABCDEFGH123456789"), store.knownVins().map { String(it) })
+    }
+
+    @Test fun aScansVinIsKeptOnceDoneAndNotInTheShare() {
+        val vin = "ABCDEFGH123456789".toByteArray()
+        val w = store.create(info())
+        w.answer(Answer(Request.of(0x7E0, 9, 2)!!, Outcome.ANSWERED, null, 20, byteArrayOf(0x49, 2, 1) + vin, 100L, 0x7E8))
+        w.info { it.copy(status = "done") }; w.close()
+        assertEquals(listOf("ABCDEFGH123456789"), store.knownVins().map { String(it) })
+        val cache = File(tmp.root, "scans").walkTopDown().single { it.name == "vin.txt" }
+        assertEquals("ABCDEFGH123456789", cache.readText().trim())
+        assertTrue("never shared", ZipInputStream(ByteArrayOutputStream().also { store.export(w.id, it) }.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.none { it.name == "vin.txt" } })
+        cache.writeText("none\n") // what is kept is believed while the scan stays done
+        assertTrue(store.knownVins().isEmpty())
     }
 
     private val verna = (1..17).map { 0x100 + it * 8 }.toSet()

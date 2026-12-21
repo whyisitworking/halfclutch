@@ -31,4 +31,23 @@ class NavigationTest {
         navigation.back(); navigation.back()
         assertNull(navigation.playing)
     }
+
+    @Test fun theScanIsOneStepDeeperThanTheCar() {
+        navigation.showScan()
+        assertEquals(Place.Scan, navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
+        assertFalse(navigation.back())
+    }
+
+    @Test fun theScanOpensOnlyFromTheCar() {
+        navigation.showDrives(); navigation.showScan()
+        assertEquals(Place.Drives, navigation.place.value)
+        navigation.play("drive 1"); navigation.showScan()
+        assertEquals("drive 1", navigation.playing)
+    }
+
+    @Test fun theListDoesNotOpenFromTheScan() {
+        navigation.showScan(); navigation.showDrives()
+        assertEquals(Place.Scan, navigation.place.value)
+    }
 }

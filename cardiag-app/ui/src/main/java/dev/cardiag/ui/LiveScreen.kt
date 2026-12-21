@@ -108,8 +108,12 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions, co
             when { mark == StatusMark.RED -> inks.red; awake -> inks.ink; else -> inks.soft }
         }
         coach(awake)
-        // as quiet as the status without an adapter, though past drives can be opened either way
-        BarIcon(R.drawable.ic_history, "Your drives", if (awake) inks.range.awake.ink else inks.range.asleep.soft, atEnd = true, actions::openDrives)
+        // as quiet as the status without an adapter, though the scan and past drives can be opened either way
+        val tint = if (awake) inks.range.awake.ink else inks.range.asleep.soft
+        BarIcon(R.drawable.ic_scan, "Scan the car", tint, atEnd = true, actions::openScan)
+        // the page's 48 dp buttons 8 apart, with the clock's on the margin
+        Spacer(Modifier.width(20.dp))
+        BarIcon(R.drawable.ic_history, "Your drives", tint, atEnd = true, actions::openDrives)
     }
 }
 

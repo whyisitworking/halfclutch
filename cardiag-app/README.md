@@ -8,6 +8,8 @@ An Android app that shows a car's engine live and records every message the car 
 
 One screen, grey and still until the adapter is connected, then alive: the engine, its speed line, three numbers and a sentence. Past drives are a list one step deeper, opened by the clock at the top (D41). How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared and played whether or not the adapter is connected.
 
+The **Scan** icon beside the clock opens the Scan screen (D46, D49), also one step deeper than the car. Opening it asks for a scan, which starts as soon as the car allows it; a car the app does not know is asked "parked?" and "engine running?" first. Its paper is the recorder brought back: the car's own messages above (`RecorderStrip`), and below a row per module with a tick per 60 ms of paper (`AskedStrip`), both read once a frame. `ScanText` alone decides the words. Earlier scans of the car are listed under it with Share, never the scan being written.
+
 Pressing a past drive plays it on the same screen as the live car, one step deeper than the list. The sample drive is also one step deeper than the car, with "← Sample drive" in place of the status. `Navigation` alone knows where the user is (the car, the list, or a drive being played) and moves one step at a time, so Back can never land anywhere else. `CarScreen` holds everything the live car and a past drive have in common, `LiveScreen` and `ReplayScreen` add what stands above and below it, and `Bars.kt` holds the margins, the top bar and its icons that every screen shares. With the adapter connected the phone does not dim.
 
 The engine moves by the car's profile: its firing order, which also gives the number of cylinders, decides when each one fires and how fast the air in the shared pipe moves (D43). The drawing has room for four cylinders and refuses any other number.
@@ -32,7 +34,8 @@ In `:core`:
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
 | `live` | The newest values (`LiveStats`), the engine line and its flags: together the `Instruments` the screen is drawn from |
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
-| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one |
+| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one; `ScanRun` asks, `ScanClerk` writes scans, `ScanLibrary` lists them |
+| `scan` | Scans on storage (`ScanStore`), in `scans/` beside the drives |
 
 In `:app`, the coach's voice is `dev.cardiag.voice`: `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Imogen), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK.
 
@@ -49,7 +52,7 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 - **Picture-in-picture.** When another app comes to the front, the live screen shrinks to a small window with about 30 seconds of the engine-speed line, the rpm and effort, and the speaker icon, so the coach carries on.
 - **The clerk thread** owns the drive. Everything that decides about a drive reaches it, in order, through one queue, so it needs no locks. It rests 50 ms between handfuls of messages instead of waking for each. If storage falls about 20 seconds behind, messages are given up and the gap is written into the drive.
 - **The words thread** lives only while the driver is being listened to. It owns the microphone, and hands the finished sound to the clerk. If that cannot be saved, the drive goes on.
-- **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.
+- **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front, a drive is being recorded or the car is being scanned, never twice, and again by itself if it stops answering.
 - **The screen never hears of a single message.** `EngineState` takes one snapshot per frame and is read only while drawing, so a frame recomposes and lays out nothing. Words are looked at five times a second, and each piece of the screen is rebuilt only when its own words change. Colours are read only while drawing.
 
 **Playing a past drive.** `DrivePlayer` reads the raw log once, on a thread of its own, through the same `LiveStats` and `LineHistory` as live messages. Live, these remember a few seconds; for a past drive they forget nothing, so any moment can be shown at once. It plays from the start while the rest is still being read. Time passes only as frames are drawn, so it never runs on unseen.
@@ -72,7 +75,7 @@ One folder per drive in the app's private storage: `drive.json`, `raw-0.log.gz` 
 ./gradlew :app:assembleDebug
 ```
 
-The debug and benchmark builds contain a stage that opens the app on a pretend adapter playing a real drive; `--ef speed 2` plays it twice as fast, and `--ez stranger true` pretends to be another car:
+The debug and benchmark builds contain a stage that opens the app on a pretend adapter playing a real drive; `--ef speed 2` plays it twice as fast, and `--ez stranger true` pretends to be another car, and `--ez answers true` a board that can ask, on a parked car that answers a scan:
 
 ```bash
 adb shell am start -n dev.cardiag/dev.cardiag.stage.StageActivity --ef speed 2

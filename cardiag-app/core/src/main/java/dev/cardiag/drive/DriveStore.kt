@@ -1,5 +1,6 @@
 package dev.cardiag.drive
 
+import dev.cardiag.asking.VinMask
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
@@ -53,21 +54,22 @@ class DriveStore(private val root: File, private val appVersion: String, private
 
     /** Every stored message, as [DriveFolder.eachMessage] hands it over. */
     fun readRaw(id: String, wanted: () -> Boolean = { true }, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) =
-        folder(id).eachMessage(wanted, each)
+        folder(id).eachMessage(wanted, each = each)
 
     /**
      * Writes a drive as one zip: raw.log with its pieces joined, the notes as they are, and [extra]
-     * files. Only messages whose id is [wanted] go in: what the car broadcasts by itself. Answers
-     * to another tester, which could hold the car's identity, stay on the phone. Slow for a long drive.
+     * files. Only messages whose id is [wanted] go in. The raw log has every VIN in [vins], and any VIN
+     * found in its own replies (up to 16 different ones), blanked (D46): the replies a drive asked for may hold the car's identity.
+     * Both passes stream, so memory is only that of the replies open at once. Slow for a long drive.
      */
-    fun export(id: String, wanted: (id: Int) -> Boolean, extra: Map<String, String>, to: OutputStream) {
+    fun export(id: String, wanted: (id: Int) -> Boolean, extra: Map<String, String>, to: OutputStream, vins: List<ByteArray> = emptyList()) {
         val folder = folder(id)
-        ZipOutputStream(to).use { zip ->
-            zip.putNextEntry(ZipEntry("raw.log"))
-            val out = BufferedOutputStream(zip, 64 * 1024)
-            out.write(folder.header(info(id)))
-            out.write("# only messages the car broadcasts by itself\n".toByteArray())
-            folder.eachMessage { tMs, row, from, length ->
+        // a drive still being recorded grows: every pass reads only what was there now (a part cut at its size is read as one cut by a crash)
+        val snapshot = folder.snapshot()
+        // the lines to share, as "<t> <row>\n"; read again for each pass
+        val source = { sink: OutputStream ->
+            val out = BufferedOutputStream(sink, 64 * 1024)
+            folder.eachMessage(snapshot = snapshot) { tMs, row, from, length ->
                 if (idAt(row, from, length).let { it >= 0 && wanted(it) }) {
                     out.write(tMs.toString().toByteArray(Charsets.US_ASCII))
                     out.write(' '.code)
@@ -76,6 +78,15 @@ class DriveStore(private val root: File, private val appVersion: String, private
                 }
             }
             out.flush()
+        }
+        // settled before anything is written, so that no line goes out unmasked
+        val all = (vins + VinMask.findAllInRawLog(source)).distinctBy { it.toList() }
+        ZipOutputStream(to).use { zip ->
+            zip.putNextEntry(ZipEntry("raw.log"))
+            zip.write(folder.header(info(id)))
+            zip.write(HEADER.toByteArray())
+            if (all.isNotEmpty()) zip.write(BLANKED.toByteArray())
+            if (all.isEmpty()) source(zip) else VinMask.maskRawLog(source, all, zip)
             for (file in listOf(folder.infoFile, folder.marksFile, folder.motionFile)) if (file.exists()) {
                 zip.putNextEntry(ZipEntry(file.name))
                 file.inputStream().use { it.copyTo(zip) }
@@ -113,5 +124,10 @@ class DriveStore(private val root: File, private val appVersion: String, private
         var id = 0
         for (i in from + 1..from + digits) id = (id shl 4) or Character.digit(row[i].toInt(), 16).also { if (it < 0) return -1 }
         return id
+    }
+
+    private companion object {
+        const val HEADER = "# what the car broadcasts by itself, and what was asked of it and answered\n"
+        const val BLANKED = "# the car's identity number is blanked\n"
     }
 }

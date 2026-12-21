@@ -19,6 +19,23 @@ data class DriveInfo(
     val rawStoppedAtMs: Long? = null,
     val boardVersion: Int = 0,
     val appVersion: String = "",
+    /** How the drive asked the car for what its scans found (design §3); null when it did not try. */
+    val asking: AskingSummary? = null,
+)
+
+/**
+ * The asking during a drive: [on] is whether it was still asking (or only pausing) when last told, [stoppedWhy] why it
+ * stopped for the rest of the drive ("board fault", "no replies", "off for this car"), and [perSecond] the requests sent
+ * per second while it was on.
+ */
+@Serializable
+data class AskingSummary(
+    val on: Boolean,
+    val stoppedWhy: String?,
+    val sent: Int,
+    val answered: Int,
+    val missed: Int,
+    val perSecond: Float,
 )
 
 /** A stretch that was not recorded: "cable", "stopped", "full" or "lost". */

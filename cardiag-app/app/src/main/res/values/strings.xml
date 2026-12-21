@@ -8,4 +8,7 @@
     <string name="storage_low">Less than 500 MB left. Marks are still saved, but no messages.</string>
     <string name="mark">Mark moment</string>
     <string name="stop">Stop</string>
+    <string name="scanning">Scanning the car</string>
+    <string name="scanning_detail">Leave the adapter plugged in. Open Cardiag to see how far it is.</string>
+    <string name="pause">Pause</string>
 </resources>

@@ -32,6 +32,7 @@ import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Level
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.RecorderState
+import dev.cardiag.scan.ScanInfo
 import dev.cardiag.ui.CardiagScreen
 import dev.cardiag.ui.MainAction
 import dev.cardiag.ui.PipScreen
@@ -131,10 +132,11 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val hearing by app.words.state.collectAsStateWithLifecycle()
         val drives by app.library.drives.collectAsStateWithLifecycle()
         val sharing by app.shares.state.collectAsStateWithLifecycle()
+        val scans by app.scans.scans.collectAsStateWithLifecycle()
         val place by app.navigation.place.collectAsStateWithLifecycle()
         // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
-        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, place, app.coach.state, app.spokenHabits, actions = this)
+        CardiagScreen(app.recorder, app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, scans, sharing, place, app.coach.state, app.spokenHabits, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -161,6 +163,21 @@ class MainActivity : ComponentActivity(), ScreenActions {
     override fun open(drive: DriveInfo) = app.openDrive(drive)
 
     override fun openDrives() = app.navigation.showDrives()
+
+    override fun openScan() {
+        app.navigation.showScan()
+        app.scans.refresh()
+    }
+
+    override fun startScan(parked: Boolean?, engineRunning: Boolean?) = app.recorder.startScan(parked, engineRunning)
+
+    override fun pauseScan() = app.recorder.pauseScan()
+
+    /** Never a scan whose files are still being written (ScanStore.export). */
+    override fun shareScan(scan: ScanInfo) {
+        if (scan.id == app.recorder.scan.value.open) return
+        lifecycleScope.launch { app.shares.prepareScan(scan)?.let { startActivity(it) } }
+    }
 
     override fun back() {
         if (!app.navigation.back()) app.stopSample()

@@ -40,6 +40,13 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
 
     override val waitMs: Int get() = if (phase == Phase.SWEEP) SWEEP_WAIT_MS else WAIT_MS
 
+    /** The sweep's own questions: how many it has, and how many are answered. */
+    val sweepTotal: Int get() = sweepIds.size * 2
+    val sweepAsked: Int get() = sweepAt
+
+    /** The module being asked its list, in [Phase.MODULES]. */
+    val module: Int? get() = if (phase == Phase.MODULES) found.getOrNull(moduleAt) else null
+
     /** An estimate for the user: what is already planned, growing as lists and Mode 22 open up. */
     val total: Int get() {
         val inFlight = if (pending != null) 1 else 0

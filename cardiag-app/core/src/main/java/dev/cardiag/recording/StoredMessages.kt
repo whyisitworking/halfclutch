@@ -45,11 +45,12 @@ internal fun DriveStore.check(id: String, profile: CarProfile, whole: Boolean = 
 }
 
 /**
- * Writes a drive as one zip for someone else: what the car broadcast by itself, the notes, and, if
- * it is the car of [profile], what its bytes mean. Slow for a long drive.
+ * Writes a drive as one zip for someone else: what the car broadcast by itself and what was asked of it and
+ * answered (D46), the notes, and, if it is the car of [profile], what its bytes mean. Every VIN in [vins], and
+ * any in the drive's own replies, is blanked. Slow for a long drive.
  */
-fun DriveStore.share(id: String, profile: CarProfile, to: OutputStream) =
-    if (check(id, profile, whole = true).known == true) export(id, { it in profile.ids }, mapOf("signals.json" to profile.text), to)
-    else export(id, CarCheck::isBroadcast, emptyMap(), to)
+fun DriveStore.share(id: String, profile: CarProfile, to: OutputStream, vins: List<ByteArray> = emptyList()) =
+    if (check(id, profile, whole = true).known == true) export(id, { it in profile.ids || CarCheck.isAsked(it) }, mapOf("signals.json" to profile.text), to, vins)
+    else export(id, CarCheck::isShared, emptyMap(), to, vins)
 
 private const val CHECK_MS = 10_000L

@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 
 class VinMaskTest {
     private val vin = "ABCDEFGH123456789".toByteArray()
@@ -116,5 +117,12 @@ class VinMaskTest {
             "1,7E0,0902,CUT_SHORT,,20,${hex(byteArrayOf(0x49, 0x02, 0x01) + vin.copyOfRange(0, 8))},\n").toByteArray()
         val out = String(VinMask.maskCsv(csv, vin))
         assertTrue(out, longestLeak(out) < 6)
+    }
+
+    @Test fun rawLogMaskedForSeveralVins() {
+        val other = "ZYXWVUTS987654321".toByteArray()
+        val log = "1 t7E88" + "21" + hex(vin.copyOfRange(2, 9)) + "\n2 t7E88" + "21" + hex(other.copyOfRange(2, 9)) + "\n"
+        val out = String(ByteArrayOutputStream().also { VinMask.maskRawLog({ s -> s.write(log.toByteArray()) }, listOf(vin, other), it) }.toByteArray())
+        assertEquals("1 t7E88" + "21" + "58".repeat(7) + "\n2 t7E88" + "21" + "58".repeat(7) + "\n", out)
     }
 }

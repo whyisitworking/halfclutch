@@ -33,7 +33,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     }
 
     /** Opens a scan again to add to it, as after the app was killed. */
-    fun reopen(id: String): ScanWriter = ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now)
+    fun reopen(id: String): ScanWriter = folder(id).vinFile.delete().let { ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now) }
 
     /** Newest first; only [car]'s when given. */
     fun list(car: String? = null): List<ScanInfo> =
@@ -59,6 +59,15 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
      * new one, named by the first 12 hex digits of the SHA-256 of the sorted ids joined by '-'.
      */
     fun carFor(ids: Set<Int>): String {
+        knownCar(ids)?.let { return it }
+        val text = ids.sorted().joinToString("-") { Integer.toHexString(it) }
+        val key = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        writeCar(key, CarFile(ids.sorted(), false))
+        return key
+    }
+
+    /** Like [carFor], but only a car already stored, and nothing is written: for reading from any thread. */
+    fun knownCar(ids: Set<Int>): String? {
         var best: String? = null
         var bestScore = 0.0
         for ((key, car) in cars().sortedBy { it.first }) {
@@ -66,16 +75,24 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
             val score = both.toDouble() / (car.ids.size + ids.size - both).coerceAtLeast(1)
             if (score >= SAME_CAR && score > bestScore) { best = key; bestScore = score }
         }
-        if (best != null) return best
-        val text = ids.sorted().joinToString("-") { Integer.toHexString(it) }
-        val key = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
-        writeCar(key, CarFile(ids.sorted(), false))
-        return key
+        return best
     }
 
     fun askingOff(car: String): Boolean = readCar(car).askingOff
 
-    fun setAskingOff(car: String, off: Boolean) = writeCar(car, readCar(car).copy(askingOff = off))
+    /** Turning asking on again (a new scan passed its first check) also forgets the drives that faulted. */
+    fun setAskingOff(car: String, off: Boolean) =
+        writeCar(car, readCar(car).let { it.copy(askingOff = off, faultDrives = if (off) it.faultDrives else 0) })
+
+    /**
+     * A drive's asking ended [offByFault] (a board fault with the bus alive), or with asking still on. Two drives in a
+     * row off by fault turn asking off for the car (design §3); a drive still asking at its end starts the count again.
+     */
+    fun driveAsked(car: String, offByFault: Boolean) {
+        val c = readCar(car)
+        val n = if (offByFault) c.faultDrives + 1 else 0
+        writeCar(car, c.copy(faultDrives = n, askingOff = c.askingOff || n >= FAULT_DRIVES))
+    }
 
     private fun readCar(key: String): CarFile = try {
         json.decodeFromString<CarFile>(carFile(key).readText())
@@ -114,12 +131,31 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         }
     }
 
+    /**
+     * The VIN found in each stored scan, of every car, without repeats. A scan that is done or paused keeps what was found
+     * in vin.txt (VIN or "none", dropped when the scan is reopened); an older scan is read once and then kept the same way.
+     */
+    fun knownVins(): List<ByteArray> = list().mapNotNull { vinOf(it) }.distinctBy { it.toList() }
+
+    private fun vinOf(info: ScanInfo): ByteArray? {
+        val f = folder(info.id)
+        val settled = info.status == "done" || info.status.startsWith("paused")
+        if (settled) try {
+            val kept = f.vinFile.takeIf { it.exists() }?.readText()?.trim()
+            if (kept != null) return if (kept == "none") null else kept.toByteArray(Charsets.US_ASCII)
+        } catch (_: IOException) { }
+        val vin = f.findVin() ?: VinMask.findInRawLog { f.copyRaw(it) }
+        if (settled) try { f.writeAtomic(f.vinFile, (vin?.let { String(it, Charsets.US_ASCII) } ?: "none").toByteArray()) } catch (_: IOException) { }
+        return vin
+    }
+
     private fun folder(id: String) = ScanFolder(File(root, id))
     private fun carFile(car: String) = File(root, "car-$car.json")
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         const val SAME_CAR = 0.8
+        const val FAULT_DRIVES = 2
     }
 }
 

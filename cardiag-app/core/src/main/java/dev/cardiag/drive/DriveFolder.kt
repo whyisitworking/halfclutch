@@ -67,8 +67,8 @@ internal class DriveFolder(val path: File) {
      * at `from` and is `length` long. A log cut off by a crash ends where it was cut. Stops soon after
      * [wanted] says no.
      */
-    fun eachMessage(wanted: () -> Boolean = { true }, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) {
-        for (part in parts()) eachRow(part, wanted) { row, length ->
+    fun eachMessage(wanted: () -> Boolean = { true }, snapshot: Snapshot? = null, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) {
+        for (part in snapshot?.parts ?: parts()) eachRow(part, wanted, snapshot?.sizes?.get(part)) { row, length ->
             var t = 0L
             var i = 0
             while (i < length && row[i] in DIGITS) t = t * 10 + (row[i++] - '0'.code.toByte())
@@ -90,13 +90,18 @@ internal class DriveFolder(val path: File) {
     private fun parts(): List<File> = path.listFiles { f -> f.name.startsWith("raw-") }.orEmpty()
         .sortedBy { it.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0 }
 
-    private fun eachRow(part: File, wanted: () -> Boolean = { true }, each: (row: ByteArray, length: Int) -> Unit) {
+    /** The raw parts and their sizes at one moment: a drive still being recorded grows, and every pass of an export must read the same bytes. */
+    class Snapshot(val parts: List<File>, val sizes: Map<File, Long>)
+
+    fun snapshot(): Snapshot = parts().let { ps -> Snapshot(ps, ps.associateWith { it.length() }) }
+
+    private fun eachRow(part: File, wanted: () -> Boolean = { true }, limit: Long? = null, each: (row: ByteArray, length: Int) -> Unit) {
         // Reads in plain chunks: a BufferedReader drops what it already holds when a cut-off file ends.
         val chunk = ByteArray(BUFFER)
         var row = ByteArray(256)
         var length = 0
         try {
-            GZIPInputStream(part.inputStream(), BUFFER).use { input ->
+            GZIPInputStream(part.inputStream().let { if (limit == null) it else Bounded(it, limit) }, BUFFER).use { input ->
                 while (wanted()) {
                     val n = input.read(chunk)
                     if (n < 0) break
@@ -111,6 +116,17 @@ internal class DriveFolder(val path: File) {
             }
         } catch (_: IOException) {
             // cut off by a crash; everything before this point has been passed on
+        }
+    }
+
+    /** At most [left] bytes of [input]. */
+    private class Bounded(input: java.io.InputStream, private var left: Long) : java.io.FilterInputStream(input) {
+        override fun read(): Int = if (left <= 0) -1 else super.read().also { if (it >= 0) left-- }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (left <= 0) return -1
+            val n = super.read(b, off, minOf(len.toLong(), left).toInt())
+            if (n > 0) left -= n
+            return n
         }
     }
 

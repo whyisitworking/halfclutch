@@ -3,3 +3,6 @@ dev.cardiag.recording.RecorderState
 dev.cardiag.recording.PastDrive
 dev.cardiag.recording.DriveShape
 dev.cardiag.drive.DriveInfo
+dev.cardiag.recording.ScanState
+dev.cardiag.recording.PastScan
+dev.cardiag.scan.ScanInfo

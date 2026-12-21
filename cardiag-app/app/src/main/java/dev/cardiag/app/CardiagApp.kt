@@ -21,6 +21,8 @@ import dev.cardiag.recording.DriveLibrary
 import dev.cardiag.recording.DrivePlayer
 import dev.cardiag.recording.DriveShapes
 import dev.cardiag.recording.Recorder
+import dev.cardiag.recording.ScanLibrary
+import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Navigation
 import dev.cardiag.ui.Replay
 import dev.cardiag.ui.engine.EngineState
@@ -52,12 +54,15 @@ class CardiagApp : Application() {
         val drives = File(filesDir, "drives").apply { mkdirs() }
         DriveStore(drives, BuildConfig.VERSION_NAME) { StatFs(drives.path).availableBytes }
     }
+    /** Beside the drives' root, not inside it, so that the drives' list never meets a scan. */
+    private val scanStore by lazy { ScanStore(File(filesDir, "scans").apply { mkdirs() }) }
 
     // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
-    val recorder by lazy { Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis) }
+    val recorder by lazy { Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis, scanStore) }
     val words by lazy { WordTaker(recorder, PhoneMicrophone(this)) }
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
-    val shares by lazy { DriveShares(this, store, profile) }
+    val scans by lazy { ScanLibrary(scanStore, recorder.scan, recorder.state, recorder::broadcastIds, scope, Dispatchers.IO) }
+    val shares by lazy { DriveShares(this, store, profile, scanStore) }
     val engine by lazy { EngineState(recorder, isConnected = { recorder.state.value.connected }) }
     private val book by lazy { RuleBook.load() }
     /** The names of the habits the coach may speak about, for its sheet. */
@@ -67,7 +72,7 @@ class CardiagApp : Application() {
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
     private val usb by lazy { UsbBoards(this) }
-    val boards by lazy { BoardKeeper(usb, recorder) { ms, then -> scope.launch { delay(ms); then() } } }
+    val boards by lazy { BoardKeeper(usb, recorder, { ms, then -> scope.launch { delay(ms); then() } }, scanning = { recorder.scan.value.running }) }
     private var leaving: Job? = null
 
     override fun onCreate() {
@@ -88,6 +93,8 @@ class CardiagApp : Application() {
             }
         }
         scope.launch { recorder.state.collect { boards.check() } }
+        // a scan keeps the board open in the background, as a drive does
+        scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
         scope.launch {
             // the coach watches the phone while it is on and the car is there; rows are saved only while recording
             combine(recorder.state, coach.state) { r, c -> r.recording || (c.on && r.connected && !r.demo) }
@@ -95,7 +102,8 @@ class CardiagApp : Application() {
         }
         scope.launch {
             // Android allows this kind of service only with a real device, so a sample records only while the app is open
-            recorder.state.map { it.recording && !it.demoDrive }.distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
+            combine(recorder.state, recorder.scan) { r, s -> (r.recording && !r.demoDrive) || (s.running && !r.demo) }
+                .distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
         }
     }
 

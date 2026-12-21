@@ -8,6 +8,7 @@ import dev.cardiag.asking.Request
 import dev.cardiag.asking.ScanPlan
 import dev.cardiag.board.BoardSession
 import dev.cardiag.car.CarCheck
+import dev.cardiag.live.AskedStrip
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.RUNNING_RPM
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,8 @@ internal class ScanRun(
     private val link: () -> Link,
     private val stopDrive: () -> Unit,
     private val state: MutableStateFlow<ScanState>,
+    /** The asked rows of the Scan screen's paper, kept as the questions are answered. */
+    private val strip: AskedStrip = AskedStrip(),
 ) {
     private sealed interface Command {
         class Begin(val ready: ScanClerk.Ready) : Command
@@ -49,7 +52,9 @@ internal class ScanRun(
     @Volatile private var parkRefused = false
 
     // ---- the reader thread only
-    private var asker: Asker? = null
+    /** The one asker of the board, shared with a drive's asking ([DriveAsking]); the two never ask at once. */
+    var asker: Asker? = null
+        private set
     private var active: Active? = null
     private var checkAt = 0L
     /** A pause pressed while the clerk was still getting the scan ready. */
@@ -87,7 +92,8 @@ internal class ScanRun(
             startedKnown = known
             stopDrive()
             state.update {
-                ScanState(running = true, engine = engine, status = it.status, firstCheck = null)
+                // a scan just paused may still be being closed: it stays unshareable until it is
+                ScanState(running = true, engine = engine, status = it.status, firstCheck = null, open = it.open)
             }
             clerk.begin(
                 ScanClerk.Start(
@@ -232,6 +238,7 @@ internal class ScanRun(
             it.copy(running = true, status = "running", firstCheck = ready.firstCheck, engine = ready.engine, why = null, canStart = false)
         }
         a.show()
+        a.drawRows()
     }
 
     /** The first check had its answer; 2 s later: was there a board fault, and did the car keep talking as before? */
@@ -241,6 +248,8 @@ internal class ScanRun(
                 a.holdUntil = -1
                 clerk?.firstCheck(PASSED, a.plan.asked, a.plan.modules)
                 state.update { it.copy(firstCheck = PASSED) }
+                a.show()
+                a.drawRows()
             }
             else -> finish(failed)
         }
@@ -269,7 +278,10 @@ internal class ScanRun(
     }
 
     private fun quiet() {
+        val a = active
         active = null
+        strip.asking(null)
+        a?.drawRows()
         asker?.questions = null
         try {
             session?.stopAsking()
@@ -305,6 +317,10 @@ internal class ScanRun(
         /** Set when the scan must end; acted on in [tick], not inside the asker. */
         var ending: String? = null
         private var sweep22 = false
+        /** The row the request in flight belongs to, the first check's label once asked, and what the module is asked. */
+        private var rowAsked = AskedStrip.SWEEP
+        private var checkLabel: String? = null
+        private var service: Int? = null
 
         override val waitMs: Int get() = plan.waitMs
 
@@ -313,6 +329,13 @@ internal class ScanRun(
             val first = plan.phase == ScanPlan.Phase.FIRST_CHECK
             val r = plan.next() ?: return null
             if (first) baseline = stats.snapshot().framesPerSecond
+            rowAsked = when (plan.phase) {
+                ScanPlan.Phase.FIRST_CHECK -> { checkLabel = hex(r.to); AskedStrip.CHECK }
+                ScanPlan.Phase.SWEEP -> AskedStrip.SWEEP
+                else -> { service = r.service; r.to }
+            }
+            strip.asking(rowAsked)
+            drawRows()
             if (!sweep22 && r.service == 0x22 && r.payload.let { (it[1].toInt() and 0xFF shl 8) or (it[2].toInt() and 0xFF) } !in PROBES_22) {
                 sweep22 = true
                 if (engineOff) state.update { it.copy(next = LONG_PART) }
@@ -324,6 +347,7 @@ internal class ScanRun(
             val first = plan.phase == ScanPlan.Phase.FIRST_CHECK
             plan.answered(answer)
             clerk?.answered(answer)
+            strip.answered(rowAsked, kindOf(answer.outcome), answer.bytes.size, answer.atMs)
             if (answer.outcome == Outcome.ANSWERED) answers++
             if (first) when (plan.firstCheckPassed) {
                 false -> ending = "failed: no reply"
@@ -331,12 +355,61 @@ internal class ScanRun(
                 null -> Unit
             }
             show()
+            drawRows()
         }
 
-        fun show() = state.update { it.copy(asked = plan.asked, total = plan.total, modules = plan.modules.size, answers = answers) }
+        fun show() = state.update {
+            it.copy(
+                asked = plan.asked, total = plan.total, modules = plan.modules.size, answers = answers, phase = if (checking) "first check" else phaseText(plan.phase),
+                part = plan.sweepAsked, partTotal = plan.sweepTotal, found = plan.modules.toList(),
+            )
+        }
+
+        /** The first check, until its verdict 2 s after its answer. */
+        private val checking get() = plan.phase == ScanPlan.Phase.FIRST_CHECK || holdUntil >= 0
+
+        /** D49's asked rows: the first check alone until its verdict, the sweep beside the modules it found, then each module saying what it is asked. */
+        fun drawRows() {
+            val phase = plan.phase
+            val asking = plan.module
+            val askingAt = plan.modules.indexOf(asking)
+            strip.show(buildList {
+                val check = checkLabel
+                if (check != null && (checking || plan.firstCheckPassed == false)) {
+                    add(AskedStrip.Row(AskedStrip.CHECK, check, if (plan.firstCheckPassed == false) "Failed" else "Check"))
+                }
+                if (checking) return@buildList
+                if (phase == ScanPlan.Phase.SWEEP) add(AskedStrip.Row(AskedStrip.SWEEP, "7xx", "Sweep"))
+                plan.modules.forEachIndexed { i, m ->
+                    val line = when {
+                        phase == ScanPlan.Phase.DONE -> "Done"
+                        phase != ScanPlan.Phase.MODULES -> "Found"
+                        m == asking -> service?.let { "Mode %02X".format(it) } ?: "Found"
+                        i < askingAt -> "Done"
+                        else -> "Found"
+                    }
+                    add(AskedStrip.Row(m, hex(m), line))
+                }
+            })
+        }
     }
 
     companion object {
+        private fun hex(id: Int) = "%03X".format(id)
+
+        private fun phaseText(phase: ScanPlan.Phase) = when (phase) {
+            ScanPlan.Phase.FIRST_CHECK -> "first check"
+            ScanPlan.Phase.SWEEP -> "sweep"
+            ScanPlan.Phase.MODULES, ScanPlan.Phase.DONE -> "modules"
+        }
+
+        /** A reply that came, even cut short or from another id, is drawn as answered (D49); it is told apart in results.csv. */
+        internal fun kindOf(outcome: Outcome) = when (outcome) {
+            Outcome.REFUSED -> AskedStrip.REFUSED
+            Outcome.NO_REPLY -> AskedStrip.NO_REPLY
+            Outcome.ANSWERED, Outcome.CUT_SHORT, Outcome.GAP, Outcome.OTHER_ID -> AskedStrip.ANSWERED
+        }
+
         /**
          * The first check's verdict, or null when it passed: a board fault fails it; so does the car's broadcast rate in the
          * window falling below half the rate before the request. With no rate measured before (0), it passes if anything

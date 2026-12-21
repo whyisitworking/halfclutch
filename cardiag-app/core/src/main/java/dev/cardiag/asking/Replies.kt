@@ -30,6 +30,8 @@ class Replies {
     private var declared = 0
     private var nextSeq = 0
     private var from = -1
+    /** When the last frame of the reply being put together came. */
+    private var lastFrameAt = 0L
 
     fun expect(request: Request, atMs: Long) {
         this.request = request
@@ -53,11 +55,16 @@ class Replies {
         return a
     }
 
-    /** Called when the wait may be over; the wait is measured from the request start (expect). Result: NO_REPLY if nothing came, CUT_SHORT if a long reply stopped. "Please wait" extends the wait to 5,500 ms. */
+    /**
+     * Called when the wait may be over; the wait is measured from the request start (expect). Result: NO_REPLY if nothing
+     * came, CUT_SHORT if a long reply stopped. "Please wait" extends the wait to 5,500 ms. A long reply still arriving is
+     * not cut: once its first frame has come, the wait lasts at least [TRICKLE_MS] past its latest frame.
+     */
     fun expire(atMs: Long, waitMs: Int): Answer? {
         if (request == null) return null
         val limit = if (pleaseWait) maxOf(waitMs, PLEASE_WAIT_MS) else waitMs
         if (atMs - startedAt < limit) return null
+        if (buf != null && atMs - lastFrameAt < TRICKLE_MS) return null
         val b = buf
         return if (b == null) settle(atMs, Outcome.NO_REPLY, null, ByteArray(0), 0)
         else settle(atMs, Outcome.CUT_SHORT, null, b.copyOf(have), declared)
@@ -116,12 +123,14 @@ class Replies {
                 have = minOf(first.size, d)
                 nextSeq = 1
                 from = id
+                lastFrameAt = atMs
                 return null
             }
             2 -> {
                 val b = buf ?: return null
                 if (low != nextSeq) return settle(atMs, Outcome.GAP, null, b.copyOf(have), declared)
                 nextSeq = (nextSeq + 1) and 0x0F
+                lastFrameAt = atMs
                 val take = minOf(n - 1, declared - have)
                 data.copyInto(b, have, 1, 1 + take)
                 have += take
@@ -144,6 +153,8 @@ class Replies {
     private companion object {
         const val FUNCTIONAL = 0x7DF
         const val PLEASE_WAIT_MS = 5_500
+        /** A long reply whose frames keep coming this often is still arriving. */
+        const val TRICKLE_MS = 300
         const val NEGATIVE: Byte = 0x7F
         const val WAIT = 0x78
         val REQUEST_SERVICES = setOf(0x01, 0x02, 0x03, 0x07, 0x09, 0x1A, 0x21, 0x22)

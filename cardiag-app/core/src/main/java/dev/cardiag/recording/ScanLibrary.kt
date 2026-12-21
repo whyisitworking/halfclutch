@@ -1,0 +1,71 @@
+package dev.cardiag.recording
+
+import dev.cardiag.asking.Outcome
+import dev.cardiag.scan.ScanInfo
+import dev.cardiag.scan.ScanStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+
+/** [answers] (positive replies) is null until counted, and for a scan whose files are open. */
+class PastScan(val info: ScanInfo, val answers: Int?)
+
+/**
+ * The scans of the car plugged in, newest first, or of every car while none is plugged in (none while a car is still
+ * being listened to); kept up to date as scans pause and end. Reads storage only, never writes it, so it may run beside the [ScanClerk]. The answers of each scan are
+ * counted once, after the list is shown.
+ */
+class ScanLibrary(
+    private val store: ScanStore,
+    scan: StateFlow<ScanState>,
+    state: StateFlow<RecorderState>,
+    /** The ids the car broadcasts, once settled ([Recorder.broadcastIds]). */
+    private val carIds: () -> Set<Int>?,
+    scope: CoroutineScope,
+    worker: CoroutineDispatcher,
+) {
+    private val mutableScans = MutableStateFlow<List<PastScan>>(emptyList())
+    val scans: StateFlow<List<PastScan>> = mutableScans.asStateFlow()
+    private val asked = MutableStateFlow(0)
+    private val counted = HashMap<Pair<String, Int>, Int>()
+
+    init {
+        scope.launch(worker) {
+            // the car's ids settle while it is listened to, which ends the Listening refusal (why)
+            combine(scan, state, asked) { s, r, n -> listOf(s.status, s.open, s.running, s.why, s.needsAnswers, r.connected, n) }
+                .distinctUntilChanged().collectLatest { load(it[1] as String?, it[5] as Boolean) }
+        }
+    }
+
+    /** Reads the list again, as when the Scan screen opens: the car may have become known meanwhile. */
+    fun refresh() { asked.value++ }
+
+    private suspend fun load(open: String?, connected: Boolean) {
+        val ids = carIds()
+        val all = try {
+            when {
+                ids != null -> store.knownCar(ids)?.let { store.list(it) }.orEmpty()
+                connected -> emptyList()
+                else -> store.list()
+            }
+        } catch (_: Exception) {
+            emptyList() // a scan folder half written as it is read; the next change reads it again
+        }
+        val listed = all.map { PastScan(it, counted[it.id to it.asked]) }
+        mutableScans.value = listed
+        for (past in listed) if (past.answers == null && past.info.id != open) {
+            yield()
+            val n = try { store.answers(past.info.id).count { it.outcome == Outcome.ANSWERED } } catch (_: Exception) { continue }
+            counted[past.info.id to past.info.asked] = n
+            val done = PastScan(past.info, n)
+            mutableScans.value = mutableScans.value.map { if (it === past) done else it }
+        }
+    }
+}

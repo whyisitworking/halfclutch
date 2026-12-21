@@ -574,7 +574,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Past drives can be used and shared when nothing is connected.
 
 **Decided while fixing the second strict review (2026-12-20):**
-- A shared drive holds only the message types the car broadcasts by itself (the ids in `verna.json`). Answers to another tester could hold the car's identity, so they stay on the phone, and `raw.log` says they were left out.
+- A shared drive holds only the message types the car broadcasts by itself (the ids in `verna.json`). Answers to another tester could hold the car's identity, so they stay on the phone, and `raw.log` says they were left out. *Widened by D46: a shared drive also holds the diagnostic ids 0x700..0x7FF (what the drive asked and the car answered), with every VIN known on the phone, and any found in the drive's own replies, blanked as `X`s.*
 - The real adapter takes the place of a running sample, unless the sample is being recorded.
 - A drive that ends in silence is as long as its last message.
 - The release build is shrunk by R8.
@@ -618,7 +618,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Any other car is called "Connected". The engine stands still; the numbers show messages, types and errors; the sentence says "This car is new to Cardiag. Its messages can be recorded, but not read yet." Nothing is guessed from the Verna's meanings.
 - After two seconds of silence the car is checked again, because the adapter can be moved to another car while the phone stays plugged in.
 - The recorder page shows the 17 most frequent types of a car it does not know.
-- A share of an unknown car holds everything it broadcast (ids below 0x700, and 29-bit ids other than 18DAxxxx and 18DBxxxx), and no `signals.json`. **Some makes broadcast the car's identity number (VIN) in ordinary messages, so such a share may contain it.** This widens the rule of D37, which holds for the Verna as before.
+- A share of an unknown car holds everything it broadcast (ids below 0x700, and 29-bit ids other than 18DAxxxx and 18DBxxxx), and no `signals.json`. **Some makes broadcast the car's identity number (VIN) in ordinary messages, so such a share may contain it.** This widens the rule of D37, which holds for the Verna as before. *D46 widens this too: asked replies (0x700..0x7FF) are shared, VIN blanked; 29-bit diagnostic ids still stay home.*
 - Known limit: the adapter listens only at 500 kbit/s.
 
 **Spacing, after a review the user asked for:** 8 dp more between the top bar and what is below it, and one left and right edge of 22 dp for words, charts and buttons. The room comes from smaller gaps lower down, so the engine keeps its size.
@@ -755,7 +755,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Built with:** the rules are in `coach-rules.json`. The voice is Imogen, through Phonon 31M; `cardiag-app/tools/phonon.sh` builds the engine and copies the model into the app (neither is in git). Picture-in-picture shows about 30 seconds of line.
 
-**Status:** Built on branch `driving-coach`; not yet tried on a drive. The parked pedal test confirms the clutch and brake bits when convenient; it blocks nothing.
+**Status:** Built, and merged into `cardiag-app` on 2026-12-21; not yet tried on a drive. The parked pedal test confirms the clutch and brake bits when convenient; it blocks nothing.
 
 ## D48. Driving lessons: learn, practise, review (2026-12-21)
 
@@ -771,3 +771,35 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Details:** [2026-12-21-driving-lessons-design.md](superpowers/specs/2026-12-21-driving-lessons-design.md).
 
 **Status:** Designed and approved; screens approved from drawings. Not built. Built after the coach.
+
+## D49. The Scan screen's look: the recorder paper again, broadcast above, asking below (2026-12-21)
+
+**The designers' calls (the user left the look to the designers, D46; the user may revise any of them).** Drawn on the website, `website/page.html`; pictures of every state in `docs/design/scan-2026-12-21-*.png`.
+
+- **Live screen:** a Scan icon left of the clock: four corner brackets with a line across, the usual "scan" sign, in the clock's stroke. It is grey without an adapter, as the clock is. Nothing else on the live screen changes.
+- **Bar:** `← Scan` on the left, as Drives has `← Drives`. On the right, a word, not an icon: `Pause` while asking, `Continue` when paused, `Scan again` when done, nothing when a scan cannot run. Words because three different actions sit in one place.
+- **Status:** one bold line in the spec's words (`Engine off · 412 of 600 · 1 module`, `Scan done · 1 module · 52 answers`), and one grey line under it for the next step or the reason (`Start the engine and scan again`, `Start the engine: the next part takes about an hour`, which is the spec's prompt to start the engine before the full Mode 22 sweep so the battery is not drained). Other states: `Engine off · first check`, `Engine off · finding modules · 470 of 493`, `Paused · 412 of 600 · 1 module`, and the reasons `Board too old to ask`, `Listening to the car…`, `Park the car first`, `Not connected`. The grey lines are the designers' words.
+- **Main content: the recorder view fits, so it stays.** The same paper as the recorder D41 removed: second lines, the id on the left, time running right to left into a pen on the right margin.
+  - **Broadcast**, on top: a row per id, a tick per six messages, never closer than 60 ms, as `RecorderStrip` did. Drawn grey and smaller (12.5 px rows) so it is the quiet background.
+  - **Asked**, below: a row per module (`7E0`, under it what it is being asked, e.g. `Mode 21`), plus a `7xx` row during the sweep. A tick per 60 ms of paper on each module's row, never closer (D36's minimum): tall and black if any question in those 60 ms was answered, as tall as the longest reply; else short and black if any was refused; else short and grey (no reply). At a question every 0.1 s that is one tick per question; the full Mode 22 sweep (about 55 ms a question, 65,536 in an hour) merges into one tick per 60 ms. Rows share the Asked block: one module gets the full height, four get a quarter each. A module row with no ticks, such as 7E0 while the sweep runs or `Done` while another module is asked, is intended: it shows which modules exist and which one is being asked.
+  - **The pen is red only while the phone is asking**, with a red dot on the row being asked; otherwise it is grey. Red therefore means "the phone is talking to the car".
+  - A key at the foot: answered, refused, no reply. A reply cut short is not drawn apart; it is in `results.csv`.
+  - When nothing can be asked, the Asked part says why in grey (`This board only listens`, `Nothing asked yet`, `Nothing is asked while the car moves`) and the broadcast rows keep running, or appear one by one while the car is being heard.
+- **A car the app knows (the Verna):** no questions. Pressing Scan goes straight to the first check (or, once that has passed, the sweep). The status starts with the engine state read from the broadcast: `Engine off · …` or `Engine running · …` (e.g. `Engine running · 412 of 600 · 1 module`), and its first check's row says `7E0`. When an engine-running scan finishes, no hint follows.
+- **A car the app does not know:** the paper is replaced by the two questions, `Is the car parked?` and `Is the engine running?`, each with Yes / No, the line "Nothing is sent to the car until you start", and a full-width `Start scan` button like Record, outlined and grey until parked is Yes and the engine is answered. A No to parked shows `Park the car first`. Its first check asks 7DF, so its row says `7DF`.
+- **Earlier scans** under the paper, only when there are any: `Earlier scans`, then for each a bold date (`21 Dec, 18:40`) with the rest grey under it (`engine off · 1 module · 52 answers`) and an underlined `Share` on the right. Two lines instead of the spec's one, because one line does not fit beside Share on a 390-wide phone.
+- **The website** gains a "Scan" group beside "Part of the drive" and "View" while the Scan screen is open, to show each state, and `#scan=<state>` in the address opens one directly (for the pictures).
+
+**Numbers for the app** (the page is the reference at its own size: a phone 390 wide; in the app, 1 page px = 1 dp, and widths that depend on the screen are given against its edges):
+- Paper speed: 62 dp a second, as the engine-speed line. Grid: a vertical rule line (0.8 dp, `rule` colour) every second of paper, from the first broadcast row to the bottom of the Asked block.
+- Margins 22 dp both sides. Id column: labels start at 22 dp; the paper starts at 78 dp. The pen stands at the right margin (width − 22 dp).
+- The drawing is 520 dp tall: "Broadcast" label baseline 14; broadcast rows from 24, pitch 12.5 dp, row baseline at 24 + (i + 1) × 12.5 − 1; "Asked" label baseline 262; the Asked block from 276 to 480 (204 dp); the key's baseline at 512. Labels: section names Barlow 500 13; broadcast ids Barlow Condensed 500 12 (`soft`); module ids Barlow Condensed 600 16 (`ink`) with the line under it Barlow 500 12 (`soft`), both inside the id column (the line shrinks to fit 50 dp).
+- Broadcast ticks: as `RecorderStrip` (a tick per six messages, ≥ 60 ms apart), 1 dp wide (2 dp for ids sent every 100 ms or slower), `soft` at 75 %, height 0.3–0.85 of (pitch − 3).
+- Asked rows: pitch = min(102, 204 / max(modules, 2)) dp; baseline at 276 + (i + 1) × pitch − 6; id baseline at baseline − pitch + 30, its line at baseline − pitch + 45. Rule line 0.8 dp along each baseline.
+- Asked ticks, one per 60 ms bucket: answered 1.6 dp `ink`, height (pitch − 26) × (0.45 + 0.55 × min(1, (bytes − 1) / 63)), so a one-byte reply stands at 45 % and 64 bytes or more at full height; refused 1 dp `ink`, 7 dp; no reply 1 dp `soft` at 60 %, 7 dp.
+- Pen: while asking, 1.5 dp `red` from the top of the drawing to the bottom of the Asked block, with a 4.5 dp-radius `red` dot 4 dp above the baseline of the row being asked; otherwise 1 dp `soft`.
+- The reason shown when nothing can be asked: Barlow 500 15 `soft`, centred on the paper at baseline 340, on a `paper`-coloured backing 8 dp wider each side so the grid does not cross it.
+
+**Why:** the user asked for the recorder view as the main content if it fits. It does: the scan is a stream of questions and answers in time, which is what the recorder paper draws, and keeping the car's own messages beside it shows the car carries on while it is asked, which is what step 0 checks.
+
+**Status:** drawn on the website; built in the app on 2026-12-21 (`ScanScreen`, `ScanPaper`, `ScanText`). Where this entry and the page's code differ, the app follows the page: the grid and the pen run to the page's foot (520 − 30), and the grid starts at the first broadcast row (24). Not on the user's phone yet.

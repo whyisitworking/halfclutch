@@ -1,6 +1,7 @@
 package dev.cardiag.recording
 
 import dev.cardiag.asking.Answer
+import dev.cardiag.asking.DriveQuestions
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.ScanPlan
 import dev.cardiag.scan.ScanInfo
@@ -37,6 +38,13 @@ internal open class ScanClerk(
     /** A scan whose files are ready, handed to the reader. [heard] are reply ids its earlier answers came from. */
     class Ready(val plan: ScanPlan, val engine: String, val answers: Int, val firstCheck: String?, val heard: Set<Int>)
 
+    /**
+     * What a drive may ask the car ([token] names the drive's request): its questions, or null when there is nothing to
+     * ask. [offForCar] when asking is off for the car until a new scan passes its first check. [car] is null when storage
+     * failed.
+     */
+    class DriveReady(val token: Int, val car: String?, val questions: DriveQuestions?, val offForCar: Boolean)
+
     private sealed interface Job {
         class Begin(val start: Start) : Job
         class Frame(val tMs: Long, val line: ByteArray) : Job
@@ -44,6 +52,8 @@ internal open class ScanClerk(
         class FirstCheck(val result: String, val asked: Int, val modules: List<Int>) : Job
         class Pause(val why: String, val asked: Int, val modules: List<Int>) : Job
         class Done(val firstCheck: String?, val asked: Int, val modules: List<Int>) : Job
+        class DriveQuestionsFor(val token: Int, val ids: Set<Int>) : Job
+        class DriveAsked(val car: String, val offByFault: Boolean) : Job
         class Settle(val done: CountDownLatch) : Job
         data object Quit : Job
     }
@@ -53,6 +63,9 @@ internal open class ScanClerk(
 
     /** Asks the reader to pause the scan; false when there is no board. Set once, before [start]. */
     var pauseReader: (String) -> Boolean = { false }
+
+    /** Hands a drive's questions to the reader. Set once, before [start]. */
+    var toDriveReader: (DriveReady) -> Unit = {}
 
     private val jobs = LinkedBlockingQueue<Job>()
     private val framesWaiting = AtomicInteger()
@@ -85,6 +98,12 @@ internal open class ScanClerk(
     fun pause(why: String, asked: Int, modules: List<Int>) = jobs.put(Job.Pause(why, asked, modules))
     /** The scan is over. Open so a test can stand in a clerk that answers at once, as this one's thread may. */
     open fun done(firstCheck: String?, asked: Int, modules: List<Int>) = jobs.put(Job.Done(firstCheck, asked, modules))
+
+    /** A drive of the car broadcasting [ids] would like to ask: its questions are built here and handed to the reader. */
+    fun driveQuestions(token: Int, ids: Set<Int>) = jobs.put(Job.DriveQuestionsFor(token, ids))
+
+    /** A drive's asking of [car] ended, [offByFault] or still on (see [ScanStore.driveAsked]). */
+    fun driveAsked(car: String, offByFault: Boolean) = jobs.put(Job.DriveAsked(car, offByFault))
 
     val backlog: Int get() = framesWaiting.get()
 
@@ -123,7 +142,13 @@ internal open class ScanClerk(
             is Job.Begin -> open(job.start)
             is Job.Frame -> writer?.frame(job.tMs - zero, job.line)
             is Job.Answered -> writer?.answer(job.answer.let { Answer(it.request, it.outcome, it.code, it.declared, it.bytes, it.atMs - zero, it.from) })
-            is Job.FirstCheck -> writer?.info { it.copy(firstCheck = job.result, asked = job.asked, modules = hex(job.modules)) }
+            is Job.FirstCheck -> {
+                writer?.info { it.copy(firstCheck = job.result, asked = job.asked, modules = hex(job.modules)) }
+                // a scan whose first check passed turns asking during drives on again, if faults had turned it off
+                if (job.result == ScanRun.PASSED) car?.let { c -> drivesOnly { store.setAskingOff(c, false) } }
+            }
+            is Job.DriveQuestionsFor -> toDriveReader(drivesOnly { driveReady(job) } ?: DriveReady(job.token, null, null, false))
+            is Job.DriveAsked -> drivesOnly { store.driveAsked(job.car, job.offByFault) }
             is Job.Pause -> end("paused: ${job.why}", null, job.asked, job.modules)
             is Job.Done -> {
                 end(DONE, job.firstCheck, job.asked, job.modules)
@@ -136,13 +161,36 @@ internal open class ScanClerk(
         }
     }
 
+    /** Storage failing for a drive's sake says nothing about the scan: it is not paused for it. */
+    private inline fun <T> drivesOnly(block: () -> T): T? = try { block() } catch (_: Exception) { null }
+
+    /**
+     * The newest scan of each engine state (done, or paused with answers; never one whose first check failed) feeds the
+     * drive's questions. Only the rows a drive could ask, and the VIN's, are kept of each.
+     */
+    private fun driveReady(job: Job.DriveQuestionsFor): DriveReady {
+        val car = store.carFor(job.ids)
+        if (store.askingOff(car)) return DriveReady(job.token, car, null, true)
+        val all = store.list(car).filter { it.firstCheck?.startsWith("failed") != true }
+        val feeds = listOf(ScanRun.OFF, ScanRun.RUNNING).mapNotNull { engine ->
+            all.asSequence().filter { it.engine == engine && (it.status == DONE || it.status.startsWith("paused")) }
+                .map { it to store.answers(it.id).filter(DriveQuestions::keep) }
+                .firstOrNull { (info, kept) -> info.status == DONE || kept.isNotEmpty() }?.second
+        }
+        val questions = if (feeds.isEmpty()) null else DriveQuestions(feeds).takeUnless { it.isEmpty }
+        return DriveReady(job.token, car, questions, false)
+    }
+
     /** The car's newest scan goes on if it never finished; otherwise a new one starts. */
     private fun open(s: Start) {
         closeQuietly()
         val car = store.carFor(s.ids)
         this.car = car
         val newest = store.list(car).firstOrNull()
-        val ready = if (newest != null && newest.status != DONE) resume(newest, s) else create(car, s)
+        // asking off for the car is turned on again only by a first check that passes: a paused scan that skipped it is
+        // not continued then, a new one is started with it
+        val skipsCheck = newest?.firstCheck == NOT_NEEDED && store.askingOff(car)
+        val ready = if (newest != null && newest.status != DONE && !skipsCheck) resume(newest, s) else create(car, s)
         if (!toReader(ready)) {
             end("paused: unplugged", null, ready.plan.asked, ready.plan.modules)
             state.update { it.copy(running = false, status = "paused: unplugged") }
@@ -150,7 +198,7 @@ internal open class ScanClerk(
     }
 
     private fun create(car: String, s: Start): Ready {
-        val needed = !store.firstCheckPassed(car)
+        val needed = !store.firstCheckPassed(car) || store.askingOff(car)
         val startedAt = wallClock()
         val info = ScanInfo(
             id = "", car = car, startedAtMs = startedAt, engine = s.engine, rpm = s.rpm, coolant = s.coolant,
@@ -159,6 +207,7 @@ internal open class ScanClerk(
         val w = store.create(info)
         writer = w
         scanId = w.id
+        state.update { it.copy(open = w.id) }
         zero = now()
         lost.set(0)
         return Ready(ScanPlan(needed, s.engineId), s.engine, 0, info.firstCheck, emptySet())
@@ -183,6 +232,7 @@ internal open class ScanClerk(
         val w = store.reopen(info.id)
         writer = w
         scanId = info.id
+        state.update { it.copy(open = info.id) }
         zero = now() - (wallClock() - info.startedAtMs)
         lost.set(0)
         val engineNow = if (s.rpm != null) "${s.engine} (${s.rpm.toInt()} rpm)" else s.engine
@@ -208,6 +258,7 @@ internal open class ScanClerk(
             }
         } finally {
             w?.close()
+            state.update { it.copy(open = null) }
         }
         scanId = null
     }
@@ -222,6 +273,7 @@ internal open class ScanClerk(
     private fun closeQuietly() {
         try { writer?.close() } catch (_: Exception) { /* already failing */ }
         writer = null
+        state.update { it.copy(open = null) }
     }
 
     private fun hex(modules: List<Int>) = modules.map { "%03X".format(it) }

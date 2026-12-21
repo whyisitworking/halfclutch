@@ -73,6 +73,12 @@ internal class CarCheck(private val profile: CarProfile) {
         /** Sent by the car itself, and not in a conversation with a tester, which may hold the car's identity. */
         fun isBroadcast(id: Int) = id !in DIAGNOSTIC && id !in DIAGNOSTIC_LONG
 
+        /** What a shared drive keeps: the car's own broadcasts, and the diagnostic ids 0x700..0x7FF of what was asked of it (D46). */
+        fun isShared(id: Int) = isBroadcast(id) || isAsked(id)
+
+        /** A request, reply or flow control of a conversation with a module (11-bit ids). */
+        fun isAsked(id: Int) = id in DIAGNOSTIC
+
         private const val MAX_LONG_IDS = 4_096
         private const val TABLE_BITS = 13
         private const val TABLE = 1 shl TABLE_BITS

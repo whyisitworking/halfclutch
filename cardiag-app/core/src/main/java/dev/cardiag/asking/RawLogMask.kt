@@ -93,7 +93,9 @@ internal class Plan {
  * Pass one over a raw log. With no VIN it looks for one in the replies (and stops at the first); with one it
  * plans which data bytes to blank. Memory is that of the replies open at once, each capped at what its first frame declared.
  */
-internal class RawScan(private val vin: ByteArray?) : LineSink() {
+internal class RawScan(private val vins: List<ByteArray>?, private val all: Boolean = false) : LineSink() {
+    /** With [all], every different VIN found, at most [MAX_VINS]. */
+    val found = ArrayList<ByteArray>()
     val plan = Plan()
     private val frame = LogFrame()
     private val convs = HashMap<Long, Conv>()
@@ -114,9 +116,9 @@ internal class RawScan(private val vin: ByteArray?) : LineSink() {
     override fun line(n: Int, buf: ByteArray, len: Int, terminated: Boolean) {
         if (!frame.parse(buf, len)) return
         val l = frame.length
-        if (vin != null && l >= VinMask.MIN_RUN) {
+        if (vins != null && l >= VinMask.MIN_RUN) {
             java.util.Arrays.fill(hit, false)
-            VinMask.runs(frame.data, l, vin, hit)
+            for (vin in vins) VinMask.runs(frame.data, l, vin, hit)
             for (k in 0 until l) if (hit[k]) plan.add(n, frame.dataAt + 2 * k)
         }
         if (l < 1) return
@@ -144,10 +146,10 @@ internal class RawScan(private val vin: ByteArray?) : LineSink() {
     private fun flush(key: Long) {
         val c = convs[key] ?: return
         if (c.size > 0) {
-            if (vin == null) VinMask.vinIn(c.bytes, c.size)?.let { throw Found(it) }
+            if (vins == null) VinMask.vinIn(c.bytes, c.size)?.let { v -> if (!all) throw Found(v) else if (found.size < MAX_VINS && found.none { it.contentEquals(v) }) found.add(v) }
             else {
                 val h = BooleanArray(c.size)
-                VinMask.runs(c.bytes, c.size, vin, h)
+                for (vin in vins) VinMask.runs(c.bytes, c.size, vin, h)
                 for (i in 0 until c.size) if (h[i]) plan.add(c.lines[i], c.offs[i])
             }
         }
@@ -158,7 +160,7 @@ internal class RawScan(private val vin: ByteArray?) : LineSink() {
     /** Settles the replies still open when the log ends. */
     fun end() { finish(); for (key in convs.keys.toList()) flush(key) }
 
-    private companion object { const val MAX_REPLY = 4095 }
+    private companion object { const val MAX_REPLY = 4095; const val MAX_VINS = 16 }
 }
 
 /** Pass two: copies the log, writing 'X' (58) over the planned data bytes. */
@@ -176,8 +178,10 @@ internal object RawLogMask {
         return try { source(scan); scan.end(); null } catch (f: RawScan.Found) { f.vin }
     }
 
-    fun mask(source: (OutputStream) -> Unit, vin: ByteArray, to: OutputStream) {
-        val scan = RawScan(vin)
+    fun findAll(source: (OutputStream) -> Unit): List<ByteArray> = RawScan(null, all = true).also { source(it); it.end() }.found
+
+    fun mask(source: (OutputStream) -> Unit, vins: List<ByteArray>, to: OutputStream) {
+        val scan = RawScan(vins)
         source(scan)
         scan.end()
         val out = RawRewrite(scan.plan, to)

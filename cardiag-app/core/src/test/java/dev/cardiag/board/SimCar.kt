@@ -15,6 +15,8 @@ class SimCar {
         class CutShort(val data: Data) : Answer
         /** The answer comes on a different id. */
         class Elsewhere(val id: Int, val data: Data) : Answer
+        /** A long reply whose consecutive frames are spread over [overMs] after the first. */
+        class Slow(val data: Data, val overMs: Long) : Answer
         data object Silent : Answer
     }
 
@@ -29,6 +31,7 @@ class SimCar {
         fun silent(payload: String) = apply { answers[payload] = Answer.Silent }
         fun wait(payload: String, vararg reply: Int) = apply { answers[payload] = Answer.Wait(Answer.Data(reply.toList())) }
         fun cutShort(payload: String, vararg reply: Int) = apply { answers[payload] = Answer.CutShort(Answer.Data(reply.toList())) }
+        fun slow(payload: String, overMs: Long, vararg reply: Int) = apply { answers[payload] = Answer.Slow(Answer.Data(reply.toList()), overMs) }
         fun elsewhere(payload: String, id: Int, vararg reply: Int) = apply { answers[payload] = Answer.Elsewhere(id, Answer.Data(reply.toList())) }
     }
 
@@ -52,6 +55,10 @@ class SimCar {
             is Answer.Wait -> frames(module.replyId, listOf(0x7F, request.service, 0x78), 5) + frames(module.replyId, a.then.bytes, 205)
             is Answer.CutShort -> frames(module.replyId, a.data.bytes, 5).take(1)
             is Answer.Elsewhere -> frames(a.id, a.data.bytes, 5)
+            is Answer.Slow -> frames(module.replyId, a.data.bytes, 5).let { f ->
+                val gaps = (f.size - 1).coerceAtLeast(1)
+                f.mapIndexed { i, line -> TimedLine(5 + a.overMs * i / gaps, line.text) }
+            }
         }
     }
 

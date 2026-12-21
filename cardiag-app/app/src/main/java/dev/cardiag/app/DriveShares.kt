@@ -86,12 +86,13 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return folder
     }
 
+    // a drive still being recorded may be packed: DriveStore.export reads a snapshot of the raw parts, so every pass sees the same bytes
     private fun pack(drive: DriveInfo): File {
         val folder = sharedFolder()
         val started = Instant.ofEpochMilli(drive.startedAtMs).atZone(ZoneId.systemDefault())
         val file = File(folder, "Cardiag ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
         try {
-            file.outputStream().use { store.share(drive.id, profile, it) }
+            file.outputStream().use { store.share(drive.id, profile, it, scans?.knownVins().orEmpty()) }
         } catch (e: Throwable) {
             file.delete()
             throw e

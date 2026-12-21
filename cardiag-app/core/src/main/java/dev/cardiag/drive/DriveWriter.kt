@@ -50,6 +50,9 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
 
     fun boardDroppedFrames() { info = info.copy(droppedByBoard = true) }
 
+    /** The newest asking summary; saved with the rest of the notes. */
+    fun asking(summary: AskingSummary) { info = info.copy(asking = summary) }
+
     fun mark(mark: Mark) {
         marks.write(folder.rowOf(mark))
         marks.fd.sync()

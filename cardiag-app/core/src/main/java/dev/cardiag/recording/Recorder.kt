@@ -6,7 +6,9 @@ import dev.cardiag.board.BoardSession
 import dev.cardiag.board.OpenResult
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.live.AskedStrip
 import dev.cardiag.live.LiveSnapshot
+import dev.cardiag.live.RecorderStrip
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.Flag
 import dev.cardiag.live.WarmthFlag
@@ -22,7 +24,8 @@ import kotlin.concurrent.thread
 /**
  * What the screens talk to. It outlives them, reads the board on a thread of its own, keeps the live
  * numbers, and hands everything about the drive to the [DriveClerk]. It also runs a scan of the car: the asking on the
- * reading thread ([ScanRun]), the files on the [ScanClerk]'s. The reading thread never touches storage.
+ * reading thread ([ScanRun]), the files on the [ScanClerk]'s. Once a car has been scanned, its drives keep asking for
+ * what the scan found ([DriveAsking]). The reading thread never touches storage.
  */
 class Recorder internal constructor(
     store: DriveStore,
@@ -33,21 +36,26 @@ class Recorder internal constructor(
     scans: ScanStore?,
     /** Makes the scan clerk; tests may stand in their own. */
     scanClerkFor: (ScanStore, MutableStateFlow<ScanState>) -> ScanClerk,
-) : LiveSource, BoardUser {
+) : LiveSource, BoardUser, ScanSource {
     constructor(store: DriveStore, profile: CarProfile, now: () -> Long, wallClock: () -> Long, scans: ScanStore? = null) :
         this(store, profile, now, wallClock, scans, { s, state -> ScanClerk(s, now, wallClock, state) })
 
     override val redLineRpm = profile.redLineRpm
     override val firingOrder = profile.firingOrder
     override val history = LineHistory()
-    private val stats = LiveStats(profile, history, now)
+    override val broadcast = RecorderStrip()
+    override val asked = AskedStrip()
+    private val stats = LiveStats(profile, history, now, strip = broadcast)
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
     private val scanState = MutableStateFlow(ScanState(why = "No board"))
-    val scan: StateFlow<ScanState> = scanState.asStateFlow()
+    override val scan: StateFlow<ScanState> = scanState.asStateFlow()
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
-    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState)
+    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState, asked)
+    private val driveAsking = DriveAsking(
+        stats, scanClerk, clerk, { state.value.driveId?.takeIf { clerk.wantsFrames } }, { scanState.value.running }, { scanRun.asker }, now,
+    )
 
     private class Reader {
         @Volatile var session: BoardSession? = null
@@ -71,6 +79,9 @@ class Recorder internal constructor(
 
     /** The coach's flags, one for each time it spoke; outlined, with its words. */
     var coachFlags: () -> List<Flag> = { emptyList() }
+
+    /** The ids the car broadcasts, once they are settled, which name it among the scans ([ScanStore.carFor]); null before. */
+    fun broadcastIds(): Set<Int>? = stats.broadcastIds()
 
     private val warmth = WarmthFlag()
     private var joined: Joined? = null
@@ -170,9 +181,12 @@ class Recorder internal constructor(
         clerk.plugged(opened.version, isDemo)
         val ear = Ear(me, isDemo)
         scanRun.attached(session, opened.version)
+        driveAsking.attached(session)
         try {
-            session.run(ear, ear::onStatus, scanRun::tick)
+            // the drive's asking first: a scan starting stops it before the scan opens the board to ask
+            session.run(ear, ear::onStatus) { driveAsking.tick(); scanRun.tick() }
         } finally {
+            driveAsking.detached()
             scanRun.detached()
         }
         clerk.unplugged()
@@ -187,6 +201,7 @@ class Recorder internal constructor(
             stats.onFrame(id, data, length, line, lineLength)
             if (!isDemo) coach?.onFrame(id, data, length, line, lineLength)
             scanRun.onFrame(id, data, length, line, lineLength)
+            driveAsking.onFrame(id, data, length)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return
             if (!clerk.frame(now(), line.copyOf(lineLength))) stats.onLost()
@@ -200,6 +215,7 @@ class Recorder internal constructor(
         fun onStatus(flags: Int) {
             stats.onStatus(flags)
             scanRun.onStatus(flags)
+            driveAsking.onStatus(flags)
             if (flags and BoardSession.DROPPED != 0) clerk.boardDroppedFrames()
             if (!silent && now() - stats.lastFrameAt > SILENT_AFTER_MS) {
                 silent = true
