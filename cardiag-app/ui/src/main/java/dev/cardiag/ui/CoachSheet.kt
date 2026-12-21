@@ -2,11 +2,9 @@ package dev.cardiag.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -92,12 +90,7 @@ private fun Settings(state: CoachState, text: CoachSheetText, c: PaperColors, ac
     Levels(state, c, actions)
     Words(text.level, Type.body, Modifier.padding(top = 8.dp)) { c.soft }
     Words(SPEAKS_LABEL, Type.strong, Modifier.padding(top = 18.dp)) { c.ink }
-    Column(Modifier.padding(top = 6.dp)) {
-        for (name in text.names) Row(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Spacer(Modifier.padding(top = 8.dp).size(6.dp).drawBehind { drawCircle(c.ink) })
-            Words(name, Type.body) { c.ink }
-        }
-    }
+    Bullets(text.names) { c.ink }
     // the drawing's sheet is taller than its words, so the foot stands well below the list
     Words(COACH_FOOT, Type.body, Modifier.padding(top = 56.dp)) { c.soft }
 }

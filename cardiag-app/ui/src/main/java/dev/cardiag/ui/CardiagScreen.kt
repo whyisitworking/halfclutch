@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Level
+import dev.cardiag.coach.Practice
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.PastDrive
@@ -38,7 +40,7 @@ interface ScreenActions {
     fun openDrives()
     /** Play a past drive. */
     fun open(drive: DriveInfo)
-    /** One step back: from a drive to the list, from the list, the scan or the sample to the car. */
+    /** One step back: from a drive to the list, from a lesson to the lessons, from the list, the scan, the lessons or the sample to the car. */
     fun back()
     /** The Scan screen, one step deeper than the car; opening it asks for a scan (D46). */
     fun openScan()
@@ -48,16 +50,31 @@ interface ScreenActions {
     fun shareScan(scan: ScanInfo)
     /** The coach's switch and how often it may speak; kept between drives. */
     fun coach(on: Boolean, level: Level)
+    /** The lessons, one step deeper than the car (D48). */
+    fun openLessons()
+    /** A lesson, one step deeper than the lessons. */
+    fun openLesson(id: String)
+    /** Reads [text] aloud, while parked. */
+    fun listen(text: String)
+    fun stopListening()
+    /** Chooses the lesson for the next drive, and goes back to the car. */
+    fun practise(id: String)
+    /** Plays a lesson's example clip, an asset, as the sample drive. */
+    fun playExample(asset: String)
+    /** Lets go of the lesson chosen or being practised. */
+    fun stopLesson()
 }
 
 /**
- * The whole app: the live car; one step deeper the list of past drives, the scan or the sample; and one deeper still, a past drive.
- * [habits] are the names of what the [coach] may speak about.
+ * The whole app: the live car; one step deeper the list of past drives, the scan, the lessons or the sample; and one
+ * deeper still, a past drive or a lesson. [habits] are the names of what the [coach] may speak about. [lessons] are
+ * listed with their [last] practice, and [reading] is true while a lesson is read aloud.
  */
 @Composable
 fun CardiagScreen(
     car: LiveSource, scanning: ScanSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long,
-    drives: List<PastDrive>, scans: List<PastScan>, sharing: Sharing, place: Place<Replay>, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions,
+    drives: List<PastDrive>, scans: List<PastScan>, sharing: Sharing, place: Place<Replay>, coach: StateFlow<CoachState>, habits: List<String>,
+    lessons: LessonBook, last: (String) -> Practice?, reading: StateFlow<Boolean>, actions: ScreenActions,
 ) {
     val state by car.state.collectAsStateWithLifecycle()
     val playing = (place as? Place.Playing)?.drive?.player?.playing?.collectAsStateWithLifecycle()?.value ?: false
@@ -70,14 +87,19 @@ fun CardiagScreen(
             val side = if (targetState.depth < initialState.depth) -1 else 1
             (slideInHorizontally(settle()) { it / 6 * side } + fadeIn(settle())) togetherWith (slideOutHorizontally(settle()) { -it / 6 * side } + fadeOut(settle()))
         },
-        // the scan and the list stand at the same depth, but are different screens
-        contentKey = { if (it == Place.Scan) -1 else it.depth },
+        // the scan, the lessons and the list stand at the same depth, as do a lesson and a drive, but are different screens
+        contentKey = { when (it) { Place.Scan -> -1; Place.Lessons -> -2; is Place.Lesson -> -3; else -> it.depth } },
         label = "screen",
     ) { shown ->
         when (shown) {
             Place.Live -> LiveScreen(car, hearing, engine, nowMs, coach, habits, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
             Place.Scan -> ScanScreen(scanning, state, scans, sharing, actions)
+            Place.Lessons -> {
+                val chosen = coach.collectAsStateWithLifecycle().value.lessonId
+                kept.SaveableStateProvider("lessons") { LessonsScreen(lessons, last, { car.snapshot().coolant }, chosen, actions) }
+            }
+            is Place.Lesson -> lessons.lesson(shown.id)?.let { LessonScreen(it, reading, actions) }
             is Place.Playing -> ReplayScreen(shown.drive, drives.firstOrNull { it.info.id == shown.drive.player.drive.id }?.shape, state, nowMs, actions::back)
         }
     }

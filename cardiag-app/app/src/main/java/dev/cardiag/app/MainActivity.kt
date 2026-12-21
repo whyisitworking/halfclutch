@@ -136,7 +136,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val place by app.navigation.place.collectAsStateWithLifecycle()
         // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
-        CardiagScreen(app.recorder, app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, scans, sharing, place, app.coach.state, app.spokenHabits, actions = this)
+        CardiagScreen(app.recorder, app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, scans, sharing, place, app.coach.state, app.spokenHabits,
+            app.lessons, app.lessonStore::last, app.reader.reading, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -178,8 +179,36 @@ class MainActivity : ComponentActivity(), ScreenActions {
         lifecycleScope.launch { app.shares.prepareScan(scan)?.let { startActivity(it) } }
     }
 
+    /** Leaving a lesson stops its reading. */
     override fun back() {
+        app.reader.stop()
         if (!app.navigation.back()) app.stopSample()
+    }
+
+    override fun openLessons() = app.navigation.showLessons()
+
+    override fun openLesson(id: String) = app.navigation.openLesson(id)
+
+    override fun listen(text: String) = app.reader.read(text)
+
+    override fun stopListening() = app.reader.stop()
+
+    override fun practise(id: String) {
+        app.coach.lesson(id)
+        toCar()
+    }
+
+    override fun playExample(asset: String) {
+        toCar()
+        app.startSample(asset)
+    }
+
+    override fun stopLesson() = app.coach.lesson(null)
+
+    /** Back, step by step, to the live car. */
+    private fun toCar() {
+        app.reader.stop()
+        while (app.navigation.back()) Unit
     }
 
     override fun coach(on: Boolean, level: Level) {

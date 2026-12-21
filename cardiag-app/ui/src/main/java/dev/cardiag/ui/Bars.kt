@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +27,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -68,6 +71,15 @@ internal fun BarIcon(@DrawableRes icon: Int, label: String, tint: Color, atEnd: 
 /** A rule across the width, 1 dp high. */
 @Composable
 internal fun Line(color: Color) = Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind { drawRect(color) })
+
+/** A list, a dot before each line, 6 dp below what stands above it. */
+@Composable
+internal fun Bullets(lines: List<String>, color: ColorProducer) = Column(Modifier.padding(top = 6.dp)) {
+    for (line in lines) Row(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.padding(top = 8.dp).size(6.dp).drawBehind { drawCircle(color()) })
+        Words(line, Type.body) { color() }
+    }
+}
 
 /** A button's face, with 4 dp corners: solid when [filled], otherwise outlined 2 dp. [color] is read while drawing. */
 internal fun Modifier.buttonFace(filled: Boolean, color: () -> Color) = drawBehind {

@@ -58,4 +58,26 @@ class NavigationTest {
         navigation.showScan(); navigation.showDrives()
         assertEquals(Place.Scan, navigation.place.value)
     }
+
+    @Test fun aLessonIsOneStepDeeperThanTheLessons() {
+        navigation.showLessons(); navigation.openLesson("throttle")
+        assertEquals(Place.Lesson("throttle"), navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Lessons, navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
+        assertFalse(navigation.back())
+    }
+
+    @Test fun theLessonsOpenOnlyFromTheCar() {
+        navigation.showScan(); navigation.showLessons()
+        assertEquals(Place.Scan, navigation.place.value)
+        navigation.back(); navigation.showDrives(); navigation.showLessons()
+        assertEquals(Place.Drives, navigation.place.value)
+    }
+
+    @Test fun aLessonOpensOnlyFromTheLessons() {
+        navigation.openLesson("throttle")
+        assertEquals(Place.Live, navigation.place.value)
+        navigation.showLessons(); navigation.openLesson("throttle"); navigation.openLesson("brakes")
+        assertEquals(Place.Lesson("throttle"), navigation.place.value)
+    }
 }

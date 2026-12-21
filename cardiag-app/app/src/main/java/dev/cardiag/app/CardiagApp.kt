@@ -13,6 +13,7 @@ import dev.cardiag.coach.Coach
 import dev.cardiag.coach.Kind
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.LessonStore
+import dev.cardiag.coach.Reader
 import dev.cardiag.coach.RuleBook
 import dev.cardiag.coach.SummaryStore
 import dev.cardiag.drive.DriveInfo
@@ -70,8 +71,13 @@ class CardiagApp : Application() {
     /** The names of the habits the coach may speak about, for its sheet. */
     val spokenHabits by lazy { book.rules.filter { it.kind == Kind.SPOKEN && !it.lessonOnly }.map { it.name } }
     val voice by lazy { PhononVoice(this, book.voiceFile) }
+    val lessons by lazy { LessonBook.load() }
+    /** The coach keeps each lesson's last practice here; the lessons list only reads it. */
+    val lessonStore by lazy { LessonStore(File(filesDir, "lessons.json")) }
+    /** Reads a lesson aloud while parked. */
+    val reader by lazy { Reader(voice) }
     val coach by lazy { Coach(
-        profile, book, LessonBook.load(), SummaryStore(File(filesDir, "coach-summary.json")), LessonStore(File(filesDir, "lessons.json")),
+        profile, book, lessons, SummaryStore(File(filesDir, "coach-summary.json")), lessonStore,
         voice, SystemClock::elapsedRealtime, ::clockText, System::currentTimeMillis,
     ) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
@@ -133,12 +139,12 @@ class CardiagApp : Application() {
     /** Starts playing a past drive. A live car is still listened to, and recorded, meanwhile. */
     fun openDrive(drive: DriveInfo) = navigation.play(Replay(DrivePlayer(drive, store, profile)))
 
-    /** Plays a piece of a real drive through everything a car's messages go through. */
-    fun startSample() = recorder.attach(demo = true) {
-        SimBoard(sampleDrive(), SystemClock::elapsedRealtime)
+    /** Plays a piece of a real drive, [asset], through everything a car's messages go through. */
+    fun startSample(asset: String = SAMPLE_DRIVE) = recorder.attach(demo = true) {
+        SimBoard(sampleDrive(asset), SystemClock::elapsedRealtime)
     }
 
-    internal fun sampleDrive() = GZIPInputStream(assets.open(SAMPLE_DRIVE)).use { readCanlog(it) }
+    internal fun sampleDrive(asset: String = SAMPLE_DRIVE) = GZIPInputStream(assets.open(asset)).use { readCanlog(it) }
 
     fun stopSample() {
         recorder.stop()

@@ -265,11 +265,13 @@ class CoachTest {
         coach.settings(on = false, level = Level.OFTEN)
         coach.lesson("brakes")
         assertEquals("Brake control", state.lesson)
+        assertEquals("brakes", state.lessonId)
         hardStopThenCruise()
         assertEquals(1, voice.said.size)
         assertTrue(voice.said.single() in RuleBook.load().rules.single { it.id == "hard-braking" }.phrases)
         silence(3_000)
         assertNull(state.lesson)
+        assertNull(state.lessonId)
         // the next drive is back to the coach being off
         hardStopThenCruise()
         assertEquals(1, voice.said.size)

@@ -17,7 +17,7 @@ interface CoachVoice {
  * What the screens show of the coach. [speaking] holds the words while they are being said, and
  * [lastSaid] the last words with when they were said. [flags] are this drive's, one per phrase.
  * [summary] is the last drive's, until the next one starts. [lesson] is the title of the lesson
- * being practised, or else of the one chosen for the next drive, and [review] the last lesson
+ * being practised, or else of the one chosen for the next drive, [lessonId] its id, and [review] the last lesson
  * drive's, until the next drive starts.
  */
 data class CoachState(
@@ -30,6 +30,7 @@ data class CoachState(
     val summary: CoachSummary? = null,
     val driving: Boolean = false,
     val lesson: String? = null,
+    val lessonId: String? = null,
     val review: LessonReview? = null,
 )
 
@@ -311,7 +312,8 @@ class Coach(
             block()
             if (changed) {
                 changed = false
-                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, (practice ?: chosen)?.lesson?.title, review)
+                val l = (practice ?: chosen)?.lesson
+                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, l?.title, l?.id, review)
             }
             if (later.isEmpty()) emptyList() else later.toList().also { later.clear() }
         }
