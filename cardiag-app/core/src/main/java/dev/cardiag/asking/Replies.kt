@@ -11,6 +11,8 @@ class Answer(
     val declared: Int,
     val bytes: ByteArray,
     val atMs: Long,
+    /** The id the reply came from, or -1 when nothing (or not a whole reply) came. */
+    val from: Int = -1,
 )
 
 /**
@@ -45,7 +47,7 @@ class Replies {
     fun pending(atMs: Long): Boolean = request != null
 
     private fun settle(atMs: Long, outcome: Outcome, code: Int?, bytes: ByteArray, declared: Int): Answer {
-        val a = Answer(request!!, outcome, code, declared, bytes, atMs)
+        val a = Answer(request!!, outcome, code, declared, bytes, atMs, from)
         request = null
         clearReply()
         return a
@@ -90,6 +92,7 @@ class Replies {
             if (kind != 0 || looksLikeRequest || low !in 1..n - 1) return null
             val b = data.copyOfRange(1, 1 + low)
             if (!answers(req, b)) return null // a late reply to some other question
+            from = id
             return settle(atMs, Outcome.OTHER_ID, null, b, low)
         }
         if (from != -1 && id != from) return null // a second module answering the broadcast
@@ -98,6 +101,7 @@ class Replies {
                 if (low !in 1..n - 1) return null
                 val b = data.copyOfRange(1, 1 + low)
                 if (!answers(req, b)) return null
+                from = id
                 return finish(req, atMs, b, low)
             }
             1 -> {

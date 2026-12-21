@@ -1,0 +1,138 @@
+package dev.cardiag.asking
+
+/**
+ * What a scan asks, in what order, and how a stopped scan picks up again (spec §1–§2). Read-only: every request
+ * is built with [Request.of]. One question at a time; [next] hands out the same request until it is [answered].
+ * Order: a first check, a sweep of every module id with `01 00` and `1A 80`, then each module that answered anything,
+ * in the order found, gets its whole list of questions (see [ModuleQuestions]).
+ * Confined to the one thread that drives the asker. The car's own ids are never named here: [engineId] comes in.
+ */
+class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Questions {
+    enum class Phase { FIRST_CHECK, SWEEP, MODULES, DONE }
+
+    var phase: Phase = if (firstCheck) Phase.FIRST_CHECK else Phase.SWEEP
+        private set
+
+    private val found = mutableListOf<Int>()
+    val modules: List<Int> get() = found
+
+    /** How many answers have been taken so far. */
+    var asked: Int = 0
+        private set
+
+    /** null until the first check is answered; false stops the scan. */
+    var firstCheckPassed: Boolean? = null
+        private set
+
+    private var pending: Request? = null
+    private var sweepIds: IntArray = IntArray(0)
+    private var sweepAt = 0 // index over sweepIds.size * 2: 01 00 then 1A 80 for each id
+    private var moduleAt = 0
+    private var current: ModuleQuestions? = null
+
+    init { if (!firstCheck) startSweep() }
+
+    override val waitMs: Int get() = if (phase == Phase.SWEEP) SWEEP_WAIT_MS else WAIT_MS
+
+    /** An estimate for the user: what is already planned, growing as lists and Mode 22 open up. */
+    val total: Int get() {
+        val inFlight = if (pending != null) 1 else 0
+        val rest = when (phase) {
+            Phase.FIRST_CHECK -> if (pending == null) 1 else 0
+            Phase.SWEEP -> sweepIds.size * 2 - sweepAt + found.size * ModuleQuestions.BASE
+            Phase.MODULES -> (current?.remaining() ?: 0) + (found.size - moduleAt - 1).coerceAtLeast(0) * ModuleQuestions.BASE
+            Phase.DONE -> 0
+        }
+        return asked + inFlight + rest
+    }
+
+    override fun next(): Request? {
+        pending?.let { return it }
+        val r = generate() ?: return null
+        pending = r
+        return r
+    }
+
+    private fun generate(): Request? {
+        while (true) when (phase) {
+            Phase.DONE -> return null
+            Phase.FIRST_CHECK -> return if (firstCheckPassed == null) Request.of(engineId ?: BROADCAST, 0x01, 0x00) else null
+            Phase.SWEEP -> {
+                if (sweepAt >= sweepIds.size * 2) { startModules(); continue }
+                val id = sweepIds[sweepAt / 2]
+                return if (sweepAt % 2 == 0) Request.of(id, 0x01, 0x00) else Request.of(id, 0x1A, 0x80)
+            }
+            Phase.MODULES -> {
+                val m = current
+                if (m == null) { phase = Phase.DONE; continue }
+                val r = m.next()
+                if (r != null) return r
+                if (++moduleAt < found.size) current = ModuleQuestions(found[moduleAt]) else { current = null; phase = Phase.DONE }
+            }
+        }
+    }
+
+    override fun answered(answer: Answer) {
+        val p = pending ?: return
+        if (p.to != answer.request.to || !p.payload.contentEquals(answer.request.payload)) return
+        pending = null
+        apply(answer)
+    }
+
+    private fun apply(a: Answer) {
+        asked++
+        when (phase) {
+            Phase.FIRST_CHECK -> {
+                val passed = a.outcome == Outcome.ANSWERED || a.outcome == Outcome.REFUSED
+                firstCheckPassed = passed
+                if (!passed) { phase = Phase.DONE; return }
+                // an unknown car was asked on the broadcast: the module that answered sits 8 below its reply id
+                val id = if (a.request.to == BROADCAST) a.from - 8 else a.request.to
+                if (id in MODULE_IDS && id != BROADCAST) found += id
+                startSweep()
+            }
+            Phase.SWEEP -> {
+                if (a.outcome in HEARD) { val id = a.request.to; if (id !in found) found += id }
+                sweepAt++
+            }
+            Phase.MODULES -> current?.answered(a)
+            Phase.DONE -> {}
+        }
+    }
+
+    private fun startSweep() {
+        phase = Phase.SWEEP
+        sweepIds = MODULE_IDS.filter { it != BROADCAST && it !in found }.toIntArray()
+    }
+
+    private fun startModules() {
+        phase = Phase.MODULES
+        moduleAt = 0
+        current = found.firstOrNull()?.let { ModuleQuestions(it) }
+    }
+
+    companion object {
+        private const val BROADCAST = 0x7DF
+        private val MODULE_IDS = 0x700..0x7F7
+        private const val SWEEP_WAIT_MS = 150
+        private const val WAIT_MS = 1_500
+
+        /** A module "answered anything" if something of a reply came back, even a refusal or a short or odd one. */
+        private val HEARD = setOf(Outcome.ANSWERED, Outcome.REFUSED, Outcome.OTHER_ID, Outcome.CUT_SHORT, Outcome.GAP)
+
+        /**
+         * The plan as it was after [done] (answers in the order they were taken). The answers are replayed through
+         * the same logic without being handed out again, so the later questions come in the same order as in a scan
+         * that never stopped. Each step is constant time. Throws if [done] is not what this plan would have asked.
+         */
+        fun resume(firstCheck: Boolean, engineId: Int?, done: List<Answer>): ScanPlan {
+            val plan = ScanPlan(firstCheck, engineId)
+            for (a in done) {
+                val r = plan.next() ?: throw IllegalArgumentException("more answers than the plan asks")
+                require(r.to == a.request.to && r.payload.contentEquals(a.request.payload)) { "answer ${a.request} is not what the plan asks (${r})" }
+                plan.answered(a)
+            }
+            return plan
+        }
+    }
+}
