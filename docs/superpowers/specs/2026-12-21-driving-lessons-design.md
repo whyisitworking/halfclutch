@@ -121,9 +121,7 @@ This is the single exception to the coach's "no counts compared between drives",
 - The lesson can be stopped from the coach's sheet at any time. Nothing needs touching while driving.
 - **At engine off nothing speaks by itself and nothing pops up**, as with the coach. The line reads "Lesson done: throttle control. ›". It opens the review first, with the coach's usual summary below it.
 - A practice counts only if the drive passed the coach's 3-minute minimum and gave enough chances for the skill. Otherwise the review says so, and no record is kept.
-- **If Phonon can't run on the phone:**
-  - the Learn audio and the practise phrases are made on the Mac instead;
-  - the review is written on screen only, not spoken.
+- Phonon runs on the phone fast enough for lessons too (the coach spec's speed test, passed 2026-12-21), so the Learn audio, the practise phrases and the review are all spoken as they are needed.
 
 ## Approaches considered
 
@@ -142,6 +140,6 @@ This is the single exception to the coach's "no counts compared between drives",
 ## Before building
 
 1. The coach is built first. Lessons depend on it.
-2. Phonon 31M must run on the phone (the coach spec's speed test).
+2. (Done: Phonon 31M runs on the phone, about 6–7× real time; see the coach spec's voice section.)
 3. (Done: the lesson screens were approved from drawings on 2026-12-21.)
 4. A D-entry and TIMELINE line (this session may not edit those files).

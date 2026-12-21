@@ -86,25 +86,28 @@ A rule whose signals are missing or not yet trusted is off. Rules can be run ove
 
 **Changed by the user (2026-12-21): Phonon 31M runs on the phone and speaks everything, instead of recorded phrases.** Lessons (learn, practise, review: a later design) will need far more speech than a set of recordings can hold. One engine for the coach and the lessons means one voice throughout.
 
-What is known (checked on the Mac):
-- The model file is about 98 MB as stored, more than the 64.5 MB said earlier. Each voice is about 250 KB.
-- It runs on `ptts`, a compiled engine licensed MIT or Apache-2.0. It needs no PyTorch.
-- On the Mac it voices 30 s of speech in about 12 s.
+What is known:
+- The model file is about 98 MB as stored, more than the 64.5 MB said earlier. Each voice is about 250 KB. The model (phonon-31m-en) is Apache 2.0.
+- The engine is Gradium's Rust runtime (`xn-ptts`, MIT or Apache-2.0). It needs no PyTorch. For Android it builds as `libptts_ffi.so`, with a Kotlin wrapper (`PhononTTS.kt`, through JNA), using `android/build.sh` and the NDK. It is arm64 only, with no 32-bit build.
+- **Speed test on the user's phone, passed (2026-12-21).** OnePlus CPH2649, Snapdragon 8 Elite, idle and on a cable. Gradium's own `bench` program, built for Android, spoke one 4.5 s coach sentence five times after a warm-up:
+
+  | Setup | Speech starts after | Whole sentence ready | Speed |
+  |---|---|---|---|
+  | 2 threads | 67 ms | 716 ms | 6.3× real time |
+  | 4 threads | 47 ms | 675 ms | 6.6× |
+  | 4 threads, 8-bit weights | 37 ms | 586 ms | 7.6× |
+
+  Loading the model takes about 0.2 s, once. So every phrase is made when it is needed; no clips are made in advance. Two threads are enough and leave the other cores to the app.
 
 What is not known:
-- Whether `ptts` builds for Android.
-- How fast it is on the user's phone.
-- Whether a smaller copy of the model sounds as good.
-- The licence of the voices.
+- Whether it stays as fast with the phone hot after a long drive, and what it costs in battery.
+- How it sounds through the car's speakers.
+- Speed on older phones (the build needs ARMv8.2, about every phone since 2019).
+- The licence of the voices, separate from the model's. Check it before anything is shared beyond the user's own phone.
 
-**So the first build step is a speed test on the phone.** If a sentence takes longer to make than to say, the live coach's few fixed phrases are made once and kept, so they play at once. The rest of this section's limits stand.
+**No numbers in phrases spoken while driving** (see Decisions), so a phrase can never say a wrong figure while it can't be checked. Example: "Next long stop, try neutral."
 
-*If the speed test fails (the fallback, and what this replaced):* pre-recorded phrases, made on the Mac with Phonon 31M. About 35 short sound files:
-- 15 for the five spoken rules, three wordings each, so a repeat in Often doesn't sound the same;
-- 10 for the five "after" rules, two wordings each, said at a standstill in Often;
-- 10 praise phrases, two for each spoken rule.
-
-The least that works is 5 phrases, one per spoken rule, which covers Rare alone. **No numbers in spoken phrases**, so a recorded phrase can never say a wrong figure. Example: "Next long stop, try neutral." Before anything is shared beyond the user's own phone, check the licence of the chosen voice; it is not verified.
+*Dropped after the speed test:* about 35 phrases recorded on the Mac (15 for the spoken rules, 10 for the "after" rules, 10 praise). The phone is fast enough that they are not needed.
 
 Levels (the switch is separate from the level):
 
@@ -157,7 +160,7 @@ The coach works whenever the known car is connected, whether or not a drive is b
 - Rules that can be added to.
 - A summary of what went well and what to improve.
 - A highlight video later.
-- The voice: first recorded phrases were chosen. Then, after lessons were agreed, Phonon 31M on the phone speaking everything, subject to the speed test.
+- The voice: first recorded phrases were chosen. Then, after lessons were agreed, Phonon 31M on the phone speaking everything. The speed test on the phone passed on 2026-12-21.
 - The five-phone picture, approved 2026-12-21.
 
 **Claude's calls (correct any):**
@@ -197,7 +200,8 @@ The coach works whenever the known car is connected, whether or not a drive is b
 
 - Exact detector logic within the thresholds above, including how "steady", "cornering" and "about to stop" are told. These are first figures; tune them on the recorded drives and state the changes.
 - The rules file format and where it lives, and how per-car overrides attach to the profile.
-- Clip wordings within the rules above, and choosing the Phonon voice.
+- Phrase wordings within the rules above, and choosing the Phonon voice.
+- The thread count (2 measured as enough) and whether to use the 8-bit weights.
 - Audio focus and output details.
 - The motion axes from a phone in an unknown position: use gravity to find "forward", and stay quiet when unsure.
 - How the summary describes the drive ("mostly slow traffic") from speed alone.
