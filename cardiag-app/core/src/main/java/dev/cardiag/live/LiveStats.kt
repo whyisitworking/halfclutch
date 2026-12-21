@@ -132,6 +132,9 @@ internal class LiveStats(
         )
     }
 
+    /** Names the car being heard; null while it is not clear. See [CarCheck.fingerprint]. */
+    @Synchronized fun fingerprint(): String? = check.fingerprint()
+
     @Synchronized fun reset() {
         seen.fill(false); strangers.clear(); buckets.fill(0); bucketOf.fill(-1)
         types = 0; errors = 0

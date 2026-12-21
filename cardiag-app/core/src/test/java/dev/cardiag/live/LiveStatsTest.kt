@@ -39,6 +39,12 @@ class LiveStatsTest {
         assertNull("not read from the bus", s.egr)
     }
 
+    @Test fun fingerprintComesFromTheCheck() {
+        assertNull(stats.fingerprint())
+        play("/engine-off.log")
+        assertEquals(12, stats.fingerprint()!!.length)
+    }
+
     /** Fifteen seconds around the hardest pull of the first real drive. */
     @Test fun aRealPull() {
         play("/pull.log")
