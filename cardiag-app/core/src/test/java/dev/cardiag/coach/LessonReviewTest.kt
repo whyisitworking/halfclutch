@@ -32,7 +32,6 @@ class LessonReviewTest {
         assertEquals("Your first practice of this lesson; the next one is compared with it.", r.change)
         assertEquals(listOf("3 of 40", "0 of 40"), r.rows.map { it.thisDrive })
         assertEquals(listOf("—", "—"), r.rows.map { it.lastTime })
-        assertTrue(r.counted)
         assertEquals(Practice("throttle", 5L, 10, mapOf("pedal-jab" to 0.075f, "sudden-lift" to 0f), mapOf("pedal-jab" to 40, "sudden-lift" to 40)), p)
     }
 
@@ -78,14 +77,12 @@ class LessonReviewTest {
     @Test fun tooShortKeepsNothing() {
         val (r, p) = throttleReview(jabs = 3, lifts = 0, runningMs = 2 * 60_000L)
         assertEquals("Too few chances to judge throttle control on this drive.", r.change)
-        assertFalse(r.counted)
         assertNull(p)
     }
 
     @Test fun tooFewChancesSaysSoAndKeepsNothing() {
         val (r, p) = review(clutch, clutch.measures.map { detector(it.ruleId, 1, 0) }, 10 * 60_000L, "d", null, 5L)
         assertEquals("Too few chances to judge clutch control on this drive.", r.change)
-        assertFalse(r.counted)
         assertNull(p)
     }
 
@@ -112,6 +109,22 @@ class LessonReviewTest {
         val spoken = throttleReview(jabs = 3, lifts = 0).first.spoken()
         assertTrue(spoken.startsWith("Throttle control. Jabs on the accelerator: 3 of 40. Sudden lifts: 0 of 40."))
         assertFalse(spoken.contains("last time"))
+    }
+
+    @Test fun spokenLeavesOutRowsWithNoFigure() {
+        val r = review(gears, listOf(detector("rough-shift", 20, 2)), 10 * 60_000L, "d", null, 5L).first
+        assertEquals("—", r.rows[1].thisDrive)
+        assertFalse(r.spoken().contains("—"))
+        assertTrue(r.spoken().contains("${r.rows[0].label}: 2 of 20."))
+    }
+
+    /** The fuel lesson measures upshift revs, read from the rough-shift detector, but does not speak about gear changes. */
+    @Test fun fuelMeasuresUpshiftsWithoutSpeakingOfThem() {
+        val fuel = book.lesson("fuel")!!
+        assertFalse("rough-shift" in fuel.rules)
+        val detectors = fuel.rules.map { detector(it, 10, 0) } + detector("rough-shift", 10, 0, mapOf("medianUpshiftRpm" to 2_000f))
+        val r = review(fuel, detectors, 10 * 60_000L, "d", null, 5L).first
+        assertTrue(r.rows.toString(), r.rows.any { it.thisDrive == "2,000 rpm" })
     }
 
     @Test fun everyEvidenceMeasureHasItsEasyBand() {

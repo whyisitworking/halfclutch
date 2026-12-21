@@ -10,7 +10,7 @@ class LessonStoreTest {
     private val file get() = folder.root.resolve("lessons.json")
 
     private fun practice(id: String, at: Long) = Practice(id, at, 10, mapOf("x" to 0.1f), mapOf("x" to 20))
-    private val review = LessonReview("throttle", "Throttle control", "d", listOf(LessonReview.Row("l", "1 of 2", "—")), "c", "n", true)
+    private val review = LessonReview("throttle", "Throttle control", "d", listOf(LessonReview.Row("l", "1 of 2", "—")), "c", "n")
 
     @Test fun keepReplacesOnlyThatLesson() {
         val store = LessonStore(file)

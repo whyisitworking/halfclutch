@@ -17,7 +17,7 @@ data class Utterance(val ruleId: String, val text: String, val why: Why, val fin
  * are spoken, all like habits, a minute apart, and a clean chance earns praise. After three clean
  * chances in a row the lesson fades: no more praise, and a mistake is spoken only five minutes
  * after the last thing said. The fade lasts until such a mistake
- * is spoken. [level] only matters as `SILENT`.
+ * is spoken. [level] only matters as `SILENT`. Outside a lesson, lesson-only rules are never spoken.
  */
 class Speaker(
     rules: List<Rule>,
@@ -46,7 +46,7 @@ class Speaker(
     fun found(f: Finding) {
         val rule = rules[f.ruleId] ?: return
         val set = lesson()
-        if (set != null && f.ruleId !in set) return
+        if (if (set == null) rule.lessonOnly else f.ruleId !in set) return
         if (set != null || rule.kind == Kind.SPOKEN) {
             habits[f.ruleId] = f.tMs
             clean[f.ruleId] = 0
@@ -127,6 +127,12 @@ class Speaker(
     /** The caller stopped [u] before it was said: it frees the voice, and counts as not said. */
     fun dropped(u: Utterance) {
         if (u == inFlight) inFlight = null
+    }
+
+    /** The lesson was stopped mid-drive: what it queued is not said. */
+    fun leaveLesson() {
+        habits.clear()
+        lessonPraise.clear()
     }
 
     fun reset() {

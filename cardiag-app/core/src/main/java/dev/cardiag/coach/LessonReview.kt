@@ -7,7 +7,8 @@ import kotlin.math.abs
 /**
  * What one lesson practice came to, kept to compare the next with. [values] and [chances] are keyed
  * by measure: the rule id for a count measure (its rate, found over chances), `"ruleId:evidence"`
- * for an evidence measure (its figure).
+ * for an evidence measure (its figure). [minutes], the engine-running time, is a stored field that
+ * nothing reads yet.
  */
 @Serializable
 data class Practice(
@@ -27,7 +28,6 @@ data class LessonReview(
     val rows: List<Row>,
     val change: String,
     val next: String,
-    val counted: Boolean,
 ) {
     @Serializable
     data class Row(val label: String, val thisDrive: String, val lastTime: String)
@@ -38,7 +38,7 @@ data class LessonReview(
     /** The review read aloud while parked, so it may use numbers. */
     fun spoken() = buildList {
         add("$title.")
-        rows.forEach { add("${it.label}: ${it.thisDrive}${if (it.lastTime == "—") "" else ", last time ${it.lastTime}"}.") }
+        rows.filter { it.thisDrive != NONE }.forEach { add("${it.label}: ${it.thisDrive}${if (it.lastTime == NONE) "" else ", last time ${it.lastTime}"}.") }
         add(change)
         add("Next time, $next")
     }.joinToString(" ")
@@ -62,7 +62,7 @@ fun review(
     val values = now.mapNotNull { r -> r.value?.let { r.key to it } }.toMap()
     val chances = now.associate { it.key to it.detector.chances }
     val rows = now.map { r ->
-        LessonReview.Row(r.measure.label, r.show(values[r.key], chances.getValue(r.key)), last?.let { r.show(it.values[r.key], it.chances[r.key] ?: 0) } ?: "—")
+        LessonReview.Row(r.measure.label, r.show(values[r.key], chances.getValue(r.key)), last?.let { r.show(it.values[r.key], it.chances[r.key] ?: 0) } ?: NONE)
     }
     val next = now.filter { it.measure.evidence == null && it.detector.found > 0 }
         .maxByOrNull { it.value ?: 0f }?.measure?.next ?: lesson.nextWhenClean
@@ -74,7 +74,7 @@ fun review(
         else -> now.firstNotNullOfOrNull { r -> r.moved(last.values[r.key])?.let { if (it) r.measure.better else r.measure.worse } }
             ?: "About the same as last time."
     }
-    val review = LessonReview(lesson.id, lesson.title, description, rows, change, next, counted = enough)
+    val review = LessonReview(lesson.id, lesson.title, description, rows, change, next)
     return review to if (enough) Practice(lesson.id, endedAtWallMs, (runningMs / 60_000).toInt(), values, chances) else null
 }
 
@@ -90,7 +90,7 @@ private class Reading(val measure: Measure, val detector: Detector) {
     }
 
     fun show(v: Float?, chances: Int): String = when {
-        v == null -> "—"
+        v == null -> NONE
         measure.evidence != null -> "%,d %s".format(Locale.ENGLISH, round100(v), measure.unit)
         else -> "${Math.round(v * chances)} of $chances"
     }
@@ -111,6 +111,8 @@ private class Reading(val measure: Measure, val detector: Detector) {
     }
 }
 
+/** A row's figure when there is none. */
+private const val NONE = "—"
 private const val MIN_PRACTICE_MS = 3 * 60_000L
 private const val SAME_SHARE = 0.2f
 private const val RATE_STEP = 0.05f

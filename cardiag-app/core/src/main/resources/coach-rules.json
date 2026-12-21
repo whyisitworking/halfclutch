@@ -123,6 +123,10 @@
         "Back there, hold the clutch up until nearly stopped.",
         "Next stop, let the engine slow the car first."
       ],
+      "praise": [
+        "Nice, the engine slowed the car right down.",
+        "Good, the clutch stayed up to the stop."
+      ],
       "title": "Clutch in early",
       "wellTitle": "Engine braking to a stop",
       "improve": "Clutch pressed early at {n} of {chances} stops",
@@ -139,6 +143,10 @@
       "phrases": [
         "Back there, easing off early would save fuel and brakes.",
         "Lifting off sooner lets the car slow for free."
+      ],
+      "praise": [
+        "Nice, you eased off before braking.",
+        "Good, the car rolled before the brake."
       ],
       "title": "Power, then brake",
       "wellTitle": "Easing off before braking",
@@ -157,6 +165,10 @@
         "Back there, earlier and softer braking is kinder to the brakes.",
         "Braking a little sooner is gentler on the car."
       ],
+      "praise": [
+        "Smooth stop, nicely done.",
+        "Lovely, gentle braking."
+      ],
       "title": "Hard braking",
       "wellTitle": "Smooth braking",
       "improve": "Hard braking {n} of {chances} times",
@@ -174,6 +186,10 @@
         "Back there, a smoother clutch release helps the gearbox.",
         "Let the clutch up gently on gear changes."
       ],
+      "praise": [
+        "Smooth change, nicely done.",
+        "Nice, a gentle clutch on that change."
+      ],
       "title": "Rough gear changes",
       "wellTitle": "Smooth gear changes",
       "improve": "Rough gear change {n} of {chances} times",
@@ -190,6 +206,10 @@
       "phrases": [
         "Back there, the engine idled a while; switching off saves fuel.",
         "At a long wait, the engine can be switched off."
+      ],
+      "praise": [
+        "Good, no long idling.",
+        "Nice, the engine was not left idling."
       ],
       "title": "Long idling",
       "wellTitle": "No long idling",

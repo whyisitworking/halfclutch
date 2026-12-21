@@ -17,8 +17,8 @@ interface CoachVoice {
  * What the screens show of the coach. [speaking] holds the words while they are being said, and
  * [lastSaid] the last words with when they were said. [flags] are this drive's, one per phrase.
  * [summary] is the last drive's, until the next one starts. [lesson] is the title of the lesson
- * being practised, or else of the one chosen for the next drive, [lessonId] its id, and [review] the last lesson
- * drive's, until the next drive starts.
+ * being practised, or else of the one chosen for the next drive, [lessonId] its id, [practising] true while this
+ * drive practises it, and [review] the last lesson drive's, until the next drive starts.
  */
 data class CoachState(
     val on: Boolean = false,
@@ -31,6 +31,7 @@ data class CoachState(
     val driving: Boolean = false,
     val lesson: String? = null,
     val lessonId: String? = null,
+    val practising: Boolean = false,
     val review: LessonReview? = null,
 )
 
@@ -47,7 +48,8 @@ data class CoachState(
  * A lesson chosen with [lesson] runs for one drive, from the next drive's start (one chosen mid-drive
  * waits for the next), with the coach on or off. It adds its lesson-only rules, speaks only about its
  * rules, on its own schedule whatever the level, and at the end gives a review; then the coach is
- * back to its settings.
+ * back to its settings. [stopLesson] lets go of it: a drive stopped mid-lesson gives no review and keeps
+ * no record.
  */
 class Coach(
     private val profile: CarProfile,
@@ -121,15 +123,32 @@ class Coach(
         save()
     }
 
-    /** Chooses the lesson for the next drive, or none with null. */
-    fun lesson(id: String?) {
-        val l = id?.let(lessons::lesson)
+    /** Chooses the lesson for the next drive. */
+    fun lesson(id: String) {
+        val l = lessons.lesson(id)
         val last = l?.let { synchronized(storeLock) { lessonStore.last(it.id) } }
         act {
             chosen = l?.let { Choice(it, last) }
             maker.decoding = watching()
             changed = true
         }
+    }
+
+    /** Lets go of the chosen lesson, and of one being practised; a drive with the coach off then ends. */
+    fun stopLesson() {
+        act {
+            chosen = null
+            if (practice != null) {
+                practice = null
+                lessonIds = null
+                speaker.leaveLesson()
+                stopVoice()
+            }
+            maker.decoding = watching()
+            if (!watching()) end()
+            changed = true
+        }
+        save()
     }
 
     /** False when the app is not in front, as when the picture-in-picture window is closed: it stops watching. */
@@ -270,7 +289,7 @@ class Coach(
         summary = summarise(detectors.filterNot { it.rule.lessonOnly }, speaker.said, runningMs, kmh, lastFrameAt, clock)
         practice?.let { p ->
             val l = p.lesson
-            val (r, kept) = review(l, detectors.filter { it.rule.id in l.rules }, runningMs, describe(runningMs, kmh), p.last, wallNow())
+            val (r, kept) = review(l, detectors, runningMs, describe(runningMs, kmh), p.last, wallNow())
             review = r
             reviewBehind = true
             keep = kept
@@ -313,7 +332,7 @@ class Coach(
             if (changed) {
                 changed = false
                 val l = (practice ?: chosen)?.lesson
-                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, l?.title, l?.id, review)
+                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, l?.title, l?.id, practice != null, review)
             }
             if (later.isEmpty()) emptyList() else later.toList().also { later.clear() }
         }

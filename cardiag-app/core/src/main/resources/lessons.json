@@ -86,7 +86,7 @@
         "The brake straight after the accelerator"
       ],
       "example": { "asset": "lesson-fuel.canlog", "line": "Slowing with the foot still on the accelerator at 12:26 of a drive." },
-      "rules": ["rough-shift", "slowing-on-power", "long-idle", "accel-then-brake"],
+      "rules": ["slowing-on-power", "long-idle", "accel-then-brake"],
       "measures": [
         {
           "ruleId": "rough-shift",
@@ -172,7 +172,7 @@
         "A jolt as the drive takes up",
         "The revs at which you change up"
       ],
-      "example": { "asset": "lesson-gears.canlog", "line": "A rough change of gear at 3:06 of a short drive." },
+      "example": { "asset": "lesson-gears.canlog", "line": "A rough change of gear at 3:06 of a drive." },
       "rules": ["rough-shift"],
       "measures": [
         {

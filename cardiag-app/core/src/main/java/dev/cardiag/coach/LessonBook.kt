@@ -25,7 +25,8 @@ data class Example(val asset: String, val line: String)
 
 /**
  * One skill: [learn] is read aloud while parked, [listensFor] lists what the coach listens for, and
- * [rules] are the rules it speaks about on a practice drive. [coldOnly] lessons need a cold engine.
+ * [rules] are what the lesson speaks about on a practice drive. Its [measures] may also read a rule it
+ * does not speak about. [coldOnly] lessons need a cold engine.
  */
 @Serializable
 data class Lesson(

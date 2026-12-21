@@ -74,14 +74,16 @@ class CoachOnSamplesTest {
         for (lesson in LessonBook.load().lessons) {
             var t = 0L
             val name = "$id-${lesson.id}"
+            val lessonStore = LessonStore(folder.root.resolve("$name-lessons.json"))
             val coach = Coach(profile, RuleBook.load(), LessonBook.load(), SummaryStore(folder.root.resolve("$name.json")),
-                LessonStore(folder.root.resolve("$name-lessons.json")), null, { t }, { "" }, { t })
+                lessonStore, null, { t }, { "" }, { t })
             coach.lesson(lesson.id)
             SampleDrive.play(id, coach, coach::motion, ticking(coach) { t = it })
             coach.unplugged()
             val r = checkNotNull(coach.state.value.review) { "$name: no review" }
-            assertEquals("$name: counted", lesson.id != "warm-up", r.counted) // this drive started warm
-            println("$name: counted ${r.counted}; ${r.description}; ${r.rows.joinToString { "${it.label}: ${it.thisDrive}" }}; ${r.change} Next time, ${r.next}")
+            val counted = lessonStore.last(lesson.id) != null
+            assertEquals("$name: counted", lesson.id != "warm-up", counted) // this drive started warm
+            println("$name: counted $counted; ${r.description}; ${r.rows.joinToString { "${it.label}: ${it.thisDrive}" }}; ${r.change} Next time, ${r.next}")
         }
     }
 

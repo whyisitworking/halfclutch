@@ -301,7 +301,6 @@ class CoachTest {
         brakePractice()
         val r = state.review!!
         assertEquals("brakes", r.lessonId)
-        assertTrue(r.counted)
         assertEquals(r, lessonStore.review())
         val kept = lessonStore.last("brakes")!!
         // it ended at the tick that saw over two seconds of silence, a second before the last
@@ -315,7 +314,6 @@ class CoachTest {
         hardStop()
         silence(3_000)
         val r = state.review!!
-        assertFalse(r.counted)
         assertEquals("0 minutes, town and open road", r.description)
         assertEquals(r, lessonStore.review())
         assertNull(lessonStore.last("brakes"))
@@ -365,7 +363,7 @@ class CoachTest {
         coach.lesson("brakes") // chosen again before this practice is kept
         silence(3_000)
         val first = state.review!!
-        assertTrue(first.counted)
+        assertNotNull(lessonStore.last("brakes"))
         assertEquals("Brake control", state.lesson)
         brakePractice()
         assertEquals(first.rows.map { it.thisDrive }, state.review!!.rows.map { it.lastTime })
@@ -383,6 +381,52 @@ class CoachTest {
         silence(3_000)
         run(500)
         assertFalse(lessonFile.exists())
+    }
+
+    @Test fun stopTheLessonEndsALessonDriveWithTheCoachOff() {
+        coach.settings(on = false, level = Level.OFTEN)
+        coach.lesson("brakes")
+        brakePractice()
+        val kept = lessonStore.last("brakes")!!
+        coach.lesson("brakes")
+        hardStopThenCruise()
+        assertTrue(state.practising)
+        val said = voice.said.size
+        coach.stopLesson()
+        assertFalse(state.driving)
+        assertNull(state.lesson)
+        assertFalse(state.practising)
+        hardStopThenCruise()
+        silence(3_000)
+        assertEquals(said, voice.said.size)
+        assertNull(state.review)
+        assertEquals(kept, lessonStore.last("brakes"))
+    }
+
+    @Test fun stopTheLessonWithTheCoachOnLeavesAPlainDrive() {
+        coach.settings(on = true, level = Level.OFTEN)
+        coach.lesson("throttle")
+        jabs()
+        assertTrue(voice.said.isNotEmpty())
+        coach.stopLesson()
+        assertTrue(state.driving)
+        val said = voice.said.size
+        // its lesson-only rules are not spoken once the lesson is let go of, even a minute after the last phrase
+        run(60_000) { 50 }
+        jabs()
+        assertEquals(said, voice.said.size)
+        silence(3_000)
+        assertNull(state.review)
+        assertNull(lessonStore.last("throttle"))
+    }
+
+    @Test fun stopTheLessonBeforeTheDriveLetsGoOfIt() {
+        coach.lesson("brakes")
+        assertFalse(state.practising)
+        coach.stopLesson()
+        assertNull(state.lessonId)
+        brakePractice()
+        assertNull(state.review)
     }
 
     @Test fun lessonShownIsTheOnePractised() {

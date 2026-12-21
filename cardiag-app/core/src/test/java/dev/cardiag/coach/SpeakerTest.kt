@@ -173,6 +173,21 @@ class SpeakerTest {
         assertEquals(2, r.said.size)
     }
 
+    /** Only habits once said earn praise outside a lesson; an after-drive rule has praise for lessons alone. */
+    @Test fun plainDriveNeverPraisesAnAfterRule() {
+        for (rule in book.rules.filter { it.kind == Kind.AFTER }) {
+            assertTrue(rule.id, rule.praise.isNotEmpty())
+            val r = run(Level.OFTEN)
+            r.play(0, 5_000, shape = ::cruise)
+            r.s.found(Finding(rule.id, 5_000))
+            r.play(5_000, 24_000, shape = ::stand)
+            assertEquals(listOf(Why.AFTER), r.said.map { it.first.why })
+            repeat(5) { r.s.chance(rule.id, false) }
+            r.play(24_000, 300_000, shape = ::stand)
+            assertEquals(rule.id, listOf(Why.AFTER), r.said.map { it.first.why })
+        }
+    }
+
     @Test fun aHabitAgainRestartsTheCount() {
         val r = run(Level.OFTEN)
         r.play(0, 5_000, shape = ::cruise)
@@ -287,6 +302,36 @@ class SpeakerTest {
         assertEquals(1, r.said.size)
         assertEquals(Why.PRAISE, r.said[0].first.why)
         assertEquals(book.rules.single { it.id == mine }.praise.first(), r.said[0].first.text)
+    }
+
+    @Test fun lessonPraisesAnAfterRule() {
+        val r = Run(Speaker(book.rules, { Level.RARE }, lesson = { setOf(after.id) }))
+        r.play(0, 5_000, shape = ::cruise)
+        r.s.chance(after.id, false)
+        r.play(5_000, 10_000, shape = ::cruise)
+        assertEquals(listOf(Why.PRAISE), r.said.map { it.first.why })
+        assertEquals(after.praise.first(), r.said[0].first.text)
+    }
+
+    @Test fun lessonOnlyRulesAreNotSpokenOutsideALesson() {
+        val only = book.rules.first { it.lessonOnly }
+        val r = run(Level.OFTEN)
+        r.play(0, 5_000, shape = ::cruise)
+        r.s.found(Finding(only.id, 5_000))
+        r.play(5_000, 30_000, shape = ::cruise)
+        assertTrue(r.said.isEmpty())
+    }
+
+    @Test fun leavingTheLessonDropsWhatItQueued() {
+        var set: Set<String>? = lessonIds.toSet()
+        val r = Run(Speaker(book.rules, { Level.OFTEN }, lesson = { set }))
+        r.play(0, 5_000) { cruise(it).copy(brake = true) }
+        r.s.found(Finding(mine, 5_000))
+        r.s.chance(mine2, false)
+        set = null
+        r.s.leaveLesson()
+        r.play(5_000, 30_000, shape = ::cruise)
+        assertTrue(r.said.isEmpty())
     }
 
     @Test fun lessonGapIsOneMinute() {
