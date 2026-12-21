@@ -5,6 +5,7 @@ import dev.cardiag.board.Deaf
 import dev.cardiag.board.SlcanParser
 import dev.cardiag.board.readCanlog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,47 @@ class CarProfileTest {
     /** The user compared engine speed with the rev counter; nothing else has been checked yet. */
     @Test fun onlyEngineSpeedIsConfirmed() =
         assertEquals(listOf("engine_speed"), verna.signals.filter { it.status == Status.CONFIRMED }.map { it.key })
+
+    private fun withBit(bit: Int, length: Int) = CarProfile.load(
+        verna.text.replace("""
+      "key": "pedal",""", """
+      "key": "pedal_bit",
+      "status": "likely",
+      "broadcast": { "id": "329", "start": 3, "length": $length, "bit": $bit, "littleEndian": true, "scale": 1, "offset": 0 }
+    },
+    {
+      "key": "pedal","""),
+    )
+
+    @Test fun readsABit() {
+        val decoder = withBit(7, 1).decoder("pedal_bit")!!
+        assertEquals(1f, decoder.read(bytes("00 00 00 80 00 00 00 00"), 8)!!, 0f)
+        assertEquals(0f, decoder.read(bytes("FF FF FF 7F FF FF FF FF"), 8)!!, 0f)
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun aBitNeedsLengthOne() {
+        withBit(3, 2)
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun aBitMustBeInsideTheByte() {
+        withBit(8, 1)
+    }
+
+    @Test fun pedalBitsAreLikelyUntilTested() {
+        assertTrue(verna.trusted("clutch_down"))
+        assertFalse(verna.confirmed("clutch_down"))
+        assertTrue(verna.trusted("brake_on"))
+        assertFalse(verna.confirmed("brake_on"))
+        assertTrue(verna.confirmed("engine_speed"))
+        assertFalse(verna.trusted("no_such_signal"))
+    }
+
+    @Test fun readsThePedalSignals() {
+        assertEquals(1f, verna.clutch!!.read(bytes("00 00 00 80 00 00 00 00"), 8)!!, 0f)
+        assertEquals(1f, verna.brake!!.read(bytes("00 00 00 00 02 00 00 00"), 8)!!, 0f)
+        assertEquals(0f, verna.brake!!.read(bytes("00 00 00 00 01 00 00 00"), 8)!!, 0f)
+        assertEquals(50f, verna.pedal!!.read(bytes("00 00 00 00 00 00 80 00"), 8)!!, 1f)
+    }
 
     @Test fun scalesAndOffsets() {
         fun value(key: String, hex: String) = verna.decoder(key)!!.read(bytes(hex), 8)!!

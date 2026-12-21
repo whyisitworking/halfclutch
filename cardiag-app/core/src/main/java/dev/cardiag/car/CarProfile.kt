@@ -9,7 +9,20 @@ import kotlinx.serialization.json.Json
 internal enum class Status { @SerialName("confirmed") CONFIRMED, @SerialName("likely") LIKELY, @SerialName("unknown") UNKNOWN }
 
 @Serializable
-internal data class Broadcast(val id: String, val start: Int, val length: Int, val littleEndian: Boolean, val scale: Float, val offset: Float = 0f)
+internal data class Broadcast(
+    val id: String,
+    val start: Int,
+    val length: Int,
+    val littleEndian: Boolean,
+    val scale: Float,
+    val offset: Float = 0f,
+    /** Set to read one bit (0 is the lowest) of the byte at [start]; the value is then 0 or 1. */
+    val bit: Int? = null,
+) {
+    init {
+        if (bit != null) require(length == 1 && bit in 0..7) { "a bit signal is one byte long and names a bit from 0 to 7: $this" }
+    }
+}
 
 @Serializable
 internal data class Signal(val key: String, val status: Status, val broadcast: Broadcast? = null)
@@ -21,6 +34,7 @@ class Decoder internal constructor(private val from: Broadcast) {
     /** Null if the message is too short to hold it. */
     fun read(data: ByteArray, length: Int): Float? {
         if (length < from.start + from.length) return null
+        if (from.bit != null) return if ((data[from.start].toInt() shr from.bit) and 1 == 1) 1f else 0f
         var value = 0
         for (i in 0 until from.length) {
             val at = if (from.littleEndian) from.start + from.length - 1 - i else from.start + i
@@ -81,6 +95,21 @@ class CarProfile private constructor(
 
     /** °C */
     val coolant = decoder("coolant")
+
+    /** Percent. */
+    val pedal = decoder("pedal")
+
+    /** 1 when the clutch pedal is down. */
+    val clutch = decoder("clutch_down")
+
+    /** 1 when the brake pedal is on. */
+    val brake = decoder("brake_on")
+
+    /** True when the user has checked the signal against the car. */
+    fun confirmed(key: String) = signals.firstOrNull { it.key == key }?.status == Status.CONFIRMED
+
+    /** True when the signal is confirmed or likely. A guess that is only unknown is not trusted. */
+    fun trusted(key: String) = signals.firstOrNull { it.key == key }?.status.let { it == Status.CONFIRMED || it == Status.LIKELY }
 
     internal fun decoder(key: String): Decoder? = signals.firstOrNull { it.key == key }?.broadcast?.let { Decoder(it) }
 

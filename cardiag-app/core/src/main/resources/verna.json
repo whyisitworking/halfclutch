@@ -108,6 +108,40 @@
         "offset": 0
       },
       "note": "12.9 with the engine off, 14.6 running. Scale not checked."
+    },
+    {
+      "key": "clutch_down",
+      "name": "Clutch pedal down",
+      "unit": "",
+      "area": "pedals",
+      "status": "likely",
+      "broadcast": {
+        "id": "329",
+        "start": 3,
+        "length": 1,
+        "bit": 7,
+        "littleEndian": true,
+        "scale": 1,
+        "offset": 0
+      },
+      "note": "Found by comparing five drives (76 minutes) on 2026-12-21: down while the gear changes. Not yet confirmed with the pedal pressed parked."
+    },
+    {
+      "key": "brake_on",
+      "name": "Brake pedal on",
+      "unit": "",
+      "area": "pedals",
+      "status": "likely",
+      "broadcast": {
+        "id": "329",
+        "start": 4,
+        "length": 1,
+        "bit": 1,
+        "littleEndian": true,
+        "scale": 1,
+        "offset": 0
+      },
+      "note": "Found by comparing five drives on 2026-12-21; bit 0 of the same byte is its opposite. Not yet confirmed with the pedal pressed parked."
     }
   ]
 }
