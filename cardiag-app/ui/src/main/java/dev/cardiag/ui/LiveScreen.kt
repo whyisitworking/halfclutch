@@ -20,7 +20,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +51,6 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
     val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs(), coach.value) }
     val readout = text.part { it.readout }
     val coaching by coach.collectAsStateWithLifecycle()
-    val review = coaching.review
-    val summary = coaching.summary
-    var open by rememberSaveable { mutableStateOf(Opened.NONE) }
     CarScreen(
         engine, readout,
         top = { inks -> TopBar(text, inks, actions) },
@@ -62,29 +58,16 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
             Actions(text, inks, coach, habits, actions)
             Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions)
         },
-        message = { inks -> DriveDoneOrMessage(text, readout, inks, if (review != null) "review" else "summary") { open = if (review != null) Opened.REVIEW else Opened.SUMMARY } },
+        message = { inks -> DriveDoneOrMessage(text, readout, coaching, reading, actions, inks) },
     )
-    // each closed for good once it is gone, so that neither opens by itself on a later drive
-    LaunchedEffect(review) { if (review == null && open == Opened.REVIEW) open = Opened.NONE }
-    LaunchedEffect(summary) { if (summary == null && open == Opened.SUMMARY) open = Opened.NONE }
-    when (open) {
-        Opened.REVIEW -> review?.let {
-            ReviewSheet(it, reading, actions, rest = summary?.let { { open = Opened.SUMMARY } }) { open = Opened.NONE }
-        }
-        Opened.SUMMARY -> summary?.let { SummarySheet(it) { open = Opened.NONE } }
-        Opened.NONE -> {}
-    }
 }
 
-/** The sheet raised over the live screen, if any. */
-private enum class Opened { NONE, REVIEW, SUMMARY }
-
-/** After a drive the engine-off line stands in the sentence's place, and opens what it [opens]. */
+/** After a drive the engine-off line stands in the sentence's place. */
 @Composable
-private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, inks: Inks, opens: String, open: () -> Unit) {
+private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, coach: CoachState, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
     val line by text.part { it.driveDone }
     val done = line
-    if (done != null) DriveDoneLine(done, inks, opens, open) else Message(readout, inks)
+    if (done != null) DriveDone(done, coach.review, coach.summary, reading, actions, inks) else Message(readout, inks)
 }
 
 /** "Saved" shows for four seconds after a drive ends, and not again when the screen is reopened. */

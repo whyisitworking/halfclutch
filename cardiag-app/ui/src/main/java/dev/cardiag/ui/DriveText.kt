@@ -1,5 +1,6 @@
 package dev.cardiag.ui
 
+import dev.cardiag.coach.DriveCoach
 import dev.cardiag.drive.DriveInfo
 import java.time.Instant
 import java.time.LocalDate
@@ -33,3 +34,7 @@ internal fun lengthText(ms: Long): String {
         else -> "${min / 60} h ${min % 60} min"
     }
 }
+
+/** How the drive went, under its line in History: "Two things went well, one to improve." or "Lesson done: throttle control."; none without the coach's file. */
+internal fun coachLine(coach: DriveCoach?): String? =
+    coach?.let { doneLine(it.review, it.summary) }?.removePrefix("Drive done: ")?.replaceFirstChar { it.uppercase() }

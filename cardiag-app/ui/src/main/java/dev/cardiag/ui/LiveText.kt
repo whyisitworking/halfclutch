@@ -77,7 +77,7 @@ internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs:
         action = action,
         // only with the engine off, so it never hides the live sentence; a running drive has no summary.
         // Not while recording either, so that "The cable came out." is never hidden.
-        driveDone = (coach.review?.headline() ?: coach.summary?.headline())?.takeIf { !(awake && (s.engine ?: 0f) > RUNNING_RPM) && !state.recording && !state.demo },
+        driveDone = doneLine(coach.review, coach.summary)?.takeIf { !(awake && (s.engine ?: 0f) > RUNNING_RPM) && !state.recording && !state.demo },
     )
 }
 

@@ -53,6 +53,7 @@ internal fun DrivesScreen(drives: List<PastDrive>, sharing: Sharing, actions: Sc
 private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks: Inks, onOpen: (DriveInfo) -> Unit, onShare: (DriveInfo) -> Unit) {
     val info = drive.info
     val title = remember(info, today) { driveTitle(info, today) }
+    val went = remember(drive.coach) { coachLine(drive.coach) }
     val free = sharing.packing == null
     Column(Modifier.pressable(clickLabel = "play this drive") { onOpen(info) }.padding(top = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -63,6 +64,7 @@ private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks:
             }
         }
         Spacer(Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(346f / 52f).driveLine(drive.shape, inks))
+        went?.let { Words(it, Type.body, Modifier.padding(bottom = 10.dp)) { inks.soft } }
         Line(inks.range.awake.rule)
     }
 }

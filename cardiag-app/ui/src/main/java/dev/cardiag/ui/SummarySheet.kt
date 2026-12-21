@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -22,13 +26,27 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.cardiag.coach.CoachSummary
+import dev.cardiag.coach.LessonReview
+import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The engine-off line, in the sentence's place: in full ink even while the screen sleeps, between
- * two rules, with a chevron. Pressing it opens what it [opens], the review or the summary.
+ * The engine-off [line] in the sentence's place, on the live car and on a past drive, and the sheet it opens: the
+ * lesson's [review] with the rest of the drive under it, or else the [summary]. Nothing opens by itself, and the sheet
+ * is closed for good once the line is gone.
  */
 @Composable
-internal fun DriveDoneLine(line: String, inks: Inks, opens: String, open: () -> Unit) {
+internal fun DriveDone(line: String, review: LessonReview?, summary: CoachSummary?, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    DriveDoneLine(line, inks, if (review != null) "review" else "summary") { open = true }
+    if (open) {
+        val close = { open = false }
+        if (review != null) ReviewSheet(review, summary, reading, actions, close) else summary?.let { SummarySheet(it, close) }
+    }
+}
+
+/** The engine-off line: in full ink even while the screen sleeps, between two rules, with a chevron. Pressing it opens what it [opens]. */
+@Composable
+private fun DriveDoneLine(line: String, inks: Inks, opens: String, open: () -> Unit) {
     val ink = inks.range.awake.ink
     Row(
         Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 10.dp, bottom = 12.dp).heightIn(min = 58.dp)
@@ -45,9 +63,9 @@ internal fun DriveDoneLine(line: String, inks: Inks, opens: String, open: () -> 
     }
 }
 
-/** The last drive's summary, raised over the screen by its engine-off line. */
+/** A drive's summary, raised over the screen by its engine-off line. */
 @Composable
-internal fun SummarySheet(summary: CoachSummary, close: () -> Unit) {
+private fun SummarySheet(summary: CoachSummary, close: () -> Unit) {
     val text = summarySheet(summary)
     PaperSheet(close) { c ->
         // four long items may not fit a small phone
@@ -71,7 +89,7 @@ internal fun Ruled(heading: String, c: PaperColors, content: @Composable ColumnS
 
 /** A [Ruled] heading, then its items, each with a rule below. */
 @Composable
-private fun Section(section: SummarySection, c: PaperColors) {
+internal fun Section(section: SummarySection, c: PaperColors) {
     Ruled(section.name, c) {
         for (row in section.rows) Row(
             Modifier.fillMaxWidth().drawBehind { drawRect(c.rule, Offset(0f, size.height - 1.dp.toPx()), size.copy(height = 1.dp.toPx())) }

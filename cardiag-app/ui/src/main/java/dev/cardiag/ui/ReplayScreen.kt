@@ -23,10 +23,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.cardiag.coach.DriveCoach
 import dev.cardiag.recording.DrivePlayer
 import dev.cardiag.recording.DriveShape
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
+import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 
 /** A past drive being played, and the engine that shows it. */
@@ -40,20 +42,25 @@ class Replay(val player: DrivePlayer) {
     }
 }
 
-/** A past drive on the same screen as the live car, with a way back above it and a way to move through it below. */
+/**
+ * A past drive on the same screen as the live car, with a way back above it and a way to move through it below. When
+ * the coach said something about it, its engine-off line stands in the sentence's place, as on the live car.
+ */
 @Composable
-internal fun ReplayScreen(replay: Replay, shape: DriveShape?, live: RecorderState, nowMs: () -> Long, onBack: () -> Unit) {
+internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?, live: RecorderState, nowMs: () -> Long, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val player = replay.player
     val readout = ticking(200, replay) { replayReadout(player.snapshot(), replay.engine.hot, player.waiting) }
     val recording = ticking(200, live) { recordingElsewhere(live, nowMs()) }
+    val done = remember(coach) { doneLine(coach?.review, coach?.summary) }
     CarScreen(
         replay.engine, readout,
         top = { inks ->
-            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, "Back to history", inks, onBack) {
+            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, "Back to history", inks, actions::back) {
                 Words(recording.value, Type.medium) { if (live.paused) inks.ink else inks.red }
             }
         },
         bottom = { inks -> Transport(replay, shape, inks) },
+        message = { inks -> if (done != null) DriveDone(done, coach?.review, coach?.summary, reading, actions, inks) else Message(readout, inks) },
     )
 }
 

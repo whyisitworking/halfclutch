@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.CoachSummary
+import dev.cardiag.coach.LessonReview
 import dev.cardiag.coach.Level
 
 /** How the coach's speaker is drawn in the top bar. */
@@ -41,6 +42,9 @@ internal data class CoachSheetText(val settings: Boolean, val level: String, val
 
 /** [names] are the habits the coach may speak about. */
 internal fun coachSheet(s: CoachState, names: List<String>) = CoachSheetText(canCoach(s), levelLine(s.level), names, s.lesson?.let { "Lesson: $it" })
+
+/** The engine-off line: the lesson's headline, or else the summary's; none when the coach said nothing about the drive. */
+internal fun doneLine(review: LessonReview?, summary: CoachSummary?) = review?.headline() ?: summary?.headline()
 
 internal const val SUMMARY_TITLE = "How the drive went"
 internal const val SUMMARY_FOOT = "Here until your next drive."

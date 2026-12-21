@@ -2,8 +2,10 @@ package dev.cardiag.ui
 
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.CoachSummary
+import dev.cardiag.coach.LessonReview
 import dev.cardiag.coach.Level
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CoachTextTest {
@@ -65,5 +67,14 @@ class CoachTextTest {
         assertEquals(listOf("To improve"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), listOf(bad))).sections.map { it.name })
         assertEquals(listOf("Went well"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", listOf(well), emptyList())).sections.map { it.name })
         assertEquals(emptyList<SummarySection>(), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), emptyList())).sections)
+    }
+
+    // the same line on the live car and on a past drive with the coach's file
+    @Test fun theEngineOffLine() {
+        val summary = CoachSummary(0, 20, "20 minutes in town", emptyList(), listOf(CoachSummary.Item("r", "Smooth starts", "One jab.")))
+        val lesson = LessonReview("throttle", "Throttle control", "20 minutes in town", emptyList(), "Fewer jabs.", "keep it gentle")
+        assertEquals("Drive done: one thing to improve.", doneLine(null, summary))
+        assertEquals("Lesson done: throttle control.", doneLine(lesson, summary))
+        assertNull(doneLine(null, null))
     }
 }
