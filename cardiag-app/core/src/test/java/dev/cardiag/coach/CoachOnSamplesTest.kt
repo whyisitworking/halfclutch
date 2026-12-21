@@ -42,7 +42,7 @@ class CoachOnSamplesTest {
                 override fun stop() = Unit
             }
             val store = SummaryStore(folder.root.resolve("$id.json"))
-            val coach = Coach(profile, RuleBook.load(), store, voice, { t }, { "" })
+            val coach = Coach(profile, RuleBook.load(), LessonBook.load(), store, LessonStore(folder.root.resolve("$id-lessons.json")), voice, { t }, { "" }, { t })
             coach.settings(on = true, level = Level.OFTEN)
             val both = object : BoardListener {
                 override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
@@ -53,14 +53,10 @@ class CoachOnSamplesTest {
                 override fun onRefused() = coach.onRefused()
                 override fun onDamaged() = coach.onDamaged()
             }
-            var tickAt = 0L
             SampleDrive.play(id, both, { tm, ax, ay, az, gx, gy, gz ->
                 phone.hear(tm, ax, ay, az, gx, gy, gz)
                 coach.motion(tm, ax, ay, az, gx, gy, gz)
-            }) {
-                t = it
-                if (t - tickAt >= 250) { coach.tick(); tickAt = t }
-            }
+            }, ticking(coach) { t = it })
             coach.unplugged()
 
             val summary = store.read()
@@ -68,6 +64,31 @@ class CoachOnSamplesTest {
             assertTrue(breaches.joinToString("\n"), breaches.isEmpty())
             assertFalse("$id: a number in $said", said.any { s -> s.any(Char::isDigit) })
             if (runningMs >= 3 * 60_000L) assertNotNull("$id: no summary", summary)
+        }
+    }
+
+    /** Each lesson, chosen with the coach off and no voice, over the first recorded drive. */
+    @Test fun lessonsOnTheFirstSample() {
+        val id = SampleDrive.ids().first()
+        for (lesson in LessonBook.load().lessons) {
+            var t = 0L
+            val name = "$id-${lesson.id}"
+            val coach = Coach(profile, RuleBook.load(), LessonBook.load(), SummaryStore(folder.root.resolve("$name.json")),
+                LessonStore(folder.root.resolve("$name-lessons.json")), null, { t }, { "" }, { t })
+            coach.lesson(lesson.id)
+            SampleDrive.play(id, coach, coach::motion, ticking(coach) { t = it })
+            coach.unplugged()
+            val r = checkNotNull(coach.state.value.review) { "$name: no review" }
+            println("$name: counted ${r.counted}; ${r.description}; ${r.rows.joinToString { "${it.label}: ${it.thisDrive}" }}; ${r.change} Next time, ${r.next}")
+        }
+    }
+
+    /** Moves the clock with [at], ticking [coach] every 250 ms as its owner does. */
+    private fun ticking(coach: Coach, at: (Long) -> Unit): (Long) -> Unit {
+        var tickAt = 0L
+        return { t ->
+            at(t)
+            if (t - tickAt >= 250) { coach.tick(); tickAt = t }
         }
     }
 }

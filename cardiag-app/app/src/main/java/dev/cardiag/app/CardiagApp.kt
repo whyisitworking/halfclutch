@@ -11,6 +11,8 @@ import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Coach
 import dev.cardiag.coach.Kind
+import dev.cardiag.coach.LessonBook
+import dev.cardiag.coach.LessonStore
 import dev.cardiag.coach.RuleBook
 import dev.cardiag.coach.SummaryStore
 import dev.cardiag.drive.DriveInfo
@@ -68,7 +70,10 @@ class CardiagApp : Application() {
     /** The names of the habits the coach may speak about, for its sheet. */
     val spokenHabits by lazy { book.rules.filter { it.kind == Kind.SPOKEN && !it.lessonOnly }.map { it.name } }
     val voice by lazy { PhononVoice(this, book.voiceFile) }
-    val coach by lazy { Coach(profile, book, SummaryStore(File(filesDir, "coach-summary.json")), voice, SystemClock::elapsedRealtime, ::clockText) }
+    val coach by lazy { Coach(
+        profile, book, LessonBook.load(), SummaryStore(File(filesDir, "coach-summary.json")), LessonStore(File(filesDir, "lessons.json")),
+        voice, SystemClock::elapsedRealtime, ::clockText, System::currentTimeMillis,
+    ) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
     private val usb by lazy { UsbBoards(this) }

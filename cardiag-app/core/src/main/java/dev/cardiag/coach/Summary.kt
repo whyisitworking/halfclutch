@@ -80,7 +80,7 @@ private fun easyUpshifts(d: Detector): CoachSummary.Item? {
 internal fun round100(rpm: Float) = Math.round(rpm / 100f) * 100
 
 /** From the median speed while moving. */
-private fun traffic(kmh: FloatArray): String {
+internal fun traffic(kmh: FloatArray): String {
     val moving = kmh.filter { it >= STANDING_KMH }.sorted()
     val n = moving.size
     val median = when {

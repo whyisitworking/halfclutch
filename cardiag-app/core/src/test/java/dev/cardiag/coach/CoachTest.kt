@@ -11,6 +11,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class CoachTest {
     @get:Rule val folder = TemporaryFolder()
@@ -18,9 +19,24 @@ class CoachTest {
     private var clock = 0L
     private val store by lazy { SummaryStore(folder.root.resolve("coach-summary.json")) }
     private val voice = FakeVoice()
-    private val coach by lazy { Coach(profile, RuleBook.load(), store, voice, { clock }, { "at$it" }) }
+    /** True while a message is being handled, as on the board's thread. */
+    private var onBoard = false
+    /** The lessons' file, which may not be touched while a message is handled. */
+    private val lessonFile by lazy {
+        object : File(folder.root, "lessons.json") {
+            override fun exists(): Boolean {
+                check(!onBoard) { "the lessons' file was used on the board's thread" }
+                return super.exists()
+            }
+        }
+    }
+    private val lessonStore by lazy { LessonStore(lessonFile) }
+    private val coach by lazy { coach() }
     private val parser by lazy { SlcanParser(coach) }
     private val engineId = profile.engineSpeed!!.id
+    private val pedalId = profile.pedal!!.id
+
+    private fun coach() = Coach(profile, RuleBook.load(), LessonBook.load(), store, lessonStore, voice, { clock }, { "at$it" }, { 1_000_000 + clock })
     private val state get() = coach.state.value
 
     /** Finishes every phrase at once, or, when not [atOnce], when [finish] is called. */
@@ -35,14 +51,19 @@ class CoachTest {
 
     private fun frame(id: Int, hex: String = "0000000000000000") {
         val text = "t%03X8%s\r".format(id, hex)
-        parser.feed(text.toByteArray(), text.length)
+        onBoard = true
+        try { parser.feed(text.toByteArray(), text.length) } finally { onBoard = false }
     }
 
-    /** Every 100 ms for [ms]: one message of each type, the engine's last, and a tick. */
-    private fun run(ms: Long, rpm: Int = 800, kmh: (Long) -> Int = { 0 }) {
+    /** Every 100 ms for [ms]: one message of each type, the engine's last, and a tick. [pedal] is the raw accelerator byte. */
+    private fun run(ms: Long, rpm: Int = 800, pedal: (Long) -> Int = { 0 }, kmh: (Long) -> Int = { 0 }) {
         val end = clock + ms
         while (clock < end) {
-            for (id in profile.ids) if (id != engineId) frame(id)
+            for (id in profile.ids) when (id) {
+                engineId -> Unit
+                pedalId -> frame(id, "000000000000%02X00".format(pedal(clock)))
+                else -> frame(id)
+            }
             val raw = rpm * 4
             frame(engineId, "0000%02X%02X0000%02X00".format(raw and 0xFF, raw shr 8, kmh(clock)))
             coach.tick()
@@ -128,7 +149,7 @@ class CoachTest {
     @Test fun summaryKeptAcrossRestarts() {
         run(5 * 60_000L)
         silence(3_000)
-        val again = Coach(profile, RuleBook.load(), store, voice, { clock }, { "" })
+        val again = coach()
         assertEquals(store.read(), again.state.value.summary)
     }
 
@@ -225,5 +246,95 @@ class CoachTest {
         coach.inFront(true)
         run(500)
         assertTrue(state.driving)
+    }
+
+    /** Six hard stops and two more minutes standing: enough to count as practice of brake control. */
+    private fun brakePractice() {
+        repeat(6) { hardStop() }
+        run(2 * 60_000L)
+        silence(3_000)
+    }
+
+    /** A lesson speaks once the car is moving steadily again, so a hard stop and a steady 50 km/h. */
+    private fun hardStopThenCruise() {
+        hardStop()
+        run(6_000) { 50 }
+    }
+
+    @Test fun lessonTurnsTheCoachOnForOneDrive() {
+        coach.settings(on = false, level = Level.OFTEN)
+        coach.lesson("brakes")
+        assertEquals("Brake control", state.lesson)
+        hardStopThenCruise()
+        assertEquals(1, voice.said.size)
+        assertTrue(voice.said.single() in RuleBook.load().rules.single { it.id == "hard-braking" }.phrases)
+        silence(3_000)
+        assertNull(state.lesson)
+        // the next drive is back to the coach being off
+        hardStopThenCruise()
+        assertEquals(1, voice.said.size)
+        assertFalse(state.driving)
+    }
+
+    /** At 50 km/h, the accelerator stamped down and let go every two seconds, then a steady cruise. */
+    private fun jabs() {
+        run(10_000, pedal = { t -> if (t / 2_000 % 2 == 0L) 0 else 200 }) { 50 }
+        run(6_000) { 50 }
+    }
+
+    @Test fun lessonRulesOnlyRunInALesson() {
+        coach.settings(on = true, level = Level.OFTEN)
+        jabs()
+        silence(3_000)
+        assertTrue(voice.said.isEmpty())
+
+        coach.lesson("throttle")
+        jabs()
+        val phrases = RuleBook.load().rules.filter { it.id == "pedal-jab" || it.id == "sudden-lift" }.flatMap { it.phrases }
+        assertTrue(voice.said.toString(), voice.said.isNotEmpty() && voice.said.all { it in phrases })
+    }
+
+    @Test fun endOfLessonDriveGivesAReviewAndKeepsARecord() {
+        coach.lesson("brakes")
+        brakePractice()
+        val r = state.review!!
+        assertEquals("brakes", r.lessonId)
+        assertTrue(r.counted)
+        assertEquals(r, lessonStore.review())
+        val kept = lessonStore.last("brakes")!!
+        // it ended at the tick that saw over two seconds of silence, a second before the last
+        assertEquals(1_000_000 + clock - 1_000, kept.endedAtWallMs)
+        assertEquals(state.summary!!.description, r.description)
+        assertNull(state.lesson)
+    }
+
+    @Test fun shortLessonDriveKeepsNoRecord() {
+        coach.lesson("brakes")
+        hardStop()
+        silence(3_000)
+        val r = state.review!!
+        assertFalse(r.counted)
+        assertEquals("0 minutes, town and open road", r.description)
+        assertEquals(r, lessonStore.review())
+        assertNull(lessonStore.last("brakes"))
+    }
+
+    @Test fun nextDriveClearsTheReview() {
+        coach.lesson("brakes")
+        brakePractice()
+        assertNotNull(state.review)
+        assertEquals(state.review, coach().state.value.review) // kept across restarts
+        run(500)
+        assertNull(state.review)
+        assertNull(lessonStore.review())
+        assertNotNull(lessonStore.last("brakes"))
+    }
+
+    @Test fun storageNeverOnTheBoardThread() {
+        // every message goes through frame(), where the lessons' file throws
+        coach.lesson("brakes")
+        brakePractice()
+        run(500)
+        assertNotNull(lessonStore.last("brakes"))
     }
 }

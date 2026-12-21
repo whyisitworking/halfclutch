@@ -16,7 +16,8 @@ interface CoachVoice {
 /**
  * What the screens show of the coach. [speaking] holds the words while they are being said, and
  * [lastSaid] the last words with when they were said. [flags] are this drive's, one per phrase.
- * [summary] is the last drive's, until the next one starts.
+ * [summary] is the last drive's, until the next one starts. [lesson] is the title of the lesson
+ * chosen for the next drive, and [review] the last lesson drive's, until the next drive starts.
  */
 data class CoachState(
     val on: Boolean = false,
@@ -27,6 +28,8 @@ data class CoachState(
     val flags: List<Flag> = emptyList(),
     val summary: CoachSummary? = null,
     val driving: Boolean = false,
+    val lesson: String? = null,
+    val review: LessonReview? = null,
 )
 
 /**
@@ -37,22 +40,35 @@ data class CoachState(
  * for over 2 s, or on [unplugged]. A stall does not end it. Off, or not [inFront], it does not watch.
  * Messages arrive on the board's thread and the rest from others, so everything here holds one lock,
  * except the voice, which is always called outside it. The summary's file is kept by [tick] and the
- * other calls from the owner, never on the board's thread.
+ * other calls from the owner, never on the board's thread, and so are the lessons' file.
+ *
+ * A lesson chosen with [lesson] runs for one drive, from the next drive's start (one chosen mid-drive
+ * waits for the next), with the coach on or off. It adds its lesson-only rules, speaks only about its
+ * rules, and at the end gives a review instead of nothing; then the coach is back to its settings.
  */
 class Coach(
-    profile: CarProfile,
-    book: RuleBook,
+    private val profile: CarProfile,
+    private val book: RuleBook,
+    private val lessons: LessonBook,
     private val store: SummaryStore,
+    private val lessonStore: LessonStore,
     private val voice: CoachVoice?,
     private val now: () -> Long,
     private val clock: (Long) -> String,
+    private val wallNow: () -> Long,
 ) : BoardListener {
-    private val rules = book.active(profile)
-    private val detectors = rules.map(::detectorFor)
+    /** Rebuilt at each drive's start, with the lesson's rules if there is one. */
+    private var detectors: List<Detector> = emptyList()
     private val phone = Motion()
-    private val maker = MomentMaker(profile, phone, ::hear, now) // decodes once settings say on
-    private val speaker = Speaker(rules, ::voiceLevel, pick = { it.random() })
+    private val maker = MomentMaker(profile, phone, ::hear, now) // decodes once settings say on, or a lesson is chosen
+    private lateinit var speaker: Speaker
     private var recent = Recent()
+
+    /** A lesson with its last practice, read when it is chosen. */
+    private class Choice(val lesson: Lesson, val last: Practice?)
+    private var chosen: Choice? = null
+    /** The lesson of the drive under way. */
+    private var practice: Choice? = null
 
     private var on = false
     private var level = Level.RARE
@@ -72,26 +88,40 @@ class Coach(
     private var lastSaid: Pair<String, Long>? = null
     private var flags: List<Flag> = emptyList()
     private var summary: CoachSummary? = store.read()
+    private var review: LessonReview? = lessonStore.review()
+    /** The practice to keep, once [save] runs. */
+    private var keep: Practice? = null
 
     /** Calls to the voice, made after the lock is let go. */
     private val later = ArrayList<() -> Unit>()
-    /** The file must be made to match [summary]; done off the board's thread, in [save]. */
+    /** The files must be made to match [summary], [review] and [keep]; done off the board's thread, in [save]. */
     private var storeBehind = false
     private val storeLock = Any()
     private var changed = false
-    private val mutableState = MutableStateFlow(CoachState(summary = summary))
+    private val mutableState = MutableStateFlow(CoachState(summary = summary, review = review))
     val state: StateFlow<CoachState> = mutableState.asStateFlow()
 
     fun settings(on: Boolean, level: Level) {
         act {
             this.on = on
             this.level = level
-            maker.decoding = on
+            maker.decoding = watching()
             changed = true
-            if (!on) end()
+            if (!watching()) end()
             if (voiceLevel() == Level.SILENT) stopVoice()
         }
         save()
+    }
+
+    /** Chooses the lesson for the next drive, or none with null. */
+    fun lesson(id: String?) {
+        val l = id?.let(lessons::lesson)
+        val last = l?.let { synchronized(storeLock) { lessonStore.last(it.id) } }
+        act {
+            chosen = l?.let { Choice(it, last) }
+            maker.decoding = watching()
+            changed = true
+        }
     }
 
     /** False when the app is not in front, as when the picture-in-picture window is closed: it stops watching. */
@@ -134,11 +164,18 @@ class Coach(
     override fun onRefused() = Unit
     override fun onDamaged() = Unit
 
-    private fun voiceLevel() = if (on && front && voice != null) level else Level.SILENT
+    private fun watching() = on || chosen != null || practice != null
+
+    private fun voiceLevel() = when {
+        !front || voice == null -> Level.SILENT
+        on -> level
+        practice != null -> Level.RARE // a lesson speaks with the coach off; the speaker only minds SILENT then
+        else -> Level.SILENT
+    }
 
     /** One moment, from [maker], under the lock. */
     private fun hear(m: Moment) {
-        if (!on) return
+        if (!watching()) return
         val rpm = m.rpm ?: 0f
         if (!driving) {
             if (rpm < RUNNING_RPM) return
@@ -191,9 +228,14 @@ class Coach(
     private fun start() {
         driving = true
         summary = null
+        review = null
         storeBehind = true
-        detectors.forEach(Detector::reset)
-        speaker.reset()
+        practice = chosen
+        val ids = practice?.lesson?.rules
+        val rules = book.active(profile) + ids?.let { book.forLesson(profile, it).filter(Rule::lessonOnly) }.orEmpty()
+        detectors = rules.map(::detectorFor)
+        val lesson = ids?.toSet()
+        speaker = Speaker(rules, ::voiceLevel, pick = { it.random() }, lesson = { lesson })
         recent = Recent()
         lastMomentAt = null
         runningMs = 0L
@@ -209,20 +251,33 @@ class Coach(
         if (!driving) return
         driving = false
         stopVoice()
-        summary = summarise(detectors, speaker.said, runningMs, speeds.copyOf(speedCount), lastFrameAt, clock)
+        val kmh = speeds.copyOf(speedCount)
+        summary = summarise(detectors.filterNot { it.rule.lessonOnly }, speaker.said, runningMs, kmh, lastFrameAt, clock)
+        practice?.let { p ->
+            val l = p.lesson
+            val description = summary?.description ?: "${runningMs / 60_000} minutes, ${traffic(kmh)}"
+            val (r, kept) = review(l, detectors.filter { it.rule.id in l.rules }, runningMs, description, p.last, wallNow())
+            review = r
+            keep = kept
+            if (chosen === p) chosen = null
+            practice = null
+            maker.decoding = watching()
+        }
         storeBehind = true
         changed = true
     }
 
-    /** Makes the file match the newest summary, outside the coach's lock. Never on the board's thread. */
+    /** Makes the files match the newest summary and review, outside the coach's lock. Never on the board's thread. */
     private fun save() {
         synchronized(storeLock) {
-            val s = synchronized(this) {
+            val (s, r, p) = synchronized(this) {
                 if (!storeBehind) return
                 storeBehind = false
-                summary
+                Triple(summary, review, keep).also { keep = null }
             }
             if (s == null) store.clear() else store.write(s)
+            p?.let(lessonStore::keep)
+            lessonStore.show(r)
         }
     }
 
@@ -237,7 +292,7 @@ class Coach(
             block()
             if (changed) {
                 changed = false
-                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving)
+                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, chosen?.lesson?.title, review)
             }
             if (later.isEmpty()) emptyList() else later.toList().also { later.clear() }
         }
