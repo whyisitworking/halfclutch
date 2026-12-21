@@ -85,4 +85,86 @@ class AskerTest {
         t = 5_500; asker.tick()
         assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
     }
+
+    @Test fun aLateReplyFromAnEarlierIdIsNotAPhantomModule() {
+        val q = Qs(mutableListOf(req(0x7D1, 0x01, 0), req(0x7D2, 0x01, 0)), waitMs = 150)
+        asker.questions = q
+        asker.tick()                       // 0x7D1
+        t = 150; asker.tick()              // times out, 0x7D2 sent
+        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+        assertEquals(2, sent.size)
+        t = 160; frame(0x7D9, 6, 0x41, 0, 0xBE, 0x3F, 0xA8, 0x13)   // late reply to 0x7D1
+        assertEquals(1, q.answers.size)
+        assertTrue(asker.busy)
+        t = 170; frame(0x7DA, 6, 0x41, 0, 0xBE, 0x3F, 0xA8, 0x13)
+        assertEquals(Outcome.ANSWERED, q.answers[1].outcome)
+        assertEquals(0x7D2, q.answers[1].request.to)
+    }
+
+    @Test fun afterTheEchoAFurtherFrameOnTheIdIsHeard() {
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1), req(0x7D2, 0x21, 2)))
+        asker.questions = q
+        asker.tick()
+        asker.heard(0x7D2)                 // our echo
+        t = 10; frame(0x7DA, 3, 0x61, 1, 5)
+        asker.heard(0x7D2)                 // the car's own use of the id
+        t = 100; asker.tick()
+        assertEquals(1, sent.size)
+        assertEquals(Outcome.NO_REPLY, q.answers[1].outcome)
+    }
+
+    @Test fun skipsAreBoundedPerTick() {
+        var asked = 0
+        val q = object : Questions {
+            var n = 0
+            override val waitMs = 150
+            override fun next(): Request? = Request.of(0x7D2, 0x21, 1)
+            override fun answered(answer: Answer) { n++ }
+        }
+        asker.heard(0x7D2)
+        asker.questions = q
+        asker.tick()
+        assertTrue(q.n <= 16)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun swappingQuestionsDropsTheRequestInFlight() {
+        val a = Qs(mutableListOf(req(0x7D2, 0x21, 1)))
+        val b = Qs(mutableListOf())
+        asker.questions = a
+        asker.tick()
+        asker.questions = b
+        assertTrue(!asker.busy)
+        frame(0x7DA, 3, 0x61, 1, 5)
+        t = 5_000; asker.tick()
+        assertTrue(a.answers.isEmpty() && b.answers.isEmpty())
+    }
+
+    @Test fun clearingQuestionsDropsTheRequestInFlight() {
+        val a = Qs(mutableListOf(req(0x7D2, 0x21, 1)))
+        asker.questions = a
+        asker.tick()
+        asker.questions = null
+        assertTrue(!asker.busy)
+        asker.tick(); frame(0x7DA, 3, 0x61, 1, 5)
+        assertTrue(a.answers.isEmpty())
+    }
+
+    @Test fun nothingHappensWithoutQuestionsOrWithNoMoreQuestions() {
+        asker.tick(); frame(0x7DA, 3, 0x61, 1, 5)
+        assertTrue(sent.isEmpty())
+        asker.questions = Qs(mutableListOf())
+        asker.tick()
+        assertTrue(sent.isEmpty() && !asker.busy)
+    }
+
+    @Test fun theReplyIdBeingHeardAlsoSkips() {
+        // a module's request id is "x + 8" of its reply id: the car using 0x7DA means it speaks for 0x7D2 itself
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1)))
+        asker.questions = q
+        asker.heard(0x7D2)
+        asker.tick()
+        assertTrue(sent.isEmpty())
+        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+    }
 }

@@ -36,6 +36,9 @@ class Replies {
         clearReply()
     }
 
+    /** Forget the request in flight without settling it. */
+    fun cancel() { request = null; clearReply() }
+
     private fun clearReply() { buf = null; have = 0; declared = 0; nextSeq = 0; from = -1 }
 
     /** Still waiting for the request's answer. [atMs] is kept for the brief's signature; the time-out lives in [expire]. */
