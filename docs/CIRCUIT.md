@@ -50,20 +50,21 @@ Drawn 2026-12-21, chosen by the user the same day. Not built. This replaces the 
 - **CAN board:** on the underside, chip facing down (away from the board), its long side along the board. Its 4 pins come up through row 5, columns 3–6, and are soldered on top. Turned over like this, they read from the left, seen from the top: **3.3V, GND, RX, TX**. The user read the order on the delivered unit on 2026-12-21: chip facing you with the pins at the top, it is TX, RX, GND, 3.3V from the left, with CAN-H on the right.
 - **Two legs** (header offcuts or stiff tinned wire) go through the CAN board's CAN-H and CAN-L holes into c4 r12 (CAN-H) and c5 r12 (CAN-L), soldered at both ends. They carry the bus to the board and hold up the module's far end.
 - **R3 (10 kΩ):** stands on top outside the right-hand socket, from c9 r3 (3.3 V) to c9 r5 (TX), as on the 2026-12-18 board.
-- **OBD wires** come in from the top at the far end: ground (OBD pin 5) at c2 r14, CAN-H (pin 6) at c4 r14, CAN-L (pin 14) at c5 r14. OBD pin 16 (12 V) is not connected.
+- **OBD ribbon (D45):** the user cut one end off an OBD-II extender, leaving an 8-wire flat ribbon. Counting from the left, wire 2 is ground, wire 3 CAN-H and wire 6 CAN-L (the user's reading, 2026-12-21). The ribbon lies flat on top, comes in over the far end, and its 8 wires go into 8 adjacent holes of row 10, under the end of the RP2350: wire 1 in c1, wire 2 in c2 and so on to wire 8 in c8. Wire 2 lands on the ground run. Wire 3 (c3 r10) and wire 6 (c6 r10) each reach their leg in row 12 through one straight step and one diagonal. Wires 1, 4, 5, 7 and 8 sit on pads that connect to nothing; one of them may carry OBD pin 16 (12 V). Lay the ribbon with wire 1 in column 1. If wire 8 ends up there instead, turn the ribbon over, or CAN-H and CAN-L would swap sides and cross.
 - **Firmware:** unchanged. GP0 receives, GP1 transmits.
 
 ### Nets
 
 | Net | Pads and runs (all on top unless marked) |
 |---|---|
-| GND | c8 r2 (RP2350 GND) · row 2 from c8 to c2 · c3 r2 to c3 r3 · column 2 from r2 to r14 · CAN board GND pin c4 r5 to c4 r4 · **underneath: diagonal c4 r4 to c3 r3** · OBD pin 5 wire at c2 r14 |
+| GND | c8 r2 (RP2350 GND) · row 2 from c8 to c2 · c3 r2 to c3 r3 · column 2 from r2 to r10 · CAN board GND pin c4 r5 to c4 r4 · **underneath: diagonal c4 r4 to c3 r3** · ribbon wire 2 at c2 r10 |
 | 3.3 V | c8 r3 (RP2350 3V3) · row 3 from c9 to c4 · **on top: diagonal c4 r3 to c3 r4** · c3 r4 to c3 r5 (CAN board 3.3V) · R3 at c9 r3 |
 | RX → GP0 | c8 r4 · row 4 from c8 to c5 · c5 r4 to c5 r5 (CAN board RX) |
 | TX ← GP1 | c8 r5 · row 5 from c9 to c6 (c6 r5 is CAN board TX) · R3 at c9 r5 |
-| CAN-H | leg at c4 r12 · column 4 from r12 to r14 · OBD pin 6 wire at c4 r14 |
-| CAN-L | leg at c5 r12 · column 5 from r12 to r14 · OBD pin 14 wire at c5 r14 |
+| CAN-H | leg at c4 r12 · diagonal c4 r12 to c3 r11 · c3 r11 to c3 r10 · ribbon wire 3 at c3 r10 |
+| CAN-L | leg at c5 r12 · diagonal c5 r12 to c6 r11 · c6 r11 to c6 r10 · ribbon wire 6 at c6 r10 |
 | 5V | c8 r1: socket only, nothing connected |
+| (none) | ribbon wires 1, 4, 5, 7, 8 at c1, c4, c5, c7, c8 r10: each on its own pad |
 
 Every other pad stays unconnected.
 
@@ -78,7 +79,9 @@ Every other pad stays unconnected.
 - c4 r4 and c4 r5 (GND) with c5 r4 and c5 r5 (RX).
 - c5 r5 (RX) with c6 r5 (TX). Rows 3, 4 and 5 against each other from c5 to c8 (3.3 V, RX, TX).
 - c8 r1 (5V) with c8 r2 (GND).
-- c4 r12–r14 (CAN-H) with c5 r12–r14 (CAN-L).
+- Row 10, every neighbouring pair from c1 to c8: c1 (wire 1) with c2 (GND), c2 with c3 (CAN-H), c3 with c4 (wire 4), c4 with c5 (wire 5), c5 with c6 (CAN-L), c6 with c7 (wire 7), c7 with c8 (wire 8). One of the spare wires may be 12 V.
+- c3 r11 (CAN-H) with c2 r10 (GND) and c4 r10 (wire 4); c6 r11 (CAN-L) with c5 r10 (wire 5) and c7 r10 (wire 7). c4 r11 and c5 r11 stay empty.
+- c4 r12 (CAN-H leg) with c5 r12 (CAN-L leg).
 
 ### Before soldering
 
@@ -86,6 +89,8 @@ Every other pad stays unconnected.
 2. **Measure the CAN board on its own:** CAN-H to CAN-L should read tens of kΩ or more. About 120 Ω means R2 is still in circuit; near 0 Ω means a short.
 3. **Lay the CAN board under the dot board, pins through row 5,** and check that its CAN-H and CAN-L holes land over c4 r12 and c5 r12. Their place is estimated from Waveshare's photo; Waveshare publishes no drawing. If they fall elsewhere, move the legs and their two runs to suit, keeping CAN-H on the left as seen from the top.
 4. **Trim the module's pins on top** to about 2 mm above the solder, so they stay clear of the underside of the RP2350.
+5. **Check the ribbon with a meter before soldering:** on the extender's plug, pin 5 (or 4) to wire 2, pin 6 to wire 3, pin 14 to wire 6. Note which wire, if any, goes to pin 16 (12 V). It sits on a pad of its own, so take extra care that its joint touches nothing.
+6. **Solder the ribbon before fitting the CAN board,** all 8 wires into row 10, c1 to c8, and trim their tails flush underneath: the CAN board sits about 2.5 mm below c2 to c6. Trim the CAN legs flush on top at row 12 too, as the ribbon lies over them. Once the meter checks pass, a dab of hot glue on the ribbon at rows 13–14 holds it down.
 
 ### Meter checks before power-up
 
@@ -94,14 +99,15 @@ With the RP2350 out of its sockets and no USB:
 1. **Shorts.** 3V3 (c8 r3) to GND (c8 r2): not near 0 Ω. With the CAN board fitted the chip loads it, so expect a reading in the kilohms or higher, not a short. 5V (c8 r1) to GND: open.
 2. **R3.** 3V3 (c8 r3) to GP1 (c8 r5): about 10 kΩ.
 3. **Continuity, each net end to end:**
-   - GND: c8 r2 to the CAN board's GND pin, and to the end of the OBD ground wire (pin 5 on the plug);
+   - GND: c8 r2 to the CAN board's GND pin, and to OBD pin 5 on the extender's plug (ribbon wire 2);
    - 3.3 V: c8 r3 to the CAN board's 3.3V pin, and to R3's top leg;
    - RX: c8 r4 to the CAN board's RX pin;
    - TX: c8 r5 to the CAN board's TX pin, and to R3's bottom leg;
-   - CAN-H: the CAN board's CAN-H hole to OBD pin 6 on the plug;
-   - CAN-L: the CAN board's CAN-L hole to OBD pin 14 on the plug.
+   - CAN-H: the CAN board's CAN-H hole to OBD pin 6 on the plug (ribbon wire 3);
+   - CAN-L: the CAN board's CAN-L hole to OBD pin 14 on the plug (ribbon wire 6).
 4. **No bridges:** no continuity across any pair in "Neighbouring pads that must stay apart". RX to TX, RX to GND, TX to GND and RX to 3.3 V must not read near 0 Ω; 3.3 V to GND was covered in check 1.
 5. **Bus side.** CAN-H to CAN-L: tens of kΩ or more (R2 is off). CAN-H to GND and CAN-L to GND: not near 0 Ω.
+6. **12 V stays out.** OBD pin 16 on the plug to GND (c8 r2), 3.3 V (c8 r3), 5V (c8 r1), CAN-H (c3 r10) and CAN-L (c6 r10): open.
 
 Then plug in the RP2350 and continue with "Build order and checks" below, starting at check 2 (GP1 near 3.3 V in the bootloader and after boot). Before asking the car anything, repeat the loopback transmit test on a bare bus (see TIMELINE, 2026-12-19).
 

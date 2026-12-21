@@ -687,3 +687,21 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Not verified:** the module's size and where its CAN-H/CAN-L holes fall (about 27 × 12 mm and 7 holes from the pin row, estimated from Waveshare's photo; Waveshare publishes no drawing). The build starts by laying the module on the board to check.
 
 **Status:** Drawn and chosen. Not built.
+
+## D45. The OBD extender's ribbon goes into row 10, under the RP2350 (2026-12-21)
+
+**Decision (the user's):** The car connection for the D44 board is an OBD-II extender with one end cut off, leaving an 8-wire flat ribbon. Counting from the left, wire 2 is ground, wire 3 CAN-H and wire 6 CAN-L (the user's reading). The ribbon lies flat on top of the dot board, comes in over the far end, and its 8 wires go into 8 adjacent holes of row 10, under the end of the RP2350: wire k in column k. Wire 2 lands on the ground run (c2). Wire 3 (c3 r10) reaches the CAN-H leg at c4 r12, and wire 6 (c6 r10) the CAN-L leg at c5 r12, each by one straight step and one diagonal. The five other wires sit on pads of their own. Wire 1 goes in column 1; if the count runs the other way, the user turns the ribbon over. Drawn in [dotboard-waveshare.png](dotboard-waveshare.png); details in [CIRCUIT.md](CIRCUIT.md).
+
+**This replaces** D44's three loose OBD wires in row 14.
+
+**Why:**
+- The user asked for the ribbon to end tucked under the RP2350, with the shortest wiring, and its wires go into exactly adjacent holes.
+- Row 10 is the row under the RP2350 nearest the far end, and it is free from column 1 to column 8 (the sockets stop at row 9). Eight wires fill c1 to c8.
+- With wire 1 in column 1, ground lands straight on the existing ground run, which is now four pitches shorter. CAN-H and CAN-L stay on the same sides as their legs, so nothing crosses. Turned the other way, they would swap sides.
+- Every wire held in a hole gives the ribbon a firm hold, and the spare wires stay insulated on pads that connect to nothing.
+
+**Care points:** one of the spare wires may carry OBD pin 16 (12 V), and every pad in row 10 sits next to another, so each neighbouring pair there is on the meter checklist. The wire tails are trimmed flush underneath before the CAN board is fitted, since it sits about 2.5 mm below them. The extender's pin-to-wire mapping is checked with a meter before soldering.
+
+**Not verified:** which wire carries pin 16, if any.
+
+**Status:** Drawn. Not built.
