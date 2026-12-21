@@ -4,6 +4,8 @@ import dev.cardiag.BuildConfig
 import android.app.Application
 import android.text.format.DateFormat
 import dev.cardiag.usb.UsbBoards
+import android.content.Context
+import androidx.core.content.edit
 import android.os.StatFs
 import android.os.SystemClock
 import dev.cardiag.board.SimBoard
@@ -103,6 +105,16 @@ class CardiagApp : Application() {
                 while (it) { coach.tick(); delay(TICK_MS) }
             }
         }
+        scope.launch {
+            // The chosen lesson is kept for the next start, until the coach lets go of it at the end of a drive.
+            // Nothing is forgotten before it is first chosen or restored, which is why null alone does not remove it.
+            var kept = false
+            coach.state.map { it.lessonId }.distinctUntilChanged().collect { id ->
+                val prefs = getSharedPreferences("coach", Context.MODE_PRIVATE)
+                if (id != null) prefs.edit { putString(LESSON, id) } else if (kept) prefs.edit { remove(LESSON) }
+                kept = id != null
+            }
+        }
         scope.launch { recorder.state.collect { boards.check() } }
         // a scan keeps the board open in the background, as a drive does
         scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
@@ -127,6 +139,7 @@ class CardiagApp : Application() {
     /** Turning the phone or a quick look elsewhere should not stop anything, so this waits a moment. */
     fun inBackground() {
         navigation.playing?.player?.pause()
+        reader.stop()
         words.stop() // Android silences the microphone of an app that cannot be seen
         leaving = scope.launch {
             delay(LET_GO_AFTER_MS)
@@ -158,5 +171,6 @@ class CardiagApp : Application() {
     private companion object {
         const val LET_GO_AFTER_MS = 5_000L
         const val TICK_MS = 250L
+        const val LESSON = "lesson"
     }
 }

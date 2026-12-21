@@ -129,7 +129,7 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
 private fun Actions(text: State<LiveText>, inks: Inks, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
     val sample by text.part { it.sample }
     val awake by text.part { it.readout.awake }
-    if (!sample) ActionRow(awake, inks, coach, habits, actions)
+    if (!sample) ActionRow(awake, inks, coach, habits, actions, lessons = actions::openLessons)
 }
 
 @Composable
