@@ -18,6 +18,9 @@ internal object EngineMotion {
     const val EXHAUST_OPENS = .25f
     const val INTAKE_OPENS = .5f
 
+    /** How much of a frame's movement shows, as on a camera: moving parts blur, fast gas streaks. */
+    const val SHUTTER = .85f
+
     /** A third of the real engine's speed, as the user chose after driving with a quarter. */
     const val SLOWED = 3f
 

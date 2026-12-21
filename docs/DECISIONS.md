@@ -640,3 +640,13 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **After an independent code review and a UI review (Claude's calls):** the flags' pennants were cut off at the top and are whole now; the words of the app's own flags wait until they fit before the pen; the red wash under the line is one shape whose redness follows the line, as on the website, instead of bands (an older fault); the history icon is grey without an adapter, as the words beside it; the speed line keeps about 20 seconds, enough for the widest screen.
 
 **Status:** built on branch `claude/live-screen-rework-3d2c57` (design note [2026-12-21-live-screen-rework-design.md](superpowers/specs/2026-12-21-live-screen-rework-design.md)); see TIMELINE, 2026-12-21.
+
+## D42. The air keeps pace with the pistons, and streaks when fast (2026-12-21)
+
+**The user's:** after D41 the air still did not feel fast; the user left it to Claude to decide how best to show it.
+
+**As Claude's calls:**
+- The air moves as fast as a piston does on average (two strokes of twice the crank's throw each turn, at the slowed speed): one of the four cylinders is always drawing in, so the air keeps pace with it. That is 4.6 times D41's speed: about 516 drawing units a second at idle, 1,611 at 2,500 rpm and 2,900 at 4,500 rpm. Taken fully literally the air would be four times faster still, because the pipes are drawn a quarter as wide as a cylinder, which no eye could follow.
+- Each dot is drawn as far as it went while the camera's shutter was open, the same 0.85 of a frame that blurs the moving parts. So slow air is dots and fast air is streaks. A dot waiting at a closed valve stays a dot.
+
+**Status:** built on branch `claude/live-screen-rework-3d2c57` and the website; installed on the user's phone; not yet in the car.

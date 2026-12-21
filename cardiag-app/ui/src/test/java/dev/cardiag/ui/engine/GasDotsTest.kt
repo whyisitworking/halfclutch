@@ -34,13 +34,23 @@ class GasDotsTest {
 
     @Test fun airKeepsPaceWithThePistons() {
         assertEquals(2 * GasDots.speed(1500f), GasDots.speed(3000f), .01f)
-        assertEquals(630f, GasDots.speed(4500f), 1f)
+        // a piston of the slowed engine at 4,500 rpm goes 1,500 / 60 turns a second, 4 × 29 units each
+        assertEquals(2900f, GasDots.speed(4500f), 1f)
+    }
+
+    @Test fun fastAirStreaksAndStillAirIsADot() {
+        val dots = GasDots(1).apply { run(5f, 4500f, 0f) }
+        val longest = (0 until dots.air.count).maxOf { i -> dots.air.xy.let { kotlin.math.hypot(it[i * 4 + 2] - it[i * 4], it[i * 4 + 3] - it[i * 4 + 1]) } }
+        // one step of 1/60 s at 2,900 units a second, pace up to 1.2, through the shutter
+        assertTrue("$longest", longest in 30f..2900f * 1.2f / 60 * EngineMotion.SHUTTER + .1f)
+        val waiting = GasDots(1).apply { run(20f, 800f, 0f) }
+        assertTrue((0 until waiting.air.count).any { i -> waiting.air.xy.let { it[i * 4 + 2] - it[i * 4] < .02f && it[i * 4 + 3] == it[i * 4 + 1] } })
     }
 
     @Test fun longPauseDoesNotThrowDotsAway() {
         val dots = GasDots(1)
         dots.step(30f, 2500f, .2f, 3.0)
         dots.run(1f, 2500f, .2f)
-        for (set in listOf(dots.air, dots.exhaust)) for (i in 0 until set.count * 2) assertTrue(set.xy[i] in -20f..400f)
+        for (set in listOf(dots.air, dots.exhaust)) for (i in 0 until set.count * 4) assertTrue(set.xy[i] in -20f..400f)
     }
 }

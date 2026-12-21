@@ -5,22 +5,26 @@ import dev.cardiag.ui.engine.EngineMotion.HEAD
 import kotlin.math.hypot
 import kotlin.random.Random
 
-/** Points ready to draw in one go: x0, y0, x1, y1, … */
+/** Short streaks ready to draw in one go, each from where it was to where it is: x0, y0, x1, y1, … */
 internal class DotSet(capacity: Int) {
-    val xy = FloatArray(capacity * 2)
+    val xy = FloatArray(capacity * 4)
     var count = 0
         internal set
 
-    internal fun add(x: Float, y: Float) {
-        xy[count * 2] = x
-        xy[count * 2 + 1] = y
+    internal fun add(fromX: Float, fromY: Float, x: Float, y: Float) {
+        xy[count * 4] = fromX
+        xy[count * 4 + 1] = fromY
+        // a streak of no length at all might not be drawn, so a dot that stands still is a hair long
+        xy[count * 4 + 2] = if (x == fromX && y == fromY) x + .01f else x
+        xy[count * 4 + 3] = y
         count++
     }
 }
 
 /**
  * The gas in the pipes. Air waits at a closed intake valve; exhaust leaves only through an open one;
- * some of it turns back through the EGR valve when that is open.
+ * some of it turns back through the EGR valve when that is open. Each dot is drawn as far as it went
+ * while the camera's shutter was open, so fast gas streaks as the moving parts blur.
  */
 internal class GasDots(seed: Int) {
     /** Drawn over the exhaust pipe but under the intake pipe. */
@@ -38,6 +42,11 @@ internal class GasDots(seed: Int) {
     private val offX = FloatArray(COUNT) { (random.nextFloat() * 2 - 1) * 4.6f }
     private val offY = FloatArray(COUNT) { (random.nextFloat() * 2 - 1) * 4.6f }
     private val pace = FloatArray(COUNT) { .8f + random.nextFloat() * .4f }
+    // where each dot was before the last step, to draw its streak
+    private val wasLeg = leg.copyOf()
+    private val wasCylinder = cylinder.copyOf()
+    private val wasTravelled = travelled.copyOf()
+    private val from = FloatArray(2)
     private val point = FloatArray(2)
 
     init { collect() }
@@ -47,6 +56,7 @@ internal class GasDots(seed: Int) {
         if (rpm <= RUNNING_RPM) return
         val dt = dtSeconds.coerceIn(0f, .05f)
         val speed = speed(rpm)
+        leg.copyInto(wasLeg); cylinder.copyInto(wasCylinder); travelled.copyInto(wasTravelled)
         for (i in 0 until COUNT) {
             if (leg[i] != IN && travelled[i] <= 0 && open(crankTurns, cylinder[i], EngineMotion.EXHAUST_OPENS) < .2f) continue
             val path = PATHS[leg[i]][cylinder[i]]
@@ -85,8 +95,12 @@ internal class GasDots(seed: Int) {
                 OUT -> exhaust
                 else -> if (behind) egrBehind else egrFront
             }
+            // only along the same path: a dot that turned the corner into another one starts afresh
+            val same = leg[i] == wasLeg[i] && cylinder[i] == wasCylinder[i] && wasTravelled[i] >= 0
+            val streak = if (same) (travelled[i] - wasTravelled[i]).coerceAtLeast(0f) * EngineMotion.SHUTTER else 0f
+            PATHS[leg[i]][cylinder[i]].at(travelled[i] - streak, from)
             // gas still rising from its own exhaust valve is in the exhaust pipe, whichever way it goes next
-            set.add(point[0] + offX[i], point[1] + offY[i])
+            set.add(from[0] + offX[i], from[1] + offY[i], point[0] + offX[i], point[1] + offY[i])
         }
     }
 
@@ -124,11 +138,11 @@ internal class GasDots(seed: Int) {
         const val EGR_X = 363.5f
         val CYLINDER_X = floatArrayOf(76f, 152f, 228f, 304f)
 
-        /** Drawing units a second: in step with the pistons, so twice the engine speed is twice the air's (D41). */
-        fun speed(rpm: Float) = rpm / EngineMotion.SLOWED * AIR_PER_SLOWED_RPM
-
-        /** As fast at the red zone as it was before D41. */
-        private const val AIR_PER_SLOWED_RPM = .42f
+        /**
+         * Drawing units a second: as fast as a piston moves on average, two strokes each turn. One of
+         * the four is always drawing in, so the air keeps pace with it (D42).
+         */
+        fun speed(rpm: Float) = rpm / EngineMotion.SLOWED / 60 * 4 * EngineMotion.THROW
 
         private const val IN = 0
         private const val OUT = 1

@@ -227,7 +227,7 @@ internal class EnginePainter(
     private fun Canvas.dots(set: DotSet, color: Int) {
         dot.color = color
         dot.strokeWidth = 2.9f
-        drawPoints(set.xy, 0, set.count * 2, dot)
+        drawLines(set.xy, 0, set.count * 4, dot)
     }
 
     /**
@@ -249,7 +249,7 @@ internal class EnginePainter(
                 canvas.saveLayerAlpha(leftEdge - 4, 0f, WIDTH - leftEdge + 4, ENGINE_BOTTOM, 255 / (j + 1))
                 canvas.drawRect(leftEdge - 4, 0f, WIDTH - leftEdge + 4, ENGINE_BOTTOM, paperFill)
             }
-            moment(canvas, on, crank - turned * SHUTTER * j / moments, dots, effort, hot, s.egr)
+            moment(canvas, on, crank - turned * EngineMotion.SHUTTER * j / moments, dots, effort, hot, s.egr)
             if (j > 0) canvas.restore()
         }
         canvas.restore()
@@ -546,6 +546,5 @@ internal class EnginePainter(
         private const val ENGINE_BOTTOM = 346f
         private const val MOMENTS_PER_TURN = 26
         private const val MOST_MOMENTS = 7
-        private const val SHUTTER = .85
     }
 }
