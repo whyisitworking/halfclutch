@@ -23,11 +23,14 @@ class CoachTest {
     private val engineId = profile.engineSpeed!!.id
     private val state get() = coach.state.value
 
-    /** Finishes every phrase at once. */
+    /** Finishes every phrase at once, or, when not [atOnce], when [finish] is called. */
     private class FakeVoice : CoachVoice {
+        var atOnce = true
         val said = mutableListOf<String>()
-        override fun say(text: String, done: (ok: Boolean) -> Unit) { said += text; done(true) }
-        override fun stop() = Unit
+        var finish: ((Boolean) -> Unit)? = null
+        var stops = 0
+        override fun say(text: String, done: (ok: Boolean) -> Unit) { said += text; if (atOnce) done(true) else finish = done }
+        override fun stop() { stops++ }
     }
 
     private fun frame(id: Int, hex: String = "0000000000000000") {
@@ -158,30 +161,31 @@ class CoachTest {
     }
 
     @Test fun speakingShownUntilTheVoiceIsDone() {
-        var finish: ((Boolean) -> Unit)? = null
-        val slow = object : CoachVoice {
-            override fun say(text: String, done: (ok: Boolean) -> Unit) { finish = done }
-            override fun stop() = Unit
-        }
-        val c = Coach(profile, RuleBook.load(), store, slow, { clock }, { "" })
-        val p = SlcanParser(c)
-        c.settings(on = true, level = Level.OFTEN)
-        fun step(rpm: Int, kmh: Int) {
-            for (id in profile.ids) if (id != engineId) { val t = "t%03X80000000000000000\r".format(id); p.feed(t.toByteArray(), t.length) }
-            val raw = rpm * 4
-            val t = "t%03X8%s\r".format(engineId, "0000%02X%02X0000%02X00".format(raw and 0xFF, raw shr 8, kmh))
-            p.feed(t.toByteArray(), t.length)
-            clock += 100
-        }
-        repeat(100) { step(800, 50) }
-        val braking = clock
-        repeat(20) { step(800, maxOf(0, 50 - ((clock - braking) / 100 * 2.5).toInt())) }
-        repeat(60) { step(800, 0) }
-        val words = c.state.value.speaking
+        voice.atOnce = false
+        coach.settings(on = true, level = Level.OFTEN)
+        hardStop()
+        val words = state.speaking
         assertNotNull(words)
-        finish!!(false) // a failed phrase still counts as said
-        assertNull(c.state.value.speaking)
-        assertEquals(words, c.state.value.lastSaid!!.first)
+        voice.finish!!(false) // a failed phrase still counts as said
+        assertNull(state.speaking)
+        assertEquals(words, state.lastSaid!!.first)
+    }
+
+    @Test fun silentMidPhraseFreesTheSpeaker() {
+        voice.atOnce = false
+        coach.settings(on = true, level = Level.OFTEN)
+        hardStop()
+        assertEquals(1, voice.said.size)
+        val late = voice.finish!!
+        coach.settings(on = true, level = Level.SILENT)
+        assertEquals(1, voice.stops)
+        assertNull(state.speaking)
+        coach.settings(on = true, level = Level.OFTEN)
+        // the stopped phrase was not said, so it comes again at once, not after 30 s
+        run(1_000)
+        assertEquals(2, voice.said.size)
+        late(false) // the first phrase's late answer changes nothing
+        assertEquals(voice.said[1], state.speaking)
     }
 
     @Test fun notInFrontStopsWatching() {

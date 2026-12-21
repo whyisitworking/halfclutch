@@ -91,6 +91,11 @@ class Speaker(
         log += u to atMs
     }
 
+    /** The caller stopped [u] before it was said: it frees the voice, and counts as not said. */
+    fun dropped(u: Utterance) {
+        if (u == inFlight) inFlight = null
+    }
+
     fun reset() {
         ring.clear()
         habits.clear()

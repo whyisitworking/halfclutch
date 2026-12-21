@@ -36,7 +36,8 @@ data class CoachState(
  * One drive starts at the first moment with the engine turning, and ends when no message has come
  * for over 2 s, or on [unplugged]. A stall does not end it. Off, or not [inFront], it does not watch.
  * Messages arrive on the board's thread and the rest from others, so everything here holds one lock,
- * except the voice, which is always called outside it.
+ * except the voice, which is always called outside it. The summary's file is kept by [tick] and the
+ * other calls from the owner, never on the board's thread.
  */
 class Coach(
     profile: CarProfile,
@@ -74,22 +75,31 @@ class Coach(
 
     /** Calls to the voice, made after the lock is let go. */
     private val later = ArrayList<() -> Unit>()
+    /** The file must be made to match [summary]; done off the board's thread, in [save]. */
+    private var storeBehind = false
+    private val storeLock = Any()
     private var changed = false
     private val mutableState = MutableStateFlow(CoachState(summary = summary))
     val state: StateFlow<CoachState> = mutableState.asStateFlow()
 
-    fun settings(on: Boolean, level: Level) = act {
-        this.on = on
-        this.level = level
-        changed = true
-        if (!on) end()
-        if (voiceLevel() == Level.SILENT) stopVoice()
+    fun settings(on: Boolean, level: Level) {
+        act {
+            this.on = on
+            this.level = level
+            changed = true
+            if (!on) end()
+            if (voiceLevel() == Level.SILENT) stopVoice()
+        }
+        save()
     }
 
     /** False when the app is not in front, as when the picture-in-picture window is closed: it stops watching. */
-    fun inFront(yes: Boolean) = act {
-        front = yes
-        if (!yes) end()
+    fun inFront(yes: Boolean) {
+        act {
+            front = yes
+            if (!yes) end()
+        }
+        save()
     }
 
     /** True while the microphone listens after a long press on Mark moment. */
@@ -98,16 +108,20 @@ class Coach(
     /** One phone reading. [Motion] has its own lock, so this does not wait for messages. */
     fun motion(tMs: Long, ax: Float, ay: Float, az: Float, gx: Float, gy: Float, gz: Float) = phone.hear(tMs, ax, ay, az, gx, gy, gz)
 
-    fun unplugged() = act { end() }
+    fun unplugged() {
+        act { end() }
+        save()
+    }
 
-    /** Called every 250 ms by the owner, to see the messages stop. */
-    fun tick() = act { if (driving && now() - lastFrameAt > END_MS) end() }
+    /** Called every 250 ms by the owner, to see the messages stop, and to keep the summary's file. */
+    fun tick() {
+        act { if (driving && now() - lastFrameAt > END_MS) end() }
+        save()
+    }
 
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = act {
         if (!front) return@act
-        val t = now()
-        if (driving && t - lastFrameAt > END_MS) end() // the ticks may have stopped
-        lastFrameAt = t
+        lastFrameAt = now()
         maker.onFrame(id, data, length, line, lineLength)
         if (maker.known != known) { known = maker.known; changed = true }
     }
@@ -138,8 +152,9 @@ class Coach(
             if (d.chances > before) speaker.chance(d.rule.id, happened = f != null)
             if (f != null) speaker.found(f)
         }
+        // the speaker gives one phrase at a time
         val u = speaker.next(m, recent, listen) ?: return
-        if (inFlight == null) say(u, m.tMs)
+        say(u, m.tMs)
     }
 
     private fun say(u: Utterance, atMs: Long) {
@@ -160,16 +175,17 @@ class Coach(
     }
 
     private fun stopVoice() {
-        if (inFlight == null) return
+        val u = inFlight ?: return
         inFlight = null
+        speaker.dropped(u)
         changed = true
         voice?.let { v -> later += v::stop }
     }
 
     private fun start() {
         driving = true
-        store.clear()
         summary = null
+        storeBehind = true
         detectors.forEach(Detector::reset)
         speaker.reset()
         recent = Recent()
@@ -188,8 +204,20 @@ class Coach(
         driving = false
         stopVoice()
         summary = summarise(rules, detectors, speaker.said, runningMs, speeds.copyOf(speedCount), lastFrameAt, clock)
-        summary?.let(store::write)
+        storeBehind = true
         changed = true
+    }
+
+    /** Makes the file match the newest summary, outside the coach's lock. Never on the board's thread. */
+    private fun save() {
+        synchronized(storeLock) {
+            val s = synchronized(this) {
+                if (!storeBehind) return
+                storeBehind = false
+                summary
+            }
+            if (s == null) store.clear() else store.write(s)
+        }
     }
 
     private fun keepSpeed(kmh: Float) {
