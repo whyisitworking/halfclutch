@@ -77,7 +77,7 @@ private fun easyUpshifts(d: Detector): CoachSummary.Item? {
     return CoachSummary.Item(d.rule.id, "Easy upshifts", line)
 }
 
-private fun round100(rpm: Float) = Math.round(rpm / 100f) * 100
+internal fun round100(rpm: Float) = Math.round(rpm / 100f) * 100
 
 /** From the median speed while moving. */
 private fun traffic(kmh: FloatArray): String {
