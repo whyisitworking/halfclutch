@@ -8,6 +8,7 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.recording.share
+import dev.cardiag.scan.ScanInUseException
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Sharing
@@ -44,7 +45,10 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return file?.let { share(it) }
     }
 
-    /** Like [prepare] for a scan. Its VIN is blanked in everything packed. Null without a scan store, or if it could not be packed. */
+    /**
+     * Like [prepare] for a scan. Its VIN is blanked in everything packed. Null without a scan store, or if it could not be
+     * packed; a scan being written is refused ([ScanInUseException]), and [state] says it is in use.
+     */
     suspend fun prepareScan(scan: ScanInfo): Intent? {
         val store = scans ?: return null
         if (mutableState.value.packing != null) return null
@@ -61,6 +65,9 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
                 }
                 out
             }
+        } catch (_: ScanInUseException) {
+            mutableState.value = Sharing(inUse = scan.id)
+            return null
         } catch (_: IOException) {
             null
         } catch (e: Throwable) {

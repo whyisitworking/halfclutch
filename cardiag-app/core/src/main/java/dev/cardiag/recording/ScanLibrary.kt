@@ -5,6 +5,7 @@ import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,7 +49,13 @@ class ScanLibrary(
     fun refresh() { asked.value++ }
 
     private suspend fun load(open: String?, connected: Boolean) {
-        val ids = carIds()
+        var ids = carIds()
+        // the car's ids settle about 10 s after it is first heard, which nothing else may say (a board too old to ask)
+        while (ids == null && connected) {
+            mutableScans.value = emptyList()
+            delay(SETTLE_CHECK_MS)
+            ids = carIds()
+        }
         val all = try {
             when {
                 ids != null -> store.knownCar(ids)?.let { store.list(it) }.orEmpty()
@@ -68,4 +75,6 @@ class ScanLibrary(
             mutableScans.value = mutableScans.value.map { if (it === past) done else it }
         }
     }
+
+    private companion object { const val SETTLE_CHECK_MS = 1_000L }
 }

@@ -26,11 +26,35 @@ internal data class ScanText(
 )
 
 /**
- * [wantsAnswers]: the user asked for a scan of a car the app does not know, so its questions are shown when
- * [ScanState.needsAnswers]; [parked] and [engineRunning] are their answers so far.
+ * A press of Scan, Continue or Scan again, kept until the car allows a scan (D49, ruling W). Only the short wait to
+ * know the car keeps it; anything that needs the user (stop the car, plug in, park) drops it, and then nothing is sent
+ * without another tap. A scan paused or done in this run of the app is shown as it is: opening the screen sends nothing.
  */
-internal fun scanText(s: ScanState, wantsAnswers: Boolean, parked: Boolean?, engineRunning: Boolean?): ScanText {
-    if (!s.running && s.needsAnswers && wantsAnswers) {
+internal object ScanWish {
+    /** Opening the Scan screen is a press of Scan only when this run of the app has no scan to show. */
+    fun onOpen(s: ScanState): Boolean = s.status == null && !s.running
+
+    /** What a wish becomes in state [s]: whether it is still [Step.wanted], and whether to [Step.start] the scan now. */
+    fun step(s: ScanState, wanted: Boolean): Step = when {
+        s.running || !wanted -> Step(wanted = false, start = false)
+        s.canStart && !s.needsAnswers -> Step(wanted = false, start = true)
+        // another car: its two questions stand until it is started or refused
+        s.canStart -> Step(wanted = true, start = false)
+        s.why == null || s.why in KEEPS -> Step(wanted = true, start = false)
+        else -> Step(wanted = false, start = false)
+    }
+
+    data class Step(val wanted: Boolean, val start: Boolean)
+
+    private val KEEPS = setOf("Listening to the car…", "Reading the car's speed…")
+}
+
+/**
+ * [wanted]: a scan was asked for and has not started ([ScanWish]); for a car the app does not know, its questions are
+ * shown when [ScanState.needsAnswers]. [parked] and [engineRunning] are their answers so far.
+ */
+internal fun scanText(s: ScanState, wanted: Boolean, parked: Boolean?, engineRunning: Boolean?): ScanText {
+    if (!s.running && s.needsAnswers && wanted) {
         val notParked = parked == false || s.why == PARK_FIRST
         return ScanText(
             if (notParked) PARK_FIRST else "New car · nothing sent yet",
@@ -53,8 +77,12 @@ internal fun scanText(s: ScanState, wantsAnswers: Boolean, parked: Boolean?, eng
         return ScanText("Paused · ${part(s)}", hint, ScanAction.CONTINUE.takeIf { s.canStart })
     }
     val why = s.why ?: return ScanText("Ready to scan", "Nothing is sent to the car until you start", ScanAction.AGAIN.takeIf { s.canStart })
-    return refused(why)
+    val refusal = refused(why, wanted)
+    // a wish dropped: Scan again asks once more, unless no tap could help (no board, or one too old)
+    return if (wanted || why in HOPELESS) refusal else refusal.copy(action = ScanAction.AGAIN)
 }
+
+private val HOPELESS = setOf("No board", "Board too old to ask", "Nowhere to keep scans")
 
 private const val PARK_FIRST = "Park the car first"
 
@@ -91,6 +119,7 @@ private fun timeLeft(questions: Int): String {
 
 private fun pausedHint(why: String, nextQuestion: Int) = when (why) {
     "paused" -> "Continue picks up at question ${number(nextQuestion)}"
+    "sharing" -> "It was being shared; Continue once that is done"
     "moving" -> "The car moved"
     "speed unknown" -> "The car's speed was no longer heard"
     "silent" -> "The car went quiet"
@@ -117,12 +146,13 @@ private fun failedHint(why: String) = when (why) {
 }
 
 /** A scan that cannot start: what stops it, what would let it, and what the Asked part says meanwhile. */
-private fun refused(why: String): ScanText = when (why) {
+private fun refused(why: String, wanted: Boolean): ScanText = when (why) {
     "No board" -> ScanText("Not connected", "Plug in the adapter to scan")
     "Board too old to ask" -> ScanText(why, "Update the board to V1012 to scan", reason = "This board only listens")
-    "Listening to the car…", "Reading the car's speed…" -> ScanText(why, "The scan starts once the car is known", reason = NOTHING_YET)
-    "Stop the car first" -> ScanText(PARK_FIRST, "The scan starts when the car stands still", reason = "Nothing is asked while the car moves")
-    "The car is silent" -> ScanText(why, "The scan starts once the car talks", reason = NOTHING_YET)
+    "Listening to the car…", "Reading the car's speed…" ->
+        ScanText(why, if (wanted) "The scan starts once the car is known" else "Tap Scan again to scan it", reason = NOTHING_YET)
+    "Stop the car first" -> ScanText(PARK_FIRST, "Stop the car, then tap Scan again", reason = "Nothing is asked while the car moves")
+    "The car is silent" -> ScanText(why, "Tap Scan again once the car talks", reason = NOTHING_YET)
     "Nowhere to keep scans" -> ScanText(why, "The phone's storage could not be opened")
     PARK_FIRST -> ScanText(why, "The scan goes no further without a yes", reason = NOTHING_YET)
     else -> ScanText(why, "", reason = NOTHING_YET)
@@ -132,7 +162,22 @@ private const val NOTHING_YET = "Nothing asked yet"
 
 private fun count(n: Int, what: String) = "${number(n)} $what${if (n == 1) "" else "s"}"
 
-private fun number(n: Int) = "%,d".format(Locale.ROOT, n)
+/** Grouped as the page does (en-IN): 66,736 and 1,31,072. */
+internal fun number(n: Int): String {
+    val digits = kotlin.math.abs(n.toLong()).toString()
+    if (digits.length <= 3) return if (n < 0) "-$digits" else digits
+    val head = digits.dropLast(3)
+    val pairs = head.reversed().chunked(2).joinToString(",").reversed()
+    return (if (n < 0) "-" else "") + pairs + "," + digits.takeLast(3)
+}
+
+/** The word in place of an earlier scan's Share. */
+internal fun shareWord(id: String, sharing: Sharing): String = when (id) {
+    sharing.packing -> "Packing…"
+    sharing.inUse -> "Scan in use"
+    sharing.failed -> "No room to pack it"
+    else -> "Share"
+}
 
 /** "21 Dec, 18:40", the bold line of an earlier scan. */
 internal fun scanTitle(info: ScanInfo, zone: ZoneId = ZoneId.systemDefault()): String =

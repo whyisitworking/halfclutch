@@ -60,6 +60,9 @@ class ScanLibraryTest {
         state.value = RecorderState(link = Link.LISTENING)
         Thread.sleep(200)
         assertEquals("none while the car plugged in is not known yet", 0, library.scans.value.size)
+        ids = one
+        until { it.size == 2 } // nothing else changed: the ids settling is enough
+        ids = null
         state.value = RecorderState()
         until { it.size == 3 }
     }

@@ -27,8 +27,8 @@ import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.PastDrive
 import java.time.LocalDate
 
-/** The drive being packed for sharing, and the last one that could not be. */
-data class Sharing(val packing: String? = null, val failed: String? = null)
+/** The drive or scan being packed for sharing, the last one that could not be, and a scan that could not be because it was in use. */
+data class Sharing(val packing: String? = null, val failed: String? = null, val inUse: String? = null)
 
 /**
  * Every past drive, newest first, each with its own line and a way to send it somewhere; a press

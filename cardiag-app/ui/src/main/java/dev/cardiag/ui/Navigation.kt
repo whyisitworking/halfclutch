@@ -40,8 +40,9 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         if (place.value == Place.Live) mutablePlace.value = Place.Scan
     }
 
-    /** Plays [drive], from the list or in place of the one being played. */
+    /** Plays [drive], from the list or in place of the one being played. From anywhere else it is let go at once. */
     fun play(drive: T) {
+        if (place.value != Place.Drives && place.value !is Place.Playing) return leave(drive)
         playing?.let(leave)
         mutablePlace.value = Place.Playing(drive)
     }

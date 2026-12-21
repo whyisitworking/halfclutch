@@ -182,6 +182,33 @@ class ScanRunTest {
         assertTrue((0 until ticks.count).zipWithNext().all { (a, b) -> ticks.tMs[b] - ticks.tMs[a] >= AskedStrip.BUCKET_MS })
     }
 
+    /** Continue pressed while the paused scan is being shared: nothing is asked, and the scan says why it waits. */
+    @Test fun aScanBeingSharedIsNotContinued() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(20_000)
+        recorder.pauseScan()
+        until("paused") { recorder.scan.value.status == "paused: paused" }
+        val writing = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val slow = object : java.io.OutputStream() {
+            override fun write(b: Int) { if (writing.count > 0) { writing.countDown(); goOn.await() } }
+        }
+        val export = Thread { scans.export(theScan().id, slow) }.apply { start() }
+        writing.await()
+        val asked = requests(b).size
+        recorder.startScan()
+        until("refused") { recorder.scan.value.status == "paused: sharing" }
+        assertFalse(recorder.scan.value.running)
+        pass(2_000)
+        assertEquals("nothing is asked", asked, requests(b).size)
+        goOn.countDown(); export.join()
+        assertEquals("paused: paused", theScan().status)
+        recorder.startScan()
+        until("going on") { recorder.scan.value.running && requests(b).size > asked }
+    }
+
     @Test fun movingPausesAndListensOnly() {
         val b = board()
         attach(b)

@@ -46,34 +46,39 @@ import dev.cardiag.scan.ScanInfo
 /**
  * The scan of the car, one step deeper than the live car (D46, D49): a status line and its hint; the recorder paper,
  * or for a car the app does not know its two questions first; and the earlier scans of this car, each with Share.
- * Opening it asks for a scan, which starts as soon as the car allows it. Laid out as website/page.html.
+ * Opening it asks for a scan only when this run of the app has none to show ([ScanWish]); a paused or finished scan
+ * waits for Continue or Scan again. Laid out as website/page.html.
  */
 @Composable
 internal fun ScanScreen(source: ScanSource, car: RecorderState, scans: List<PastScan>, sharing: Sharing, actions: ScreenActions) {
     val range = paperRange()
     val inks = remember(range) { Inks.awake(range) }
     val scan by source.scan.collectAsStateWithLifecycle()
-    // the user asked for a scan (opening the screen, Continue, Scan again) and it has not started yet
-    var wanted by rememberSaveable { mutableStateOf(true) }
+    // a press of Scan, Continue or Scan again that has not started a scan yet
+    var wanted by rememberSaveable { mutableStateOf(ScanWish.onOpen(source.scan.value)) }
     var parked by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var engine by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(wanted, scan.canStart, scan.needsAnswers, scan.running) {
-        if (scan.running) wanted = false
-        else if (wanted && scan.canStart && !scan.needsAnswers) { wanted = false; actions.startScan(null, null) }
+    LaunchedEffect(wanted, scan) {
+        val step = ScanWish.step(scan, wanted)
+        wanted = step.wanted
+        if (step.start) actions.startScan(null, null)
     }
+    // a scan being packed for sharing cannot be written to meanwhile
+    val packingScan = sharing.packing != null && scans.any { it.info.id == sharing.packing }
     val text = scanText(scan, wanted, parked, engine)
     val connected by rememberUpdatedState(car.connected)
     val reason by rememberUpdatedState(text.reason)
     Screen(inks) {
         BackBar("Scan", "Back to the car", inks, actions::back) {
             text.action?.let { action ->
-                Box(Modifier.heightIn(min = 48.dp).offset(x = 8.dp).pressable {
+                val free = action == ScanAction.PAUSE || !packingScan
+                Box(Modifier.heightIn(min = 48.dp).offset(x = 8.dp).pressable(free) {
                     when (action) {
                         ScanAction.PAUSE -> actions.pauseScan()
                         ScanAction.CONTINUE, ScanAction.AGAIN -> { parked = null; engine = null; wanted = true }
                     }
                 }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    Words(action.word, Type.strong.copy(fontSize = 16.sp)) { inks.ink }
+                    Words(action.word, Type.strong.copy(fontSize = 16.sp)) { if (free) inks.ink else inks.soft }
                 }
             }
         }
@@ -91,7 +96,7 @@ internal fun ScanScreen(source: ScanSource, car: RecorderState, scans: List<Past
                 ScanPaper(source.broadcast, source.asked, { connected }, { reason }, range)
             }
             val earlier = scans.filter { it.info.id != scan.open }
-            if (earlier.isNotEmpty() && !text.questions) Earlier(earlier, scan.open, sharing, inks, actions::shareScan)
+            if (earlier.isNotEmpty() && !text.questions) Earlier(earlier, sharing, inks, actions::shareScan)
         }
     }
 }
@@ -142,20 +147,20 @@ private fun Question(words: String, answer: Boolean?, inks: Inks, onAnswer: (Boo
 
 /** The scans of this car, newest first: a bold date, the rest grey under it, and Share, never for the scan being written. */
 @Composable
-private fun Earlier(scans: List<PastScan>, open: String?, sharing: Sharing, inks: Inks, onShare: (ScanInfo) -> Unit) {
+private fun Earlier(scans: List<PastScan>, sharing: Sharing, inks: Inks, onShare: (ScanInfo) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 14.dp)) {
         Words("Earlier scans", Type.row, Modifier.padding(bottom = 8.dp)) { inks.ink }
         Line(inks.range.awake.ink)
         for (past in scans) {
             val info = past.info
             val title = remember(info) { scanTitle(info) }
-            val free = sharing.packing == null && info.id != open
+            val free = sharing.packing == null
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Words(title, Type.row) { inks.ink }
                     Words(scanLine(info, past.answers), Type.body) { inks.soft }
                 }
-                val word = when (info.id) { sharing.packing -> "Packing…"; sharing.failed -> "No room to pack it"; else -> "Share" }
+                val word = shareWord(info.id, sharing)
                 Box(Modifier.heightIn(min = 48.dp).pressable(free, clickLabel = "share the scan of $title") { onShare(info) }.padding(start = 12.dp), contentAlignment = Alignment.Center) {
                     Words(word, Type.strong.copy(fontSize = 16.sp, textDecoration = TextDecoration.Underline)) { if (free) inks.ink else inks.soft }
                 }

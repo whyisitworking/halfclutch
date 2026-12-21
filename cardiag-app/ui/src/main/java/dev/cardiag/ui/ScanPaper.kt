@@ -95,8 +95,12 @@ internal class ScanPainter(colors: PaperColors, medium: Typeface, condensed: Typ
     private val askedTicks = AskedStrip.Ticks()
     private var thin = FloatArray(RecorderStrip.MOST_ROWS * RecorderStrip.KEPT * 4)
     private var thick = FloatArray(thin.size)
-    private val names = HashMap<Int, String>()
-    private val key = listOf("answered" to AskedStrip.ANSWERED, "refused" to AskedStrip.REFUSED, "no reply" to AskedStrip.NO_REPLY)
+    /** Every id's name, made the first time it is drawn. */
+    private val names = arrayOfNulls<String>(0x800)
+    private val keyWords = arrayOf("answered", "refused", "no reply")
+    private val keyKinds = intArrayOf(AskedStrip.ANSWERED, AskedStrip.REFUSED, AskedStrip.NO_REPLY)
+    /** The key's words are measured once. */
+    private val keyWidths = FloatArray(keyWords.size) { section.measureText(keyWords[it]) }
 
     private var pen = 0f
     private var nowMs = 0L
@@ -140,11 +144,13 @@ internal class ScanPainter(colors: PaperColors, medium: Typeface, condensed: Typ
         val ids = strip.ids // once, because it may change meanwhile
         var nThin = 0
         var nThick = 0
-        for ((row, id) in ids.withIndex()) {
+        for (row in ids.indices) {
+            val id = ids[row]
             val y = TOP + (row + 1) * PITCH - 1
             canvas.line(X0, y, pen, y, .6f, rule)
             broadcastId.alpha = if (connected && strip.heard(id, nowMs)) 255 else 90
-            canvas.drawText(names.getOrPut(id) { "%03X".format(id) }, MARGIN, y, broadcastId)
+            val name = names[id] ?: "%03X".format(id).also { names[id] = it }
+            canvas.drawText(name, MARGIN, y, broadcastId)
             strip.read(id, fromMs, ticks, untilMs = nowMs)
             val rare = strip.rare(id, nowMs)
             if (rare && nThick + ticks.count * 4 > thick.size) thick = thick.copyOf(nThick + ticks.count * 4)
@@ -175,7 +181,8 @@ internal class ScanPainter(colors: PaperColors, medium: Typeface, condensed: Typ
         val pitch = min(102f, ASKED_HEIGHT / maxOf(rows.size, 2))
         val tall = pitch - 26
         fun baseline(i: Int) = ASKED_TOP + (i + 1) * pitch - 6
-        for ((i, row) in rows.withIndex()) {
+        for (i in rows.indices) {
+            val row = rows[i]
             val y = baseline(i)
             canvas.drawText(row.label, MARGIN, y - pitch + 30, moduleId)
             fitted(canvas, row.line, y - pitch + 45)
@@ -198,7 +205,8 @@ internal class ScanPainter(colors: PaperColors, medium: Typeface, condensed: Typ
             canvas.drawRect(middle - w / 2, 322f, middle + w / 2, 348f, fill)
             canvas.drawText(reason, middle, 340f, reasonText)
         }
-        val at = rows.indexOfFirst { it.key == asking }
+        var at = -1
+        for (i in rows.indices) if (rows[i].key == asking) at = i
         if (asking != null) {
             canvas.line(pen, 4f, pen, FOOT, 1.5f, red)
             if (at >= 0) {
@@ -224,14 +232,14 @@ internal class ScanPainter(colors: PaperColors, medium: Typeface, condensed: Typ
     private fun legend(canvas: Canvas) {
         var x = X0
         val y = HEIGHT - 8f
-        for ((word, kind) in key) {
-            when (kind) {
+        for (k in keyWords.indices) {
+            when (keyKinds[k]) {
                 AskedStrip.ANSWERED -> canvas.line(x, y, x, y - 16, 1.6f, ink)
                 AskedStrip.REFUSED -> canvas.line(x, y, x, y - 7, 1f, ink)
                 else -> canvas.line(x, y, x, y - 7, 1f, faint(soft, .6f))
             }
-            canvas.drawText(word, x + 7, y, section)
-            x += section.measureText(word) + 26
+            canvas.drawText(keyWords[k], x + 7, y, section)
+            x += keyWidths[k] + 26
         }
     }
 

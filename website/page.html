@@ -173,7 +173,7 @@ const SVC=[[0,'Mode 01'],[62,'Mode 02'],[72,'Mode 03'],[73,'Mode 07'],[74,'Mode 
 const PH={check:{n:1,rows:()=>[[sc.newCar?'7DF':'7E0','Check']]},sweep:{n:SW.length,ev:j=>SW[j],rows:q=>[['7xx','Sweep'],...q>FOUND?[['7E0','Found']]:[]]},
  mods:{n:600,ev:got,rows:q=>[['7E0',q>=600?'Done':svc(Math.floor(q))]]},long:{n:65536+600,dt:.055,ev:j=>({...got(j+11),row:1}),rows:()=>[['7E0','Done'],['7D0','Mode 22']]}};
 const WHY={off:['Not connected','Plug in the adapter to scan'],old:['Board too old to ask','Update the board to V1012 to scan','This board only listens'],
- listen:['Listening to the car…','The scan starts once the car is known','Nothing asked yet'],moving:['Park the car first','The scan starts when the car stands still','Nothing is asked while the car moves'],
+ listen:['Listening to the car…','The scan starts once the car is known','Nothing asked yet'],moving:['Park the car first','Stop the car, then tap Scan again','Nothing is asked while the car moves'],
  ask:['New car · nothing sent yet','Two questions first'],noPark:['Park the car first','The scan goes no further without a yes']};
 let ST=60,sc={};const num=n=>Math.floor(n).toLocaleString('en-IN');
 function scanGo(k,q=0){sc={k,ph:PH[k]?k:k=='paused'||k=='done'?'mods':null,q0:q,qn:q,t0:ST,run:!!PH[k],done:k=='done',stop:k=='paused'?ST-1.2:k=='done'?ST-2:0,eng:sc.eng||'Engine off'};
@@ -185,7 +185,7 @@ function scanText(){const n=Math.floor(sc.qn),e=sc.eng||'Engine off';if(!sc.ph){
  const part={check:'first check',sweep:`finding modules · ${num(n)} of ${num(SW.length)}`,mods:`${num(n)} of 600 · 1 module`,long:`${num(600+n)} of 66,736 · 2 modules`}[sc.ph];
  if(!sc.run)return[`Paused · ${part}`,`Continue picks up at question ${num(n+1)}`];
  return[`${e} · ${part}`,sc.ph=='long'?'Start the engine: the next part takes about an hour':sc.ph=='check'?'One question to the engine, then a short wait':sc.ph=='sweep'?(n>FOUND?'Found so far: 7E0':'None found yet'):'Less than a minute left']}
-function scanUI(){const [a,b]=scanText();$('sst').textContent=a;$('shint').textContent=b;const g=$('sgo');g.hidden=!sc.ph;g.textContent=sc.done?'Scan again':sc.run?'Pause':'Continue';
+function scanUI(){const [a,b]=scanText();$('sst').textContent=a;$('shint').textContent=b;const g=$('sgo');g.hidden=!sc.ph&&sc.k!='moving';g.textContent=sc.done||sc.k=='moving'?'Scan again':sc.run?'Pause':'Continue';
  $('sv').classList.toggle('ask',sc.k=='ask');$('ear').hidden=!sc.done;[...$('sbt').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.k==(sc.done?'done':sc.run||!sc.ph?sc.k:'paused')))}
 function scanDraw(){if(sc.k=='ask')return;c=SC;c.fillStyle=P.paper;c.fillRect(0,0,W,SH);const top=24,foot=SH-30,live=!!want&&sc.k!='off';
  c.strokeStyle=P.rule;c.lineWidth=.8;for(let s=Math.floor(ST);;s--){const x=PEN-(ST-s)*PX;if(x<X0)break;line([x,top],[x,foot])}
@@ -208,9 +208,9 @@ function scanDraw(){if(sc.k=='ask')return;c=SC;c.fillStyle=P.paper;c.fillRect(0,
  c.strokeStyle=asking?P.red:P.soft;c.lineWidth=asking?1.5:1;line([PEN,4],[PEN,foot]);if(asking&&rows.length){c.fillStyle=P.red;c.beginPath();c.arc(PEN,ry(sc.ph=='sweep'?0:rows.length-1)-4,4.5,0,TAU);c.fill()}
  // the key
  let x=X0;c.font='500 13px Barlow,"Avenir Next",sans-serif';[[2,'answered'],[1,'refused'],[0,'no reply']].forEach(([k,t])=>{c.strokeStyle=k?P.ink:P.soft;c.globalAlpha=k?1:.6;c.lineWidth=k==2?1.6:1;line([x,SH-8],[x,SH-8-(k==2?16:7)]);c.globalAlpha=1;c.fillStyle=P.soft;c.fillText(t,x+7,SH-8);x+=c.measureText(t).width+26});c=CT}
-const openScan=()=>{$('ph').classList.add('scan');$('sgrp').hidden=false;scanGo(want?'check':'off');draw()},closeScan=()=>{$('ph').classList.remove('scan');$('sgrp').hidden=true};
+const openScan=()=>{$('ph').classList.add('scan');$('sgrp').hidden=false;if(!sc.k||sc.k=='off'||!want)scanGo(want?'check':'off');else scanUI();draw()},closeScan=()=>{$('ph').classList.remove('scan');$('sgrp').hidden=true};
 $('scn').onclick=openScan;$('sback').onclick=closeScan;
-$('sgo').onclick=()=>{if(sc.done)scanGo('sweep');else if(sc.run){sc.run=false;sc.stop=ST}else{sc.run=true;sc.q0=sc.qn;sc.t0=ST}scanUI();draw()};
+$('sgo').onclick=()=>{if(sc.k=='moving')scanGo('check');else if(sc.done)scanGo('sweep');else if(sc.run){sc.run=false;sc.stop=ST}else{sc.run=true;sc.q0=sc.qn;sc.t0=ST}scanUI();draw()};
 const yes=(id,fn)=>[...$(id).children].forEach(b=>b.onclick=()=>{[...$(id).children].forEach(x=>x.setAttribute('aria-pressed',x==b));fn(b.textContent=='Yes');const p=$('qp').children[0].getAttribute('aria-pressed')=='true';$('sstart').disabled=!(p&&sc.eng);scanUI()});
 yes('qp',()=>{});yes('qe',v=>sc.eng=v?'Engine running':'Engine off');$('sstart').onclick=()=>{const e=sc.eng;scanGo('check');sc.eng=e;sc.newCar=true;scanUI();draw()};
 [['idle','Idling'],['old','Old board'],['listen','Listening'],['moving','Moving'],['ask','New car'],['check','First check'],['sweep','Sweep'],['mods','Modules'],['long','Long part'],['paused','Paused'],['done','Done']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.onclick=()=>{if(!want)setC(1);sc.eng=null;if(k=='idle'){scanGo('mods',412);sc.eng='Engine running';sc.k='idle';scanUI()}else scanGo(k,{sweep:470,mods:412,paused:412,long:640}[k]||0);if(k=='paused')sc.qn=412;draw()};$('sbt').append(b)});
