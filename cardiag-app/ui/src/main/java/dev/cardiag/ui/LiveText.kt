@@ -75,8 +75,9 @@ internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs:
             MainAction.END_DRIVE -> "End the drive now"
         },
         action = action,
-        // stays until the next drive starts, connected or not; never over the sample or a recording
-        driveDone = coach.summary?.takeIf { !coach.driving && !state.recording && !state.demo }?.headline(),
+        // only with the engine off, so it never hides the live sentence; a running drive has no summary.
+        // Not while recording either, so that "The cable came out." is never hidden.
+        driveDone = coach.summary?.takeIf { !(awake && (s.engine ?: 0f) > RUNNING_RPM) && !state.recording && !state.demo }?.headline(),
     )
 }
 

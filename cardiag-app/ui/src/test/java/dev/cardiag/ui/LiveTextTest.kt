@@ -197,10 +197,15 @@ class LiveTextTest {
         val done = CoachState(on = true, summary = summary)
         assertEquals("Drive done: two things went well, one to improve.", text(RecorderState(), coach = done).driveDone)
         assertEquals("Not connected", text(RecorderState(), coach = done).status)
-        assertEquals("also with the car there", "Drive done: two things went well, one to improve.", text(connected, coach = done).driveDone)
-        assertEquals("not while a drive runs", null, text(connected, coach = done.copy(driving = true)).driveDone)
+        assertEquals("also with the car there, engine off", "Drive done: two things went well, one to improve.", text(connected, car(rpm = 0f, speed = 0f), coach = done).driveDone)
         assertEquals("not while recording", null, text(recording, coach = done).driveDone)
         assertEquals("not over the sample", null, text(connected.copy(demo = true), coach = done).driveDone)
+    }
+
+    /** The line never hides what the running engine is doing. */
+    @Test fun engineRunningShowsTheSentence() = text(connected, car(rpm = 780f, speed = 0f), coach = CoachState(on = true, summary = summary)).let {
+        assertEquals(null, it.driveDone)
+        assertEquals("Idling, steady.", it.readout.sentence)
     }
 
     /** A drive under 3 minutes has no summary, so no line. */
