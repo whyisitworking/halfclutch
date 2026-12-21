@@ -40,10 +40,15 @@ interface ScreenActions {
     fun open(drive: DriveInfo)
     /** One step back: from a drive to the list, from the list, the scan or the sample to the car. */
     fun back()
-    /** The Scan screen, one step deeper than the car; opening it asks for a scan (D46). */
+    /** The list of scans, one step deeper than the car (D54). Opening it sends nothing. */
     fun openScan()
-    /** Scans the car, or continues its paused scan; [parked] and [engineRunning] only for a car the app does not know. */
-    fun startScan(parked: Boolean?, engineRunning: Boolean?)
+    /** One scan session from the list: [scan] null for a new one, which is started at once when [start] (D54). */
+    fun openScanSession(scan: String?, start: Boolean)
+    /**
+     * A new scan (scan null), or the stopped scan [scan] goes on, or with [longSweep] it goes on into its long sweep (D54);
+     * [parked] and [engineRunning] only for a car the app does not know.
+     */
+    fun startScan(parked: Boolean?, engineRunning: Boolean?, scan: String?, longSweep: Boolean)
     fun pauseScan()
     fun shareScan(scan: ScanInfo)
     /** The coach's switch and how often it may speak; kept between drives. */
@@ -70,14 +75,15 @@ fun CardiagScreen(
             val side = if (targetState.depth < initialState.depth) -1 else 1
             (slideInHorizontally(settle()) { it / 6 * side } + fadeIn(settle())) togetherWith (slideOutHorizontally(settle()) { -it / 6 * side } + fadeOut(settle()))
         },
-        // the scan and the list stand at the same depth, but are different screens
-        contentKey = { if (it == Place.Scan) -1 else it.depth },
+        // the scans and the drives stand at the same depth, as a scan and a drive do, but are different screens
+        contentKey = { when (it) { Place.Scan -> -1; is Place.Session -> -2; else -> it.depth } },
         label = "screen",
     ) { shown ->
         when (shown) {
             Place.Live -> LiveScreen(car, hearing, engine, nowMs, coach, habits, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
-            Place.Scan -> ScanScreen(scanning, state, scans, sharing, actions)
+            Place.Scan -> kept.SaveableStateProvider("scans") { ScansScreen(scanning, state, scans, actions) }
+            is Place.Session -> ScanScreen(shown, scanning, state, scans, sharing, actions)
             is Place.Playing -> ReplayScreen(shown.drive, drives.firstOrNull { it.info.id == shown.drive.player.drive.id }?.shape, state, nowMs, actions::back)
         }
     }

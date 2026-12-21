@@ -28,7 +28,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Next
 
-0a. **D54: the Scans page and the stepped scan.** Drawn on the website and revised with the user (2026-12-22); build it in the app.
+0a. **D54: the Scans page and the stepped scan.** Built on branch `scans-steps` (2026-12-22). Next: merge it into `cardiag-app` (with `lessons`), install on the phone, then a scan at the car.
 0b. **D55: the standard values as a generic driver for every car**, with fast and slow lanes, faster asking tested at the car, and road speed from 0D for unknown cars. Then scan and record the Baleno and the Honda City (friends use the user's adapter).
 0. **Merge `home-actions` (D53) with the lessons work (D48)**, wire Lessons into `ActionRow`, then install on the phone.
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
@@ -75,6 +75,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-22
 
+- **D54 built on branch `scans-steps` (worktree `.claude/worktrees/scans`).** It has the Scans list with New scan session, sessions as three steps with pause and play, the optional long sweep (engine running), Continue only on the same car (car key, then VIN), and named link drops. 600 tests pass. Checked on a Small Phone emulator with the 22 December scan copied in. Not merged into `cardiag-app`; not installed on the phone. The `lessons` branch (D48), built in another session, is not merged with it yet.
 - **First scan on the car (01:36–01:47).** Shared as `Cardiag scan 2026-12-22 01.36.01.zip` (in the user's Downloads; not in `samples/`). `V1014`, the known-car path, engine off (coolant 18.75 °C), first check passed. 3,109 questions in 11 min 21 s; four modules found:
   - **7E0**, the engine: 125 answered, 471 refused, 60 no reply. 37 Mode 21 ids answer, as on 2026-12-12.
     - **Whole Mode 21 blocks, at last:** all 37 came back complete through the RP2350, up to 114 bytes (21 08), 88 (21 9F) and 75 (21 03). The ₹200 clone stopped at 34. 17 ids (21 89 to 21 9E) are refused with 0x79, not yet understood.

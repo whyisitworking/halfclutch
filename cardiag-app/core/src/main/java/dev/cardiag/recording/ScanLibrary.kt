@@ -23,7 +23,7 @@ import kotlinx.coroutines.yield
  * [answers] (positive replies) and [progress] (where it got to, step by step, D54) are null until read, and for a scan
  * whose files are open.
  */
-class PastScan(val info: ScanInfo, val answers: Int?, val progress: ScanProgress? = null)
+class PastScan(val info: ScanInfo, val answers: Int?, val progress: ScanProgress? = null, val engineId: Int? = null)
 
 /**
  * The scans of the car plugged in, newest first, or of every car while none is plugged in (none while a car is still
@@ -73,7 +73,7 @@ class ScanLibrary(
         } catch (_: Exception) {
             emptyList() // a scan folder half written as it is read; the next change reads it again
         }
-        val listed = all.map { info -> counted[info.id to info.asked]?.let { PastScan(info, it.answers, it.progress) } ?: PastScan(info, null) }
+        val listed = all.map { info -> counted[info.id to info.asked]?.let { PastScan(info, it.answers, it.progress, it.engineId) } ?: PastScan(info, null) }
         mutableScans.value = listed
         for (past in listed) if (past.answers == null && past.info.id != open) {
             yield()
@@ -86,10 +86,11 @@ class ScanLibrary(
     /** Counts the positive replies, and replays the answers through the plan to see where the scan got to (D54). */
     private fun read(info: ScanInfo): PastScan {
         val answers = store.answers(info.id)
-        val plan = ScanPlan.resume(info.firstCheck != FirstCheck.NotNeeded, engineIdOf(info, answers), answers, info.longSweep)
+        val engineId = engineIdOf(info, answers)
+        val plan = ScanPlan.resume(info.firstCheck != FirstCheck.NotNeeded, engineId, answers, info.longSweep)
         val failed = info.firstCheck is FirstCheck.Failed
         val progress = plan.progress().let { if (failed) it.copy(step = 1, firstCheckFailed = true) else it }
-        return PastScan(info, answers.count { it.outcome == Outcome.ANSWERED }, progress)
+        return PastScan(info, answers.count { it.outcome == Outcome.ANSWERED }, progress, engineId)
     }
 
     private companion object { const val SETTLE_CHECK_MS = 1_000L }

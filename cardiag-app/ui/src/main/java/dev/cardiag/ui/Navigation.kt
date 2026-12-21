@@ -5,8 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Where the user is: the live car; one step deeper the list of past drives (D41) or the Scan screen (D46); one deeper
- * than the list, a drive being played.
+ * Where the user is: the live car; one step deeper the list of past drives (D41) or the list of scans (D54); one deeper
+ * than the list, a drive being played, or one scan session.
  */
 sealed interface Place<out T> {
     val depth: Int
@@ -15,7 +15,11 @@ sealed interface Place<out T> {
 
     data object Drives : Place<Nothing> { override val depth = 1 }
 
+    /** The list of scans (D54). */
     data object Scan : Place<Nothing> { override val depth = 1 }
+
+    /** One scan session (D54): [scan] is its id, or null for the new one being started; [start] asks for a new scan on arrival. */
+    data class Session(val scan: String?, val start: Boolean = false) : Place<Nothing> { override val depth = 2 }
 
     data class Playing<T>(val drive: T) : Place<T> { override val depth = 2 }
 }
@@ -40,6 +44,11 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         if (place.value == Place.Live) mutablePlace.value = Place.Scan
     }
 
+    /** One scan, from the list of scans; [scan] null for a new session, which starts at once when [start]. */
+    fun showSession(scan: String?, start: Boolean = false) {
+        if (place.value == Place.Scan || place.value is Place.Session) mutablePlace.value = Place.Session(scan, start)
+    }
+
     /** Plays [drive], from the list or in place of the one being played. From anywhere else it is let go at once. */
     fun play(drive: T) {
         if (place.value != Place.Drives && place.value !is Place.Playing) return leave(drive)
@@ -52,6 +61,7 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         when (val now = place.value) {
             Place.Live -> return false
             Place.Drives, Place.Scan -> mutablePlace.value = Place.Live
+            is Place.Session -> mutablePlace.value = Place.Scan
             is Place.Playing -> { leave(now.drive); mutablePlace.value = Place.Drives }
         }
         return true
