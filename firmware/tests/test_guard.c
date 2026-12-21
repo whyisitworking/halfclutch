@@ -1,5 +1,6 @@
 #include "test.h"
 #include "../core/guard.h"
+#include "../core/heard.h"
 
 static void services_that_read_are_allowed(void) {
     const uint8_t ok[] = {0x01, 0x02, 0x03, 0x07, 0x09, 0x1A, 0x21, 0x22};
@@ -27,77 +28,143 @@ static void every_other_service_is_refused(void) {
     CHECK(!guard_service_allowed(0x3E)); // tester present
 }
 
-static void only_obd_request_ids_are_allowed(void) {
-    CHECK(guard_request_id_allowed(0x7DF));
-    for (uint32_t id = 0x7E0; id <= 0x7E7; id++) CHECK(guard_request_id_allowed(id));
-    CHECK(!guard_request_id_allowed(0x7DE));
-    CHECK(!guard_request_id_allowed(0x7E8)); // an ECU reply id
-    CHECK(!guard_request_id_allowed(0x316)); // a broadcast id
-    CHECK(!guard_request_id_allowed(0x000));
-    CHECK(!guard_request_id_allowed(0x18DB33F1)); // 29-bit ids are not used on this car
+static void physical_ids_0x700_to_0x7F7_are_allowed_when_not_heard(void) {
+    heard_t h;
+    heard_init(&h);
+    CHECK(guard_request_id_allowed(&h, 0x7DF));
+    CHECK(guard_request_id_allowed(&h, 0x700));
+    CHECK(guard_request_id_allowed(&h, 0x7D1));
+    CHECK(guard_request_id_allowed(&h, 0x7E0));
+    CHECK(guard_request_id_allowed(&h, 0x7F7));
+    CHECK(!guard_request_id_allowed(&h, 0x6FF));
+    CHECK(!guard_request_id_allowed(&h, 0x7F8));
+    CHECK(!guard_request_id_allowed(&h, 0x316)); // a broadcast id
+    CHECK(!guard_request_id_allowed(&h, 0x000));
+    CHECK(!guard_request_id_allowed(&h, 0x18DB33F1)); // 29-bit ids are not used on this car
+}
+
+static void a_heard_id_is_refused_but_0x7DF_never(void) {
+    heard_t h;
+    heard_init(&h);
+    heard_mark(&h, 0x7D1);
+    heard_mark(&h, 0x7DF);
+    CHECK(!guard_request_id_allowed(&h, 0x7D1));
+    CHECK(guard_request_id_allowed(&h, 0x7DF));
+    CHECK(guard_request_id_allowed(&h, 0x7D2));
+}
+
+static void a_null_heard_set_means_nothing_heard(void) {
+    CHECK(guard_request_id_allowed(NULL, 0x7E0));
+    CHECK(!guard_request_id_allowed(NULL, 0x6FF));
+}
+
+static void services_other_than_the_eight_are_refused_at_every_id(void) {
+    heard_t h;
+    heard_init(&h);
+    const uint8_t bad[] = {0x10, 0x27, 0x2E, 0x31, 0x14, 0x3E};
+    const uint32_t ids[] = {0x700, 0x7D1, 0x7DF, 0x7E0, 0x7F7};
+    for (size_t i = 0; i < sizeof bad; i++)
+        for (size_t j = 0; j < sizeof ids / sizeof ids[0]; j++) {
+            const uint8_t f[8] = {0x02, bad[i], 0x00, 0, 0, 0, 0, 0};
+            CHECK(!guard_tx_frame_allowed(&h, ids[j], f, 8));
+        }
+}
+
+static void a_read_request_passes_to_every_unheard_id(void) {
+    heard_t h;
+    heard_init(&h);
+    const uint8_t f[8] = {0x02, 0x01, 0x00, 0, 0, 0, 0, 0};
+    const uint32_t ok[] = {0x700, 0x7D1, 0x7E0, 0x7F7, 0x7DF};
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++)
+        CHECK(guard_tx_frame_allowed(&h, ok[i], f, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x6FF, f, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7F8, f, 8));
+    heard_mark(&h, 0x7D1);
+    CHECK(!guard_tx_frame_allowed(&h, 0x7D1, f, 8));
+    heard_mark(&h, 0x7DF);
+    CHECK(guard_tx_frame_allowed(&h, 0x7DF, f, 8));
 }
 
 static void single_frame_read_requests_pass(void) {
+    heard_t h;
+    heard_init(&h);
     const uint8_t m21[8] = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0};
     const uint8_t m22[8] = {0x03, 0x22, 0xF1, 0x90, 0, 0, 0, 0};
     const uint8_t m01[8] = {0x02, 0x01, 0x0C, 0, 0, 0, 0, 0};
-    CHECK(guard_tx_frame_allowed(0x7E0, m21, 8));
-    CHECK(guard_tx_frame_allowed(0x7E1, m22, 8));
-    CHECK(guard_tx_frame_allowed(0x7DF, m01, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7E0, m21, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7E1, m22, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7DF, m01, 8));
 }
 
 static void forbidden_services_are_blocked_in_frames(void) {
+    heard_t h;
+    heard_init(&h);
     const uint8_t session[8] = {0x02, 0x10, 0x03, 0, 0, 0, 0, 0};
     const uint8_t clear[8]   = {0x01, 0x04, 0, 0, 0, 0, 0, 0};
     const uint8_t write[8]   = {0x04, 0x2E, 0xF1, 0x90, 0x41, 0, 0, 0};
-    CHECK(!guard_tx_frame_allowed(0x7E0, session, 8));
-    CHECK(!guard_tx_frame_allowed(0x7DF, clear, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, write, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, session, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7DF, clear, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, write, 8));
 }
 
 static void frames_to_other_ids_are_blocked(void) {
+    heard_t h;
+    heard_init(&h);
     const uint8_t m21[8] = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0};
-    CHECK(!guard_tx_frame_allowed(0x316, m21, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E8, m21, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x316, m21, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7F8, m21, 8));
 }
 
 static void malformed_single_frames_are_blocked(void) {
+    heard_t h;
+    heard_init(&h);
     const uint8_t zero_len[8] = {0x00, 0x21, 0x01, 0, 0, 0, 0, 0};
     const uint8_t too_long[8] = {0x08, 0x21, 0x01, 0, 0, 0, 0, 0};
     const uint8_t m21[8]      = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0};
-    CHECK(!guard_tx_frame_allowed(0x7E0, zero_len, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, too_long, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, m21, 2));  // length byte claims more than the frame holds
-    CHECK(!guard_tx_frame_allowed(0x7E0, m21, 0));
-    CHECK(!guard_tx_frame_allowed(0x7E0, m21, 9));
-    CHECK(!guard_tx_frame_allowed(0x7E0, NULL, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, zero_len, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, too_long, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, m21, 2));  // length byte claims more than the frame holds
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, m21, 0));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, m21, 9));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, NULL, 8));
 }
 
 static void flow_control_is_allowed_only_to_a_physical_id(void) {
+    heard_t h;
+    heard_init(&h);
     const uint8_t fc[8] = {0x30, 0x00, 0x00, 0, 0, 0, 0, 0};
-    CHECK(guard_tx_frame_allowed(0x7E0, fc, 8));
-    CHECK(guard_tx_frame_allowed(0x7E7, fc, 8));
-    CHECK(!guard_tx_frame_allowed(0x7DF, fc, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, fc, 2));
+    CHECK(guard_tx_frame_allowed(&h, 0x7E0, fc, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7E7, fc, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7DF, fc, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7D1, fc, 8));
+    heard_mark(&h, 0x7D1);
+    CHECK(!guard_tx_frame_allowed(&h, 0x7D1, fc, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, fc, 2));
 }
 
 static void multi_frame_requests_and_other_frame_types_are_blocked(void) {
+    heard_t h;
+    heard_init(&h);
     const uint8_t first[8] = {0x10, 0x0A, 0x22, 0xF1, 0x90, 0, 0, 0};
     const uint8_t cons[8]  = {0x21, 0x22, 0xF1, 0x90, 0, 0, 0, 0};
     const uint8_t wait[8]  = {0x31, 0x00, 0x00, 0, 0, 0, 0, 0};
     const uint8_t ovfl[8]  = {0x32, 0x00, 0x00, 0, 0, 0, 0, 0};
     const uint8_t junk[8]  = {0x40, 0x21, 0x01, 0, 0, 0, 0, 0};
-    CHECK(!guard_tx_frame_allowed(0x7E0, first, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, cons, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, wait, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, ovfl, 8));
-    CHECK(!guard_tx_frame_allowed(0x7E0, junk, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, first, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, cons, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, wait, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, ovfl, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, junk, 8));
 }
 
 int main(void) {
     RUN(services_that_read_are_allowed);
     RUN(every_other_service_is_refused);
-    RUN(only_obd_request_ids_are_allowed);
+    RUN(physical_ids_0x700_to_0x7F7_are_allowed_when_not_heard);
+    RUN(a_heard_id_is_refused_but_0x7DF_never);
+    RUN(a_null_heard_set_means_nothing_heard);
+    RUN(services_other_than_the_eight_are_refused_at_every_id);
+    RUN(a_read_request_passes_to_every_unheard_id);
     RUN(single_frame_read_requests_pass);
     RUN(forbidden_services_are_blocked_in_frames);
     RUN(frames_to_other_ids_are_blocked);

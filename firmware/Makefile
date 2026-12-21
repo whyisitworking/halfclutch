@@ -4,7 +4,7 @@ CC ?= cc
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Werror -O1 -g -fsanitize=address,undefined
 CORE := $(wildcard core/*.c)
 HEADERS := $(wildcard core/*.h) tests/test.h
-TESTS := host-build/test_guard host-build/test_isotp host-build/test_frame_queue host-build/test_slcan host-build/test_bus_stats host-build/test_tester
+TESTS := host-build/test_guard host-build/test_heard host-build/test_isotp host-build/test_frame_queue host-build/test_slcan host-build/test_bus_stats host-build/test_tester
 
 .PHONY: test
 test: $(TESTS)

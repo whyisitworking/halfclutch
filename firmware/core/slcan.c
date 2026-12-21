@@ -74,7 +74,7 @@ static bool parse_request_frame(const char *line, size_t len, can_frame_t *frame
     frame->dlc = 8;
     if ((frame->data[0] & 0xF0) != 0x00) // the adapter sends flow control itself
         return false;
-    return guard_tx_frame_allowed(frame->id, frame->data, frame->dlc);
+    return guard_tx_frame_allowed(NULL, frame->id, frame->data, frame->dlc);
 }
 
 size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,

@@ -32,7 +32,7 @@ static void answers_the_first_frame_once(void) {
     CHECK(rx(0x7E8, 0x10, 0x28, 0x61, 0x01, 1002));
     CHECK(fc.id == 0x7E0 && fc.dlc == 8 && !fc.extended && !fc.remote);
     CHECK(fc.data[0] == 0x30 && fc.data[1] == 0x00 && fc.data[2] == 0x00);
-    CHECK(guard_tx_frame_allowed(fc.id, fc.data, fc.dlc));
+    CHECK(guard_tx_frame_allowed(NULL, fc.id, fc.data, fc.dlc));
     CHECK(!rx(0x7E8, 0x21, 0x0E, 0x28, 0x00, 1003)); // consecutive frames
     CHECK(!rx(0x7E8, 0x10, 0x28, 0x61, 0x01, 1004)); // a second first frame
 }

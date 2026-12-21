@@ -138,7 +138,7 @@ static void only_read_requests_get_through(void) {
         "t7E081008210100000000", // first frame (multi-frame request)
         "t7E082100000000000000", // consecutive frame
         "t7E080021010000000000", // single frame of length 0
-        "t7E880221010000000000", // a reply id
+        "t7F880221010000000000", // above the physical range
                 "t31680221010000000000", // a broadcast id
         "t7E07022101000000",   // not 8 bytes
         "t7E0802210100",       // truncated
