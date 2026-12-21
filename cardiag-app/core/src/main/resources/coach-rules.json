@@ -1,0 +1,191 @@
+{
+  "voice": "Imogen",
+  "voiceFile": "gDT1nz7Ie36ZhL-C.safetensors",
+  "rules": [
+    {
+      "id": "clutch-waiting",
+      "name": "Clutch held down while waiting",
+      "reason": "wears the clutch's release bearing; neutral and foot off saves it",
+      "kind": "SPOKEN",
+      "needs": ["engine_speed", "road_speed", "clutch_down"],
+      "limits": { "holdS": 5 },
+      "phrases": [
+        "Next long stop, try neutral.",
+        "At a long wait, neutral and foot off.",
+        "Neutral saves the clutch while you wait."
+      ],
+      "praise": [
+        "That's it — neutral at the stops.",
+        "Lovely, the clutch is getting a rest."
+      ],
+      "title": "Clutch down at stops",
+      "improve": "Clutch held down at {n} of {chances} stops",
+      "well": "Neutral at all {chances} stops",
+      "minChances": 5
+    },
+    {
+      "id": "riding-clutch",
+      "name": "Riding the clutch",
+      "reason": "less control, no engine braking",
+      "kind": "SPOKEN",
+      "needs": ["road_speed", "clutch_down"],
+      "limits": { "holdS": 3, "movingKmh": 5, "stopWithinS": 8 },
+      "phrases": [
+        "Clutch up between gear changes.",
+        "Keep your foot off the clutch while moving.",
+        "Let the clutch up and let the engine help."
+      ],
+      "praise": [
+        "Good, the clutch stays up now.",
+        "Nice, the engine is doing the braking."
+      ],
+      "title": "Clutch held while moving",
+      "improve": "Clutch held down for long spells {n} of {chances} times",
+      "well": "Clutch up while moving, all {chances} times",
+      "minChances": 10
+    },
+    {
+      "id": "slipping-clutch",
+      "name": "Slipping the clutch with power",
+      "reason": "wears the clutch plate",
+      "kind": "SPOKEN",
+      "needs": ["clutch_down", "pedal", "road_speed"],
+      "limits": { "holdS": 2, "pedalPct": 10, "pullAwayS": 5 },
+      "phrases": [
+        "Clutch up first, then add power.",
+        "Easy on the pedal while the clutch is slipping.",
+        "Let the clutch bite before the power."
+      ],
+      "praise": [
+        "Smooth, the power waits for the clutch.",
+        "Nice, clean clutch work."
+      ],
+      "title": "Power with a slipping clutch",
+      "improve": "Power on a slipping clutch {n} of {chances} times",
+      "well": "Clutch fully up before power, all {chances} times",
+      "minChances": 10
+    },
+    {
+      "id": "straining",
+      "name": "Straining at low revs",
+      "reason": "strains the engine and drivetrain",
+      "kind": "SPOKEN",
+      "needs": ["engine_speed", "engine_torque", "road_speed"],
+      "limits": { "belowRpm": 1200, "effort": 0.7, "holdS": 1 },
+      "phrases": [
+        "Try a lower gear when the engine labours.",
+        "The engine sounds heavy; a lower gear helps.",
+        "Drop a gear and the engine will relax."
+      ],
+      "praise": [
+        "Good gear choice, the engine sounds easy.",
+        "Nice, the engine is relaxed."
+      ],
+      "title": "Straining at low revs",
+      "improve": "Engine strained at low revs {n} of {chances} times",
+      "well": "No straining in {chances} pulls",
+      "minChances": 10
+    },
+    {
+      "id": "cold-revs",
+      "name": "Revving a cold engine",
+      "reason": "the oil is not warm yet",
+      "kind": "SPOKEN",
+      "needs": ["engine_speed", "coolant"],
+      "limits": { "aboveRpm": 2500, "belowC": 70, "holdS": 1 },
+      "phrases": [
+        "Keep the revs gentle while the engine warms.",
+        "Easy on the revs until the engine is warm.",
+        "Let the engine warm up before pushing it."
+      ],
+      "praise": [
+        "Gentle revs while warming, that helps.",
+        "Nice, the engine warmed up kindly."
+      ],
+      "title": "Revs while cold",
+      "improve": "High revs on a cold engine {n} of {chances} times",
+      "well": "Gentle revs while warming, all {chances} times",
+      "minChances": 3
+    },
+    {
+      "id": "early-clutch",
+      "name": "Clutch in early before a stop",
+      "reason": "loses engine braking and the fuel cut-off",
+      "kind": "AFTER",
+      "needs": ["road_speed", "clutch_down"],
+      "limits": { "aboveKmh": 20, "stopWithinS": 10 },
+      "phrases": [
+        "Back there, hold the clutch up until nearly stopped.",
+        "Next stop, let the engine slow the car first."
+      ],
+      "title": "Clutch in early",
+      "improve": "Clutch pressed early at {n} of {chances} stops",
+      "well": "Clutch held up until the end at all {chances} stops",
+      "minChances": 5
+    },
+    {
+      "id": "accel-then-brake",
+      "name": "Accelerating, then braking",
+      "reason": "wastes fuel and brakes",
+      "kind": "AFTER",
+      "needs": ["pedal", "brake_on"],
+      "limits": { "withinS": 1.5, "pedalPct": 5 },
+      "phrases": [
+        "Back there, easing off early would save fuel and brakes.",
+        "Lifting off sooner lets the car slow for free."
+      ],
+      "title": "Power, then brake",
+      "improve": "Brake straight after power {n} of {chances} times",
+      "well": "Eased off before braking, all {chances} times",
+      "minChances": 10
+    },
+    {
+      "id": "hard-braking",
+      "name": "Hard braking",
+      "reason": "wear and comfort",
+      "kind": "AFTER",
+      "needs": ["road_speed"],
+      "limits": { "decelMs2": 3, "overS": 1 },
+      "phrases": [
+        "Back there, earlier and softer braking is kinder to the brakes.",
+        "Braking a little sooner is gentler on the car."
+      ],
+      "title": "Hard braking",
+      "improve": "Hard braking {n} of {chances} times",
+      "well": "Smooth braking, all {chances} times",
+      "minChances": 10
+    },
+    {
+      "id": "rough-shift",
+      "name": "Rough gear change",
+      "reason": "wear on the gearbox and mounts",
+      "kind": "AFTER",
+      "needs": ["engine_speed", "road_speed", "clutch_down"],
+      "limits": { "rpmJump": 300, "withinS": 0.5, "jolt": 2.5, "easyLowRpm": 1600, "easyHighRpm": 2500 },
+      "phrases": [
+        "Back there, a smoother clutch release helps the gearbox.",
+        "Let the clutch up gently on gear changes."
+      ],
+      "title": "Rough gear changes",
+      "improve": "Rough gear change {n} of {chances} times",
+      "well": "Smooth gear changes, all {chances} times",
+      "minChances": 10
+    },
+    {
+      "id": "long-idle",
+      "name": "Long idling",
+      "reason": "fuel",
+      "kind": "AFTER",
+      "needs": ["engine_speed", "road_speed"],
+      "limits": { "idleS": 60 },
+      "phrases": [
+        "Back there, the engine idled a while; switching off saves fuel.",
+        "At a long wait, the engine can be switched off."
+      ],
+      "title": "Long idling",
+      "improve": "Engine left idling at {n} of {chances} long stops",
+      "well": "No long idling at {chances} long stops",
+      "minChances": 3
+    }
+  ]
+}
