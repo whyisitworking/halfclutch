@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Practice
+import dev.cardiag.recording.RecorderState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,6 +28,9 @@ internal fun lessonRows(book: LessonBook, last: (String) -> Practice?, coolantC:
         }
         LessonRow(l.id, l.title, l.line, `when`, warm && l.id != chosen)
     }
+
+/** A lesson's example plays as the sample drive, which takes the adapter's place, so only while none is connected. */
+internal fun examplePlays(car: RecorderState): Boolean = !car.connected
 
 /** "today at 6:40 pm", "18 December at 6:40 pm" */
 internal fun dayAndTime(wallMs: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {

@@ -99,7 +99,7 @@ fun CardiagScreen(
                 val chosen = coach.collectAsStateWithLifecycle().value.lessonId
                 kept.SaveableStateProvider("lessons") { LessonsScreen(lessons, last, { car.snapshot().coolant }, chosen, actions) }
             }
-            is Place.Lesson -> lessons.lesson(shown.id)?.let { LessonScreen(it, reading, actions) }
+            is Place.Lesson -> lessons.lesson(shown.id)?.let { LessonScreen(it, state, reading, actions) }
             is Place.Playing -> ReplayScreen(shown.drive, drives.firstOrNull { it.info.id == shown.drive.player.drive.id }?.shape, state, nowMs, actions::back)
         }
     }

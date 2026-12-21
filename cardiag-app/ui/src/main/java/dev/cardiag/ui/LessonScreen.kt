@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -31,15 +32,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.Example
 import dev.cardiag.coach.Lesson
 import dev.cardiag.coach.spokenLength
+import dev.cardiag.recording.RecorderState
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * One lesson, one step deeper than the lessons (D48): its title; Listen, which reads the lesson aloud, or Stop while
  * it does; what to learn; a moment from a sample drive that plays when pressed; what the coach listens for; and at
- * the foot, Practise on the next drive. No score, no check mark, no progress.
+ * the foot, Practise on the next drive. No score, no check mark, no progress. The example is dimmed and does nothing
+ * while an adapter is connected ([examplePlays]).
  */
 @Composable
-internal fun LessonScreen(lesson: Lesson, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun LessonScreen(lesson: Lesson, car: RecorderState, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val range = paperRange()
     val inks = remember(range) { Inks.awake(range) }
     Screen(inks) {
@@ -50,7 +53,7 @@ internal fun LessonScreen(lesson: Lesson, reading: StateFlow<Boolean>, actions: 
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (p in lesson.learn) Words(p, Type.body.copy(fontSize = 15.5.sp, lineHeight = 23.25.sp)) { inks.ink }
             }
-            lesson.example?.let { ExampleRow(it, inks) { actions.playExample(it.asset) } }
+            lesson.example?.let { ExampleRow(it, examplePlays(car), inks) { actions.playExample(it.asset) } }
             Words("On the drive, the coach listens for", Type.strong, Modifier.padding(top = 18.dp)) { inks.ink }
             Bullets(lesson.listensFor) { inks.ink }
         }
@@ -83,13 +86,13 @@ private fun Listen(text: String, reading: StateFlow<Boolean>, inks: Inks, action
     }
 }
 
-/** A small picture of an engine line beside what the moment shows; a press plays it as the sample drive. */
+/** A small picture of an engine line beside what the moment shows; a press plays it as the sample drive, if it [plays]. */
 @Composable
-private fun ExampleRow(example: Example, inks: Inks, onPlay: () -> Unit) {
-    Row(Modifier.padding(top = 14.dp).fillMaxWidth().pressable(clickLabel = "play the example", onClick = onPlay), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun ExampleRow(example: Example, plays: Boolean, inks: Inks, onPlay: () -> Unit) {
+    Row(Modifier.padding(top = 14.dp).fillMaxWidth().pressable(plays, clickLabel = "play the example", onClick = onPlay).alpha(if (plays) 1f else .7f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.size(118.dp, 96.dp).thumbnail(inks))
         Column(Modifier.weight(1f)) {
-            Words("An example from a sample drive", Type.strong) { inks.ink }
+            Words("An example from a sample drive", Type.strong) { if (plays) inks.ink else inks.soft }
             Words(example.line, ROW_LINE) { inks.soft }
         }
     }

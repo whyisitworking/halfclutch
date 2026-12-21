@@ -2,6 +2,8 @@ package dev.cardiag.ui
 
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Practice
+import dev.cardiag.recording.Link
+import dev.cardiag.recording.RecorderState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,5 +59,10 @@ class LessonTextTest {
         assertEquals("today at 6:40 pm", dayAndTime(at(22), today, zone, Locale.US))
         assertEquals("yesterday at 6:40 pm", dayAndTime(at(21), today, zone, Locale.US))
         assertEquals("18 December at 6:40 pm", dayAndTime(at(18), today, zone, Locale.US))
+    }
+
+    @Test fun anExamplePlaysOnlyWithNoAdapterConnected() {
+        assertTrue(examplePlays(RecorderState()))
+        assertFalse(examplePlays(RecorderState(link = Link.LISTENING)))
     }
 }
