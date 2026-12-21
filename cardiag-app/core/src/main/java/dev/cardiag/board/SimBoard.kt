@@ -57,7 +57,18 @@ class SimBoard(
     private var out = ByteArray(0)
     private var outAt = 0
 
-    fun unplug() { gone = true }
+    fun unplug() { gone = true; pulled = true }
+
+    @Volatile private var pulled = false
+    override val unplugged: Boolean get() = pulled
+
+    /** Reads start failing, though nothing said the board was pulled out. */
+    fun failReads() { gone = true }
+
+    /** Writes start failing; reads go on. */
+    fun failWrites() { writesFail = true }
+
+    @Volatile private var writesFail = false
 
     /** The car goes quiet; the board still answers. */
     fun silence(on: Boolean) { silent = on }
@@ -66,7 +77,7 @@ class SimBoard(
     fun hang() { hung = true }
 
     override fun write(bytes: ByteArray) {
-        if (gone) throw IOException("board unplugged")
+        if (gone || writesFail) throw IOException("board unplugged")
         String(bytes, Charsets.US_ASCII).split('\r').dropLast(1).forEach { command ->
             written += command
             if (!hung) reply(answer(command))

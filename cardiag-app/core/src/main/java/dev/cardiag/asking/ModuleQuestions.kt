@@ -4,15 +4,15 @@ package dev.cardiag.asking
  * Everything the read-only services can be asked of one module, in order (spec §2): Mode 01 support lists then each
  * listed PID, 02 freeze frames, 03, 07, 09 lists and types, 1A 00..FF, 21 00..FF, then D52's trouble-code services: 06
  * support lists then each listed MID, 0A, 18 00 FF 00 and 18 02 FF 00, 19 01 FF, 19 02 FF, 19 0A and 19 03, then for each
- * code in the 19 02 reply (at most [MAX_CODES]) 19 04 and 19 06 with record FF. Last, so trouble codes never wait behind it,
- * the Mode 22 probe and, only if a probe is answered or refused with a code other than 0x11 (silence or odd replies mean
- * no 22), F100..F1FF and the rest of 0000..FFFF (each id once).
+ * code in the 19 02 reply (at most [MAX_CODES]) 19 04 and 19 06 with record FF. Last, the Mode 22 probe: a probe answered
+ * or refused with a code other than 0x11 (silence or odd replies mean no 22) makes the module one that [takesMode22]. Its
+ * 0000..FFFF sweep is not asked here: it is the optional long sweep (D54, [LongSweep]).
  * A list that is not answered skips the questions that follow from it. Stages fill a small queue lazily, so a replay costs constant time per step.
  */
 internal class ModuleQuestions(private val id: Int) {
     private enum class Stage {
         LISTS_01, PIDS_01, FREEZE, SERVICES, LISTS_09, TYPES_09, MODE_1A, MODE_21,
-        LISTS_06, MIDS_06, PERMANENT_0A, CODES_18, CODES_19, RECORDS_19, PROBE_22, SWEEP_22, END,
+        LISTS_06, MIDS_06, PERMANENT_0A, CODES_18, CODES_19, RECORDS_19, PROBE_22, END,
     }
 
     private var stage = Stage.LISTS_01
@@ -25,11 +25,20 @@ internal class ModuleQuestions(private val id: Int) {
     private var list06Answered = false
     /** The codes of the 19 02 reply, 3 bytes each, in reply order, each once; null if 19 02 was not answered. */
     private var codes19: List<Int>? = null
-    private var sweeping22 = false
     private var probes = 0
     private var probesShowService = false
-    private var sweepAt = 0
     private var pending: Request? = null
+
+    /** A Mode 22 probe was answered, or refused with a code other than 0x11: the long sweep may ask it (D54). */
+    val takesMode22: Boolean get() = probesShowService
+
+    /** How many of this module's questions have their answer. */
+    var asked = 0
+        private set
+
+    /** The service being asked now: of the question in flight, or the last one asked; null before any. */
+    val asking: Int? get() = pending?.service ?: lastService
+    private var lastService: Int? = null
 
     init { queue.add(req(0x01, 0x00)) }
 
@@ -39,8 +48,7 @@ internal class ModuleQuestions(private val id: Int) {
     fun next(): Request? {
         pending?.let { return it }
         while (true) {
-            if (queue.isNotEmpty()) return queue.removeFirst().also { pending = it }
-            if (stage == Stage.SWEEP_22 && sweeping22) { nextSweep()?.let { pending = it; return it }; sweeping22 = false }
+            if (queue.isNotEmpty()) return queue.removeFirst().also { pending = it; lastService = it.service }
             if (stage == Stage.END) return null
             stage = Stage.entries[stage.ordinal + 1]
             fill()
@@ -60,7 +68,6 @@ internal class ModuleQuestions(private val id: Int) {
             Stage.MODE_1A -> for (b in 0..255) queue.add(req(0x1A, b))
             Stage.MODE_21 -> for (b in 0..255) queue.add(req(0x21, b))
             Stage.PROBE_22 -> for (p in PROBES) queue.add(req(0x22, p shr 8, p and 0xFF))
-            Stage.SWEEP_22 -> sweeping22 = probesShowService
             Stage.LISTS_06 -> queue.add(req(0x06, 0x00))
             Stage.MIDS_06 -> fillSupported(0x06, mids06)
             Stage.PERMANENT_0A -> queue.add(req(0x0A))
@@ -79,21 +86,11 @@ internal class ModuleQuestions(private val id: Int) {
         for (p in 1..255) if (supported[p] && p % 0x20 != 0) queue.add(req(service, p))
     }
 
-    /** F100..F1FF first, then everything else, skipping the four probes already asked. */
-    private fun nextSweep(): Request? {
-        while (sweepAt < SWEEP_SIZE) {
-            val k = sweepAt++
-            val v = if (k < 256) 0xF100 + k else (k - 256).let { if (it < 0xF100) it else it + 256 }
-            if (v in PROBES) continue
-            return req(0x22, v shr 8, v and 0xFF)
-        }
-        return null
-    }
-
     fun answered(a: Answer) {
         val p = pending ?: return
         if (!p.payload.contentEquals(a.request.payload)) return
         pending = null
+        asked++
         val b = a.bytes
         when (p.service) {
             0x01, 0x09, 0x06 -> {
@@ -140,7 +137,6 @@ internal class ModuleQuestions(private val id: Int) {
     /** What is still planned for this module, not counting the request in flight. */
     fun remaining(): Int {
         var n = queue.size
-        if (stage == Stage.SWEEP_22 && sweeping22) n += SWEEP_SIZE - sweepAt - PROBES.count { it - 0xF100 >= sweepAt }
         for (s in Stage.entries) if (s.ordinal > stage.ordinal) n += AHEAD[s] ?: 0
         return n
     }
@@ -152,9 +148,8 @@ internal class ModuleQuestions(private val id: Int) {
         const val MAX_CODES = 32
         /** 18's status byte: 00 (every code the module has) and 02 (stored ones), over all groups FF00 (D52). */
         private val STATUSES_18 = listOf(0x00, 0x02)
-        private val PROBES = listOf(0xF190, 0xF187, 0xF189, 0xF18C)
+        internal val PROBES = listOf(0xF190, 0xF187, 0xF189, 0xF18C)
         private const val NOT_SUPPORTED = 0x11
-        private const val SWEEP_SIZE = 65_536
         private val AHEAD = mapOf(
             Stage.FREEZE to 1, Stage.SERVICES to 2, Stage.LISTS_09 to 1, Stage.MODE_1A to 256, Stage.MODE_21 to 256, Stage.PROBE_22 to 4,
             Stage.LISTS_06 to 1, Stage.PERMANENT_0A to 1, Stage.CODES_18 to 2, Stage.CODES_19 to 4,

@@ -3,6 +3,20 @@ package dev.cardiag.board
 import dev.cardiag.asking.Request
 import java.io.IOException
 
+/** How [BoardSession.run] ended: the four ways the link can drop that the phone can tell apart (D54), or [STOPPED] when it was let go. */
+enum class LinkEnd {
+    /** The phone's system said the board was pulled out. */
+    UNPLUGGED,
+    /** A read from the board failed. */
+    READ_FAILED,
+    /** A write to the board failed. */
+    SEND_FAILED,
+    /** The board stopped answering the phone's status checks. */
+    NOT_ANSWERING,
+    /** [BoardSession.stop] was called: the app let the board go. */
+    STOPPED,
+}
+
 sealed interface OpenResult {
     data class Ready(val version: Int) : OpenResult
     data object NotOurBoard : OpenResult
@@ -50,11 +64,11 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
     }
 
     /**
-     * Blocks until [stop], or until the board goes away or stops answering. Calls [onStatus] with the
-     * board's flags about once a second. [onTick] runs on this thread after every read; it is the only place
+     * Blocks until [stop], or until the board goes away or stops answering, and says which ([LinkEnd]). Calls [onStatus]
+     * with the board's flags about once a second. [onTick] runs on this thread after every read; it is the only place
      * requests are sent from, and must not wait for a reply.
      */
-    fun run(listener: BoardListener, onStatus: (Int) -> Unit, onTick: () -> Unit = {}) {
+    fun run(listener: BoardListener, onStatus: (Int) -> Unit, onTick: () -> Unit = {}): LinkEnd {
         var unanswered = 0
         val parser = SlcanParser(object : BoardListener by listener {
             override fun onReply(text: String) {
@@ -66,20 +80,22 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         reader = Thread.currentThread()
         try {
             while (!stopped) {
-                val n = port.read(buffer, READ_MS)
-                if (n < 0) return
+                val n = try { port.read(buffer, READ_MS) } catch (_: IOException) { -1 }
+                if (n < 0) return if (port.unplugged) LinkEnd.UNPLUGGED else if (stopped) LinkEnd.STOPPED else LinkEnd.READ_FAILED
                 parser.feed(buffer, n)
                 // stopped from another thread during the read: nothing more goes out, not even from the tick
                 if (stopped) break
                 onTick()
                 if (now() >= askAt) {
-                    if (unanswered++ == PATIENCE) return
+                    if (unanswered++ == PATIENCE) return LinkEnd.NOT_ANSWERING
                     send(Command.FLAGS)
                     askAt = now() + POLL_MS
                 }
             }
+            return LinkEnd.STOPPED
         } catch (_: IOException) {
-            // the board went away while being written to
+            // a write failed: pulled out meanwhile, or the write itself
+            return if (port.unplugged) LinkEnd.UNPLUGGED else if (stopped) LinkEnd.STOPPED else LinkEnd.SEND_FAILED
         } finally {
             reader = null
         }

@@ -74,8 +74,11 @@ class UsbCdcPort private constructor(
         if (cleaned || gone || connection.bulkTransfer(outgoing, bytes, bytes.size, WRITE_MS) != bytes.size) throw IOException("board gone")
     }
 
-    /** The device was unplugged: the next read says so. */
-    fun unplugged() { gone = true }
+    /** Android said the device was unplugged: the next read says so, and [unplugged] tells it from a failed read (D54). */
+    fun pulledOut() { pulled = true; gone = true }
+
+    @Volatile private var pulled = false
+    override val unplugged: Boolean get() = pulled
 
     override fun close() {
         if (cleaned) return

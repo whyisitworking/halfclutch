@@ -94,10 +94,26 @@ class ScanPlanTest {
         assertTrue(sweep.chunked(3).all { c -> c.map { it.payload.map { b -> b.toInt() and 0xFF } } == three && c.all { it.to == c[0].to } })
     }
 
+    /** D54: a scan stops after its modules; only a plan made for the long sweep asks every Mode 22 id. */
+    @Test fun withoutTheLongSweepAModuleThatAccepts22IsAskedOnlyTheProbes() {
+        val car = engineOnly()
+        car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        val plan = ScanPlan(true, ENGINE)
+        val q22 = afterSweep(run(plan, car)).filter { it.to == 0x7E1 && it.service == 0x22 }
+        assertEquals(4, q22.size)
+        assertEquals(ScanPlan.Phase.DONE, plan.phase)
+        val p = plan.progress()
+        assertEquals(4, p.step)
+        assertEquals(listOf(0x7E1), p.mode22)
+        assertEquals(listOf(ENGINE, 0x7E1), p.modules.map { it.id })
+        assertTrue(p.modules.all { it.done && it.asked == it.total })
+        assertEquals(0, p.longTotal)
+    }
+
     @Test fun moduleThatAccepts22IsAskedAll65536IdsF1First() {
         val car = engineOnly()
         car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
-        val asked = run(ScanPlan(true, ENGINE), car)
+        val asked = run(ScanPlan(true, ENGINE, longSweep = true), car)
         val q22 = afterSweep(asked).filter { it.to == 0x7E1 && it.service == 0x22 }
         assertEquals(65_536, q22.size)
         val ids = q22.map { ((it.payload[1].toInt() and 0xFF) shl 8) or (it.payload[2].toInt() and 0xFF) }
@@ -215,12 +231,12 @@ class ScanPlanTest {
     @Test fun resumeOfSixtySixThousandAnswersIsFast() {
         val car = engineOnly()
         car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
-        val plan = ScanPlan(true, ENGINE)
+        val plan = ScanPlan(true, ENGINE, longSweep = true)
         val answers = mutableListOf<Answer>()
         while (true) { val r = plan.next() ?: break; val a = car.answer(r); answers += a; plan.answered(a) }
         assertTrue(answers.size > 66_000)
         val t = System.nanoTime()
-        val resumed = ScanPlan.resume(true, ENGINE, answers.dropLast(5))
+        val resumed = ScanPlan.resume(true, ENGINE, answers.dropLast(5), longSweep = true)
         assertTrue("took ${(System.nanoTime() - t) / 1_000_000} ms", (System.nanoTime() - t) < 5_000_000_000L)
         assertEquals(5, generateSequence { resumed.next()?.also { resumed.answered(car.answer(it)) } }.count())
     }
@@ -228,13 +244,33 @@ class ScanPlanTest {
     @Test fun totalGrowsWhen22OpensUp() {
         val car = engineOnly()
         car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
-        val plan = ScanPlan(true, ENGINE)
+        val plan = ScanPlan(true, ENGINE, longSweep = true)
         var maxTotal = 0
         var n = 0
         while (true) { val r = plan.next() ?: break; plan.answered(car.answer(r)); maxTotal = maxOf(maxTotal, plan.total); n++ }
         assertTrue(plan.total >= plan.asked)
         assertTrue(maxTotal >= 65_536)
         assertEquals(plan.asked, plan.total)
+    }
+
+    /**
+     * D54: a scan made before the long sweep was a step of its own went on into a module's Mode 22 sweep. Resumed under
+     * today's plan, it stops at the first sweep row, which is set aside, and goes on with the next module.
+     */
+    @Test fun anOldScanStopsAtItsMode22Sweep() {
+        val car = engineOnly()
+        car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        car.module(0x7E2)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        val old = ScanPlan(true, ENGINE, longSweep = true)
+        val answers = mutableListOf<Answer>()
+        // the old plan: 7E1's sweep came before 7E2, as long sweep's does only after every module; cut it into 7E1's sweep
+        val upTo7E1Sweep = run(ScanPlan(true, ENGINE), car).takeWhile { it.to != 0x7E2 || it.service != 0x01 }
+        for (r in upTo7E1Sweep) answers += car.answer(r)
+        answers += car.answer(Request.of(0x7E1, 0x22, 0xF1, 0x00)!!)
+        val resumed = ScanPlan.resume(true, ENGINE, answers)
+        assertEquals(answers.size - 1, resumed.resumedAnswers)
+        assertEquals(0x7E2, resumed.next()!!.to)
+        assertTrue(old.next() != null)
     }
 
     @Test fun moduleSilentOnAllFourProbesGetsNo22Sweep() {
@@ -250,7 +286,7 @@ class ScanPlanTest {
         car.module(0x7E1)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
         car.modules[0x7E1]!!["22F190"] = 0x31
         for (p in listOf("22F187", "22F189", "22F18C")) car.modules[0x7E1]!![p] = 0x11
-        val asked = afterSweep(run(ScanPlan(true, ENGINE), car)).filter { it.to == 0x7E1 && it.service == 0x22 }
+        val asked = afterSweep(run(ScanPlan(true, ENGINE, longSweep = true), car)).filter { it.to == 0x7E1 && it.service == 0x22 }
         assertEquals(65_536, asked.size)
     }
 
@@ -371,7 +407,7 @@ class ScanPlanTest {
     @Test fun troubleCodesComeBeforeTheLongMode22Sweep() {
         val car = troubled()
         car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
-        val m = afterSweep(run(ScanPlan(true, ENGINE), car)).filter { it.to == 0x7E1 }.map { key(it).drop(4) }
+        val m = afterSweep(run(ScanPlan(true, ENGINE, longSweep = true), car)).filter { it.to == 0x7E1 }.map { key(it).drop(4) }
         assertTrue(m.indexOf("1903") < m.indexOf("22F190"))
         assertTrue(m.indexOf("22F190") > m.size - 65_536 - 1)
         assertEquals("22", m.last().take(2))

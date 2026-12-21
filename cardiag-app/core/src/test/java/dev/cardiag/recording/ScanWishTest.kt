@@ -7,28 +7,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** When a press of Scan starts a scan (D49, ruling W). */
+/** When a press of New scan session or Continue starts a scan (D49 ruling W, D54). */
 class ScanWishTest {
-    /** Ruling W: opening the screen sends nothing for a scan paused or done in this run; only a tap goes on. */
-    @Test fun openingAPausedOrDoneScanStartsNothing() {
-        for (status in listOf(ScanStatus.Paused(PauseWhy.USER), ScanStatus.Paused(PauseWhy.MOVING), ScanStatus.Done)) {
+    /** D54: only a tap starts or continues a scan; a paused or done scan waits for it. */
+    @Test fun onlyATapStartsAScan() {
+        for (status in listOf(ScanStatus.Paused(PauseWhy.USER), ScanStatus.Paused(PauseWhy.MOVING), ScanStatus.Done, null)) {
             val s = ScanState(status = status, canStart = true)
-            assertFalse("$status", ScanWish.onOpen(s))
-            assertEquals("$status", ScanWish.Step(wanted = false, start = false), ScanWish.step(s, ScanWish.onOpen(s)))
-            assertTrue("a tap on Continue or Scan again starts it", ScanWish.step(s, wanted = true).start)
+            assertEquals("$status", ScanWish.Step(wanted = false, start = false), ScanWish.step(s, wanted = false))
+            assertTrue("a tap starts it", ScanWish.step(s, wanted = true).start)
         }
-    }
-
-    @Test fun openingWithNothingToShowAsksForAScan() {
-        val s = ScanState(canStart = true)
-        assertTrue(ScanWish.onOpen(s))
-        assertEquals(ScanWish.Step(wanted = false, start = true), ScanWish.step(s, true))
-        assertFalse("a scan running is not asked for again", ScanWish.onOpen(ScanState(running = true)))
+        assertFalse("a scan running is not asked for again", ScanWish.step(ScanState(running = true, canStart = true), true).start)
     }
 
     /** A press waits while the car is being got to know, and then starts the scan. */
     @Test fun theWishOutlivesListening() {
-        var wanted = ScanWish.onOpen(ScanState(why = ScanRefusal.LISTENING))
+        var wanted = true
         for (why in listOf(ScanRefusal.LISTENING, ScanRefusal.READING_SPEED, null)) {
             val step = ScanWish.step(ScanState(why = why), wanted)
             assertEquals(false, step.start); wanted = step.wanted
