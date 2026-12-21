@@ -278,6 +278,8 @@ internal class DriveAsking(
             val q = questions ?: return
             // never sent: the car uses that id itself
             if (answer.request === offered && asker()?.sends == offeredAt) { q.drop(answer.request); return }
+            // refused by the board, so never sent either: it hears the car use that id
+            if (answer.code == Answer.REFUSED_BY_BOARD) { q.drop(answer.request); return }
             q.answered(answer)
             val tl = tally ?: return
             when (answer.outcome) {

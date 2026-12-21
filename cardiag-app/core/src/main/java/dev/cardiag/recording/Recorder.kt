@@ -212,6 +212,17 @@ class Recorder internal constructor(
             clerk.damagedLine()
         }
 
+        /** "z": the board took a request. */
+        override fun onReply(text: String) {
+            if (text == "z") scanRun.asker?.accepted()
+            stats.onReply(text)
+        }
+
+        /** A request the board refused is settled by the asker as never sent, and is not an error. */
+        override fun onRefused() {
+            if (scanRun.asker?.refused() != true) stats.onRefused()
+        }
+
         fun onStatus(flags: Int) {
             stats.onStatus(flags)
             scanRun.onStatus(flags)

@@ -42,10 +42,12 @@ class ScanRunTest {
         @Volatile var rpm = 0
         /** The message with the speed stops coming; another of the car's own takes its place. */
         @Volatile var noSpeed = false
+        /** The extra id stops coming, the same way. */
+        @Volatile var noExtra = false
         private val all = ids + listOfNotNull(extra)
         override val size = all.size * 20
         override fun get(index: Int): TimedLine {
-            val id = all[index % all.size].let { if (noSpeed && it == ENGINE_SPEED_ID) all.first() else it }
+            val id = all[index % all.size].let { if ((noSpeed && it == ENGINE_SPEED_ID) || (noExtra && it == extra)) all.first() else it }
             val data = IntArray(8)
             if (id == ENGINE_SPEED_ID) { data[2] = (rpm * 4) and 0xFF; data[3] = (rpm * 4) shr 8; data[6] = speed }
             return TimedLine(index / all.size * 50L, "t%03X8".format(id) + data.joinToString("") { "%02X".format(it) })
@@ -151,6 +153,53 @@ class ScanRunTest {
             generateSequence { z.nextEntry }.first { it.name == "raw.log" }; z.readBytes().toString(Charsets.US_ASCII)
         }
         assertTrue(log.contains(" t3168") && log.contains(" t7E08") && log.contains(" t7E88"))
+    }
+
+    /**
+     * The board answers a long reply's first frame with flow control, and echoes it like every frame it sends. That echo
+     * is not the car using the module's id: the module is still asked everything after its first long reply.
+     */
+    @Test fun longRepliesDoNotEndTheAskingOfTheirModule() {
+        engine.answer("2102", 0x61, 0x02, *IntArray(30) { it })
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        until("done") { recorder.scan.value.status == "done" }
+        val rows = scans.answers(theScan().id)
+        fun row(payload: String) = rows.single { r -> r.request.to == 0x7E0 && r.request.payload.joinToString("") { "%02X".format(it) } == payload }
+        for (p in listOf("1A90", "2101", "2102")) assertEquals(p, Outcome.ANSWERED, row(p).outcome)
+        assertEquals(Outcome.ANSWERED, row("0101").outcome)
+        assertTrue("${recorder.scan.value.answers}", recorder.scan.value.answers >= 5)
+        // the sweep reaches every block of ids, and the board refuses none of it (Ruling Y)
+        assertTrue(rows.none { it.code == dev.cardiag.asking.Answer.REFUSED_BY_BOARD })
+        for (id in 0x708..0x70F) assertTrue("%03X".format(id), "t%03X80201000000000000".format(id) in requests(b))
+        assertEquals(0, recorder.snapshot().errors)
+    }
+
+    /** The board heard an id before this app did (it was plugged in earlier): it refuses it, and that is no error. */
+    @Test fun aRequestTheBoardRefusesIsKeptAsNotSentAndIsNotAnError() {
+        val lines = Broadcast(verna.ids, extra = 0x7A0)
+        val b = board(lines = lines)
+        val keep = object : dev.cardiag.board.BoardPort by b { override fun close() = Unit }
+        recorder.attach { keep }
+        limit += 500
+        eventually("listening") { recorder.state.value.link == Link.LISTENING }
+        pass(2_000) // the board hears 0x7A0
+        recorder.detach()
+        lines.noExtra = true
+        limit += 1_000
+        recorder.attach { keep }
+        limit += 500
+        eventually("listening again") { recorder.state.value.link == Link.LISTENING }
+        pass(11_000)
+        recorder.startScan()
+        until("done") { recorder.scan.value.status == "done" }
+        val rows = scans.answers(theScan().id)
+        val refused = rows.filter { it.request.to == 0x7A0 }
+        assertTrue(refused.isNotEmpty())
+        for (r in refused) { assertEquals(Outcome.NO_REPLY, r.outcome); assertEquals(dev.cardiag.asking.Answer.REFUSED_BY_BOARD, r.code) }
+        assertTrue(rows.filter { it.request.to != 0x7A0 }.none { it.code == dev.cardiag.asking.Answer.REFUSED_BY_BOARD })
+        assertEquals(0, recorder.snapshot().errors)
     }
 
     /** D49's paper: the first check's row, then the sweep's beside the modules found, then a row per module saying what it is asked. */

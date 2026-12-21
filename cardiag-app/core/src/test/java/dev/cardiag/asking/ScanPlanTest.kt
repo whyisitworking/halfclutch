@@ -300,6 +300,7 @@ class ScanPlanTest {
     @Test fun anEngineIdOutsideTheModuleRangeIsRefused() {
         assertTrue(runCatching { ScanPlan(true, 0x123) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(runCatching { ScanPlan(true, 0x7F8) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue("the broadcast is not a module", runCatching { ScanPlan(true, 0x7DF) }.exceptionOrNull() is IllegalArgumentException)
         ScanPlan(true, 0x7F7)
     }
 }

@@ -159,7 +159,7 @@ internal class ScanRun(
 
     fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
         val k = asker ?: return
-        k.heard(id)
+        k.heard(id, data, length)
         val a = active ?: return
         k.onFrame(id, data, length)
         if (a.holdUntil >= 0 && CarCheck.isBroadcast(id)) a.windowFrames++

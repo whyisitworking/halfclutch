@@ -42,6 +42,9 @@ class SimBoard(
     private var seq = 0L
     private val due = java.util.PriorityQueue<Due>(compareBy<Due>({ it.at }, { it.seq }))
     private val heard = java.util.BitSet(0x800)
+    /** Like heard_t's pending reply id (Ruling Y): the reply id of the last request, refused until [pendingUntil]. */
+    private var pendingId = -1
+    private var pendingUntil = 0L
 
     private fun hear(line: String) {
         if (line.length >= 4 && line[0] == 't') line.substring(1, 4).toIntOrNull(16)?.let { heard.set(it) }
@@ -93,14 +96,31 @@ class SimBoard(
         val bytes = hex.chunked(2).map { it.toInt(16) }
         val request = if (bytes[0] in 1..7) Request.of(id, *bytes.subList(1, 1 + bytes[0]).toIntArray()) else null
         if (request == null) return "\u0007"
-        // like heard_t: a physical request to an id the car is heard using is refused; 0x7DF always passes
-        if (id != 0x7DF && heard.get(id)) return "\u0007"
-        if (id != 0x7DF) heard.set(id + 8)
+        // like heard_t: a physical request to an id the car is heard using, or to the reply id of the last request
+        // while that reply may still come, is refused; 0x7DF always passes
         val at = now()
+        if (id != 0x7DF && (heard.get(id) || (id == pendingId && at <= pendingUntil))) return "\u0007"
+        if (id != 0x7DF) {
+            // the board holds it up to 5.5 s, but lets it go when its tester disarms: a reply's first frame, or no
+            // reply in 1.5 s. A reply marks the id heard for good, so only the silent case is timed here.
+            pendingId = id + 8
+            pendingUntil = at + REPLY_WINDOW_MS
+        }
         due += Due(at, seq++, command + "\r", false)
-        car?.invoke(request)?.forEach { due += Due(at + it.tMs, seq++, it.text + "\r", true) }
+        var flowControl = id == 0x7DF // the board answers only a physical request's first frame, once
+        car?.invoke(request)?.forEach {
+            due += Due(at + it.tMs, seq++, it.text + "\r", true)
+            if (!flowControl && isFirstFrame(it.text, id + 8)) {
+                flowControl = true
+                // the board's own flow control (firmware/core/isotp.c), echoed like every frame it sends
+                due += Due(at + it.tMs, seq++, "t%03X83000000000000000\r".format(id), false)
+            }
+        }
         return "z\r"
     }
+
+    private fun isFirstFrame(line: String, from: Int): Boolean =
+        line.length == 21 && line[0] == 't' && line.substring(1, 4).toIntOrNull(16) == from && line[4] == '8' && line[5] == '1'
 
     private fun reply(text: String) {
         out = out.copyOfRange(outAt, out.size) + text.toByteArray(Charsets.ISO_8859_1)
@@ -140,4 +160,9 @@ class SimBoard(
     }
 
     override fun close() { gone = true }
+
+    private companion object {
+        /** firmware/core/tester.h TESTER_REPLY_WINDOW_MS */
+        const val REPLY_WINDOW_MS = 1_500L
+    }
 }

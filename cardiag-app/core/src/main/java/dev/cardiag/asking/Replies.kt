@@ -13,7 +13,12 @@ class Answer(
     val atMs: Long,
     /** The id the reply came from, or -1 when nothing (or not a whole reply) came. */
     val from: Int = -1,
-)
+) {
+    companion object {
+        /** [code] of a NO_REPLY the board refused (BEL): the request was never sent. */
+        const val REFUSED_BY_BOARD = -1
+    }
+}
 
 /**
  * Puts the ISO-TP replies to the one request in flight back together, whichever module sent them

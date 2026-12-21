@@ -8,7 +8,7 @@ package dev.cardiag.asking
  * Confined to the one thread that drives the asker. The car's own ids are never named here: [engineId] comes in.
  */
 class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Questions {
-    init { require(engineId == null || engineId in MODULE_IDS) { "engine id $engineId is not a module request id" } }
+    init { require(engineId == null || (engineId in MODULE_IDS && engineId != BROADCAST)) { "engine id $engineId is not a module request id" } }
 
     enum class Phase { FIRST_CHECK, SWEEP, MODULES, DONE }
 

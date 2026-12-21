@@ -153,10 +153,11 @@ internal class ScanFolder(val path: File) {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         private const val BUFFER = 64 * 1024
 
+        /** The code is hex, or -1 for a request the board refused and never sent ([Answer.REFUSED_BY_BOARD]). */
         fun rowOf(a: Answer): ByteArray {
             val sb = StringBuilder()
             sb.append(a.atMs).append(',').append("%03X".format(a.request.to)).append(',').append(hex(a.request.payload)).append(',')
-            sb.append(a.outcome.name).append(',').append(a.code?.let { "%02X".format(it) } ?: "").append(',')
+            sb.append(a.outcome.name).append(',').append(a.code?.let { if (it < 0) it.toString() else "%02X".format(it) } ?: "").append(',')
             sb.append(a.declared).append(',').append(hex(a.bytes)).append(',')
             sb.append(if (a.from >= 0) "%03X".format(a.from) else "").append('\n')
             return sb.toString().toByteArray(Charsets.US_ASCII)

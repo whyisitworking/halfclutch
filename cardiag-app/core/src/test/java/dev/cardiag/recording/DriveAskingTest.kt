@@ -151,6 +151,25 @@ class DriveAskingTest {
         assertTrue("$asking", asking.perSecond > 5f)
     }
 
+    /** The board's flow control for each long reply is echoed on the engine's request id: asking goes on regardless. */
+    @Test fun aDriveKeepsAskingAfterLongReplies() {
+        scanned()
+        val b = board()
+        attach(b)
+        record()
+        steps(5_000)
+        stop()
+        val raw = drives.lines(newestDrive().id).map { it.second }
+        val flowControls = raw.count { it == "t7E083000000000000000" }
+        assertTrue("$flowControls", flowControls > 5)
+        val long = requests(b).count { it == "t7E080221010000000000" }
+        assertTrue("$long", long > 5)
+        val asking = checkNotNull(newestDrive().asking)
+        assertTrue(asking.on)
+        assertEquals(0, asking.missed)
+        assertTrue("$asking", asking.answered >= asking.sent - 1)
+    }
+
     @Test fun aCarNeverScannedIsNotAsked() {
         val b = board()
         attach(b)
