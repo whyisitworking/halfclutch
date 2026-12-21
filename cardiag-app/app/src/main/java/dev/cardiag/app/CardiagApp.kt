@@ -89,7 +89,9 @@ class CardiagApp : Application() {
         }
         scope.launch { recorder.state.collect { boards.check() } }
         scope.launch {
-            recorder.state.map { it.recording }.distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
+            // the coach watches the phone while it is on and the car is there; rows are saved only while recording
+            combine(recorder.state, coach.state) { r, c -> r.recording || (c.on && r.connected && !r.demo) }
+                .distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
         scope.launch {
             // Android allows this kind of service only with a real device, so a sample records only while the app is open

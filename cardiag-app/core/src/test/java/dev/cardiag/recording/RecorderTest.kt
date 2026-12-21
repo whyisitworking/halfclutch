@@ -237,6 +237,11 @@ class RecorderTest {
         assertNotSame(second, third)
         assertSame(third, recorder.flags())
         assertEquals(listOf(null, "Next long stop, try neutral", "Ease off"), third.map { it.label })
+
+        // the last real drive's coach flags do not show on the sample's line
+        stop(); attach(sim(), demo = true)
+        assertTrue(recorder.state.value.demo)
+        assertTrue(recorder.flags().none { f -> coach.any { it.label == f.label } })
     }
 
     @Test fun stateChangesAreRare() {

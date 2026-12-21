@@ -189,6 +189,18 @@ class CoachTest {
         assertEquals(voice.said[1], state.speaking)
     }
 
+    @Test fun listeningCutsThePhrase() {
+        voice.atOnce = false
+        coach.settings(on = true, level = Level.OFTEN)
+        hardStop()
+        assertNotNull(state.speaking)
+        coach.listening(true)
+        assertEquals(1, voice.stops)
+        assertNull(state.speaking)
+        coach.listening(false)
+        assertEquals(1, voice.stops)
+    }
+
     @Test fun notInFrontStopsWatching() {
         coach.settings(on = true, level = Level.OFTEN)
         run(2_000)

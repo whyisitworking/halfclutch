@@ -138,10 +138,20 @@ class Speaker(
     private fun quiet(m: Moment): Boolean {
         if (m.turning == true || (m.effort ?: 0f) >= QUIET_EFFORT) return false
         if (ring.first().tMs > m.tMs - STEADY_MS) return false
-        val kmh = ring.map { it.kmh ?: return false }
-        if (kmh.min() <= STANDING_KMH || kmh.max() - kmh.min() > STEADY_KMH) return false
-        val pedal = ring.mapNotNull { it.pedal }
-        if (pedal.isNotEmpty() && pedal.max() - pedal.min() > STEADY_PEDAL) return false
+        // plain loops: this runs on every moment, so it makes no lists
+        var lowKmh = Float.MAX_VALUE
+        var highKmh = -Float.MAX_VALUE
+        var lowPedal = Float.MAX_VALUE
+        var highPedal = -Float.MAX_VALUE
+        for (i in 0 until ring.size) {
+            val r = ring[i]
+            val kmh = r.kmh ?: return false
+            lowKmh = minOf(lowKmh, kmh)
+            highKmh = maxOf(highKmh, kmh)
+            r.pedal?.let { lowPedal = minOf(lowPedal, it); highPedal = maxOf(highPedal, it) }
+        }
+        if (lowKmh <= STANDING_KMH || highKmh - lowKmh > STEADY_KMH) return false
+        if (highPedal >= lowPedal && highPedal - lowPedal > STEADY_PEDAL) return false
         return ring.none { it.brake == true || it.clutch == true }
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,8 @@ fun PipScreen(engine: EngineState, coach: StateFlow<CoachState>) {
     val painter = rememberEnginePainter(range, engine.car.redLineRpm)
     val shown by ticking(200, engine) { engine.connected to pipReadout(engine.latest, engine.connected) }
     val state by coach.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(inks.paper) }) {
+    // CardiagScreen, which keeps the screen on, is gone while the window shows
+    Box(Modifier.fillMaxSize().then(if (shown.first) Modifier.keepScreenOn() else Modifier).drawBehind { drawRect(inks.paper) }) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 shown.second.forEach { (number, unit) ->

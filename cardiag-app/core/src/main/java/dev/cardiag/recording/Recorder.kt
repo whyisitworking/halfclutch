@@ -78,7 +78,8 @@ class Recorder internal constructor(
     /** Asked for on every frame, so a new list is made only when one of the two changed. */
     override fun flags(): List<Flag> {
         val own = warmth.beside(clerk.flags, stats.warmAtMs)
-        val coach = coachFlags()
+        // the coach's flags belong to the car, not to the sample
+        val coach = if (mutableState.value.demo) emptyList() else coachFlags()
         if (coach.isEmpty()) return own
         val j = joined?.takeIf { it.own === own && it.coach === coach } ?: Joined(own, coach).also { joined = it }
         return j.all

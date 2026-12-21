@@ -102,8 +102,11 @@ class Coach(
         save()
     }
 
-    /** True while the microphone listens after a long press on Mark moment. */
-    fun listening(yes: Boolean) = act { listen = yes }
+    /** True while the microphone listens after a long press on Mark moment. A phrase being said is cut. */
+    fun listening(yes: Boolean) = act {
+        listen = yes
+        if (yes) stopVoice()
+    }
 
     /** One phone reading. [Motion] has its own lock, so this does not wait for messages. */
     fun motion(tMs: Long, ax: Float, ay: Float, az: Float, gx: Float, gy: Float, gz: Float) = phone.hear(tMs, ax, ay, az, gx, gy, gz)

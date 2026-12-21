@@ -67,8 +67,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
         }
     }
 
-    /** Only the known car, connected, keeps Cardiag going in a small window. */
-    private fun knownCar(r: RecorderState, c: CoachState) = r.connected && c.known == true
+    /** Only the known car, connected, keeps Cardiag going in a small window; never the sample drive. */
+    private fun knownCar(r: RecorderState, c: CoachState) = r.connected && !r.demo && c.known == true
 
     private fun windowParams(auto: Boolean): PictureInPictureParams {
         val mark = PendingIntent.getBroadcast(this, 0, Intent(this, MarkReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
