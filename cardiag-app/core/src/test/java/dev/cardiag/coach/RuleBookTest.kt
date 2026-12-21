@@ -37,6 +37,22 @@ class RuleBookTest {
         }
     }
 
+    @Test fun reasonsMatchTheSpec() {
+        val expected = listOf(
+            "wears the clutch's release bearing; neutral and foot off saves it",
+            "less control, no engine braking",
+            "wears the clutch plate",
+            "strains the engine and drivetrain",
+            "the oil is not warm yet",
+            "loses engine braking and the fuel cut-off",
+            "wastes fuel and brakes",
+            "wear and comfort",
+            "wear on the gearbox and mounts",
+            "fuel",
+        )
+        assertEquals(expected, book.rules.map { it.reason })
+    }
+
     @Test fun noNumbersInSpokenPhrases() {
         for (r in book.rules) for (p in r.phrases + r.praise) {
             assertFalse("digit in: $p", p.contains(Regex("\\d")))

@@ -73,13 +73,13 @@
       "needs": ["engine_speed", "engine_torque", "road_speed"],
       "limits": { "belowRpm": 1200, "effort": 0.7, "holdS": 1 },
       "phrases": [
-        "Try a lower gear when the engine labours.",
-        "The engine sounds heavy; a lower gear helps.",
+        "If the engine labours at low revs, try a lower gear.",
+        "Low revs and working hard? A lower gear helps.",
         "Drop a gear and the engine will relax."
       ],
       "praise": [
-        "Good gear choice, the engine sounds easy.",
-        "Nice, the engine is relaxed."
+        "Good gear choice, the engine is not working hard.",
+        "Nice, the revs stayed comfortable."
       ],
       "title": "Straining at low revs",
       "improve": "Engine strained at low revs {n} of {chances} times",
