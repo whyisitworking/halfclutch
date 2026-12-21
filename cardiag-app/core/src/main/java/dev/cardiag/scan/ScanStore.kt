@@ -195,19 +195,21 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     private fun exportUnclaimed(id: String, to: OutputStream) {
         val folder = folder(id)
-        // the VIN is settled before anything is written, so that no file goes out unmasked
-        val vin = folder.findVin() ?: VinMask.findInRawLog { folder.copyRaw(it) }
+        // every VIN is settled before anything is written, so that no file goes out unmasked: those of the answers, and
+        // any other the raw log's replies hold (two modules may give two, e.g. 09 02 and a 22 F190 elsewhere; D52)
+        val raw = VinMask.prepareRawLog({ folder.copyRaw(it) }, folder.findVins())
+        val vins = raw.vins
         ZipOutputStream(to).use { zip ->
             // every entry is written through one buffer, flushed before the next entry starts
             val out = BufferedOutputStream(zip, BUFFER)
             for (file in listOf(folder.infoFile, folder.resultsFile, folder.asideFile)) if (file.exists()) {
                 zip.putNextEntry(ZipEntry(file.name))
-                if (vin == null || file == folder.infoFile) file.inputStream().use { it.copyTo(out) }
-                else file.inputStream().use { VinMask.maskCsv(it, out, vin) }
+                if (vins.isEmpty() || file == folder.infoFile) file.inputStream().use { it.copyTo(out) }
+                else file.inputStream().use { VinMask.maskCsv(it, out, vins) }
                 out.flush()
             }
             zip.putNextEntry(ZipEntry("raw.log"))
-            if (vin == null) folder.copyRaw(out) else VinMask.maskRawLog({ folder.copyRaw(it) }, vin, out)
+            raw.writeTo(out)
             out.flush()
         }
     }

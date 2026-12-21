@@ -37,7 +37,7 @@ class Request private constructor(val to: Int, private val bytes: ByteArray) {
          * Services that only read: 01 02 03 07 09 1A 21 22 (D2) and 06 0A 18 19 (D52). 14 (clear codes) and everything
          * else is refused. firmware/core/guard.c and tools/canlog.py hold the same list.
          */
-        val READ_ONLY: Set<Int> = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22)
+        internal val READ_ONLY: Set<Int> = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22)
 
         /** The request ids a module can be asked on, and the functional broadcast. */
         private val MODULE_IDS = 0x700..0x7F7

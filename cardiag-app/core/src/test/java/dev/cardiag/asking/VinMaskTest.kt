@@ -27,6 +27,13 @@ class VinMaskTest {
         assertArrayEquals(vin, VinMask.find(listOf(answer(0x7E0, 0x1A, 0x90, bytes = byteArrayOf(0x5A, 0x90.toByte()) + vin))))
     }
 
+    @Test fun vinFromAUdsF190Reply() {
+        assertArrayEquals(vin, VinMask.find(listOf(answer(0x7D1, 0x22, 0xF1, 0x90, bytes = byteArrayOf(0x62, 0xF1.toByte(), 0x90.toByte()) + vin))))
+        assertArrayEquals(vin, VinMask.vinIn(byteArrayOf(0x62, 0xF1.toByte(), 0x90.toByte()) + vin, 20))
+        // another identification id is not the VIN
+        assertNull(VinMask.vinIn(byteArrayOf(0x62, 0xF1.toByte(), 0x87.toByte()) + vin, 20))
+    }
+
     @Test fun refusedOrImplausibleRepliesGiveNoVin() {
         val bad = byteArrayOf(0x49, 0x02, 0x01) + "ABCDEFGH12345678O".toByteArray()
         assertNull(VinMask.find(listOf(answer(0x7E0, 9, 2, bytes = bad))))

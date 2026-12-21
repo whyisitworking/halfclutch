@@ -342,6 +342,50 @@ class ScanStoreTest {
         w.frame(t + 2, ("t7E88" + "22" + hexOf(vinReply.copyOfRange(13, 20))).toByteArray())
     }
 
+    private val f190 = byteArrayOf(0x62, 0xF1.toByte(), 0x90.toByte())
+    private fun f190Frames(w: ScanWriter, t: Long, reply: ByteArray, id: String = "7D9") {
+        w.frame(t, ("t${id}8" + "1014" + hexOf(reply.copyOfRange(0, 6))).toByteArray())
+        w.frame(t + 1, ("t${id}8" + "21" + hexOf(reply.copyOfRange(6, 13))).toByteArray())
+        w.frame(t + 2, ("t${id}8" + "22" + hexOf(reply.copyOfRange(13, 20))).toByteArray())
+    }
+
+    /** D52's sweep asks 22 F190 at every id: a UDS module's reply is a VIN like 09 02's. */
+    @Test fun aVinOnlyInA22F190ReplyIsMasked() {
+        val reply = f190 + vinText.toByteArray()
+        val w = store.create(info())
+        w.answer(answer(1))
+        w.answer(Answer(Request.of(0x7D1, 0x22, 0xF1, 0x90)!!, Outcome.ANSWERED, null, 20, reply, 5, 0x7D9))
+        f190Frames(w, 7, reply); w.close()
+        val files = zipOf(w.id)
+        for ((name, bytes) in files) assertFalse(name, String(bytes).contains(hexOf(vinText.toByteArray()).substring(0, 12)))
+        assertTrue(String(files["results.csv"]!!).contains("62F190" + "58".repeat(17)))
+    }
+
+    /** Two modules give two different VINs (09 02 and a 22 F190 elsewhere): the share masks both, in every file. */
+    @Test fun aSecondDifferentVinFromA22F190ReplyIsMaskedToo() {
+        val other = "ZYXWVUTS987654321".toByteArray()
+        val reply = f190 + other
+        val w = store.create(info())
+        w.answer(vinAnswer())
+        w.answer(Answer(Request.of(0x7D1, 0x22, 0xF1, 0x90)!!, Outcome.ANSWERED, null, 20, reply, 5, 0x7D9))
+        frames(w, 7); f190Frames(w, 20, reply); w.close()
+        for ((name, bytes) in zipOf(w.id)) {
+            val text = String(bytes)
+            assertFalse(name, text.contains(hexOf(vinText.toByteArray()).substring(0, 12)))
+            assertFalse(name, text.contains(hexOf(other).substring(0, 12)) || text.contains(hexOf(other.copyOfRange(3, 10))))
+        }
+    }
+
+    /** The second VIN only in the raw log (its row was set aside or lost): masked too. */
+    @Test fun aSecondVinOnlyInTheRawLogIsMasked() {
+        val other = "ZYXWVUTS987654321".toByteArray()
+        val w = store.create(info())
+        w.answer(vinAnswer())
+        f190Frames(w, 20, f190 + other); w.close()
+        val raw = String(zipOf(w.id)["raw.log"]!!)
+        assertFalse(raw, raw.contains(hexOf(other.copyOfRange(3, 10))))
+    }
+
     @Test fun aVinAnswerAfterADamagedRowIsStillFound() {
         val w = store.create(info())
         w.answer(answer(1)); w.close()

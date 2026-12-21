@@ -169,7 +169,7 @@ const BC=[['0A0',10],['0A1',10],['18F',10],['260',10],['2A0',10],['2C0',10],['31
 const tallOf=bytes=>.45+.55*Math.min(1,(bytes-1)/63),got=j=>j%23==4||j%23==15?{k:2,h:tallOf(2+((j*2654435761)>>>0)%90)}:j%41==7?{k:0}:{k:1};
 // the sweep: Mode 01 PID 00, then 1A 80, then 22 F190 (D52), to every id 700..7F7 not heard on the bus; 7E0 answers the first and is asked no more
 const SW=[];for(let id=0x700;id<=0x7F7;id++){if(id==0x7E8)continue;SW.push(id==0x7E0?{k:2,h:.5}:{k:0});if(id!=0x7E0)SW.push({k:0},{k:0})}const FOUND=SW.findIndex(e=>e.k);
-const SVC=[[0,'Mode 01'],[62,'Mode 02'],[72,'Mode 03'],[73,'Mode 07'],[74,'Mode 09'],[84,'Mode 1A'],[340,'Mode 21'],[596,'Mode 22'],[600,'Mode 06'],[601,'Mode 0A'],[602,'Mode 18'],[604,'Mode 19']],svc=j=>SVC.filter(s=>s[0]<=j).pop()[1];
+const SVC=[[0,'Mode 01'],[62,'Mode 02'],[72,'Mode 03'],[73,'Mode 07'],[74,'Mode 09'],[84,'Mode 1A'],[340,'Mode 21'],[596,'Mode 06'],[597,'Mode 0A'],[598,'Mode 18'],[600,'Mode 19'],[604,'Mode 22']],svc=j=>SVC.filter(s=>s[0]<=j).pop()[1];
 const PH={check:{n:1,rows:()=>[[sc.newCar?'7DF':'7E0','Check']]},sweep:{n:SW.length,ev:j=>SW[j],rows:q=>[['7xx','Sweep'],...q>FOUND?[['7E0','Found']]:[]]},
  mods:{n:608,ev:got,rows:q=>[['7E0',q>=608?'Done':svc(Math.floor(q))]]},long:{n:65536+608,dt:.055,ev:j=>({...got(j+11),row:1}),rows:()=>[['7E0','Done'],['7D0','Mode 22']]}};
 const WHY={off:['Not connected','Plug in the adapter to scan'],old:['Board too old to ask','Update the board to V1014 to scan','This board only listens'],

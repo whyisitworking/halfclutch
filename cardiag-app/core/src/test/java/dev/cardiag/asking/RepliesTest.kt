@@ -245,6 +245,16 @@ class RepliesTest {
         assertEquals(Outcome.REFUSED, ask(0x7D1, 0x18, 0x00, 0xFF, 0x00).send(5, 0x7D9, "03 7F 18 11 00 00 00 00")!!.outcome)
     }
 
+    @Test fun uds19RecordsMatchTheirCode() {
+        val b = ask(0x7D1, 0x19, 0x04, 0xAB, 0xCD, 0xEF, 0xFF)
+        assertNull("a late 59 04 for another code", b.send(5, 0x7D9, "07 59 04 12 34 56 2F 00"))
+        assertNull("a late 59 06 for another code", b.send(6, 0x7D9, "07 59 06 AB CD EF 2F 00"))
+        assertEquals(Outcome.ANSWERED, b.send(7, 0x7D9, "07 59 04 AB CD EF 2F 00")!!.outcome)
+        val c = ask(0x7D1, 0x19, 0x06, 0xAB, 0xCD, 0xEF, 0xFF)
+        assertNull(c.send(5, 0x7D9, "10 0A 59 06 12 34 56 2F"))
+        assertEquals(Outcome.ANSWERED, c.send(6, 0x7D9, "07 59 06 AB CD EF 2F 01")!!.outcome)
+    }
+
     @Test fun uds19EchoesTheSubFunction() {
         val r = ask(0x7D1, 0x19, 0x02, 0xFF)
         assertNull("a late 19 01 reply", r.send(5, 0x7D9, "06 59 01 FF 01 00 02 00"))

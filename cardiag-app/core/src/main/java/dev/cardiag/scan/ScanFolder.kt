@@ -159,14 +159,21 @@ internal class ScanFolder(val path: File) {
      * The first VIN in results.csv, else in the side file, read row by row. A row that does not rebuild is skipped,
      * not a stopping place, so that a damaged row hides nothing after it.
      */
-    fun findVin(): ByteArray? {
-        for (f in listOf(resultsFile, asideFile)) if (f.exists()) {
-            val vin = f.bufferedReader(Charsets.ISO_8859_1).useLines { rows ->
-                rows.mapNotNull { row -> answerOf(row)?.let(VinMask::vinOf) }.firstOrNull()
+    fun findVin(): ByteArray? = findVins(1).firstOrNull()
+
+    /** Every different VIN in results.csv and the side file, in the order found, at most [most]. */
+    fun findVins(most: Int = MAX_VINS): List<ByteArray> {
+        val found = ArrayList<ByteArray>()
+        for (f in listOf(resultsFile, asideFile)) if (f.exists() && found.size < most) {
+            f.bufferedReader(Charsets.ISO_8859_1).useLines { rows ->
+                for (row in rows) {
+                    val v = answerOf(row)?.let(VinMask::vinOf) ?: continue
+                    if (found.none { it.contentEquals(v) }) found += v
+                    if (found.size >= most) break
+                }
             }
-            if (vin != null) return vin
         }
-        return null
+        return found
     }
 
     /**
@@ -187,6 +194,8 @@ internal class ScanFolder(val path: File) {
 
     companion object {
         const val HEADER = "t_ms,module,request,outcome,code,declared,bytes,from"
+        /** At most this many different VINs are looked for in one scan, as in a raw log (RawLogMask). */
+        const val MAX_VINS = 16
 
         /** The code is hex, or -1 for a request the board refused and never sent ([Answer.REFUSED_BY_BOARD]). */
         fun rowOf(a: Answer): ByteArray {

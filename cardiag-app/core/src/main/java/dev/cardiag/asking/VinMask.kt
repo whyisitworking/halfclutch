@@ -7,8 +7,9 @@ import java.io.OutputStream
 /**
  * Finds the car's VIN in the answers of a scan and blanks it (every character becomes 'X') wherever it was
  * kept, so that nothing shared names the car. A VIN is the 17 ASCII bytes of a 09 02 reply (`49 02 <count> <vin>`,
- * the count byte is absent on some modules) or of a KWP 1A 90 reply (`5A 90 <vin>`). Only the first VIN found is
- * masked. Besides whole VINs, any run of [MIN_RUN] or more bytes equal to a piece of the VIN is blanked, so that a
+ * the count byte is absent on some modules), of a KWP 1A 90 reply (`5A 90 <vin>`) or of a UDS 22 F190 reply
+ * (`62 F1 90 <vin>`, asked by D52's sweep). A scan share masks every different VIN it holds. Besides whole VINs,
+ * any run of [MIN_RUN] or more bytes equal to a piece of a VIN is blanked, so that a
  * reply cut short or missing a frame leaks no more than a few characters. All of it streams: nothing here holds a
  * whole log.
  */
@@ -26,12 +27,13 @@ object VinMask {
     /** The VIN in one answer, if it is ANSWERED and holds one. */
     fun vinOf(a: Answer): ByteArray? = if (a.outcome == Outcome.ANSWERED) vinIn(a.bytes, a.bytes.size) else null
 
-    /** The VIN at the start of a reply payload `b[0 until n]` (09 02 or 1A 90 positive reply), or null. */
+    /** The VIN at the start of a reply payload `b[0 until n]` (09 02, 1A 90 or 22 F190 positive reply), or null. */
     fun vinIn(b: ByteArray, n: Int): ByteArray? {
         if (n < 2) return null
         val starts = when {
             b[0] == 0x49.toByte() && b[1] == 0x02.toByte() -> intArrayOf(3, 2)
             b[0] == 0x5A.toByte() && b[1] == 0x90.toByte() -> intArrayOf(2)
+            n >= 3 && b[0] == 0x62.toByte() && b[1] == 0xF1.toByte() && b[2] == 0x90.toByte() -> intArrayOf(3)
             else -> return null
         }
         for (s in starts) if (n >= s + LENGTH) {
@@ -50,10 +52,13 @@ object VinMask {
     }
 
     /** [bytes] with every run of [MIN_RUN] or more bytes that equals a piece of [vin] replaced by 'X's. */
-    fun mask(bytes: ByteArray, vin: ByteArray): ByteArray {
+    fun mask(bytes: ByteArray, vin: ByteArray): ByteArray = mask(bytes, listOf(vin))
+
+    /** Like the above, for every one of [vins]. */
+    fun mask(bytes: ByteArray, vins: List<ByteArray>): ByteArray {
         val out = bytes.clone()
         val hit = BooleanArray(bytes.size)
-        runs(bytes, bytes.size, vin, hit)
+        for (vin in vins) runs(bytes, bytes.size, vin, hit)
         for (i in out.indices) if (hit[i]) out[i] = X
         return out
     }
@@ -78,9 +83,12 @@ object VinMask {
      * results.csv or results-set-aside.csv with the VIN blanked in the bytes column (the seventh, hex), row by row.
      * Rows that are not in the file's format are kept as they are.
      */
-    fun maskCsv(input: InputStream, out: OutputStream, vin: ByteArray) {
+    fun maskCsv(input: InputStream, out: OutputStream, vin: ByteArray) = maskCsv(input, out, listOf(vin))
+
+    /** Like the above, with every one of [vins] blanked. */
+    fun maskCsv(input: InputStream, out: OutputStream, vins: List<ByteArray>) {
         input.bufferedReader(Charsets.ISO_8859_1).forEachLine { row ->
-            out.write(maskRow(row, vin).toByteArray(Charsets.ISO_8859_1))
+            out.write(maskRow(row, vins).toByteArray(Charsets.ISO_8859_1))
             out.write('\n'.code)
         }
     }
@@ -92,14 +100,14 @@ object VinMask {
      * cannot be told apart, so every field that is all hex digits is masked on its even-length prefix (a lone last
      * nibble is kept as it is: it cannot hold a character).
      */
-    private fun maskRow(row: String, vin: ByteArray): String {
+    private fun maskRow(row: String, vin: List<ByteArray>): String {
         val f = row.split(',').toMutableList()
         val whole = f.size == 8 && unhex(f[6]) != null
         for (i in f.indices) if (!whole || i == 6) f[i] = maskHex(f[i], vin)
         return f.joinToString(",")
     }
 
-    private fun maskHex(field: String, vin: ByteArray): String {
+    private fun maskHex(field: String, vin: List<ByteArray>): String {
         val even = field.length - field.length % 2
         if (even < 2) return field
         val bytes = unhex(field.substring(0, even)) ?: return field

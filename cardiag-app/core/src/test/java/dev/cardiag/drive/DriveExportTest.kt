@@ -126,6 +126,18 @@ class DriveExportTest {
         assertEquals(6, body(log).size)
     }
 
+    /** D52: a VIN in a 22 F190 reply, different from the one known from scans, is blanked as well. */
+    @Test fun aVinInA22F190ReplyIsBlanked() {
+        val other = "ZYXWVUTS987654321"
+        val frames = listOf("t7D98" + "1014" + "62F190" + hex(other.substring(0, 3)), "t7D98" + "21" + hex(other.substring(3, 10)), "t7D98" + "22" + hex(other.substring(10, 17)))
+        val drive = store.create(1, 1011, demo = false)
+        for ((i, f) in frames.withIndex()) drive.frame(i.toLong(), f.toByteArray(), f.length)
+        drive.close()
+        val log = unzip(drive.id, asked, listOf(vin.toByteArray())).getValue("raw.log")
+        assertTrue(log, hex(other.substring(3, 10)) !in log && hex(other.substring(10, 17)) !in log)
+        assertEquals(listOf("0 t7D98" + "1014" + "62F190" + "585858", "1 t7D98" + "21" + "58".repeat(7), "2 t7D98" + "22" + "58".repeat(7)), body(log))
+    }
+
     /** Whatever is recorded after the export began is not in it, so that every pass reads the same bytes. */
     @Test fun bytesAppendedWhileExportingAreNotExported() {
         val drive = store.create(1, 1011, demo = false)
