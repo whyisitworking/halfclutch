@@ -43,6 +43,14 @@ class DetectorsTest {
         assertEquals(1, e.chances)
     }
 
+    @Test fun shortStopIsNoChanceToWait() {
+        val d = detector("clutch-waiting")
+        // standing 3 s, then away again
+        val ms = driveThenStand(6_000) { copy(clutch = true) } + moments(6_000, 8_000) { copy(kmh = 20f, rpm = 1_800f) }
+        assertTrue(play(d, ms).isEmpty())
+        assertEquals(0, d.chances)
+    }
+
     // 2
     @Test fun ridingClutch() {
         val d = detector("riding-clutch")
@@ -66,6 +74,14 @@ class DetectorsTest {
         }
         assertTrue(play(d, stopping).isEmpty())
         assertEquals(0, d.chances)
+
+        // held 10 s while slowing from 25 km/h to a stop
+        val e = detector("riding-clutch")
+        val long = moments(0, 14_000) {
+            copy(kmh = (25f - 3f * (tMs - 1_000).coerceAtLeast(0) / 1_000f).coerceAtLeast(0f), clutch = tMs in 1_000 until 11_000)
+        }
+        assertTrue(play(e, long).isEmpty())
+        assertEquals(0, e.chances)
     }
 
     // 3

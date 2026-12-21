@@ -1,10 +1,15 @@
 package dev.cardiag.coach
 
-/** Rule 1: standing at a stop, engine running, clutch down for `holdS` or more. One chance per stop. */
+/**
+ * Rule 1: standing at a stop, engine running, clutch down for `holdS` or more. A chance is each
+ * stop where the engine has run standing for `holdS`, so the habit could have shown.
+ */
 class ClutchWaiting(rule: Rule) : Detector(rule) {
     private val holdMs = limitMs("holdS")
     private val stops = Stops()
+    private var idleSince: Long? = null
     private var downSince: Long? = null
+    private var chanceTaken = false
     private var told = false
 
     override fun step(m: Moment, recent: Recent): Finding? {
@@ -12,8 +17,11 @@ class ClutchWaiting(rule: Rule) : Detector(rule) {
         val kmh = m.kmh
         val clutch = m.clutch
         if (rpm == null || kmh == null || clutch == null) { forget(); return null }
-        if (stops.hear(m.tMs, kmh)) { chances++; told = false }
-        if (!clutch || kmh >= STANDING_KMH || rpm < RUNNING_RPM) { downSince = null; return null }
+        if (stops.hear(m.tMs, kmh)) { chanceTaken = false; told = false }
+        if (kmh >= STANDING_KMH || rpm < RUNNING_RPM) { idleSince = null; downSince = null; return null }
+        val idle = idleSince ?: m.tMs.also { idleSince = it }
+        if (stops.stopped && !chanceTaken && m.tMs - idle >= holdMs) { chances++; chanceTaken = true }
+        if (!clutch) { downSince = null; return null }
         val since = downSince ?: m.tMs.also { downSince = it }
         if (!stops.stopped || told || m.tMs - since < holdMs) return null
         told = true
@@ -22,40 +30,41 @@ class ClutchWaiting(rule: Rule) : Detector(rule) {
 
     private fun forget() {
         stops.reset()
+        idleSince = null
         downSince = null
     }
 
     override fun reset() {
         super.reset()
         forget()
+        chanceTaken = false
         told = false
     }
 }
 
 /**
- * Rule 2: a clutch press that starts above `movingKmh` and is held more than `holdS`. Decided when
- * the clutch comes up or `stopWithinS` after the press. A press during which the car slowed under
- * 3 km/h was a stop (rule 6), so it is neither a chance nor a finding.
+ * Rule 2: a clutch press that starts above `movingKmh` and is held more than `holdS`, decided when
+ * the clutch comes up. If the car stood (under 3 km/h) at any point while the clutch was down, it
+ * was a stop (rule 6), so it is neither a chance nor a finding.
  */
 class RidingClutch(rule: Rule) : Detector(rule) {
     private val holdMs = limitMs("holdS")
     private val movingKmh = limit("movingKmh")
-    private val decideMs = limitMs("stopWithinS")
     private var wasDown: Boolean? = null
     private var pressAt: Long? = null
-    private var slowest = 0f
+    private var stood = false
 
     override fun step(m: Moment, recent: Recent): Finding? {
         val kmh = m.kmh
         val clutch = m.clutch
         if (kmh == null || clutch == null) { forget(); return null }
-        if (clutch && wasDown == false && kmh > movingKmh) { pressAt = m.tMs; slowest = kmh }
+        if (clutch && wasDown == false && kmh > movingKmh) { pressAt = m.tMs; stood = false }
         wasDown = clutch
         val at = pressAt ?: return null
-        slowest = minOf(slowest, kmh)
-        if (clutch && m.tMs - at < decideMs) return null
+        if (kmh < NEAR_STOP_KMH) stood = true
+        if (clutch) return null
         pressAt = null
-        if (slowest < NEAR_STOP_KMH) return null
+        if (stood) return null
         chances++
         return if (m.tMs - at > holdMs) finding(m) else null
     }

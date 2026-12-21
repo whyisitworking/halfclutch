@@ -67,16 +67,7 @@ class RuleBookTest {
         }
     }
 
-    @Test fun pedalRulesOffUntilConfirmed() {
-        val verna = CarProfile.verna()
-        val active = book.active(verna).map { it.id }
-        assertFalse("clutch-waiting" in active)
-        assertTrue("straining" in active)
-        assertFalse(book.canSpeak(verna))
-        val confirmed = TestProfiles.confirmedPedals()
-        assertTrue(book.canSpeak(confirmed))
-        assertEquals(ids, book.active(confirmed).map { it.id })
-    }
+    @Test fun allTenActiveOnTheVerna() = assertEquals(ids, book.active(CarProfile.verna()).map { it.id })
 
     @Test fun unknownSignalTurnsARuleOff() {
         val text = TestProfiles.confirmedPedals().text.replace(

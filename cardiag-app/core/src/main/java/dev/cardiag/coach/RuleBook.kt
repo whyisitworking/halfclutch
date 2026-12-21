@@ -32,16 +32,10 @@ private data class RuleFile(val voice: String, val voiceFile: String, val rules:
 
 /** The rules and the voice, read from `coach-rules.json`, and which of the rules a car can run. */
 class RuleBook(val voice: String, val voiceFile: String, val rules: List<Rule>) {
-    /** A rule is on when every signal it needs is trusted. One that needs a pedal bit also needs both confirmed. */
-    fun active(profile: CarProfile): List<Rule> = rules.filter { rule ->
-        rule.needs.all(profile::trusted) && (rule.needs.none { it in PEDAL_BITS } || canSpeak(profile))
-    }
-
-    /** True when both pedal bits are confirmed against the car. */
-    fun canSpeak(profile: CarProfile): Boolean = PEDAL_BITS.all(profile::confirmed)
+    /** A rule is on when every signal it needs is trusted (likely or better). */
+    fun active(profile: CarProfile): List<Rule> = rules.filter { rule -> rule.needs.all(profile::trusted) }
 
     companion object {
-        private val PEDAL_BITS = listOf("clutch_down", "brake_on")
         private val json = Json { ignoreUnknownKeys = true }
 
         fun load(): RuleBook {

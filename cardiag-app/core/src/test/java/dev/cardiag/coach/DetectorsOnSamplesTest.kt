@@ -34,6 +34,7 @@ class DetectorsOnSamplesTest {
         fun of(ruleId: String) = drives.map { results.getValue(it).single { d -> d.rule.id == ruleId } }
         for (d in of("straining")) assertTrue("straining found ${d.found}", d.found <= 3)
         assertTrue(of("accel-then-brake").sumOf { it.chances } >= 10)
-        assertTrue(of("clutch-waiting").sumOf { it.chances } >= 5)
+        // a chance is a stop with the engine running for holdS; these drives have four
+        assertTrue(of("clutch-waiting").sumOf { it.chances } >= 4)
     }
 }
