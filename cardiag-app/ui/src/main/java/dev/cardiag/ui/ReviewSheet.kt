@@ -42,7 +42,7 @@ internal fun ReviewSheet(review: LessonReview, summary: CoachSummary?, reading: 
             Table(review.rows, c)
             Words(review.change, LESSON_BODY, Modifier.padding(top = 12.dp)) { c.ink }
             Ruled("Next time", c) { Words(review.next.replaceFirstChar { it.uppercase() }, LESSON_BODY, Modifier.padding(top = 2.dp)) { c.ink } }
-            val rest = summary?.let { summarySheet(it).sections }.orEmpty()
+            val rest = remember(summary) { summary?.let { summarySheet(it).sections }.orEmpty() }
             if (rest.isNotEmpty()) {
                 Ruled("The rest of the drive", c) {}
                 for (section in rest) Section(section, c)

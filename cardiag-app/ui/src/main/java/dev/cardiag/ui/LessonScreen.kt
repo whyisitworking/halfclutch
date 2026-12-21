@@ -58,7 +58,7 @@ internal fun LessonScreen(lesson: Lesson, chosen: String?, car: RecorderState, r
             Bullets(lesson.listensFor) { inks.ink }
         }
         val foot = lessonFoot(lesson.id, chosen)
-        val stops = foot == STOP_LESSON
+        val stops = chosen == lesson.id
         Box(
             Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp).fillMaxWidth().height(72.dp)
                 .pressable { if (stops) actions.stopLesson() else actions.practise(lesson.id) }.buttonFace(!stops) { inks.ink },

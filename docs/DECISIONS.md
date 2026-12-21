@@ -780,6 +780,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Rulings: a lesson's schedule replaces the coach's level, Silent included. Turning the coach off during a lesson drive doesn't end it; "Stop the lesson" in the coach's sheet does. It lets go of the lesson chosen or being practised: the drive makes no review and keeps no record, and the coach is back to its settings at once, so with the coach off the drive ends. A lesson chosen mid-drive applies from the next drive. An example plays only with no adapter connected. The chosen lesson survives the app being closed. A review compares upshift revs by their distance from the easy band. A lesson's `rules` are what it speaks about, and its measures may read other rules: the fuel lesson reports upshift revs from rough-shift but does not speak about gear changes (final review, 2026-12-22). The after-drive rules used by lessons have praise, said only in a lesson.
 - Departures from the drawings: a static example thumbnail; a "Lesson: …" row with "Stop the lesson" in the coach's sheet; no chevrons on the list rows.
 - The engine line fades at its top and bottom, in the app and on the website.
+- The review is now one sheet, with the coach's own sections below it, and a lesson can be stopped from its own page (D56).
 
 **Status:** Built (2026-12-22) and merged into `cardiag-app`; not yet tried on a drive. The Learn texts wait for the user's read as an expert. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.*
 
@@ -946,3 +947,21 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 **Why:** the user will soon test a Baleno and a Honda City, and a friend wants the app. Today the app knows only the Verna's messages. On any other car it rightly refuses to read them (`CarCheck`), so the live screen, coach and lessons have nothing to show.
 
 **Status:** decided; nothing built. The Scans redesign (D54) comes first.
+
+## D56. Four seams of the app closed: History shows the drive, one review sheet, examples return, Stop on the lesson (2026-12-22)
+
+**The user's (2026-12-22):** fix the weak spots found when the whole app was mapped and shown to them the same day. The map found five; this entry covers four. The fifth, opening Scan starts a scan, belongs to D54 and is built there. The look is left to the designers (house rule): drawn on the website, `website/page.html`.
+
+- **History shows how a drive went.** Each recorded drive keeps its coach summary and its lesson review in `coach.json` in its folder (written once, when the coach's drive ends, off the board's thread; a damaged file reads as none; drives from before have none and show no line). A History row shows one grey line: the summary's headline without "Drive done: " ("Two things went well, one to improve."), or the review's headline when there is a review ("Lesson done: throttle control."). Opening the drive replays it with the same line, which opens the same sheet as at engine off. The file goes into a shared drive's zip; it holds no VIN.
+- **One sheet after a lesson.** The review sheet carries the coach's own sections under "The rest of the drive", in place of a separate third step.
+- **An example returns to its lesson.** Back from an example played from a lesson's page goes back to that lesson. A sample started from the big button still returns to the car. The Mark moment button says what holding it does: "Hold to say what happened", under the label.
+- **Start and stop of a lesson are in one place.** A chosen or practised lesson's page offers "Stop the lesson", outlined, doing exactly what Stop in the coach sheet does (D48). The coach sheet says "The lesson speaks on this drive even with the coach off or silent."
+
+**Why:** the app map showed a drive's coaching vanishing at engine off, a review that took three steps, an example that stranded the driver at the car, and a lesson that could be started in one place and stopped in another.
+
+**Rulings:**
+- A recording that spans two coach drives keeps the later one's summary; the earlier is lost. Rare.
+- A real board taking over during an example keeps the car in front; it does not return to the lesson.
+- The recording the summary goes to is the first one open while the coach was driving, so a recording begun mid-drive or stopped before engine off still gets it. A drive with the coach off writes nothing.
+
+**Status:** built on branch `seams` (2026-12-22); not yet merged.
