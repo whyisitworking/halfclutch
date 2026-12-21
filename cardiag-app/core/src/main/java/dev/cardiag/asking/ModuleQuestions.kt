@@ -2,8 +2,8 @@ package dev.cardiag.asking
 
 /**
  * Everything the read-only services can be asked of one module, in order (spec §2): Mode 01 support lists then each
- * listed PID, 02 freeze frames, 03, 07, 09 lists and types, 1A 00..FF, 21 00..FF, then the Mode 22 probe and, unless
- * all four probes are refused with 0x11, F100..F1FF and the rest of 0000..FFFF (each id once). A list that is not
+ * listed PID, 02 freeze frames, 03, 07, 09 lists and types, 1A 00..FF, 21 00..FF, then the Mode 22 probe and, only if a probe
+ * is answered or refused with a code other than 0x11 (silence or odd replies mean no 22), F100..F1FF and the rest of 0000..FFFF (each id once). A list that is not
  * answered skips the questions that follow from it. Stages fill a small queue lazily, so a replay costs constant time per step.
  */
 internal class ModuleQuestions(private val id: Int) {
@@ -16,7 +16,7 @@ internal class ModuleQuestions(private val id: Int) {
     private var list01Answered = false
     private var list09Answered = false
     private var probes = 0
-    private var probesRefused = 0
+    private var probesShowService = false
     private var sweepAt = 0
     private var pending: Request? = null
 
@@ -49,7 +49,7 @@ internal class ModuleQuestions(private val id: Int) {
             Stage.MODE_1A -> for (b in 0..255) queue.add(req(0x1A, b))
             Stage.MODE_21 -> for (b in 0..255) queue.add(req(0x21, b))
             Stage.PROBE_22 -> for (p in PROBES) queue.add(req(0x22, p shr 8, p and 0xFF))
-            Stage.SWEEP_22 -> if (probes == PROBES.size && probesRefused == PROBES.size) stage = Stage.END
+            Stage.SWEEP_22 -> if (!probesShowService) stage = Stage.END
             else -> {}
         }
     }
@@ -82,7 +82,7 @@ internal class ModuleQuestions(private val id: Int) {
             }
             0x22 -> if (probes < PROBES.size) {
                 probes++
-                if (a.outcome == Outcome.REFUSED && a.code == NOT_SUPPORTED) probesRefused++
+                if (a.outcome == Outcome.ANSWERED || (a.outcome == Outcome.REFUSED && a.code != NOT_SUPPORTED)) probesShowService = true
             }
         }
     }

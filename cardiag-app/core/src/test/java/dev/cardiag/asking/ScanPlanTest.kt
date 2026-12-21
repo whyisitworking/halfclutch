@@ -10,6 +10,8 @@ class ScanPlanTest {
     private val ENGINE = 0x7E0
 
     /** A pretend car: request id -> (payload hex -> reply bytes or a refusal code). Anything else is silent. */
+    private object Silent
+
     private class Car {
         val modules = mutableMapOf<Int, MutableMap<String, Any>>()
         var accepts22 = mutableSetOf<Int>()
@@ -19,6 +21,7 @@ class ScanPlanTest {
             val hex = r.payload.joinToString("") { "%02X".format(it) }
             val m = modules[r.to]
             val reply: Any? = when {
+                m != null && m[hex] === Silent -> null
                 m == null -> null
                 m.containsKey(hex) -> m[hex]
                 r.service == 0x22 -> if (r.to in accepts22) 0x31 else 0x11
@@ -226,5 +229,22 @@ class ScanPlanTest {
         assertTrue(plan.total >= plan.asked)
         assertTrue(maxTotal >= 65_536)
         assertEquals(plan.asked, plan.total)
+    }
+
+    @Test fun moduleSilentOnAllFourProbesGetsNo22Sweep() {
+        val car = engineOnly()
+        car.module(0x7E1)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        for (p in listOf("22F190", "22F187", "22F189", "22F18C")) car.modules[0x7E1]!![p] = Silent
+        val asked = run(ScanPlan(true, ENGINE), car).filter { it.to == 0x7E1 && it.service == 0x22 }
+        assertEquals(4, asked.size)
+    }
+
+    @Test fun moduleRefusingOneProbeWith0x31GetsTheSweep() {
+        val car = engineOnly()
+        car.module(0x7E1)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        car.modules[0x7E1]!!["22F190"] = 0x31
+        for (p in listOf("22F187", "22F189", "22F18C")) car.modules[0x7E1]!![p] = 0x11
+        val asked = run(ScanPlan(true, ENGINE), car).filter { it.to == 0x7E1 && it.service == 0x22 }
+        assertEquals(65_536, asked.size)
     }
 }
