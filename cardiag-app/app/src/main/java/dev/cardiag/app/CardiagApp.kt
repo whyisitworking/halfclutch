@@ -12,6 +12,7 @@ import dev.cardiag.board.SimBoard
 import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Coach
+import dev.cardiag.coach.CoachLink
 import dev.cardiag.coach.Kind
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.LessonStore
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Date
@@ -115,6 +117,12 @@ class CardiagApp : Application() {
                 if (id != null) prefs.edit { putString(LESSON, id) } else if (kept) prefs.edit { remove(LESSON) }
                 kept = id != null
             }
+        }
+        scope.launch {
+            // the coach's drive and the recording may each end first; what the coach said goes to the drive recorded with it
+            combine(coach.state, recorder.state.map { it.driveId }.distinctUntilChanged(), ::Pair)
+                .runningFold(CoachLink()) { link, (c, id) -> link.next(c, id) }
+                .collect { link -> link.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
         }
         scope.launch { recorder.state.collect { boards.check() } }
         // a scan keeps the board open in the background, as a drive does

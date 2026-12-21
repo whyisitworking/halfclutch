@@ -1,5 +1,7 @@
 package dev.cardiag.drive
 
+import dev.cardiag.coach.CoachSummary
+import dev.cardiag.coach.DriveCoach
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,6 +30,16 @@ class DriveExportTest {
         assertEquals(setOf("raw.log", "drive.json", "marks.jsonl", "motion.csv", "signals.json"), files.keys)
         assertEquals(listOf("# start_epoch_ms=1797705265871 port=usb", "0 t2C080100000000000000", ""), files.getValue("raw.log").lines().filterNot { it.startsWith("# what the car") })
         assertTrue("button" in files.getValue("marks.jsonl"))
+    }
+
+    /** What the coach said goes with the drive, and never holds the car's identity. */
+    @Test fun carriesWhatTheCoachSaid() {
+        val drive = store.create(1, 1011, demo = false)
+        drive.frame(0, line, line.size); drive.close()
+        store.saveCoach(drive.id, DriveCoach(CoachSummary(5, 12, "Twelve minutes.", emptyList(), emptyList()), null))
+        val coach = unzip(drive.id).getValue("coach.json")
+        assertTrue("Twelve minutes." in coach)
+        assertTrue(listOf(vin, hex(vin)).none { it in coach })
     }
 
     /** The driver's voice stays on the phone. */

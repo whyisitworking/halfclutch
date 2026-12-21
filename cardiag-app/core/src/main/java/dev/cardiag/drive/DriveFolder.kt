@@ -1,5 +1,6 @@
 package dev.cardiag.drive
 
+import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.NEWLINE
 import dev.cardiag.files.RawFile
 import dev.cardiag.files.newRawPart
@@ -15,12 +16,14 @@ import java.io.IOException
 
 /**
  * The files of one drive: drive.json, raw-0.log.gz (then raw-1 and so on after each pause; see
- * [newRawPart]), marks.jsonl, motion.csv, and words-<time of the mark>.wav for each time the driver spoke.
+ * [newRawPart]), marks.jsonl, motion.csv, words-<time of the mark>.wav for each time the driver spoke, and coach.json
+ * once the coach has said how the drive went.
  */
 internal class DriveFolder(val path: File) {
     val marksFile = File(path, "marks.jsonl")
     val motionFile = File(path, "motion.csv")
     val infoFile = File(path, "drive.json")
+    val coachFile = File(path, "coach.json")
     fun wordsFile(tMs: Long) = File(path, "words-$tMs.wav")
 
     fun readInfo(): DriveInfo? = try {
@@ -32,6 +35,17 @@ internal class DriveFolder(val path: File) {
     }
 
     fun writeInfo(info: DriveInfo) = writeAtomic(infoFile, storedJson.encodeToString(info).toByteArray())
+
+    /** Null when there is none, or it is damaged. */
+    fun readCoach(): DriveCoach? = try {
+        if (coachFile.exists()) storedJson.decodeFromString<DriveCoach>(coachFile.readText()) else null
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null // a SerializationException is one
+    }
+
+    fun writeCoach(coach: DriveCoach) = writeAtomic(coachFile, storedJson.encodeToString(coach).toByteArray())
 
     fun readMarks(): List<Mark> {
         if (!marksFile.exists()) return emptyList()

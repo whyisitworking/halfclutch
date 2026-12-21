@@ -1,6 +1,7 @@
 package dev.cardiag.drive
 
 import dev.cardiag.asking.VinMask
+import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.BUFFER
 import dev.cardiag.files.newFolder
 import dev.cardiag.files.writeAtomic
@@ -38,6 +39,16 @@ class DriveStore(private val root: File, private val appVersion: String, private
     /** The sound kept for the mark at [tMs], which may not exist. */
     fun wordsFile(id: String, tMs: Long) = folder(id).wordsFile(tMs)
 
+    /** Keeps what the coach said about the drive, off the board's thread. A write that fails keeps nothing: the drive simply has none. */
+    fun saveCoach(id: String, coach: DriveCoach) = try {
+        folder(id).writeCoach(coach)
+    } catch (_: IOException) {
+        // storage full, or the drive's folder gone
+    }
+
+    /** What the coach said about the drive; null when it said nothing, or the file is damaged. */
+    fun coach(id: String): DriveCoach? = folder(id).readCoach()
+
     /** Drives that a crash left open, or whose notes are damaged. Quick. */
     fun unfinished(): List<String> = ids().filter { folder(it).readInfo()?.ended != true }
 
@@ -56,7 +67,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
         folder(id).eachMessage(wanted, each = each)
 
     /**
-     * Writes a drive as one zip: raw.log with its pieces joined, the notes as they are, and [extra]
+     * Writes a drive as one zip: raw.log with its pieces joined, the notes (coach.json too) as they are, and [extra]
      * files. Only messages whose id is [wanted] go in. The raw log has every VIN in [vins], and any VIN
      * found in its own replies (up to 16 different ones), blanked (D46): the replies a drive asked for may hold the car's identity.
      * Two passes over the raw log, a third only when it holds a VIN not in [vins]; all stream, so memory is only that of
@@ -97,7 +108,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
                 if (log.vins.isNotEmpty()) it.write(BLANKED.toByteArray())
                 log.writeTo(it)
             }
-            for (file in listOf(folder.infoFile, folder.marksFile, folder.motionFile)) if (file.exists()) {
+            for (file in listOf(folder.infoFile, folder.marksFile, folder.motionFile, folder.coachFile)) if (file.exists()) {
                 entry(file.name) { out -> file.inputStream().use { it.copyTo(out) } }
             }
             for ((name, text) in extra) entry(name) { it.write(text.toByteArray()) }

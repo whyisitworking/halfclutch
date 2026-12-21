@@ -2,6 +2,8 @@ package dev.cardiag.recording
 
 import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
+import dev.cardiag.coach.CoachSummary
+import dev.cardiag.coach.DriveCoach
 import dev.cardiag.drive.DriveStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,15 @@ class DriveLibraryTest {
         val drives = until { it.size == 2 && it.all { d -> d.shape != null } }
         assertEquals(listOf(new, old), drives.map { it.info.id })
         assertTrue(drives.all { it.shape!!.rpm.max() > 3_000 })
+    }
+
+    @Test fun aDriveCarriesWhatTheCoachSaid() {
+        val id = record(1_000)
+        until { it.size == 1 && it.single().coach == null }
+        val said = DriveCoach(CoachSummary(5, 12, "Twelve minutes.", emptyList(), emptyList()), null)
+        store.saveCoach(id, said)
+        library.refresh()
+        assertEquals(said, until { it.single().coach != null }.single().coach)
     }
 
     @Test fun theDriveBeingRecordedIsNotAPastOne() {

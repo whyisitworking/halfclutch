@@ -1,5 +1,7 @@
 package dev.cardiag.drive
 
+import dev.cardiag.coach.CoachSummary
+import dev.cardiag.coach.DriveCoach
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -127,6 +129,17 @@ class DriveFilesTest {
         assertEquals(5_000, info.startedAtMs)
         assertEquals(2, info.frames)
         assertEquals(1, after.marks(info.id).size)
+    }
+
+    @Test fun keepsWhatTheCoachSaid() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false).apply { close() }
+        assertNull("none until it has spoken", store.coach(writer.id))
+        val said = DriveCoach(CoachSummary(5, 12, "Twelve minutes.", emptyList(), listOf(CoachSummary.Item("r", "T", "l"))), null)
+        store.saveCoach(writer.id, said)
+        assertEquals(said, store().coach(writer.id))
+        File(folder.root, "${writer.id}/coach.json").writeText("{\"summary\":")
+        assertNull("damaged reads as none", store.coach(writer.id))
     }
 
     @Test fun halfWrittenMarkIsSkipped() {
