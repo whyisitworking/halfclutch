@@ -781,7 +781,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Departures from the drawings: a static example thumbnail; a "Lesson: …" row with "Stop the lesson" in the coach's sheet; no chevrons on the list rows.
 - The engine line fades at its top and bottom, in the app and on the website.
 
-**Status:** Built on branch `lessons` (2026-12-22); not yet merged; not yet tried on a drive. The Learn texts wait for the user's read as an expert. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.*
+**Status:** Built (2026-12-22) and merged into `cardiag-app`; not yet tried on a drive. The Learn texts wait for the user's read as an expert. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.*
 
 ## D49. The Scan screen's look: the recorder paper again, broadcast above, asking below (2026-12-21)
 
@@ -897,4 +897,52 @@ The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 8
 
 The website also draws the lessons page Lessons opens (D48's second drawing: the line on what a lesson is and the six lessons, Warm-up dimmed while the engine is warm). Its rows open nothing there yet; a lesson's own page is not drawn on the website.
 
-**Status:** drawn on the website and built in the app on branch `home-actions` (2026-12-22): `ActionRow.kt`, with Scan, History and Coach. Lessons shows in the row once D48's lessons are built and pass their way in (`ActionRow`'s `lessons`); D48 is built on branch `lessons`, which waits to be merged, and Lessons is now wired into the row there. Checked on a Small Phone emulator: not connected, connected, recording, and each of the three opening its screen or sheet.
+**Status:** drawn on the website and built in the app on branch `home-actions` (2026-12-22): `ActionRow.kt`, with Scan, History and Coach. Lessons joined the row when D48 was merged into `cardiag-app` (2026-12-22). Checked on a Small Phone emulator: not connected, connected, recording, and each of the three opening its screen or sheet; Lessons checked on the phone.
+
+## D54. Scans as a history of sessions, each shown as steps; the long Mode 22 sweep is its own step (2026-12-22)
+
+**The user's, after the first scan on the car (2026-12-22):**
+- **Scan opens a Scans page**, a history of scan sessions, made to match the History page. Each row says how far that scan got and whether it was completed. A **New scan session** button starts one.
+- **A scan is shown as visible steps**, one after another, each saying what it does and how far it has got. **The recorder paper leaves the Scan screen** (the user: "Steps only"). This replaces D49's main content.
+- **The 0000–FFFF Mode 22 sweep is no longer part of a scan.** It becomes a separate, optional step that is only started on purpose, with its time shown before it starts. This narrows D46's "every id 0000–FFFF is asked" to "only when the user starts it". The Mode 22 probe stays in the normal scan.
+- **A scan that stopped part-way can be continued**, in the same record, only when the same car is plugged in, checked against a car id kept privately on the phone.
+- **When the link to the board drops, the app records and shows which failure it was**, then waits for the user to tap Continue. It does not reconnect by itself.
+
+**Proposed, to be confirmed by the user:**
+- The same-car check compares the VIN (read in the first check, kept in the scan's `vin.txt`, never shared). The existing car key (`ScanStore.carFor`, a hash of the broadcast ids) cannot tell two cars of the same model apart.
+- The four link failures the app can tell apart today, all shown so far as "The adapter came out": Android reported the board unplugged; a read from the board failed; a write to the board timed out (500 ms); the board sent a status line (it restarted).
+
+**Why:** on the first scan the user could not tell where the scan stood or how much was left. The "about an hour" was the Mode 22 sweep of module 7C6, which had refused every one of its 1,433 questions with the same reply, so the hour would have gathered nothing. Pausing a scan in place and resuming it into the same record after starting the engine mixed two visits into one record. The link dropped 11 s after the engine started while the car's messages were still arriving at full rate (about 1,113 a second) and the board still showed it was on the bus. The app could not say which failure it was.
+
+**The drawing (designers' calls, for the user's review, 2026-12-22):** on the website, `website/page.html`, with a "Scan" group of twelve states and pictures in `docs/design/scans-2026-12-22-*.png` (13 states) (overview: `scans-2026-12-22-overview.png`).
+- **Scans page:** `← Scans`; a full-width **+ New scan session** button floats at the bottom, black, 72 dp tall with 4 dp corners like Record, the list scrolling under it (the user's, 2026-12-22, after a round and then a square + were tried), a flat grey slab without an adapter, as every disabled button (`Plug in the adapter to start a scan.`). Each row: the date in History's style (`22 December, 1:36 am`), then `Running` (red), `Stopped` or `Complete` on the right; one grey line (`At step 3 of 3 · the phone lost the adapter`, or `4 modules · 127 answers · long sweep not run`); under it a bar of three segments, one per step, filled as far as the scan got. Empty: `No scans yet. Tap New scan session to scan the car. Nothing is sent to the car until you do.`
+- **A session:** the date as its title; `Share` on the right when not asking. The status as before (bold, then grey), now `Step 2 of 3 · finding modules` / `Engine off · about 4 minutes left`. Three numbered steps: **Check the car**, **Find modules**, **Read each module**. Each has a round mark: a number in grey (waiting), a red ring (running: red still means the phone is asking), a pause sign (paused), a filled tick (done). The running or paused step has a progress bar and, at the right of its name, a pause icon while asking and a play icon when paused (the user's, 2026-12-22: in the row, as an icon; play replaces the big Continue button). Play is greyed when another car is plugged in; step 3 lists each module with its id, its name if known, and where it is (`Mode 21 · 400 of 524`, `656 asked`, `waiting`).
+- **Long sweep · optional** sits under the steps, apart, with its time before it starts and a full-width outlined `Start long sweep` once step 3 is done; while it runs, its heading carries the pause/play icon.
+- A disabled button is a flat grey slab with no border and faint words, so it never looks like an outlined button (the user's, 2026-12-22).
+- Time left uses the first scan's pace: about 0.10 s a question finding modules, 0.18 s reading them. The question counts of 7D1 and 7D2 are guesses (the first scan never reached them).
+
+**Status:** decided; drawn on the website for the user's review. Not built.
+
+## D55. Other cars: standard values for every car first; per-car tables after; friends use the user's adapter (2026-12-22)
+
+**The user's (2026-12-22), after the first scan and before testing a Baleno and a Honda City:**
+- **The standard values come straight after the Scans build (D54).** The Mode 01 values that mean the same on every OBD car are a "generic driver": engine speed (0C), road speed (0D), coolant (05), load (04) and the rest a scan finds. Any car, including one the app has no table for, then shows live numbers.
+- **Friends record with the user's own adapter.** The app keeps talking only to the RP2350 board. No ELM327 support, and D12 (the read-only guard in the board's firmware) stays as it is.
+
+**The order agreed:** (1) the Scans redesign, D54; (2) the standard values as the generic driver; (3) scan and record the Baleno and the City; (4) per-car tables, the matcher, and engine drawings by type.
+
+**What the generic layer includes (Claude's calls from the discussion, open to the user):**
+- **The screen never waits for the car.** It draws the newest known value at once. The car's own messages come first wherever a value is found in them, since they arrive 10 to 100 times a second and cost no questions.
+- **A fast lane and a slow lane** of questions. The few values a screen shows are asked often; everything else, and whole Mode 21 blocks, goes in a background round for recording.
+- **Faster asking, tested at the car before it is relied on:** the next question as soon as a reply ends instead of the fixed 50 ms spacing (the engine answers in about 6 ms; TIMELINE 2026-12-22), and several Mode 01 values in one question, which this engine has not been tried with.
+- **Road speed from 0D for a car the app does not know,** so a running scan can pause when such a car moves (today `ScanRun` cannot read speed for an unknown car).
+
+**Discussed, not yet decided (2026-12-22):**
+- A table per car model in `verna.json`'s format (each value's location, scale, unit, status and evidence), chosen by the engine computer's identity from the scan, like a kernel loading the driver that matches a device id. A table is data only: it never makes the app ask anything new. To start with, tables ship inside the app.
+- The matcher: plain Kotlin in `:core`, run on the phone after a drive and on the Mac. It writes a short findings file with no raw bytes and no VIN, which the user may share with their own Claude. Claude's judgement comes back as a table the app can import; the app checks each value against the standard ones before showing it as confirmed.
+- Parts of the engine drawing that appear once a drive shows their value working, never changing during a drive, from slots designed in advance per engine type.
+- Sharing tables between users: needs a server, a consent design and a check on publishing manufacturers' layouts. Later.
+
+**Why:** the user will soon test a Baleno and a Honda City, and a friend wants the app. Today the app knows only the Verna's messages. On any other car it rightly refuses to read them (`CarCheck`), so the live screen, coach and lessons have nothing to show.
+
+**Status:** decided; nothing built. The Scans redesign (D54) comes first.
