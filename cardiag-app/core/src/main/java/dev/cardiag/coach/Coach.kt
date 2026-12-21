@@ -57,7 +57,8 @@ class Coach(
     private val clock: (Long) -> String,
     private val wallNow: () -> Long,
 ) : BoardListener {
-    /** Rebuilt at each drive's start, with the lesson's rules if there is one. */
+    /** This drive's rules: the active ones, and a lesson's lesson-only ones. The detectors and speaker are rebuilt when they change. */
+    private var rules: List<Rule>? = null
     private var detectors: List<Detector> = emptyList()
     private val phone = Motion()
     private val maker = MomentMaker(profile, phone, ::hear, now) // decodes once settings say on, or a lesson is chosen
@@ -69,6 +70,8 @@ class Coach(
     private var chosen: Choice? = null
     /** The lesson of the drive under way. */
     private var practice: Choice? = null
+    /** Its rule ids, for the speaker. */
+    private var lessonIds: Set<String>? = null
 
     private var on = false
     private var level = Level.RARE
@@ -232,10 +235,16 @@ class Coach(
         storeBehind = true
         practice = chosen
         val ids = practice?.lesson?.rules
+        lessonIds = ids?.toSet()
         val rules = book.active(profile) + ids?.let { book.forLesson(profile, it).filter(Rule::lessonOnly) }.orEmpty()
-        detectors = rules.map(::detectorFor)
-        val lesson = ids?.toSet()
-        speaker = Speaker(rules, ::voiceLevel, pick = { it.random() }, lesson = { lesson })
+        if (rules == this.rules) {
+            detectors.forEach(Detector::reset)
+            speaker.reset()
+        } else {
+            this.rules = rules
+            detectors = rules.map(::detectorFor)
+            speaker = Speaker(rules, ::voiceLevel, pick = { it.random() }, lesson = { lessonIds })
+        }
         recent = Recent()
         lastMomentAt = null
         runningMs = 0L

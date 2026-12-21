@@ -337,4 +337,22 @@ class CoachTest {
         run(500)
         assertNotNull(lessonStore.last("brakes"))
     }
+
+    /** The coach's detectors for the drive under way, read from its private field. */
+    private fun detectors(): List<*> = Coach::class.java.getDeclaredField("detectors").apply { isAccessible = true }.get(coach) as List<*>
+
+    @Test fun detectorsRebuiltOnlyWhenTheRulesChange() {
+        run(1_000)
+        val plain = detectors()
+        silence(3_000)
+        run(1_000)
+        // two plain drives: the same detectors, reset at the start
+        assertTrue(plain === detectors())
+        silence(3_000)
+        coach.lesson("throttle")
+        run(1_000)
+        // its lesson-only rules make a new set
+        assertFalse(plain === detectors())
+        assertTrue(detectors().any { (it as Detector).rule.id == "pedal-jab" })
+    }
 }
