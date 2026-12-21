@@ -142,10 +142,10 @@ class DetectorsTest {
     }
 
     // 8
-    /** 60 km/h, then from 1,000 ms the brake goes on and speed falls at [ms2]. */
+    /** 60 km/h, then from 1,000 ms speed falls at [ms2]. The brake is not known. */
     private fun braking(ms2: Float) = moments(0, 4_000) {
         val s = (tMs - 1_000).coerceAtLeast(0) / 1_000f
-        copy(kmh = 60f - ms2 * 3.6f * s, brake = tMs >= 1_000)
+        copy(kmh = 60f - ms2 * 3.6f * s, brake = null)
     }
 
     @Test fun hardBraking() {
@@ -156,6 +156,20 @@ class DetectorsTest {
         val e = detector("hard-braking")
         assertTrue(play(e, braking(2.9f)).isEmpty())
         assertEquals(1, e.chances)
+    }
+
+    @Test fun hardBrakingEpisodes() {
+        val d = detector("hard-braking")
+        // 50 km/h, eases off to 42 and back up (not 10 km/h: no chance), then slows from 50 to a stand (one chance)
+        val speeds = listOf(50f, 46f, 42f, 46f, 50f, 50f, 45f, 40f, 35f, 30f, 25f, 20f, 15f, 10f, 5f, 0f, 0f)
+        val ms = speeds.mapIndexed { i, kmh -> still(i * 1_000L).copy(kmh = kmh) }
+        assertTrue(play(d, ms).isEmpty())
+        assertEquals(1, d.chances)
+
+        // a slowdown that starts under 15 km/h is not a chance
+        val e = detector("hard-braking")
+        play(e, listOf(14f, 10f, 5f, 2f, 0f).mapIndexed { i, kmh -> still(i * 1_000L).copy(kmh = kmh) })
+        assertEquals(0, e.chances)
     }
 
     // 9

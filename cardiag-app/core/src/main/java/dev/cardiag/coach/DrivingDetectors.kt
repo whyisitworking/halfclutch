@@ -39,39 +39,61 @@ class AccelThenBrake(rule: Rule) : Detector(rule) {
 }
 
 /**
- * Rule 8: while the brake is on, road speed falls faster than `decelMs2` (m/s²), measured over
- * `overS`. A chance is each brake press; at most one finding per press.
+ * Rule 8, from road speed alone: slowing faster than `decelMs2` (m/s²), measured over `overS`. A
+ * chance is each slowing episode: speed falls 10 km/h or more from a peak above 15 km/h. The
+ * episode ends when speed rises 3 km/h from its lowest, or the car stands. At most one finding per
+ * episode.
  */
 class HardBraking(rule: Rule) : Detector(rule) {
     private val decelLimit = limit("decelMs2")
     private val overMs = limitMs("overS")
-    private var wasBraking: Boolean? = null
-    private var watching = false
+    private var peak: Float? = null
+    private var low = 0f
+    private var slowing = false
+    private var told = false
 
     override fun step(m: Moment, recent: Recent): Finding? {
-        val kmh = m.kmh
-        val brake = m.brake
-        if (kmh == null || brake == null) { forget(); return null }
-        if (brake && wasBraking == false) { chances++; watching = true }
-        wasBraking = brake
-        if (!brake) watching = false
-        if (!watching) return null
+        val kmh = m.kmh ?: run { forget(); return null }
+        val top = peak
+        if (top == null) { peak = kmh; low = kmh; return null }
+        low = minOf(low, kmh)
+        if (kmh >= low + RISE_KMH || kmh < STANDING_KMH) {
+            // a new rise, or standing: look for the next peak from here
+            slowing = false
+            peak = kmh
+            low = kmh
+            return null
+        }
+        if (kmh > top) { peak = kmh; return null }
+        if (!slowing && top > PEAK_KMH && top - kmh >= DROP_KMH) {
+            slowing = true
+            told = false
+            chances++
+        }
+        if (!slowing || told) return null
         val before = recent.at(m.tMs - overMs) ?: return null
         val beforeKmh = before.kmh ?: return null
         val decel = (beforeKmh - kmh) / 3.6f / ((m.tMs - before.tMs) / 1_000f)
         if (decel <= decelLimit) return null
-        watching = false
+        told = true
         return finding(m)
     }
 
     private fun forget() {
-        wasBraking = null
-        watching = false
+        peak = null
+        slowing = false
     }
 
     override fun reset() {
         super.reset()
         forget()
+        told = false
+    }
+
+    private companion object {
+        const val PEAK_KMH = 15f
+        const val DROP_KMH = 10f
+        const val RISE_KMH = 3f
     }
 }
 
