@@ -2,7 +2,7 @@
 
 Firmware for the Waveshare RP2350-LCD-1.47 USB CAN adapter. The decision and its reasons are in [D10](../docs/DECISIONS.md); the wiring is in [CIRCUIT.md](../docs/CIRCUIT.md).
 
-**Status (2026-12-21):** `V1013` compiles for the RP2350 and its core passes the host tests (`make test`). It is built but not flashed. The board that was flashed (`V1010`, then `V1011` for the loopback test) has run on the bench; nothing has been sent to a car yet.
+**Status (2026-12-22):** `V1013` compiles for the RP2350 and its core passes the host tests (`make test`). It was flashed on 2026-12-22 and passes the bench loopback (20 of 20 runs, 5 of 5 echoed); nothing has been sent to a car yet.
 
 ## What it does today
 
@@ -97,7 +97,6 @@ That is `t`, a 3-digit hex ID, the data length, then the data bytes.
 
 ## Not done yet
 
-- Flashing `V1013`, then the bench loopback `D` again (it must still echo 5 of 5).
 - Running on the car, and sending a read request there.
 - Timestamps on frames.
 - Checking the screen on the real board: colours, the 34-pixel column offset and orientation are unverified.
