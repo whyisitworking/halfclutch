@@ -649,4 +649,17 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - The air moves as fast as a piston does on average (two strokes of twice the crank's throw each turn, at the slowed speed): one of the four cylinders is always drawing in, so the air keeps pace with it. That is 4.6 times D41's speed: about 516 drawing units a second at idle, 1,611 at 2,500 rpm and 2,900 at 4,500 rpm. Taken fully literally the air would be four times faster still, because the pipes are drawn a quarter as wide as a cylinder, which no eye could follow.
 - Each dot is drawn as far as it went while the camera's shutter was open, the same 0.85 of a frame that blurs the moving parts. So slow air is dots and fast air is streaks. A dot waiting at a closed valve stays a dot.
 
-**Status:** built on branch `claude/live-screen-rework-3d2c57` and the website; installed on the user's phone; not yet in the car.
+**Status:** the speed was changed the same day by D43 (half of this); the streaks stand.
+
+## D43. The engine follows the car's cylinders; the air at half a piston's pace (2026-12-21)
+
+**Decisions (the user's):**
+- How fast the air moves is tied to the number of cylinders, so that a car with another number would scale by itself. Chosen scope: the profile and the formulas, not yet the drawing.
+- After seeing D42 on the phone, it felt too fast. From a demo of five speeds (D41's, 0.35, a half, 0.7 and all of a piston's pace) the user chose a half: about 258 drawing units a second at idle and 1,450 at 4,500 rpm.
+
+**How (Claude's):**
+- `verna.json` gives `cylinders` (4) and `firingOrder` ([1, 3, 4, 2], the usual order for an inline four, as the drawing has always used; not yet checked against Hyundai's manual). The profile refuses a firing order that does not name each cylinder once.
+- Each cylinder draws in for half a turn of every two, so on average a quarter of the cylinders are drawing in at once, and the air in the shared pipe moves at a piston's average speed × cylinders / 4, shown at half that. The firing times (evenly through two turns, in the profile's order) and the cylinder the EGR gas goes back into (half the engine away) come from the same numbers.
+- The drawing still has room for four cylinders only. An engine with another number is refused when the screen is made, in the app and on the website, until a second car can be read.
+
+**Status:** built on branch `claude/live-screen-rework-3d2c57` and the website; 234 tests pass; installed on the user's phone; not yet in the car.

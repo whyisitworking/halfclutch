@@ -108,15 +108,15 @@ internal class EnginePainter(
     private val wallsAt = RectF(0f, WALLS_TOP, WIDTH, WALLS_BOTTOM)
     private val window = LineHistory.Window()
     private val levels = IntArray(window.tMs.size)
-    private val gasX = Array(4) { FloatArray(GAS) }
-    private val gasY = Array(4) { FloatArray(GAS) }
+    private val gasX = Array(CYLINDER_X.size) { FloatArray(GAS) }
+    private val gasY = Array(CYLINDER_X.size) { FloatArray(GAS) }
     private var left = Float.NaN
     private var effortPercent = -1
     private var effortText = ""
 
     init {
         val random = Random(3)
-        for (c in 0..3) for (i in 0 until GAS) { gasX[c][i] = random.nextFloat() * 2 - 1; gasY[c][i] = random.nextFloat() }
+        for (c in CYLINDER_X.indices) for (i in 0 until GAS) { gasX[c][i] = random.nextFloat() * 2 - 1; gasY[c][i] = random.nextFloat() }
         hatching = hatch()
     }
 
@@ -234,7 +234,7 @@ internal class EnginePainter(
      * The whole engine. [turned] is how far the crank went since the last frame: at high revs the
      * frame is averaged over several moments, as a camera would, so the motion stays smooth.
      */
-    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, dots: GasDots, hot: Float, connected: Boolean) {
+    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, cylinders: Cylinders, dots: GasDots, hot: Float, connected: Boolean) {
         val leftEdge = edge
         buildPipes(leftEdge)
         prepareWalls()
@@ -249,7 +249,7 @@ internal class EnginePainter(
                 canvas.saveLayerAlpha(leftEdge - 4, 0f, WIDTH - leftEdge + 4, ENGINE_BOTTOM, 255 / (j + 1))
                 canvas.drawRect(leftEdge - 4, 0f, WIDTH - leftEdge + 4, ENGINE_BOTTOM, paperFill)
             }
-            moment(canvas, on, crank - turned * EngineMotion.SHUTTER * j / moments, dots, effort, hot, s.egr)
+            moment(canvas, on, crank - turned * EngineMotion.SHUTTER * j / moments, cylinders, dots, effort, hot, s.egr)
             if (j > 0) canvas.restore()
         }
         canvas.restore()
@@ -258,11 +258,11 @@ internal class EnginePainter(
         canvas.drawText("Air in", margin, INTAKE_Y - 14, label)
     }
 
-    private fun moment(canvas: Canvas, on: Boolean, crank: Double, dots: GasDots, effort: Float, hot: Float, egr: Float?) {
+    private fun moment(canvas: Canvas, on: Boolean, crank: Double, cylinders: Cylinders, dots: GasDots, effort: Float, hot: Float, egr: Float?) {
         // the exhaust pipe pulses as each cylinder empties into it
         var kick = 0f
-        for (c in 0..3) {
-            val f = EngineMotion.firing(crank, c)
+        for (c in CYLINDER_X.indices) {
+            val f = cylinders.firing(crank, c)
             if (f > .25f && f < .5f) kick = max(kick, 1 - (f - .25f) * 4)
         }
         val warm = blend(paperColor, red, hot * .8f * (.72f + .28f * kick))
@@ -293,12 +293,12 @@ internal class EnginePainter(
 
         canvas.box(CYLINDER_X[0] - 49, CRANK_Y - 6, 26f, 12f)
         canvas.box(CYLINDER_X[0] - 58, CRANK_Y - 20, 9f, 40f)
-        for (c in 0..2) canvas.box(CYLINDER_X[c] + 23, CRANK_Y - 6, 30f, 12f)
-        canvas.box(CYLINDER_X[3] + 23, CRANK_Y - 6, 26f, 12f)
-        canvas.box(CYLINDER_X[3] + 49, CRANK_Y - 20, 9f, 40f)
+        for (c in 0 until CYLINDER_X.lastIndex) canvas.box(CYLINDER_X[c] + 23, CRANK_Y - 6, 30f, 12f)
+        canvas.box(CYLINDER_X.last() + 23, CRANK_Y - 6, 26f, 12f)
+        canvas.box(CYLINDER_X.last() + 49, CRANK_Y - 20, 9f, 40f)
         canvas.mask(wallHatching, soft)
         canvas.mask(walls, ink)
-        for (c in 0..3) cylinder(canvas, c, EngineMotion.firing(crank, c), on, effort, hot)
+        for (c in CYLINDER_X.indices) cylinder(canvas, c, cylinders.firing(crank, c), on, effort, hot)
     }
 
     private fun cylinder(canvas: Canvas, c: Int, f: Float, on: Boolean, effort: Float, hot: Float) {

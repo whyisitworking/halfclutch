@@ -24,14 +24,6 @@ internal object EngineMotion {
     /** A third of the real engine's speed, as the user chose after driving with a quarter. */
     const val SLOWED = 3f
 
-    private val ORDER = intArrayOf(0, 3, 1, 2) // position of each cylinder in the firing order 1-3-4-2
-
-    /** Where [cylinder] is in its four strokes: 0 ignition, .25 exhaust, .5 intake, .75 compression. */
-    fun firing(crankTurns: Double, cylinder: Int): Float {
-        val cycle = crankTurns / 2 - ORDER[cylinder] / 4.0
-        return (cycle - floor(cycle)).toFloat().let { if (it >= 1f) 0f else it }
-    }
-
     private fun angle(firing: Float) = firing * 2 * 2 * PI.toFloat()
 
     fun crankPinY(firing: Float): Float = CRANK_Y - THROW * cos(angle(firing))
@@ -58,6 +50,23 @@ internal object EngineMotion {
         val k = x.coerceIn(0f, 1f)
         return k * k * (3 - 2 * k)
     }
+}
+
+/** The engine's cylinders, counted from 0, and the order they fire in, from the car's profile (D43). */
+internal class Cylinders(firingOrder: List<Int>) {
+    val count = firingOrder.size
+
+    /** Where each cylinder stands in the firing order. */
+    private val place = IntArray(count).also { place -> firingOrder.forEachIndexed { k, cylinder -> place[cylinder - 1] = k } }
+
+    /** Where [cylinder] is in its four strokes: 0 ignition, .25 exhaust, .5 intake, .75 compression. They fire evenly through two turns. */
+    fun firing(crankTurns: Double, cylinder: Int): Float {
+        val cycle = crankTurns / 2 - place[cylinder].toDouble() / count
+        return (cycle - floor(cycle)).toFloat().let { if (it >= 1f) 0f else it }
+    }
+
+    /** Where the exhaust gas that turns back through the EGR valve goes in: the cylinder half the engine away. */
+    fun across(cylinder: Int) = (cylinder + count / 2) % count
 }
 
 /** Heat as metal has it: it comes at once and goes slowly. */

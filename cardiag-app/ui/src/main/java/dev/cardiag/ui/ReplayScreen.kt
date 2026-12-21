@@ -31,7 +31,7 @@ import java.time.LocalDate
 
 /** A past drive being played, and the engine that shows it. */
 class Replay(val player: DrivePlayer) {
-    internal val engine = EngineState(player::snapshot, momentAt = player::advance, isWaiting = player::waiting, awake = true)
+    internal val engine = EngineState(player::snapshot, player.firingOrder, momentAt = player::advance, isWaiting = player::waiting, awake = true)
 
     /** Shows another moment at once, even where the screen is drawn only once a second, and stays on it until the player is let go. */
     internal fun show(atMs: Long) {

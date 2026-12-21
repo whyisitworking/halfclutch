@@ -45,6 +45,8 @@ import kotlin.math.sin
 @Stable
 class EngineState(
     private val snapshot: () -> LiveSnapshot,
+    /** The car's cylinders, numbered from 1, in the order they fire. */
+    firingOrder: List<Int>,
     private val isConnected: () -> Boolean = { true },
     private val momentAt: (frameMs: Long) -> Long = { it },
     private val isWaiting: () -> Boolean = { false },
@@ -65,7 +67,10 @@ class EngineState(
         private set
     internal var shakeY = 0f
         private set
-    internal val dots = GasDots(1)
+    internal val cylinders = Cylinders(firingOrder).also {
+        require(it.count == GasDots.CYLINDER_X.size) { "the engine is drawn with ${GasDots.CYLINDER_X.size} cylinders, not ${it.count}" }
+    }
+    internal val dots = GasDots(1, cylinders)
     private val glow = Glow()
     private var seconds = 0f
     private var waking = if (awake) 1f else 0f
@@ -165,7 +170,7 @@ internal fun rememberEnginePainter(range: PaperRange, fullRpm: Float): EnginePai
 internal fun EngineCanvas(state: EngineState, painter: EnginePainter, car: Instruments, modifier: Modifier = Modifier) {
     Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
         inDrawingUnits(state, painter) { canvas ->
-            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.dots, state.hot, state.connected)
+            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.cylinders, state.dots, state.hot, state.connected)
             painter.speedLine(canvas, state.latest, car.history, state.timeMs, car.flags(), state.hot, state.connected)
         }
     }

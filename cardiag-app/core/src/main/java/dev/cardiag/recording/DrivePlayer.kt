@@ -31,6 +31,7 @@ class DrivePlayer internal constructor(
 
     val lengthMs = drive.lengthMs.coerceAtLeast(1)
     override val redLineRpm = profile.redLineRpm
+    override val firingOrder = profile.firingOrder
     override val history = LineHistory.whole(lengthMs)
     @Volatile private var stats = stats(CarCheck(profile))
     private val warmth = WarmthFlag()

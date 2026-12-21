@@ -1,7 +1,6 @@
 package dev.cardiag.ui.engine
 
 import dev.cardiag.ui.engine.EngineMotion.crownY
-import dev.cardiag.ui.engine.EngineMotion.firing
 import dev.cardiag.ui.engine.EngineMotion.heat
 import dev.cardiag.ui.engine.EngineMotion.lift
 import org.junit.Assert.assertEquals
@@ -9,11 +8,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineMotionTest {
+    private val four = Cylinders(listOf(1, 3, 4, 2))
+
     @Test fun firingOrderIs1342() =
-        listOf(0, 2, 3, 1).forEachIndexed { k, cylinder -> assertEquals(0f, firing(k * 0.5, cylinder), 1e-4f) }
+        listOf(0, 2, 3, 1).forEachIndexed { k, cylinder -> assertEquals(0f, four.firing(k * 0.5, cylinder), 1e-4f) }
+
+    /** Three cylinders fire every two thirds of a turn, in their own order. */
+    @Test fun anyNumberOfCylindersFiresEvenly() {
+        val three = Cylinders(listOf(1, 2, 3))
+        listOf(0, 1, 2).forEachIndexed { k, cylinder -> assertEquals(0f, three.firing(k * 2.0 / 3, cylinder), 1e-4f) }
+        assertEquals(listOf(1, 2, 0), (0..2).map(three::across))
+        assertEquals(listOf(2, 3, 0, 1), (0..3).map(four::across))
+    }
 
     @Test fun firingStaysInRange() {
-        for (i in 0..400) for (c in 0..3) assertTrue(firing(i * 0.037, c) in 0f..<1f)
+        for (i in 0..400) for (c in 0..3) assertTrue(four.firing(i * 0.037, c) in 0f..<1f)
     }
 
     @Test fun pistonTopAndBottom() {

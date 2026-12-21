@@ -51,7 +51,7 @@ class CardiagApp : Application() {
     val words by lazy { WordTaker(recorder, PhoneMicrophone(this)) }
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
     val shares by lazy { DriveShares(this, store, profile) }
-    val engine by lazy { EngineState(recorder::snapshot, isConnected = { recorder.state.value.connected }) }
+    val engine by lazy { EngineState(recorder::snapshot, recorder.firingOrder, isConnected = { recorder.state.value.connected }) }
     private val mutableReplay = MutableStateFlow<Replay?>(null)
     /** The past drive that is open, if any. It outlives the screen, so turning the phone does not start it over. */
     val replay: StateFlow<Replay?> = mutableReplay.asStateFlow()

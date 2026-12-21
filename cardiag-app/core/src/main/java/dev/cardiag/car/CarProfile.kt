@@ -38,12 +38,21 @@ class CarProfile private constructor(
 ) {
     @Serializable
     private data class ProfileFile(
+        val cylinders: Int,
+        val firingOrder: List<Int>,
         val redLineRpm: Float,
         val coldBelowCelsius: Float,
         val warmFromCelsius: Float,
         val ids: List<String>,
         val signals: List<Signal>,
     )
+
+    init {
+        require(file.firingOrder.sorted() == (1..file.cylinders).toList()) { "the firing order must name each of the ${file.cylinders} cylinders once" }
+    }
+
+    /** The cylinders, numbered from 1, in the order they fire. Their number is its size. */
+    val firingOrder: List<Int> get() = file.firingOrder
 
     /** Where the red zone of the rev counter starts. */
     val redLineRpm: Float get() = file.redLineRpm

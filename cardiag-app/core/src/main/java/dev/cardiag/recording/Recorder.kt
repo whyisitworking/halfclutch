@@ -30,6 +30,7 @@ class Recorder(
     wallClock: () -> Long,
 ) : LiveSource, BoardUser {
     override val redLineRpm = profile.redLineRpm
+    override val firingOrder = profile.firingOrder
     override val history = LineHistory()
     private val stats = LiveStats(profile, history, now)
     private val mutableState = MutableStateFlow(RecorderState())
