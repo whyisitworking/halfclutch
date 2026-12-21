@@ -173,26 +173,46 @@ class Reassembler:
 class MultiReassembler:
     """One Reassembler per request id; the reply id is the request id + 8.
 
-    A pair is created when a single-frame read request is seen on a
-    0x700..0x7F7 id. Replies on any other id are ignored.
+    The 0x7E0/0x7E8 pair always exists, so replies seen without their request
+    still give blocks. Other pairs are created when a single-frame read request
+    is seen on a 0x700..0x7F7 id. A request to 0x7DF is answered by 0x7E8..0x7EF:
+    while it is the latest request, replies on those ids are rebuilt as module
+    7DF, one reassembler per answering id. Replies on any other id are ignored.
     """
 
     def __init__(self):
-        self.pairs = {}
+        self.pairs = {REQUEST_ID: Reassembler()}
+        self.functional = {}
+        self.last_request_id = None
+        self.functional_request = ""
 
     def feed(self, t_ms, can_id, data):
-        if (0x700 <= can_id <= 0x7F7 and data and data[0] >> 4 == 0
-                and 1 <= (data[0] & 0x0F) <= len(data) - 1 and data[1] in READ_SERVICES
-                and can_id not in self.pairs):
-            self.pairs[can_id] = Reassembler(can_id, can_id + 8)
         out = []
+        is_request = (data and (0x700 <= can_id <= 0x7F7 or can_id == FUNCTIONAL_ID)
+                      and data[0] >> 4 == 0 and 1 <= (data[0] & 0x0F) <= len(data) - 1
+                      and data[1] in READ_SERVICES)
+        if is_request:
+            self.last_request_id = can_id
+            if can_id == FUNCTIONAL_ID:
+                self.functional_request = data[1:1 + (data[0] & 0x0F)].hex().upper()
+                for re_ in self.functional.values():
+                    out += re_.feed(t_ms, can_id, data)
+                return out
+            if can_id not in self.pairs:
+                self.pairs[can_id] = Reassembler(can_id, can_id + 8)
+        elif self.last_request_id == FUNCTIONAL_ID and 0x7E8 <= can_id <= 0x7EF:
+            if can_id not in self.functional:
+                re_ = Reassembler(FUNCTIONAL_ID, can_id)
+                re_.module, re_.request = f"{FUNCTIONAL_ID:03X}", self.functional_request
+                self.functional[can_id] = re_
+            return self.functional[can_id].feed(t_ms, can_id, data)
         for re_ in self.pairs.values():
             out += re_.feed(t_ms, can_id, data)
         return out
 
     def finish(self):
         out = []
-        for re_ in self.pairs.values():
+        for re_ in list(self.pairs.values()) + list(self.functional.values()):
             out += re_.finish()
         return out
 

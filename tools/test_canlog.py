@@ -159,8 +159,36 @@ class MultiModuleTest(unittest.TestCase):
         from canlog import MultiReassembler
         r = MultiReassembler()
         out = r.feed(0, 0x7D1, bytes.fromhex("0221010000000000"))
-        out += r.feed(10, 0x7E8, bytes.fromhex("0361010000000000"))
+        out += r.feed(10, 0x7DA, bytes.fromhex("0361010000000000"))
         self.assertEqual(out + r.finish(), [])
+
+
+class FunctionalAndOrphanTest(unittest.TestCase):
+    def _run(self, frames):
+        from canlog import MultiReassembler
+        r, out = MultiReassembler(), []
+        for i, (cid, hx) in enumerate(frames):
+            out += r.feed(i * 10, cid, bytes.fromhex(hx))
+        return out + r.finish()
+
+    def test_functional_request_single_frame_reply(self):
+        (b,) = self._run([(0x7DF, "02 01 0C 00 00 00 00 00"), (0x7E8, "04 41 0C 0C 30 00 00 00")])
+        self.assertEqual((b.module, b.request, b.status, b.data.hex()), ("7DF", "010C", "ok", "410c0c30"))
+
+    def test_functional_request_multi_frame_reply(self):
+        blocks = self._run([(0x7DF, "02 21 01 00 00 00 00 00"), (0x7E8, "10 0A 61 01 01 02 03 04"),
+                            (0x7E0, "30 00 00 00 00 00 00 00"), (0x7E8, "21 05 06 07 08 09 00 00")])
+        self.assertEqual([(b.module, b.request, b.status, b.declared) for b in blocks],
+                         [("7DF", "2101", "ok", 10)])
+
+    def test_functional_two_ecus_answer(self):
+        blocks = self._run([(0x7DF, "02 01 0C 00 00 00 00 00"), (0x7E8, "04 41 0C 0C 30 00 00 00"),
+                            (0x7E9, "04 41 0C 0D 30 00 00 00")])
+        self.assertEqual(sorted(b.data.hex() for b in blocks), ["410c0c30", "410c0d30"])
+
+    def test_replies_without_a_request_are_kept(self):
+        (b,) = self._run([(0x7E8, "04 41 0C 0C 30 00 00 00")])
+        self.assertEqual((b.module, b.request, b.status), ("7E0", "", "ok"))
 
 
 class EndToEndTest(unittest.TestCase):
