@@ -1,6 +1,6 @@
 # Driving coach: design
 
-Date: 2026-12-21. Status: direction and look approved by the user in conversation (2026-12-21). Not built. No D-entry yet.
+Date: 2026-12-21. Status: direction and look approved by the user in conversation (2026-12-21). Not built. Recorded as D47.
 
 Picture approved: `live-coach.png` / `live-coach.html` in the session notes folder (`side-session-notes/local_93f9fbb6-…/coach-mock/`), five phones: before you drive, turning it on, while driving, engine off, the summary.
 
@@ -23,7 +23,7 @@ It is for the user first, who is a very experienced driver and wants to test the
 - A highlight video of the drive. Future work.
 - Judging the road, traffic, distance to other cars or anything outside the car.
 - Showing the coach in past drives, the sample drive or the Drives list.
-- Speaking freely made sentences. A spoken summary after the drive may come later with an on-device voice model.
+- Speaking freely made sentences. Every sentence is written by us; the model only voices it.
 - Gear numbers. They are unknown; ratio clusters near 28, 40 and 58–79 rpm per km/h are seen.
 
 ## Anti-goals (it fails if it does these, even if it works)
@@ -38,7 +38,7 @@ It is for the user first, who is a very experienced driver and wants to test the
 ## Constraints
 
 - **Read-only (D2).** The coach only listens to the broadcast. No new requests to the car.
-- **Offline, no internet permission.** Voices are sound files inside the app.
+- **Offline, no internet permission.** The voice model and the voice ship inside the app.
 - **Only the car it knows (D40).** With an unknown car the coach can't run. Its icon is grey and its sheet says why.
 - **The look is the website's** (`website/page.html`, D37), calm and warm off-white. The approved picture is the reference. Any other visible change needs the user's approval first.
 - **`samples/` is never edited.** The rules are tested by reading the samples.
@@ -78,7 +78,7 @@ S = may be spoken while driving. After = never spoken at the moment; it goes to 
 
 What the recordings so far show: standing with the clutch down was 45 % of standing time; the brake followed the accelerator within 1.5 s 57 of 159 times; the median upshift was at 1,901 rpm; there was almost no straining. So rules 1 and 7 will say the most, and the user's driving gives the "went well" side real material.
 
-**Rules are data.** Each rule has an entry in a rules file: id, name, reason, kind, the signals it needs, its thresholds, its phrases (sound-file ids) and its summary wording. The detection itself is a named piece of code the entry points to, because "not about to stop" or "not a pull-away" can't be written as a simple threshold. A new rule is a new entry, plus new code only if its shape is new, plus new sound files if it is spoken. Thresholds can later be overridden per car (this engine's figures) without changing the rule.
+**Rules are data.** Each rule has an entry in a rules file: id, name, reason, kind, the signals it needs, its thresholds, its phrases (as text) and its summary wording. The detection itself is a named piece of code the entry points to, because "not about to stop" or "not a pull-away" can't be written as a simple threshold. A new rule is a new entry, plus new code only if its shape is new. Thresholds can later be overridden per car (this engine's figures) without changing the rule.
 
 A rule whose signals are missing or not yet trusted is off. Rules can be run over recorded drives in tests, so a new rule can be tried on the existing drives before it speaks.
 
@@ -187,12 +187,12 @@ The coach works whenever the known car is connected, whether or not a drive is b
   - With an unknown car, the icon is grey and the sheet shows only the line "The coach needs a car Cardiag can read."
   - The engine-off line and the grey "Not connected" bar appear together, as drawn.
 - **Recordings:** tests read `samples/`, which stays untouched. New drives (a cold start, the parked pedal test) may be added to it as new folders. Drives in `captures/` may be used for tuning, but not committed.
-- **Sound files** are committed with the phrase list and the script that made them. Rule ids are stable, because per-car overrides and sound files refer to them.
+- Rule ids are stable, because per-car overrides refer to them.
 - **Praise (Often only)** is said at a standstill once the spoken habit has had at least three more chances without happening. The 30 s limit doesn't apply to it.
 
 ## Approaches considered
 
-- **A. Chosen.** The rules are a data file plus named detector code in `:core` (plain Kotlin, tested by reading real drives). There is a small speaking policy beside it for the levels and quiet moments. Sound files are played from `:app`, and the icon and sheets live in `:ui`. It fits the app's split (`:core` knows the car, `:ui` draws, `:app` does Android). The rules can be tested on `samples/` without a phone.
+- **A. Chosen.** The rules are a data file plus named detector code in `:core` (plain Kotlin, tested by reading real drives). There is a small speaking policy beside it for the levels and quiet moments. The voice runs in `:app`, and the icon and sheets live in `:ui`. It fits the app's split (`:core` knows the car, `:ui` draws, `:app` does Android). The rules can be tested on `samples/` without a phone.
 - **B. Rules written entirely as data in a small expression language.** Rejected. Rules 2, 3, 6 and 9 need context ("about to stop", "pulling away") that the language would have to grow to express. It would be a second thing to build and test, for no gain to the user.
 - **C. An on-device voice model (Phonon 31M).** First rejected because the coach alone needs few phrases. Then chosen by the user, because lessons need far more speech. The model stores about 98 MB, and the 4.5M model is non-commercial. Sentences are still written by us, never freely made, so a wrong number can come only from a wrong measurement.
 - (The coach running only on recorded drives was briefly misread and is rejected: the user wants coaching live.)
@@ -210,4 +210,4 @@ The coach works whenever the known car is connected, whether or not a drive is b
 ## Before building
 
 1. Confirm the clutch and brake bits in a parked test, with the phone alone (the user can't take the Mac to the car). Ignition on, engine off, the app connected: press Record. Then, about 5 s apart: press the button to mark, press and release the clutch three times; mark, press and release the brake three times; mark, press both together once. Stop and share the drive. On the Mac, the bits must change with the pedals, in step with the marks, and nothing else in 329 bytes 3 and 4 may follow them. Then add them to `verna.json`, `signals.json` and the docs.
-2. Add a D-entry for the coach to `docs/DECISIONS.md` and a line to `docs/TIMELINE.md`. This spec was written in a session not allowed to edit them.
+2. (Done: D47 and the TIMELINE, 2026-12-21.)
