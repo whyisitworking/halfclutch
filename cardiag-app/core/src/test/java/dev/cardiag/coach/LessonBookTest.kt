@@ -36,6 +36,7 @@ class LessonBookTest {
         for (l in book.lessons) {
             assertTrue(l.id, l.measures.size in 2..3)
             assertTrue(l.id, l.learn.isNotEmpty() && l.listensFor.isNotEmpty())
+            assertEquals(l.id, 5, l.minChances)
         }
     }
 
