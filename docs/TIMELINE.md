@@ -30,7 +30,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Next
 
-0-. **On the first coached drive, check D56:** the History line under the drive's title, the one review sheet, and the "Hold to say what happened" hint.
+0c. **On the first coached drive, check D56:** the History line under the drive's title, the one review sheet, and the "Hold to say what happened" hint.
 0. **Read the Learn texts as an expert** (D48): the six texts and the car claims to check, in one file the user was given. Then a **first lesson drive**, to tune pedal-jab and cold-effort.
 0a. **D54: the Scans page and the stepped scan.** Drawn on the website and revised with the user (2026-12-22); build it in the app.
 0b. **D55: the standard values as a generic driver for every car**, with fast and slow lanes, faster asking tested at the car, and road speed from 0D for unknown cars. Then scan and record the Baleno and the Honda City (friends use the user's adapter).
