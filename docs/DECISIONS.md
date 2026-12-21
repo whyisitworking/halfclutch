@@ -851,3 +851,23 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Cost:** 1.1 KB more RAM on the board.
 
 **Status:** built and tested on the host (`make test`, all seven suites) and the RP2350 image links. Not flashed: the board still runs `V1012`.
+
+## D52. Four more read-only services, and a third question in the address sweep (2026-12-22)
+
+**Decision (the user's, 2026-12-22):** widen D2's list of allowed services from 01, 02, 03, 07, 09, 1A, 21, 22 to also include:
+- **06** (OBD: results of the car's own on-board tests),
+- **0A** (OBD: permanent trouble codes),
+- **18** (KWP2000: read trouble codes by status, where Hyundai keeps its own codes),
+- **19** (UDS: read trouble code information).
+
+All four only read. Nothing else changes in D2: no diagnostic sessions, security access, writes, routines or clearing codes (14 stays refused).
+
+The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 80, so a module that only speaks UDS and ignores the first two questions is still found.
+
+**Why:** Mode 03 on many cars returns only emissions codes; the manufacturer's codes sit behind 18 or 19. The user wants no second trip to the car (D46).
+
+**What a scan asks, added per module:** 06 with its support lists and each listed test; 0A; 18 with status 00 and 02 over all groups (`18 00 FF 00`, `18 02 FF 00`); 19 01 FF, 19 02 FF, 19 0A and 19 03, then for each code from 19 02 (at most 32) its snapshot and extended data (`19 04 <code> FF`, `19 06 <code> FF`). Drives never ask these.
+
+**Cost:** about 45 s more per scan pass on the Verna (estimate), nearly all of it the third sweep question. The board needs new firmware (`V1014`); the app asks only of a `V1014` board.
+
+**Status:** decided. Not built.
