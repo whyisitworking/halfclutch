@@ -899,9 +899,16 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 - **A scan that stopped part-way can be continued**, in the same record, only when the same car is plugged in, checked against a car id kept privately on the phone.
 - **When the link to the board drops, the app records and shows which failure it was**, then waits for the user to tap Continue. It does not reconnect by itself.
 
-**Proposed, to be confirmed by the user:**
-- The same-car check compares the VIN (read in the first check, kept in the scan's `vin.txt`, never shared). The existing car key (`ScanStore.carFor`, a hash of the broadcast ids) cannot tell two cars of the same model apart.
-- The four link failures the app can tell apart today, all shown so far as "The adapter came out": Android reported the board unplugged; a read from the board failed; a write to the board timed out (500 ms); the board sent a status line (it restarted).
+**Confirmed by the user before the build (2026-12-22):**
+- **Same car:** before Continue, the engine is asked one read-only question, `09 02` (the VIN), and the answer is compared with the VIN kept privately for that scan. If that scan never got a VIN, the app falls back to the car key (`ScanStore.carFor`, from the broadcast ids), which cannot tell two cars of the same model apart.
+- **Link drops**, as the code can tell them apart, each followed by "The answers so far are kept. Check the cable, then press play.":
+  1. "The phone lost the adapter": Android said it was unplugged.
+  2. "The phone could not read from the adapter".
+  3. "The phone could not send to the adapter".
+  4. "The adapter stopped answering": no reply to the phone's status checks for about 3 s.
+  The drawing's "The adapter restarted" was wrong: nothing in the code can tell a restart apart.
+- **The long sweep needs the engine running.** Start long sweep stays disabled until it is (read from a known car, or answered for an unknown one), and the sweep pauses if the engine stops.
+- **Old scans can be continued.** A scan made under the old plan, such as the 22 December one, is continued under the new plan. Rows that no longer fit (its 1,191 rows of 7C6's Mode 22 sweep) move to `results-set-aside.csv` in the same folder: kept, not deleted. It then reads 7D1 and 7D2.
 
 **Why:** on the first scan the user could not tell where the scan stood or how much was left. The "about an hour" was the Mode 22 sweep of module 7C6, which had refused every one of its 1,433 questions with the same reply, so the hour would have gathered nothing. Pausing a scan in place and resuming it into the same record after starting the engine mixed two visits into one record. The link dropped 11 s after the engine started while the car's messages were still arriving at full rate (about 1,113 a second) and the board still showed it was on the bus. The app could not say which failure it was.
 
