@@ -2,16 +2,17 @@ package dev.cardiag.asking
 
 /**
  * Everything the read-only services can be asked of one module, in order (spec §2): Mode 01 support lists then each
- * listed PID, 02 freeze frames, 03, 07, 09 lists and types, 1A 00..FF, 21 00..FF, then the Mode 22 probe and, only if a probe
- * is answered or refused with a code other than 0x11 (silence or odd replies mean no 22), F100..F1FF and the rest of 0000..FFFF (each id once).
- * Then D52's trouble-code services: 06 support lists then each listed MID, 0A, 18 00 FF 00 and 18 02 FF 00, 19 01 FF,
- * 19 02 FF, 19 0A and 19 03, then for each code in the 19 02 reply (at most [MAX_CODES]) 19 04 and 19 06 with record FF.
+ * listed PID, 02 freeze frames, 03, 07, 09 lists and types, 1A 00..FF, 21 00..FF, then D52's trouble-code services: 06
+ * support lists then each listed MID, 0A, 18 00 FF 00 and 18 02 FF 00, 19 01 FF, 19 02 FF, 19 0A and 19 03, then for each
+ * code in the 19 02 reply (at most [MAX_CODES]) 19 04 and 19 06 with record FF. Last, so trouble codes never wait behind it,
+ * the Mode 22 probe and, only if a probe is answered or refused with a code other than 0x11 (silence or odd replies mean
+ * no 22), F100..F1FF and the rest of 0000..FFFF (each id once).
  * A list that is not answered skips the questions that follow from it. Stages fill a small queue lazily, so a replay costs constant time per step.
  */
 internal class ModuleQuestions(private val id: Int) {
     private enum class Stage {
-        LISTS_01, PIDS_01, FREEZE, SERVICES, LISTS_09, TYPES_09, MODE_1A, MODE_21, PROBE_22, SWEEP_22,
-        LISTS_06, MIDS_06, PERMANENT_0A, CODES_18, CODES_19, RECORDS_19, END,
+        LISTS_01, PIDS_01, FREEZE, SERVICES, LISTS_09, TYPES_09, MODE_1A, MODE_21,
+        LISTS_06, MIDS_06, PERMANENT_0A, CODES_18, CODES_19, RECORDS_19, PROBE_22, SWEEP_22, END,
     }
 
     private var stage = Stage.LISTS_01
@@ -145,7 +146,7 @@ internal class ModuleQuestions(private val id: Int) {
     }
 
     companion object {
-        /** Questions to plan for a module before anything is known (01 00, 02 02 00, 03, 07, 09 00, 1A, 21, probe; D52: 06 00, 0A, 18 ×2, 19 ×4). */
+        /** Questions to plan for a module before anything is known (01 00, 02 02 00, 03, 07, 09 00, 1A, 21; D52: 06 00, 0A, 18 ×2, 19 ×4; the 22 probe). */
         const val BASE = 1 + 1 + 2 + 1 + 256 + 256 + 4 + 1 + 1 + 2 + 4
         /** At most this many codes of a 19 02 reply are asked about (D52). */
         const val MAX_CODES = 32

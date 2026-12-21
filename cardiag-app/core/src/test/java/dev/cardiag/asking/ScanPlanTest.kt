@@ -343,9 +343,11 @@ class ScanPlanTest {
         }
     }
 
-    @Test fun eachModuleIsAskedTheD52QuestionsAfterTheRestInOrder() {
+    @Test fun eachModuleIsAskedTheD52QuestionsBeforeMode22InOrder() {
         val m = run(ScanPlan(true, ENGINE), troubled()).filter { it.to == ENGINE }.map { key(it).drop(4) }
-        val tail = m.drop(m.indexOf("22F18C") + 1)
+        // after 21 FF and before the Mode 22 probe, so a module that takes 22 does not keep its codes for an hour
+        val tail = m.subList(m.indexOf("21FF") + 1, m.indexOf("22F190"))
+        assertEquals(listOf(listOf("22F190", "22F187", "22F189", "22F18C")), listOf(m.takeLast(4)))
         assertEquals(listOf(
             "0600", "0620", "0601", "0602", "0621",
             "0A",
@@ -364,6 +366,15 @@ class ScanPlanTest {
             assertEquals(listOf("1901FF", "1902FF", "190A", "1903"), m.filter { it.startsWith("19") })
             assertTrue(m.containsAll(listOf("0A", "1800FF00", "1802FF00")))
         }
+    }
+
+    @Test fun troubleCodesComeBeforeTheLongMode22Sweep() {
+        val car = troubled()
+        car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        val m = afterSweep(run(ScanPlan(true, ENGINE), car)).filter { it.to == 0x7E1 }.map { key(it).drop(4) }
+        assertTrue(m.indexOf("1903") < m.indexOf("22F190"))
+        assertTrue(m.indexOf("22F190") > m.size - 65_536 - 1)
+        assertEquals("22", m.last().take(2))
     }
 
     @Test fun atMostThirtyTwoCodesAreFollowedUpInReplyOrder() {

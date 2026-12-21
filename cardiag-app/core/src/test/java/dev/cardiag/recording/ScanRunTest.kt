@@ -178,7 +178,7 @@ class ScanRunTest {
         fun row(payload: String) = rows.single { hex(it.request) == payload }
         for (p in listOf("0600", "0601", "0602", "0A", "1802FF00", "1902FF", "1904123456FF")) assertEquals(p, Outcome.ANSWERED, row(p).outcome)
         assertEquals(Outcome.REFUSED, row("1800FF00").outcome)
-        val tail = rows.map { hex(it.request) }.dropWhile { it != "0600" }
+        val tail = rows.map { hex(it.request) }.dropWhile { it != "0600" }.takeWhile { it != "22F190" }
         assertEquals(listOf("0600", "0601", "0602", "0A", "1800FF00", "1802FF00", "1901FF", "1902FF", "190A", "1903",
             "1904123456FF", "1906123456FF", "1904ABCDEFFF", "1906ABCDEFFF"), tail)
         assertTrue("t7E08061904ABCDEFFF00" in requests(b))

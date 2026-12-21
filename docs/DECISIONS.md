@@ -866,7 +866,7 @@ The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 8
 
 **Why:** Mode 03 on many cars returns only emissions codes; the manufacturer's codes sit behind 18 or 19. The user wants no second trip to the car (D46).
 
-**What a scan asks, added per module:** 06 with its support lists and each listed test; 0A; 18 with status 00 and 02 over all groups (`18 00 FF 00`, `18 02 FF 00`); 19 01 FF, 19 02 FF, 19 0A and 19 03, then for each code from 19 02 (at most 32) its snapshot and extended data (`19 04 <code> FF`, `19 06 <code> FF`). Drives never ask these.
+**What a scan asks, added per module:** 06 with its support lists and each listed test; 0A; 18 with status 00 and 02 over all groups (`18 00 FF 00`, `18 02 FF 00`); 19 01 FF, 19 02 FF, 19 0A and 19 03, then for each code from 19 02 (at most 32) its snapshot and extended data (`19 04 <code> FF`, `19 06 <code> FF`). They come after 21 and before the Mode 22 probe and its sweep, so a module that answers 22 does not keep its codes waiting an hour behind it (the coordinator's call, 2026-12-22). Drives never ask these.
 
 **Cost:** about 45 s more per scan pass on the Verna (estimate), nearly all of it the third sweep question. The board needs new firmware (`V1014`); the app asks only of a `V1014` board.
 

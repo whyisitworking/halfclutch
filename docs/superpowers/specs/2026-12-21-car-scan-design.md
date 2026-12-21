@@ -79,7 +79,7 @@ Started by the **Scan** button. Available only with the board connected and no s
 
 **Step 0, the first-request check, run automatically at the start of a scan until it has passed once for this car:** one request, Mode 01 PID 00 to 7E0, with the engine off. It passes if the reply arrives, the board reports no fault for 2 s after it, and the broadcast messages carry on at their usual rate. If it fails, the scan stops, the app stays listening only, and the reason is shown and saved.
 
-**Step 1, sweep:** as above, about 500 requests, well under a minute.
+**Step 1, sweep:** as above, about 500 requests, well under a minute (since D52 three questions an id, about 740).
 
 **Step 2, per module that answered**, in this order, one request at a time:
 
@@ -91,6 +91,7 @@ Started by the **Scan** button. Available only with the board connected and no s
 | 09 | 00, then each supported info type (VIN, calibration ids, …) | up to ~10 |
 | 1A | 00–FF | 256 |
 | 21 | 00–FF | 256 |
+| 06, 0A, 18, 19 (D52) | 06 support lists and each listed MID; 0A; `18 00 FF 00`, `18 02 FF 00`; `19 01 FF`, `19 02 FF`, `19 0A`, `19 03`; then `19 04` and `19 06` for each code of 19 02 (at most 32). Before 22, so trouble codes never wait behind the long 22 sweep | 9, plus 2 a code |
 | 22 | first a probe of F190, F187, F189, F18C; if all four are refused with 0x11 (service not supported), stop; otherwise every id 0000–FFFF, the F1xx range first | 4, or 65,536 |
 
 About 600 requests per module that does not support 22, or roughly a minute at 50 ms spacing plus reply time. A module that supports 22 adds 65,536 requests, roughly an hour or more. The engine ECU refuses 22, so this happens only if another module accepts it.

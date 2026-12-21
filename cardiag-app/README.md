@@ -65,7 +65,7 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 
 ## Asking
 
-`Request` is one read-only question and can only be made for the allowed services. `Asker` sends one at a time and settles it on its reply (`Replies` puts multi-frame answers together from any module). `ScanPlan` decides the order of a scan: the first check, the sweep for modules (`01 00`, `1A 80` and `22 F190` at each unheard id), then each module's questions (`ModuleQuestions`; since D52 they end with 06, 0A, 18 and 19, and 19 04 / 19 06 for each code of the 19 02 reply, at most 32). Drives never ask 02, 03, 06, 07, 09, 0A, 18, 19 or 1A. `DriveQuestions` is what a drive keeps asking for: the blocks that answered in the car's scans, with `Backoff` slowing down any question the car stops answering. `DriveAsking` runs it during a drive, beside the recording.
+`Request` is one read-only question and can only be made for the allowed services. `Asker` sends one at a time and settles it on its reply (`Replies` puts multi-frame answers together from any module). `ScanPlan` decides the order of a scan: the first check, the sweep for modules (`01 00`, `1A 80` and `22 F190` at each unheard id), then each module's questions (`ModuleQuestions`; since D52, 06, 0A, 18 and 19, with 19 04 / 19 06 for each code of the 19 02 reply, at most 32, come after 21 and before the Mode 22 probe and its sweep). Drives never ask 02, 03, 06, 07, 09, 0A, 18, 19 or 1A. `DriveQuestions` is what a drive keeps asking for: the blocks that answered in the car's scans, with `Backoff` slowing down any question the car stops answering. `DriveAsking` runs it during a drive, beside the recording.
 
 ## Scans on storage
 
