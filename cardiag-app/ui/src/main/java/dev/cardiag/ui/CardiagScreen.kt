@@ -14,11 +14,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.Level
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.PastDrive
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
+import kotlinx.coroutines.flow.StateFlow
 
 /** What the user can ask for. */
 interface ScreenActions {
@@ -34,13 +37,18 @@ interface ScreenActions {
     fun open(drive: DriveInfo)
     /** One step back: from a drive to the list, from the list or the sample to the car. */
     fun back()
+    /** The coach's switch and how often it may speak; kept between drives. */
+    fun coach(on: Boolean, level: Level)
 }
 
-/** The whole app: the live car; one step deeper the list of past drives or the sample; and one deeper still, a past drive. */
+/**
+ * The whole app: the live car; one step deeper the list of past drives or the sample; and one deeper still, a past drive.
+ * [habits] are the names of what the [coach] may speak about.
+ */
 @Composable
 fun CardiagScreen(
     car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long,
-    drives: List<PastDrive>, sharing: Sharing, place: Place<Replay>, actions: ScreenActions,
+    drives: List<PastDrive>, sharing: Sharing, place: Place<Replay>, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions,
 ) {
     val state by car.state.collectAsStateWithLifecycle()
     val playing = (place as? Place.Playing)?.drive?.player?.playing?.collectAsStateWithLifecycle()?.value ?: false
@@ -57,7 +65,7 @@ fun CardiagScreen(
         label = "screen",
     ) { shown ->
         when (shown) {
-            Place.Live -> LiveScreen(car, hearing, engine, nowMs, actions)
+            Place.Live -> LiveScreen(car, hearing, engine, nowMs, coach, habits, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
             is Place.Playing -> ReplayScreen(shown.drive, drives.firstOrNull { it.info.id == shown.drive.player.drive.id }?.shape, state, nowMs, actions::back)
         }

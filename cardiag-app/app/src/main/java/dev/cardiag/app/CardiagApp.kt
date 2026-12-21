@@ -10,6 +10,7 @@ import dev.cardiag.board.SimBoard
 import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Coach
+import dev.cardiag.coach.Kind
 import dev.cardiag.coach.RuleBook
 import dev.cardiag.coach.SummaryStore
 import dev.cardiag.drive.DriveInfo
@@ -59,6 +60,8 @@ class CardiagApp : Application() {
     val shares by lazy { DriveShares(this, store, profile) }
     val engine by lazy { EngineState(recorder, isConnected = { recorder.state.value.connected }) }
     private val book by lazy { RuleBook.load() }
+    /** The names of the habits the coach may speak about, for its sheet. */
+    val spokenHabits by lazy { book.rules.filter { it.kind == Kind.SPOKEN }.map { it.name } }
     val voice by lazy { PhononVoice(this, book.voiceFile) }
     val coach by lazy { Coach(profile, book, SummaryStore(File(filesDir, "coach-summary.json")), voice, SystemClock::elapsedRealtime, ::clockText) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */

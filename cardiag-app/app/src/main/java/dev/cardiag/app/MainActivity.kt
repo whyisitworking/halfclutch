@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import dev.cardiag.coach.Level
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.ui.CardiagScreen
 import dev.cardiag.ui.MainAction
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
+        app.coach.settings(coachSettings.getBoolean(ON, false), Level.valueOf(coachSettings.getString(LEVEL, null) ?: Level.RARE.name))
         setContent { Screen() }
     }
 
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     }
 
     private val asked get() = getPreferences(MODE_PRIVATE)
+    private val coachSettings get() = getSharedPreferences("coach", MODE_PRIVATE)
     private fun may(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     @Composable
@@ -85,7 +88,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val place by app.navigation.place.collectAsStateWithLifecycle()
         // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
-        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, place, actions = this)
+        CardiagScreen(app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, sharing, place, app.coach.state, app.spokenHabits, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -117,9 +120,18 @@ class MainActivity : ComponentActivity(), ScreenActions {
         if (!app.navigation.back()) app.stopSample()
     }
 
+    override fun coach(on: Boolean, level: Level) {
+        coachSettings.edit { putBoolean(ON, on); putString(LEVEL, level.name) }
+        app.coach.settings(on, level)
+    }
+
     override fun share(drive: DriveInfo) {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }
     }
 
-    private companion object { const val SPOKEN_MARK = "spoken_mark" }
+    private companion object {
+        const val SPOKEN_MARK = "spoken_mark"
+        const val ON = "on"
+        const val LEVEL = "level"
+    }
 }

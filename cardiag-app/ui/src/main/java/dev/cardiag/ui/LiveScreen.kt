@@ -36,21 +36,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.cardiag.coach.CoachState
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 /** The car as it is now: grey and still until the adapter is connected, then alive. Laid out as website/page.html. */
 @Composable
-internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, actions: ScreenActions) {
+internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
     val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
     val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs()) }
     CarScreen(
         engine, text.part { it.readout },
-        top = { inks -> TopBar(text, inks, actions) },
+        top = { inks -> TopBar(text, inks, actions) { awake -> CoachButton(coach, habits, awake, inks, actions) } },
         bottom = { inks -> Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions) },
     )
 }
@@ -72,7 +74,7 @@ private fun savedBriefly(state: RecorderState): RecorderState {
  * The sample is one step deeper than the car, so it has a way back instead, which also ends it.
  */
 @Composable
-private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
+private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions, coach: @Composable (awake: Boolean) -> Unit) {
     val status by text.part { it.status }
     val mark by text.part { it.mark }
     val awake by text.part { it.readout.awake }
@@ -89,6 +91,7 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
         Words(status, Type.medium, Modifier.weight(1f).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
             when { mark == StatusMark.RED -> inks.red; awake -> inks.ink; else -> inks.soft }
         }
+        coach(awake)
         // as quiet as the status without an adapter, though past drives can be opened either way
         BarIcon(R.drawable.ic_history, "Your drives", if (awake) inks.range.awake.ink else inks.range.asleep.soft, atEnd = true, actions::openDrives)
     }

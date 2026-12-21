@@ -1,0 +1,40 @@
+package dev.cardiag.ui
+
+import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.Level
+
+/** How the coach's speaker is drawn in the top bar. */
+enum class SpeakerIcon { OFF, SILENT, MAY_SPEAK, SPEAKING, GREY }
+
+/** [CoachState.known] is null until the car is known; only a car Cardiag can't read has no coach. */
+private fun canCoach(s: CoachState) = s.known != false
+
+fun speakerIcon(s: CoachState, connected: Boolean): SpeakerIcon = when {
+    !connected || !canCoach(s) -> SpeakerIcon.GREY
+    !s.on -> SpeakerIcon.OFF
+    s.level == Level.SILENT -> SpeakerIcon.SILENT
+    s.speaking != null -> SpeakerIcon.SPEAKING
+    else -> SpeakerIcon.MAY_SPEAK
+}
+
+/** The one line under the three levels. */
+fun levelLine(l: Level): String = when (l) {
+    Level.SILENT -> "Says nothing. Watches, and sums up after the drive."
+    Level.RARE -> "Each habit at most once a drive, never more than once in ten minutes."
+    Level.OFTEN -> "May repeat, and mentions the rest when you stop."
+}
+
+internal const val COACH_LEAD = "Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road."
+internal const val VOICE_LABEL = "Voice while driving"
+internal const val SPEAKS_LABEL = "It may speak about"
+internal const val COACH_FOOT = "The other five wait for the summary."
+internal const val NEEDS_CAR = "The coach needs a car Cardiag can read."
+
+/** The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line. */
+internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>) {
+    val lines: List<String>
+        get() = if (!settings) listOf(NEEDS_CAR) else listOf(COACH_LEAD, VOICE_LABEL, level, SPEAKS_LABEL) + names + COACH_FOOT
+}
+
+/** [names] are the habits the coach may speak about. */
+internal fun coachSheet(s: CoachState, names: List<String>) = CoachSheetText(canCoach(s), levelLine(s.level), names)
