@@ -17,17 +17,17 @@ fun speakerIcon(s: CoachState, connected: Boolean): SpeakerIcon = when {
     else -> SpeakerIcon.MAY_SPEAK
 }
 
-/** The one line under the three levels. */
+/** The one line under the three levels. Rare is the drawing's; the others follow its form. */
 fun levelLine(l: Level): String = when (l) {
-    Level.SILENT -> "Says nothing. Watches, and sums up after the drive."
-    Level.RARE -> "Each habit at most once a drive, never more than once in ten minutes."
-    Level.OFTEN -> "May repeat, and mentions the rest when you stop."
+    Level.SILENT -> "Silent: says nothing. Watches, and sums up after the drive."
+    Level.RARE -> "Rare: only habits that harm the car right then, each at most once a drive, and never while braking, turning or changing gear."
+    Level.OFTEN -> "Often: may repeat, and mentions the rest when you stop."
 }
 
 internal const val COACH_LEAD = "Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road."
 internal const val VOICE_LABEL = "Voice while driving"
 internal const val SPEAKS_LABEL = "It may speak about"
-internal const val COACH_FOOT = "The other five wait for the summary."
+internal const val COACH_FOOT = "Five more habits wait for the summary, because traffic often explains them."
 internal const val NEEDS_CAR = "The coach needs a car Cardiag can read."
 
 /** The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line. */

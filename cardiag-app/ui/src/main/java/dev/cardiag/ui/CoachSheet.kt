@@ -117,7 +117,8 @@ private fun Settings(state: CoachState, text: CoachSheetText, c: PaperColors, ac
             Words(name, Type.body) { c.ink }
         }
     }
-    Words(COACH_FOOT, Type.body, Modifier.padding(top = 14.dp)) { c.soft }
+    // the drawing's sheet is taller than its words, so the foot stands well below the list
+    Words(COACH_FOOT, Type.body, Modifier.padding(top = 56.dp)) { c.soft }
 }
 
 /** Silent, Rare and Often, side by side in one outlined row; the chosen one is filled. */

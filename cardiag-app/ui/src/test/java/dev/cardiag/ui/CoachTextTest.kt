@@ -26,15 +26,15 @@ class CoachTextTest {
         assertEquals(listOf("The coach needs a car Cardiag can read."), coachSheet(known.copy(known = false), names).lines)
         val sheet = coachSheet(known, names)
         assertEquals(
-            listOf("Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road.", "Voice while driving", levelLine(Level.RARE), "It may speak about") + names + "The other five wait for the summary.",
+            listOf("Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road.", "Voice while driving", levelLine(Level.RARE), "It may speak about") + names + "Five more habits wait for the summary, because traffic often explains them.",
             sheet.lines,
         )
         assertEquals(true, sheet.settings)
     }
 
     @Test fun levelLines() {
-        assertEquals("Says nothing. Watches, and sums up after the drive.", levelLine(Level.SILENT))
-        assertEquals("Each habit at most once a drive, never more than once in ten minutes.", levelLine(Level.RARE))
-        assertEquals("May repeat, and mentions the rest when you stop.", levelLine(Level.OFTEN))
+        assertEquals("Silent: says nothing. Watches, and sums up after the drive.", levelLine(Level.SILENT))
+        assertEquals("Rare: only habits that harm the car right then, each at most once a drive, and never while braking, turning or changing gear.", levelLine(Level.RARE))
+        assertEquals("Often: may repeat, and mentions the rest when you stop.", levelLine(Level.OFTEN))
     }
 }
