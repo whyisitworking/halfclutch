@@ -24,13 +24,13 @@ The latest state is at the top. Each dated block lists what happened, linking to
 - **Scan and drive asking built (D46); flashed and installed, not yet tried on the car (2026-12-21):** firmware `V1012` (guard and flow control for unheard ids 0x700..0x7F7), `canlog.py` that asks any module, and in the app the scan, scans on storage, asking during drives with back-off, and shares with the VIN masked. The Scan screen (D49) has the Scan icon beside the clock, the recorder paper, Pause / Continue / Scan again and earlier scans with Share, and was walked through on an emulator. All tested against pretend cars. The car checklist is under "Next".
 - **Driving coach built (D47) and merged into `cardiag-app` (2026-12-21); not yet tried on a drive.** Lessons (D48) are designed, not built. The user dropped the confirmation gate and other safety rails to keep the build simple; the clutch and brake bits stay "likely" until the parked pedal test.
 - **The Vgate was never ordered.** The Vgate iCar Pro BT3.0 was never ordered (the user corrected this on 2026-12-12; D6 had recorded it as ordered).
-- **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board runs `V1013` (D51, per-id pending reply ids; flashed 2026-12-22) and passes the loopback test, 100 of 100 pulses. `V1014` (D52: services 06, 0A, 18, 19) is built, not flashed; the app now asks only of `V1014`, so until it is flashed the app only listens. Nothing has been sent to the car yet. The ESP32-S3 plan (D9) is shelved.
+- **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board runs `V1014` (flashed 2026-12-22) and passes the loopback test, 100 of 100 pulses. `V1014` (D52: services 06, 0A, 18, 19) is built, not flashed; the app now asks only of `V1014`, so until it is flashed the app only listens. Nothing has been sent to the car yet. The ESP32-S3 plan (D9) is shelved.
 
 ## Next
 
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
    - (a0) ~~Flash `V1013` (D51), run the bench loopback, install the new build~~ done 2026-12-22.
-   - (a1) Flash `V1014` (D52), run the bench loopback, install the new build. The app will not ask a `V1013` board.
+   - (a1) ~~Flash `V1014` (D52), run the bench loopback, install the new build~~ done 2026-12-22 (20 runs, all `echoed=5/5`; app installed over the old one).
    - (a) ~~Flash `V1012` and run the bench loopback~~ done 2026-12-21 (20 runs, all `echoed=5/5`). Still to try: plug the board into the phone with no car: the screen should say "Listening to the car…" and then "The car is silent" with "Tap Scan again once the car talks"; nothing is sent. With no board at all it says "Not connected" with "Plug in the adapter to scan".
    - (b) ~~Install the build on the phone~~ done 2026-12-21 (release build, installed over the old one; drives kept).
    - (c) At the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan. Before driving, check on the Scan screen that the engine module's row has well over 40 answers; a handful means the asking stopped early, so bring the scan back instead of driving on it.
@@ -72,6 +72,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-22
 
+- **`V1014` flashed and the app installed.** The board answers `V1014`; the loopback test passed 20 runs of 5 pulses, 100 of 100. The release build went over the app on the phone with `adb install -r`, drives kept; it starts without a crash. Not yet tried on the car.
 - **D52 built: four more read-only services and a third sweep question, on branch `cardiag-app`.** Not flashed, not installed, not tried on the car.
   - Firmware `V1014`: the guard also lets 06, 0A, 18 and 19 through; 14 (clear codes) and every other service stay refused, and the tests name them.
   - App: asks only of a `V1014` board; a `V1013` board still listens and the Scan screen says it is too old to ask. The sweep asks `22 F190` at each unheard id after `01 00` and `1A 80`. Each module is asked, after 21 and before the Mode 22 probe and its long sweep: 06 support lists and each listed MID, 0A, `18 00 FF 00` and `18 02 FF 00`, `19 01 FF`, `19 02 FF`, `19 0A`, `19 03`, then `19 04` and `19 06` (record FF) for each code of the 19 02 reply, at most 32. Drives never ask these.
