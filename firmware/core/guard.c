@@ -21,7 +21,7 @@ bool guard_service_allowed(uint8_t service) {
 static bool is_physical_request_id(const heard_t *heard, uint32_t can_id) {
     if (can_id < 0x700 || can_id > 0x7F7 || can_id == 0x7DF)
         return false;
-    return heard == NULL || !heard_has(heard, can_id);
+    return heard != NULL && !heard_has(heard, can_id); // no heard set: refuse (fail closed)
 }
 
 bool guard_request_id_allowed(const heard_t *heard, uint32_t can_id) {

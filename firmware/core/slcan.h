@@ -7,6 +7,7 @@
 
 #include <stddef.h>
 #include "can_frame.h"
+#include "heard.h"
 
 #define SLCAN_MAX_LINE 32
 #define SLCAN_BELL '\a' // the protocol's error reply
@@ -17,6 +18,7 @@
 typedef struct {
     bool streaming;  // frames are forwarded to the host
     bool tx_enabled; // 'O' was received: guarded transmit commands are accepted
+    const heard_t *heard; // ids the car has been heard using; requests to them are refused (D46)
 } slcan_state_t;
 
 typedef enum {
@@ -31,7 +33,8 @@ typedef struct {
     can_frame_t frame;
 } slcan_request_t;
 
-void slcan_init(slcan_state_t *s);
+// heard may be NULL, which refuses every physical request id.
+void slcan_init(slcan_state_t *s, const heard_t *heard);
 
 // Writes one frame as a line ending in '\r' (not NUL-terminated).
 // Returns its length, or 0 if the frame is invalid.

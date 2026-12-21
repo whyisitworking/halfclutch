@@ -9,7 +9,7 @@ void tester_init(tester_t *t) {
 }
 
 void tester_on_sent(tester_t *t, const can_frame_t *f, uint32_t now_ms) {
-    if (f->extended || f->remote || f->id < 0x7E0 || f->id > 0x7E7 || f->dlc < 2)
+    if (f->extended || f->remote || f->id < 0x700 || f->id > 0x7F7 || f->id == 0x7DF || f->dlc < 2)
         return;
     if ((f->data[0] & 0xF0) != 0x00 || (f->data[0] & 0x0F) == 0)
         return; // only a single-frame request arms us; our own flow control does not

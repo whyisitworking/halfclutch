@@ -31,6 +31,7 @@
 #include "display.h"
 #include "frame_queue.h"
 #include "guard.h"
+#include "heard.h"
 #include "slcan.h"
 #include "tester.h"
 
@@ -46,6 +47,7 @@ static bus_stats_t bus_stats;
 
 static bool can_running;
 static volatile bool tx_enabled;        // can2040 owns the transmit pin
+static heard_t heard;                   // ids the car uses; written only in the interrupt
 static tester_t tester;                 // touched only in the interrupt
 static uint32_t tx_started_main;        // frames queued from the main loop
 static volatile uint32_t tx_started_irq; // flow-control frames queued in the interrupt
@@ -64,7 +66,7 @@ static uint32_t now_ms(void) {
 static bool send_guarded(const can_frame_t *frame) {
     if (!tx_enabled || frame->extended || frame->remote)
         return false;
-    if (!guard_tx_frame_allowed(frame->id, frame->data, frame->dlc))
+    if (!guard_tx_frame_allowed(&heard, frame->id, frame->data, frame->dlc))
         return false;
     struct can2040_msg msg = {.id = frame->id, .dlc = frame->dlc};
     for (int i = 0; i < 8; i++)
@@ -94,8 +96,11 @@ static void on_can_event(struct can2040 *cd, uint32_t notify, struct can2040_msg
     if (notify == CAN2040_NOTIFY_TX) {
         tx_finished = tx_finished + 1;
         tester_on_sent(&tester, &frame, now_ms());
+        heard_on_sent(&heard, &frame); // the module will answer on id + 8
         return;
     }
+    if (!frame.extended) // a 29-bit id is not an 11-bit one
+        heard_mark(&heard, frame.id); // received frames only, never our own
     // Flow control is sent from here, not the main loop: the ECU allows only
     // a short time for it.
     can_frame_t fc;
@@ -317,7 +322,8 @@ int main(void) {
     stdio_set_translate_crlf(&stdio_usb, false); // SLCAN lines end in a bare '\r'
 
     slcan_state_t state;
-    slcan_init(&state);
+    heard_init(&heard);
+    slcan_init(&state, &heard);
     frame_queue_init(&rx_queue);
     bus_stats_init(&bus_stats);
 

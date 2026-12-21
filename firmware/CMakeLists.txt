@@ -47,6 +47,7 @@ add_executable(cardiag
     core/bus_stats.c
     core/frame_queue.c
     core/guard.c
+    core/heard.c
     core/isotp.c
     core/slcan.c
     core/tester.c
@@ -58,7 +59,7 @@ target_compile_definitions(cardiag PRIVATE
     CAN_TX_GPIO=${CAN_TX_GPIO}
     PICO_XOSC_STARTUP_DELAY_MULTIPLIER=64
 )
-set_source_files_properties(src/main.c src/display.c src/ui.c core/bus_stats.c core/frame_queue.c core/slcan.c core/guard.c core/isotp.c core/tester.c
+set_source_files_properties(src/main.c src/display.c src/ui.c core/bus_stats.c core/frame_queue.c core/slcan.c core/guard.c core/heard.c core/isotp.c core/tester.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 # Run from RAM: can2040 needs low interrupt latency, and flash access adds delay.

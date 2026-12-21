@@ -1,5 +1,5 @@
 // Decides when the adapter must send an ISO-TP flow-control frame.
-// After one of our single-frame requests has gone out to an ECU (7E0-7E7),
+// After one of our single-frame requests has gone out to a physical request id (0x700-0x7F7, not the functional 7DF),
 // the first "first frame" from that ECU (request id + 8) is answered with
 // "continue to send". Nothing else is ever answered. Pure C, host-tested.
 #ifndef CARDIAG_TESTER_H

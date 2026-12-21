@@ -28,7 +28,7 @@ The LCD shows whether the bus is alive, frames per second, total frames, distinc
 | `Makefile` | Runs the host tests |
 | `CMakeLists.txt` | Builds the board firmware; downloads can2040 and LVGL at pinned commits |
 
-The guard and ISO-TP code are not used by the board firmware yet. They are for the later step where the adapter sends read requests.
+The board answers `V1012`. Requests (D46): after `O`, the guard accepts a single-frame read request to 7DF, or to any physical id 0x700–0x7F7 that the board has not heard a frame from since power-up. The board keeps that "heard" set itself: every received frame marks its id, and a request it sends to X marks X+8 (the reply id), so it never transmits on an id a module of the car uses. Flow control is sent only for a first frame from the request id + 8. With no heard set the guard refuses every physical id.
 
 ## Host tests
 

@@ -53,9 +53,15 @@ static void a_heard_id_is_refused_but_0x7DF_never(void) {
     CHECK(guard_request_id_allowed(&h, 0x7D2));
 }
 
-static void a_null_heard_set_means_nothing_heard(void) {
-    CHECK(guard_request_id_allowed(NULL, 0x7E0));
+static void a_null_heard_set_fails_closed(void) {
+    CHECK(!guard_request_id_allowed(NULL, 0x7E0));
+    CHECK(!guard_request_id_allowed(NULL, 0x700));
+    CHECK(!guard_request_id_allowed(NULL, 0x7F7));
+    CHECK(guard_request_id_allowed(NULL, 0x7DF));
     CHECK(!guard_request_id_allowed(NULL, 0x6FF));
+    uint8_t f[8] = {0x02, 0x21, 0x01};
+    CHECK(!guard_tx_frame_allowed(NULL, 0x7E0, f, 8));
+    CHECK(guard_tx_frame_allowed(NULL, 0x7DF, f, 8));
 }
 
 static void services_other_than_the_eight_are_refused_at_every_id(void) {
@@ -162,7 +168,7 @@ int main(void) {
     RUN(every_other_service_is_refused);
     RUN(physical_ids_0x700_to_0x7F7_are_allowed_when_not_heard);
     RUN(a_heard_id_is_refused_but_0x7DF_never);
-    RUN(a_null_heard_set_means_nothing_heard);
+    RUN(a_null_heard_set_fails_closed);
     RUN(services_other_than_the_eight_are_refused_at_every_id);
     RUN(a_read_request_passes_to_every_unheard_id);
     RUN(single_frame_read_requests_pass);

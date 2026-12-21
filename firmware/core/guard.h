@@ -13,7 +13,7 @@
 bool guard_service_allowed(uint8_t service);
 
 // Request ids: 7DF (functional) always; any physical id 700-7F7 that the car
-// has not been heard using (D46). A NULL heard set means nothing heard.
+// has not been heard using (D46). A NULL heard set refuses every physical id (fail closed); 7DF stays allowed.
 bool guard_request_id_allowed(const heard_t *heard, uint32_t can_id);
 
 // True only for:

@@ -6,7 +6,8 @@
 
 static const char HEX[] = "0123456789ABCDEF";
 
-void slcan_init(slcan_state_t *s) {
+void slcan_init(slcan_state_t *s, const heard_t *heard) {
+    s->heard = heard;
     s->streaming = true;
     s->tx_enabled = false;
 }
@@ -52,7 +53,7 @@ static int hex_value(char c) {
 // Parses "tIIILDD..." into frame. Accepts only what we would ever send:
 // an 11-bit id, exactly 8 data bytes, an ISO-TP single frame, and it must
 // pass the read-only guard.
-static bool parse_request_frame(const char *line, size_t len, can_frame_t *frame) {
+static bool parse_request_frame(const slcan_state_t *s, const char *line, size_t len, can_frame_t *frame) {
     if (len != 21 || line[0] != 't' || line[4] != '8')
         return false;
     uint32_t id = 0;
@@ -74,7 +75,7 @@ static bool parse_request_frame(const char *line, size_t len, can_frame_t *frame
     frame->dlc = 8;
     if ((frame->data[0] & 0xF0) != 0x00) // the adapter sends flow control itself
         return false;
-    return guard_tx_frame_allowed(NULL, frame->id, frame->data, frame->dlc);
+    return guard_tx_frame_allowed(s->heard, frame->id, frame->data, frame->dlc);
 }
 
 size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
@@ -100,14 +101,14 @@ size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
         req->what = SLCAN_DO_LISTEN;
         return reply(out, "\r");
     case 't': // transmit one guarded request frame
-        if (!s->tx_enabled || !parse_request_frame(line, len, &req->frame))
+        if (!s->tx_enabled || !parse_request_frame(s, line, len, &req->frame))
             return reply(out, "\a");
         req->what = SLCAN_DO_TRANSMIT;
         return reply(out, "z\r");
     case 'S': // bit rate: the bus runs at 500 kbit/s (S6) and nothing else
         return reply(out, (len == 2 && line[1] == '6') ? "\r" : "\a");
     case 'V':
-        return reply(out, "V1011\r");
+        return reply(out, "V1012\r");
     case 'N':
         return reply(out, "NCDG1\r");
     case 'F': // status flags

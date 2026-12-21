@@ -3,10 +3,16 @@
 
 static char out[SLCAN_MAX_LINE];
 static slcan_state_t st;
+static heard_t heard;
 
 static int line_is(size_t n, const char *want) { return n == strlen(want) && memcmp(out, want, n) == 0; }
 
 static slcan_request_t req;
+
+static void init(void) {
+    heard_init(&heard);
+    slcan_init(&st, &heard);
+}
 
 static size_t cmd(const char *line, bool overflowed) {
     return slcan_handle_command(&st, line, strlen(line), overflowed ? SLCAN_STATUS_RX_OVERFLOW : 0, out, &req);
@@ -52,7 +58,7 @@ static void invalid_frames_are_refused(void) {
 }
 
 static void streams_by_default_and_follows_open_close(void) {
-    slcan_init(&st);
+    init();
     CHECK(st.streaming);
     CHECK(line_is(cmd("C", false), "\r"));
     CHECK(!st.streaming);
@@ -64,40 +70,40 @@ static void streams_by_default_and_follows_open_close(void) {
 }
 
 static void setup_commands_are_acknowledged(void) {
-    slcan_init(&st);
+    init();
     CHECK(line_is(cmd("S6", false), "\r")); // 500 kbit/s: what we always run at
 }
 
 static void other_bit_rates_are_refused(void) {
-    slcan_init(&st);
+    init();
     CHECK(line_is(cmd("S4", false), "\a"));
     CHECK(line_is(cmd("S", false), "\a"));
     CHECK(line_is(cmd("s031C", false), "\a"));
 }
 
 static void identity_and_status(void) {
-    slcan_init(&st);
-    CHECK(line_is(cmd("V", false), "V1011\r"));
+    init();
+    CHECK(line_is(cmd("V", false), "V1012\r"));
     CHECK(line_is(cmd("N", false), "NCDG1\r"));
     CHECK(line_is(cmd("F", false), "F00\r"));
     CHECK(line_is(cmd("F", true), "F01\r")); // bit 0: receive queue overflowed
 }
 
 static void status_reports_a_transmit_fault(void) {
-    slcan_init(&st);
+    init();
     CHECK(line_is(slcan_handle_command(&st, "F", 1, SLCAN_STATUS_TX_FAULT, out, &req), "F80\r"));
     CHECK(line_is(slcan_handle_command(&st, "F", 1, SLCAN_STATUS_TX_FAULT | SLCAN_STATUS_RX_OVERFLOW, out, &req), "F81\r"));
 }
 
 static void starts_listen_only_and_refuses_transmit(void) {
-    slcan_init(&st);
+    init();
     CHECK(!st.tx_enabled);
     CHECK(line_is(cmd("t7E080221010000000000", false), "\a"));
     CHECK(req.what == SLCAN_DO_NOTHING);
 }
 
 static void open_enables_guarded_transmit(void) {
-    slcan_init(&st);
+    init();
     CHECK(line_is(cmd("O", false), "\r"));
     CHECK(req.what == SLCAN_DO_NORMAL && st.tx_enabled);
     CHECK(line_is(cmd("t7E080221010000000000", false), "z\r"));
@@ -109,8 +115,31 @@ static void open_enables_guarded_transmit(void) {
     CHECK(line_is(cmd("t7DF802010C0000000000", false), "z\r"));
 }
 
+static void requests_follow_the_heard_set(void) {
+    init();
+    cmd("O", false);
+    CHECK(line_is(cmd("t7D180221010000000000", false), "z\r")); // unheard, in the widened range
+    CHECK(req.what == SLCAN_DO_TRANSMIT && req.frame.id == 0x7D1);
+    heard_mark(&heard, 0x7D1);
+    CHECK(line_is(cmd("t7D180221010000000000", false), "\a"));
+    CHECK(req.what == SLCAN_DO_NOTHING);
+    CHECK(line_is(cmd("t7D280221010000000000", false), "z\r"));
+    CHECK(line_is(cmd("t7DF802010C0000000000", false), "z\r")); // functional always
+    heard_mark(&heard, 0x7DF);
+    CHECK(line_is(cmd("t7DF802010C0000000000", false), "z\r"));
+    CHECK(line_is(cmd("t7F780221010000000000", false), "z\r"));
+    CHECK(line_is(cmd("t7F880221010000000000", false), "\a"));
+}
+
+static void a_missing_heard_set_refuses_physical_ids(void) {
+    slcan_init(&st, NULL);
+    cmd("O", false);
+    CHECK(line_is(cmd("t7E080221010000000000", false), "\a"));
+    CHECK(line_is(cmd("t7DF802010C0000000000", false), "z\r"));
+}
+
 static void listen_and_close_disable_transmit(void) {
-    slcan_init(&st);
+    init();
     cmd("O", false);
     CHECK(line_is(cmd("L", false), "\r"));
     CHECK(req.what == SLCAN_DO_LISTEN && !st.tx_enabled && st.streaming);
@@ -146,7 +175,7 @@ static void only_read_requests_get_through(void) {
         "T000007E080221010000000000",
         "r7E08",
     };
-    slcan_init(&st);
+    init();
     cmd("O", false);
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         size_t n = cmd(refused[i], false);
@@ -156,7 +185,7 @@ static void only_read_requests_get_through(void) {
 }
 
 static void transmit_commands_are_refused(void) {
-    slcan_init(&st);
+    init();
     CHECK(line_is(cmd("t7E080221010000000000", false), "\a"));
     CHECK(line_is(cmd("T18DB33F1802010000000000", false), "\a"));
     CHECK(line_is(cmd("r7E00", false), "\a"));
@@ -164,7 +193,7 @@ static void transmit_commands_are_refused(void) {
 }
 
 static void unknown_and_empty_commands(void) {
-    slcan_init(&st);
+    init();
     CHECK(line_is(cmd("?", false), "\a"));
     CHECK(line_is(cmd("", false), "\r")); // a bare carriage return is how hosts flush the line
     CHECK(st.streaming);
@@ -184,6 +213,8 @@ int main(void) {
     RUN(status_reports_a_transmit_fault);
     RUN(starts_listen_only_and_refuses_transmit);
     RUN(open_enables_guarded_transmit);
+    RUN(requests_follow_the_heard_set);
+    RUN(a_missing_heard_set_refuses_physical_ids);
     RUN(listen_and_close_disable_transmit);
     RUN(only_read_requests_get_through);
     RUN(transmit_commands_are_refused);

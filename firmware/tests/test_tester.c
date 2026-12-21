@@ -1,6 +1,7 @@
 #include "test.h"
 #include "../core/tester.h"
 #include "../core/guard.h"
+#include "../core/heard.h"
 
 static tester_t t;
 static can_frame_t fc;
@@ -32,7 +33,9 @@ static void answers_the_first_frame_once(void) {
     CHECK(rx(0x7E8, 0x10, 0x28, 0x61, 0x01, 1002));
     CHECK(fc.id == 0x7E0 && fc.dlc == 8 && !fc.extended && !fc.remote);
     CHECK(fc.data[0] == 0x30 && fc.data[1] == 0x00 && fc.data[2] == 0x00);
-    CHECK(guard_tx_frame_allowed(NULL, fc.id, fc.data, fc.dlc));
+    heard_t h;
+    heard_init(&h);
+    CHECK(guard_tx_frame_allowed(&h, fc.id, fc.data, fc.dlc));
     CHECK(!rx(0x7E8, 0x21, 0x0E, 0x28, 0x00, 1003)); // consecutive frames
     CHECK(!rx(0x7E8, 0x10, 0x28, 0x61, 0x01, 1004)); // a second first frame
 }
@@ -99,7 +102,31 @@ static void ignores_odd_frames_from_the_ecu(void) {
     CHECK(rx(0x7E8, 0x10, 0x28, 0x61, 0x01, 3)); // the real one still gets its answer
 }
 
+static void arms_for_any_physical_id_0x700_to_0x7F7(void) {
+    tester_init(&t);
+    sent(0x7D1, 0x02, 0x21, 0x01, 0);
+    CHECK(!rx(0x7D8, 0x10, 0x28, 0x61, 0x01, 1)); // not the reply id
+    CHECK(!rx(0x7DA, 0x10, 0x28, 0x61, 0x01, 1));
+    CHECK(rx(0x7D9, 0x10, 0x28, 0x61, 0x01, 2));
+    CHECK(fc.id == 0x7D1);
+    tester_init(&t);
+    sent(0x7F7, 0x02, 0x21, 0x01, 0);
+    CHECK(rx(0x7FF, 0x10, 0x28, 0x61, 0x01, 1));
+    CHECK(fc.id == 0x7F7);
+}
+
+static void never_arms_outside_the_physical_range(void) {
+    tester_init(&t);
+    sent(0x6FF, 0x02, 0x21, 0x01, 0);
+    CHECK(!rx(0x707, 0x10, 0x28, 0x61, 0x01, 1));
+    sent(0x7F8, 0x02, 0x21, 0x01, 0);
+    CHECK(!rx(0x800, 0x10, 0x28, 0x61, 0x01, 1));
+    CHECK(!rx(0x7F8 + 8, 0x10, 0x28, 0x61, 0x01, 1));
+}
+
 int main(void) {
+    RUN(arms_for_any_physical_id_0x700_to_0x7F7);
+    RUN(never_arms_outside_the_physical_range);
     RUN(silent_until_a_request_was_sent);
     RUN(answers_the_first_frame_once);
     RUN(follows_the_ecu_that_was_asked);
