@@ -38,11 +38,11 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * One lesson, one step deeper than the lessons (D48): its title; Listen, which reads the lesson aloud, or Stop while
  * it does; what to learn; a moment from a sample drive that plays when pressed; what the coach listens for; and at
- * the foot, Practise on the next drive. No score, no check mark, no progress. The example is dimmed and does nothing
- * while an adapter is connected ([examplePlays]).
+ * the foot, Practise on the next drive, or Stop the lesson, outlined, while it is the one [chosen] or practised. No
+ * score, no check mark, no progress. The example is dimmed and does nothing while an adapter is connected ([examplePlays]).
  */
 @Composable
-internal fun LessonScreen(lesson: Lesson, car: RecorderState, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun LessonScreen(lesson: Lesson, chosen: String?, car: RecorderState, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val range = paperRange()
     val inks = remember(range) { Inks.awake(range) }
     Screen(inks) {
@@ -57,12 +57,14 @@ internal fun LessonScreen(lesson: Lesson, car: RecorderState, reading: StateFlow
             Words("On the drive, the coach listens for", Type.strong, Modifier.padding(top = 18.dp)) { inks.ink }
             Bullets(lesson.listensFor) { inks.ink }
         }
+        val foot = lessonFoot(lesson.id, chosen)
+        val stops = foot == STOP_LESSON
         Box(
             Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp).fillMaxWidth().height(72.dp)
-                .pressable { actions.practise(lesson.id) }.buttonFace(true) { inks.ink },
+                .pressable { if (stops) actions.stopLesson() else actions.practise(lesson.id) }.buttonFace(!stops) { inks.ink },
             contentAlignment = Alignment.Center,
         ) {
-            Words("Practise on the next drive", Type.button.copy(textAlign = TextAlign.Center)) { inks.paper }
+            Words(foot, Type.button.copy(textAlign = TextAlign.Center)) { if (stops) inks.ink else inks.paper }
         }
     }
 }

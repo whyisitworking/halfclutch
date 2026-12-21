@@ -33,15 +33,18 @@ internal const val COACH_FOOT = "Five more habits wait for the summary, because 
 internal const val NEEDS_CAR = "The coach needs a car Cardiag can read."
 
 internal const val STOP_LESSON = "Stop the lesson"
+internal const val LESSON_SPEAKS = "The lesson speaks on this drive even with the coach off or silent."
 
 /**
  * The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line.
- * [lesson] names the lesson chosen or being practised, which can be stopped; null without one.
+ * [lesson] names the lesson chosen or being practised, which can be stopped, and [lessonNote] says the lesson
+ * speaks whatever the coach is set to; both null without one.
  */
-internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>, val lesson: String?)
+internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>, val lesson: String?, val lessonNote: String?)
 
 /** [names] are the habits the coach may speak about. */
-internal fun coachSheet(s: CoachState, names: List<String>) = CoachSheetText(canCoach(s), levelLine(s.level), names, s.lesson?.let { "Lesson: $it" })
+internal fun coachSheet(s: CoachState, names: List<String>) =
+    CoachSheetText(canCoach(s), levelLine(s.level), names, s.lesson?.let { "Lesson: $it" }, s.lesson?.let { LESSON_SPEAKS })
 
 /** The engine-off line: the lesson's headline, or else the summary's; none when the coach said nothing about the drive. */
 internal fun doneLine(review: LessonReview?, summary: CoachSummary?) = review?.headline() ?: summary?.headline()

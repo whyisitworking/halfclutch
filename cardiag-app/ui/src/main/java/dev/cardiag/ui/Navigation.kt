@@ -27,7 +27,7 @@ sealed interface Place<out T> {
 /**
  * Moves between the [Place]s, one step at a time, so no other way between them can be written.
  * [leave] lets go of a drive that is no longer played. It outlives the screen, so turning the phone
- * does not start a drive over.
+ * does not start a drive over. A lesson's example plays at the car, and when it ends the lesson's page comes back.
  */
 class Navigation<T>(private val leave: (T) -> Unit) {
     private val mutablePlace = MutableStateFlow<Place<T>>(Place.Live)
@@ -35,6 +35,9 @@ class Navigation<T>(private val leave: (T) -> Unit) {
 
     /** The drive being played, if one is. */
     val playing: T? get() = (place.value as? Place.Playing)?.drive
+
+    /** The lesson whose example is playing as the sample drive, if one is. */
+    private var example: String? = null
 
     fun showDrives() {
         if (place.value == Place.Live) mutablePlace.value = Place.Drives
@@ -50,6 +53,20 @@ class Navigation<T>(private val leave: (T) -> Unit) {
 
     fun openLesson(id: String) {
         if (place.value == Place.Lessons) mutablePlace.value = Place.Lesson(id)
+    }
+
+    /** From a lesson's page, to the car, where its example plays; [exampleEnded] returns to the page. */
+    fun playExample() {
+        val lesson = place.value as? Place.Lesson ?: return
+        example = lesson.id
+        mutablePlace.value = Place.Live
+    }
+
+    /** The sample drive has stopped. If it was a lesson's example and the car is still shown, back to that lesson. */
+    fun exampleEnded() {
+        val id = example ?: return
+        example = null
+        if (place.value == Place.Live) mutablePlace.value = Place.Lesson(id)
     }
 
     /** Plays [drive], from the list or in place of the one being played. From anywhere else it is let go at once. */

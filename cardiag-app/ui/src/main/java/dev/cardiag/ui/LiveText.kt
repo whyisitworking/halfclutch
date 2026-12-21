@@ -114,6 +114,18 @@ internal fun notice(before: Kept, after: Kept): String? = when {
     else -> null
 }
 
+/** The big button's words at one moment, and under "Mark moment" a smaller [hint] that a hold says what happened. */
+internal data class ButtonWords(val label: String, val hint: String? = null)
+
+/** "Listening…" while the driver is heard, else what was just done ([told]), else the [button] of [LiveText]; [marking] while recording. */
+internal fun buttonWords(button: String, marking: Boolean, listening: Boolean, told: String?) = when {
+    listening -> ButtonWords("Listening…")
+    told != null -> ButtonWords(told)
+    else -> ButtonWords(button, HOLD_HINT.takeIf { marking })
+}
+
+private const val HOLD_HINT = "Hold to say what happened"
+
 private fun Hearing.endedWith(what: Hearing.Problem, before: Hearing) = endings > before.endings && problem == what
 
 private fun recording(state: RecorderState, nowMs: Long): String {

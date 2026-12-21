@@ -80,4 +80,31 @@ class NavigationTest {
         navigation.showLessons(); navigation.openLesson("throttle"); navigation.openLesson("brakes")
         assertEquals(Place.Lesson("throttle"), navigation.place.value)
     }
+
+    @Test fun aLessonsExampleReturnsToItsLesson() {
+        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
+        assertEquals("the example plays at the car", Place.Live, navigation.place.value)
+        navigation.exampleEnded()
+        assertEquals(Place.Lesson("throttle"), navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Lessons, navigation.place.value)
+    }
+
+    @Test fun theSampleFromTheCarStaysAtTheCar() {
+        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded()
+        navigation.back(); navigation.back()
+        navigation.exampleEnded()
+        assertEquals("an example is returned from once", Place.Live, navigation.place.value)
+        navigation.playExample()
+        assertEquals("an example plays only from a lesson's page", Place.Live, navigation.place.value)
+        navigation.exampleEnded()
+        assertEquals(Place.Live, navigation.place.value)
+    }
+
+    @Test fun anExampleEndedElsewhereLeavesTheScreenAsItIs() {
+        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.showDrives(); navigation.exampleEnded()
+        assertEquals(Place.Drives, navigation.place.value)
+        navigation.back(); navigation.exampleEnded()
+        assertEquals("and is forgotten", Place.Live, navigation.place.value)
+    }
 }

@@ -124,6 +124,8 @@ class CardiagApp : Application() {
                 .runningFold(CoachLink()) { link, (c, id) -> link.next(c, id) }
                 .collect { link -> link.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
         }
+        // however the sample drive ends (Back, the app left, a board plugged in), a lesson's example returns to its page
+        scope.launch { recorder.state.map { it.demo }.distinctUntilChanged().collect { if (!it) navigation.exampleEnded() } }
         scope.launch { recorder.state.collect { boards.check() } }
         // a scan keeps the board open in the background, as a drive does
         scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }

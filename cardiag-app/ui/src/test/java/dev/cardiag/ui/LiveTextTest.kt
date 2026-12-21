@@ -242,4 +242,12 @@ class LiveTextTest {
         assertEquals(listOf("rpm", "% effort"), none.map { it.second })
         assertEquals("no numbers without the car", false, none.any { (n, _) -> n.any(Char::isDigit) })
     }
+
+    @Test fun markMomentSaysWhatAHoldDoes() {
+        val mark = text(recording).button
+        assertEquals(ButtonWords("Mark moment", "Hold to say what happened"), buttonWords(mark, marking = true, listening = false, told = null))
+        assertEquals(ButtonWords("Listening…"), buttonWords(mark, marking = true, listening = true, told = null))
+        assertEquals(ButtonWords("Moment saved"), buttonWords(mark, marking = true, listening = false, told = "Moment saved"))
+        assertEquals(ButtonWords("Record"), buttonWords(text(connected).button, marking = false, listening = false, told = null))
+    }
 }

@@ -71,4 +71,10 @@ class LessonTextTest {
         assertTrue(examplePlays(RecorderState()))
         assertFalse(examplePlays(RecorderState(link = Link.LISTENING)))
     }
+
+    @Test fun theFootStopsTheLessonChosenOrPractised() {
+        assertEquals("Stop the lesson", lessonFoot("throttle", "throttle"))
+        assertEquals("Practise on the next drive", lessonFoot("throttle", "brakes"))
+        assertEquals("Practise on the next drive", lessonFoot("throttle", null))
+    }
 }

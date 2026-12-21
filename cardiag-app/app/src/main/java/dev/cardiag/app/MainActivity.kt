@@ -134,7 +134,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val sharing by app.shares.state.collectAsStateWithLifecycle()
         val scans by app.scans.scans.collectAsStateWithLifecycle()
         val place by app.navigation.place.collectAsStateWithLifecycle()
-        // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded
+        // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded,
+        // and returns to the lesson whose example it was
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
         CardiagScreen(app.recorder, app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, scans, sharing, place, app.coach.state, app.spokenHabits,
             app.lessons, app.lessonStore::last, app.reader.reading, actions = this)
@@ -198,8 +199,10 @@ class MainActivity : ComponentActivity(), ScreenActions {
         toCar()
     }
 
+    /** The example plays as the sample drive; Back, which ends it, returns to the lesson's page. */
     override fun playExample(asset: String) {
-        toCar()
+        app.reader.stop()
+        app.navigation.playExample()
         app.startSample(asset)
     }
 
