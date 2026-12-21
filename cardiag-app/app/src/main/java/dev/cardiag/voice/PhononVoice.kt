@@ -10,7 +10,6 @@ import android.os.SystemClock
 import android.system.Os
 import android.util.Log
 import dev.cardiag.coach.CoachVoice
-import java.io.Closeable
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -20,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
  * first use it is copied to the app's files, loaded once, and kept. Everything runs on one thread of
  * its own, one phrase after another. [voiceFile] is the voice's file in `model/voices/`.
  */
-class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice, Closeable {
+class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice {
     private val voiceName = voiceFile.removeSuffix(".safetensors")
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "coach voice") }
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -61,21 +60,13 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice,
         track?.let { runCatching { it.pause(); it.flush() } }
     }
 
-    override fun close() {
-        stop()
-        worker.execute {
-            tts?.close(); tts = null
-            track?.release(); track = null
-        }
-        worker.shutdown()
-    }
-
     /** True if the whole phrase was played. */
     private fun speak(text: String, stopped: () -> Boolean): Boolean {
         if (stopped()) return false
         val tts = load() ?: return false
         val track = track ?: return false
-        audio.requestAudioFocus(focus)
+        // a phone call or another app that will not share the speaker: say nothing
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
         try {
             track.pause(); track.flush()
             // Some phones keep counting the head across a flush, so measure from here
@@ -111,6 +102,7 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice,
         if (failed) return null
         return try {
             val dir = File(context.filesDir, "phonon")
+            fresh(dir)
             copy("model", dir)
             // One thread per core is too many on phones that mix fast and slow cores (xn-ptts/android/README.md)
             Os.setenv("RAYON_NUM_THREADS", "2", true)
@@ -136,6 +128,19 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice,
         }
     }
 
+    /**
+     * Empties [dir] when the shipped SOURCE.txt (the commit and every file's sha256) is not the one copied last
+     * time, so a new model of the same size is not missed. The copy that follows then fills it.
+     */
+    private fun fresh(dir: File) {
+        val shipped = context.assets.open(SOURCE).use { it.readBytes() }
+        val kept = File(dir, SOURCE)
+        if (kept.exists() && kept.readBytes().contentEquals(shipped)) return
+        dir.deleteRecursively()
+        dir.mkdirs()
+        kept.writeBytes(shipped)
+    }
+
     /** Copies the asset folder [from] to [to], each file only if its size differs. */
     private fun copy(from: String, to: File) {
         val assets = context.assets
@@ -156,5 +161,6 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice,
     private companion object {
         const val TAG = "PhononVoice"
         const val RATE = 24_000
+        const val SOURCE = "SOURCE.txt"
     }
 }

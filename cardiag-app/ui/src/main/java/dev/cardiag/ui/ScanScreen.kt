@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,12 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -41,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.recording.PastScan
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.recording.ScanSource
+import dev.cardiag.recording.ScanWish
 import dev.cardiag.scan.ScanInfo
 
 /**
@@ -110,12 +104,7 @@ private fun Questions(parked: Boolean?, engine: Boolean?, startable: Boolean, in
         Question("Is the engine running?", engine, inks, onEngine)
         Words("Nothing is sent to the car until you start.", Type.body, Modifier.padding(top = 12.dp)) { inks.soft }
         Box(
-            Modifier.padding(top = 22.dp).fillMaxWidth().height(72.dp).pressable(enabled = startable, onClick = onStart).drawBehind {
-                val corner = CornerRadius(4.dp.toPx())
-                val line = 2.dp.toPx()
-                if (startable) drawRoundRect(inks.ink, cornerRadius = corner)
-                else drawRoundRect(inks.soft, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
-            },
+            Modifier.padding(top = 22.dp).fillMaxWidth().height(72.dp).pressable(enabled = startable, onClick = onStart).buttonFace(startable) { if (startable) inks.ink else inks.soft },
             contentAlignment = Alignment.Center,
         ) {
             Words("Start scan", Type.button.copy(textAlign = TextAlign.Center)) { if (startable) inks.paper else inks.soft }
@@ -130,12 +119,7 @@ private fun Question(words: String, answer: Boolean?, inks: Inks, onAnswer: (Boo
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (yes in listOf(true, false)) {
             val chosen = answer == yes
             Box(
-                Modifier.size(64.dp, 48.dp).semantics { selected = chosen }.pressable { onAnswer(yes) }.drawBehind {
-                    val corner = CornerRadius(4.dp.toPx())
-                    val line = 2.dp.toPx()
-                    if (chosen) drawRoundRect(inks.ink, cornerRadius = corner)
-                    else drawRoundRect(inks.ink, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
-                },
+                Modifier.size(64.dp, 48.dp).semantics { selected = chosen }.pressable { onAnswer(yes) }.buttonFace(chosen) { inks.ink },
                 contentAlignment = Alignment.Center,
             ) {
                 Words(if (yes) "Yes" else "No", Type.strong.copy(fontSize = 16.sp)) { if (chosen) inks.paper else inks.ink }
@@ -169,6 +153,3 @@ private fun Earlier(scans: List<PastScan>, sharing: Sharing, inks: Inks, onShare
         }
     }
 }
-
-@Composable
-private fun Line(color: Color) = Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind { drawRect(color) })

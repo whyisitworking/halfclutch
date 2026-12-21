@@ -24,6 +24,13 @@ class RecorderStripTest {
         assertTrue(ticks.height.take(2).all { it in .28f..1f })
     }
 
+    @Test fun aNewRowDoesNotPushOutAKnownOne() {
+        val known = (0 until RecorderStrip.MOST_ROWS).map { 0x100 + it }
+        for (t in 0 until 1_000 step 20) for (id in known) strip.onFrame(id, 0, t.toLong())
+        strip.onFrame(0x7E8, 0, 1_000)
+        assertEquals(known.toSet(), strip.ids.toSet())
+    }
+
     @Test fun firstMessageShowsAtOnce() {
         strip.onFrame(0x5A0, 0, 5)
         strip.read(0x5A0, 0, ticks)

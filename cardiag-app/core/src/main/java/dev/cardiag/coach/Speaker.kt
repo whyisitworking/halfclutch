@@ -51,7 +51,7 @@ class Speaker(
     fun next(m: Moment, recent: Recent, listening: Boolean): Utterance? {
         ring.addLast(m)
         while (ring.first().tMs < m.tMs - RING_MS) ring.removeFirst()
-        habits.values.removeAll { m.tMs - it > HABIT_LIFE_MS }
+        if (habits.isNotEmpty()) habits.values.removeAll { m.tMs - it > HABIT_LIFE_MS }
 
         val now = m.tMs
         if (inFlight != null) {
@@ -64,7 +64,7 @@ class Speaker(
         val gap = if (mode == Level.RARE) RARE_GAP_MS else OFTEN_GAP_MS
         if (last != null && now - last < gap) return null
 
-        val u = (if (quiet(m)) habit(mode, now) else null)
+        val u = (if (habits.isNotEmpty() && quiet(m)) habit(mode, now) else null)
             ?: (if (standstill(m, recent)) afterOrPraise(mode) else null)
             ?: return null
         inFlight = u
@@ -145,6 +145,7 @@ class Speaker(
         var highPedal = -Float.MAX_VALUE
         for (i in 0 until ring.size) {
             val r = ring[i]
+            if (r.brake == true || r.clutch == true) return false
             val kmh = r.kmh ?: return false
             lowKmh = minOf(lowKmh, kmh)
             highKmh = maxOf(highKmh, kmh)
@@ -152,7 +153,7 @@ class Speaker(
         }
         if (lowKmh <= STANDING_KMH || highKmh - lowKmh > STEADY_KMH) return false
         if (highPedal >= lowPedal && highPedal - lowPedal > STEADY_PEDAL) return false
-        return ring.none { it.brake == true || it.clutch == true }
+        return true
     }
 
     /** Stopped for 2 s or more, brake off, and the clutch up unless fully still. */

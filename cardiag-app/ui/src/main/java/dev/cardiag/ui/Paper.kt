@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 
 /** One set of colours. Paper means a plain, warm off-white, or near-black at night: no texture (D32). */
 @Immutable
-internal data class PaperColors(val paper: Color, val ink: Color, val soft: Color, val rule: Color, val metal: Color, val red: Color, val air: Color)
+internal data class PaperColors(val paper: Color, val ink: Color, val soft: Color, val rule: Color, val metal: Color, val red: Color, val air: Color, val scrim: Color = Color(0x52141819))
 
 internal val Day = PaperColors(
     paper = Color(0xFFF3EFE6), ink = Color(0xFF14181A), soft = Color(0xFF48483F), rule = Color(0xFFBDB8AA),

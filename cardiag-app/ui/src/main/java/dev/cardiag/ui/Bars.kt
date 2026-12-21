@@ -21,7 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
@@ -60,3 +64,15 @@ internal fun BarIcon(@DrawableRes icon: Int, label: String, tint: Color, atEnd: 
     Box(Modifier.width(36.dp).height(38.dp).requiredSize(48.dp).offset(x = if (atEnd) 9.dp else (-9).dp).pressable(onClick = onClick), contentAlignment = Alignment.Center) {
         Image(painterResource(icon), label, colorFilter = ColorFilter.tint(tint))
     }
+
+/** A rule across the width, 1 dp high. */
+@Composable
+internal fun Line(color: Color) = Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind { drawRect(color) })
+
+/** A button's face, with 4 dp corners: solid when [filled], otherwise outlined 2 dp. [color] is read while drawing. */
+internal fun Modifier.buttonFace(filled: Boolean, color: () -> Color) = drawBehind {
+    val corner = CornerRadius(4.dp.toPx())
+    val line = 2.dp.toPx()
+    if (filled) drawRoundRect(color(), cornerRadius = corner)
+    else drawRoundRect(color(), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
+}

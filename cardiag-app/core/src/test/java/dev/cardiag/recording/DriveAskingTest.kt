@@ -11,7 +11,10 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.drive.lines
+import dev.cardiag.scan.FirstCheck
+import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanInfo
+import dev.cardiag.scan.ScanStatus
 import dev.cardiag.scan.ScanStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -108,8 +111,8 @@ class DriveAskingTest {
     private fun scanned(slow: Boolean = false) {
         val store = scans
         val key = store.carFor(verna.ids.toSet())
-        for ((i, engine) in listOf("off", "running").withIndex()) {
-            val w = store.create(ScanInfo("", key, wall + i, engine, firstCheck = "passed", status = "done"))
+        for ((i, engine) in listOf(ScanEngine.OFF, ScanEngine.RUNNING).withIndex()) {
+            val w = store.create(ScanInfo("", key, wall + i, engine, firstCheck = FirstCheck.Passed, status = ScanStatus.Done))
             fun row(to: Int, payload: IntArray, reply: IntArray) = w.answer(
                 Answer(Request.of(to, *payload)!!, Outcome.ANSWERED, null, reply.size, ByteArray(reply.size) { reply[it].toByte() }, 10, to + 8),
             )

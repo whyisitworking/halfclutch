@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -138,12 +137,7 @@ private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: Scre
                 enabled = action != MainAction.WAIT,
                 holdLabel = if (listening) "finish speaking" else "mark it and say what happened",
                 onHold = hold,
-            ) { actions.press(action) }.drawBehind {
-                val corner = CornerRadius(4.dp.toPx())
-                val line = 2.dp.toPx()
-                if (awake) drawRoundRect(inks.ink, cornerRadius = corner)
-                else drawRoundRect(inks.soft, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
-            },
+            ) { actions.press(action) }.buttonFace(awake) { if (awake) inks.ink else inks.soft },
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (action == MainAction.RECORD) Spacer(Modifier.size(18.dp).drawBehind { drawCircle(inks.red) })
@@ -153,10 +147,8 @@ private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: Scre
         }
         AnimatedVisibility(marking, enter = expandHorizontally(settle()), exit = shrinkHorizontally(settle())) {
             Spacer(
-                Modifier.padding(start = 12.dp).width(72.dp).fillMaxHeight().heightIn(min = 72.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" }.drawBehind {
-                    val line = 2.dp.toPx()
+                Modifier.padding(start = 12.dp).width(72.dp).fillMaxHeight().heightIn(min = 72.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" }.buttonFace(false) { inks.ink }.drawBehind {
                     val square = 22.dp.toPx()
-                    drawRoundRect(inks.ink, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(4.dp.toPx()), Stroke(line))
                     drawRect(inks.ink, Offset((size.width - square) / 2, (size.height - square) / 2), Size(square, square))
                 },
             )

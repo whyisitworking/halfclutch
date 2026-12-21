@@ -43,6 +43,15 @@ class Motion {
     /** Null if the phone has not been heard lately, or gravity is still settling. */
     @Synchronized fun jolt(tMs: Long): Float? = if (ready(tMs)) jolt else null
 
+    /** What [turning] and [jolt] say, in one go under one lock; the caller keeps one [Reading] and reuses it. */
+    class Reading { var turning: Boolean? = null; var jolt: Float? = null }
+
+    @Synchronized fun read(tMs: Long, into: Reading) {
+        val ok = ready(tMs)
+        into.turning = if (ok) abs(yaw) > TURNING_RAD_S else null
+        into.jolt = if (ok) jolt else null
+    }
+
     private fun ready(tMs: Long) = lastAt >= 0 && tMs - lastAt <= GAP_MS && lastAt - firstAt >= SETTLE_MS
 
     private companion object {

@@ -80,10 +80,11 @@ class CarProfileTest {
 
     @Test fun pedalBitsAreLikelyUntilTested() {
         assertTrue(verna.trusted("clutch_down"))
-        assertFalse(verna.confirmed("clutch_down"))
         assertTrue(verna.trusted("brake_on"))
-        assertFalse(verna.confirmed("brake_on"))
-        assertTrue(verna.confirmed("engine_speed"))
+        fun status(key: String) = verna.signals.single { it.key == key }.status
+        assertEquals(Status.LIKELY, status("clutch_down"))
+        assertEquals(Status.LIKELY, status("brake_on"))
+        assertEquals(Status.CONFIRMED, status("engine_speed"))
         assertFalse(verna.trusted("no_such_signal"))
     }
 

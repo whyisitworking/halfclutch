@@ -26,7 +26,7 @@ class CoachOnSamplesTest {
             val watcher = MomentMaker(profile, phone, { m ->
                 last?.let { if ((m.rpm ?: 0f) >= RUNNING_RPM) runningMs += minOf(m.tMs - it.tMs, 1_000L) }
                 last = m
-            }, { t })
+            }, { t }).also { it.decoding = true }
             val said = mutableListOf<String>()
             val breaches = mutableListOf<String>()
             val voice = object : CoachVoice {

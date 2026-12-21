@@ -138,6 +138,29 @@ class DriveExportTest {
         assertEquals(listOf("0 t2C080100000000000000"), body(log))
     }
 
+    /** A share that cannot be written fails, and is never taken for a raw log cut short by a crash. */
+    @Test fun aFailedWriteIsNotACutLog() {
+        val drive = store.create(1, 1011, demo = false)
+        val random = java.util.Random(1)
+        for (t in 0L until 20_000L) {
+            val f = "t2C08" + (0 until 8).joinToString("") { "%02X".format(random.nextInt(256)) }
+            drive.frame(t, f.toByteArray(), f.length)
+        }
+        drive.close()
+        // fails once, well inside the raw log, then takes everything again
+        var failed = false
+        val flaky = object : java.io.OutputStream() {
+            var n = 0L
+            override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                n += len
+                if (!failed && n > 100_000) { failed = true; throw java.io.IOException("full") }
+            }
+        }
+        try { store.export(drive.id, wanted = { true }, extra = emptyMap(), to = flaky); org.junit.Assert.fail("a share cut short was finished") } catch (_: java.io.IOException) {}
+        assertTrue(failed)
+    }
+
     @Test fun theHeaderClaimsBlankingOnlyWhenSomethingWasBlanked() {
         val drive = store.create(1, 1011, demo = false)
         drive.frame(0, line, line.size); drive.close()

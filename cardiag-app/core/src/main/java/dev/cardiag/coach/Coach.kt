@@ -50,7 +50,7 @@ class Coach(
     private val rules = book.active(profile)
     private val detectors = rules.map(::detectorFor)
     private val phone = Motion()
-    private val maker = MomentMaker(profile, phone, ::hear, now)
+    private val maker = MomentMaker(profile, phone, ::hear, now) // decodes once settings say on
     private val speaker = Speaker(rules, ::voiceLevel) { it.random() }
     private var recent = Recent()
 
@@ -86,6 +86,7 @@ class Coach(
         act {
             this.on = on
             this.level = level
+            maker.decoding = on
             changed = true
             if (!on) end()
             if (voiceLevel() == Level.SILENT) stopVoice()
@@ -149,7 +150,8 @@ class Coach(
         if (kmh != null && m.tMs >= nextSpeedAt) { keepSpeed(kmh); nextSpeedAt = m.tMs + 1_000 }
 
         recent.add(m)
-        for (d in detectors) {
+        for (i in detectors.indices) {
+            val d = detectors[i]
             val before = d.chances
             val f = d.step(m, recent)
             if (d.chances > before) speaker.chance(d.rule.id, happened = f != null)
@@ -207,7 +209,7 @@ class Coach(
         if (!driving) return
         driving = false
         stopVoice()
-        summary = summarise(rules, detectors, speaker.said, runningMs, speeds.copyOf(speedCount), lastFrameAt, clock)
+        summary = summarise(detectors, speaker.said, runningMs, speeds.copyOf(speedCount), lastFrameAt, clock)
         storeBehind = true
         changed = true
     }
@@ -244,6 +246,5 @@ class Coach(
 
     private companion object {
         const val END_MS = 2_000L
-        const val MAX_GAP_MS = 1_000L
     }
 }

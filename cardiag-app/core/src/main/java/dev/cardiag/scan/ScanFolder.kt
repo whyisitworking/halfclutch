@@ -4,22 +4,26 @@ import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
 import dev.cardiag.asking.VinMask
+import dev.cardiag.asking.unhex
+import dev.cardiag.files.BUFFER
+import dev.cardiag.files.NEWLINE
+import dev.cardiag.files.RawFile
+import dev.cardiag.files.newRawPart
+import dev.cardiag.files.rawHeader
+import dev.cardiag.files.rawParts
+import dev.cardiag.files.readRawPart
+import dev.cardiag.files.storedJson
+import dev.cardiag.files.writeAtomic
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
 
 /**
  * The files of one scan: scan.json, results.csv (one row per answer), and raw-0.log.gz (then raw-1
- * and so on after each reopening, so a cut-off piece is never appended to). The raw log has the
- * format of tools/canlog.py.
+ * and so on after each reopening; see [newRawPart]).
  */
 internal class ScanFolder(val path: File) {
     val infoFile = File(path, "scan.json")
@@ -30,34 +34,35 @@ internal class ScanFolder(val path: File) {
     val vinFile = File(path, "vin.txt")
 
     fun readInfo(): ScanInfo? = try {
-        json.decodeFromString<ScanInfo>(infoFile.readText())
+        storedJson.decodeFromString<ScanInfo>(infoFile.readText())
     } catch (_: IOException) {
         null
     } catch (_: IllegalArgumentException) {
         null
     }
 
-    fun writeInfo(info: ScanInfo) = writeAtomic(infoFile, json.encodeToString(info).toByteArray())
+    fun writeInfo(info: ScanInfo) = writeAtomic(infoFile, storedJson.encodeToString(info).toByteArray())
 
-    fun parts(): List<File> = path.listFiles { f -> f.name.startsWith("raw-") }.orEmpty()
-        .sortedBy { it.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0 }
-
-    fun newRaw(info: ScanInfo): Pair<BufferedOutputStream, FileOutputStream> {
-        val file = FileOutputStream(File(path, "raw-${parts().size}.log.gz"))
-        val out = BufferedOutputStream(GZIPOutputStream(file, BUFFER, true), BUFFER)
-        out.write("# start_epoch_ms=${info.startedAtMs} port=usb\n".toByteArray(Charsets.US_ASCII))
-        return out to file
-    }
+    fun newRaw(info: ScanInfo): RawFile = newRawPart(path, rawHeader(info.startedAtMs, "usb"))
 
     /**
      * Opens results.csv for appending. A last row a crash cut short (no newline) is cut away first,
-     * so that the next row cannot join onto it.
+     * so that the next row cannot join onto it. Only the file's tail is read.
      */
     fun openResults(): FileOutputStream {
-        if (resultsFile.exists()) {
-            val bytes = resultsFile.readBytes()
-            val keep = bytes.lastIndexOf('\n'.code.toByte()) + 1
-            if (keep < bytes.size) FileOutputStream(resultsFile, true).channel.use { it.truncate(keep.toLong()) }
+        if (resultsFile.exists()) RandomAccessFile(resultsFile, "rw").use { f ->
+            val size = f.length()
+            val chunk = ByteArray(4096)
+            var keep = 0L
+            var at = size
+            search@ while (at > 0) {
+                val n = minOf(chunk.size.toLong(), at).toInt()
+                at -= n
+                f.seek(at)
+                f.readFully(chunk, 0, n)
+                for (i in n - 1 downTo 0) if (chunk[i] == NEWLINE) { keep = at + i + 1; break@search }
+            }
+            if (keep < size) f.setLength(keep)
         }
         val out = FileOutputStream(resultsFile, true)
         if (resultsFile.length() == 0L) out.write((HEADER + "\n").toByteArray())
@@ -72,38 +77,80 @@ internal class ScanFolder(val path: File) {
      */
     fun setAside(keep: Int): Int {
         if (!resultsFile.exists()) return 0
-        val bytes = resultsFile.readBytes()
-        var at = bytes.indexOfByte('\n'.code.toByte()) + 1 // after the header
-        if (at == 0) return 0
+        var at = -1L // after the header, then after each row kept
         var kept = 0
-        while (kept < keep) {
-            val end = bytes.indexOfByte('\n'.code.toByte(), at)
-            if (end < 0 || answerOf(String(bytes, at, end - at, Charsets.US_ASCII)) == null) break
-            at = end + 1
-            kept++
+        eachRow(resultsFile) { row, end ->
+            when {
+                at < 0 -> { at = end; true }
+                kept < keep && answerOf(row) != null -> { at = end; kept++; true }
+                else -> false
+            }
         }
-        if (at == bytes.size) return 0
-        val rest = bytes.copyOfRange(at, bytes.size)
-        FileOutputStream(asideFile, true).use { out ->
-            if (asideFile.length() == 0L) out.write((HEADER + "\n").toByteArray())
-            out.write(rest)
-            if (rest.last() != '\n'.code.toByte()) out.write('\n'.code)
-            out.fd.sync()
+        if (at < 0) return 0
+        var moved = 0
+        var last = NEWLINE
+        RandomAccessFile(resultsFile, "r").use { f ->
+            if (at == f.length()) return 0
+            FileOutputStream(asideFile, true).use { out ->
+                if (asideFile.length() == 0L) out.write((HEADER + "\n").toByteArray())
+                f.seek(at)
+                val chunk = ByteArray(BUFFER)
+                while (true) {
+                    val n = f.read(chunk)
+                    if (n < 0) break
+                    out.write(chunk, 0, n)
+                    for (i in 0 until n) if (chunk[i] == NEWLINE) moved++
+                    if (n > 0) last = chunk[n - 1]
+                }
+                if (last != NEWLINE) out.write('\n'.code)
+                out.fd.sync()
+            }
         }
-        FileOutputStream(resultsFile, true).use { it.channel.truncate(at.toLong()); it.fd.sync() }
-        return rest.count { it == '\n'.code.toByte() } + if (rest.last() != '\n'.code.toByte()) 1 else 0
+        FileOutputStream(resultsFile, true).use { it.channel.truncate(at); it.fd.sync() }
+        return moved + if (last != NEWLINE) 1 else 0
     }
 
     /** The whole rows that rebuild into answers, in the order written, up to the first one that does not. */
-    fun readAnswers(): List<Answer> {
-        if (!resultsFile.exists()) return emptyList()
-        val bytes = resultsFile.readBytes()
-        val whole = bytes.lastIndexOf('\n'.code.toByte()) + 1 // a row without its newline was cut short
-        // stops at the first row that does not rebuild, so that a resume never goes past a hole and asks again
-        return buildList {
-            for (row in String(bytes, 0, whole, Charsets.US_ASCII).lineSequence().drop(1)) {
-                if (row.isEmpty()) break
-                add(answerOf(row) ?: break)
+    fun readAnswers(): List<Answer> = buildList { eachAnswer(::add) }
+
+    /** Like [readAnswers], one at a time as they are read, so that the answers are never all held at once. */
+    fun eachAnswer(each: (Answer) -> Unit) {
+        if (!resultsFile.exists()) return
+        var header = true
+        eachRow(resultsFile) { row, _ ->
+            if (header) { header = false; return@eachRow true }
+            // stops at the first row that does not rebuild, so that a resume never goes past a hole and asks again
+            val answer = if (row.isEmpty()) null else answerOf(row)
+            answer?.let(each)
+            answer != null
+        }
+    }
+
+    /**
+     * Hands each whole row of [file], header included, and the offset just after its newline, until [each] says stop.
+     * A last row without its newline was cut short and is not handed over.
+     */
+    private fun eachRow(file: File, each: (row: String, end: Long) -> Boolean) {
+        val chunk = ByteArray(BUFFER)
+        var row = ByteArray(256)
+        var length = 0
+        var offset = 0L
+        file.inputStream().use { input ->
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) return
+                for (i in 0 until n) {
+                    val b = chunk[i]
+                    if (b != NEWLINE) {
+                        if (length == row.size) row = row.copyOf(length * 2)
+                        row[length++] = b
+                        continue
+                    }
+                    val text = String(row, 0, length, Charsets.US_ASCII)
+                    length = 0
+                    if (!each(text, offset + i + 1)) return
+                }
+                offset += n
             }
         }
     }
@@ -127,31 +174,19 @@ internal class ScanFolder(val path: File) {
      * A piece cut off by a crash ends where it was cut. Every piece has the header of the scan's start;
      * the times in a later piece go on from the same clock.
      */
-    fun copyRaw(to: java.io.OutputStream) {
-        val chunk = ByteArray(BUFFER)
-        var last = '\n'.code.toByte()
-        for (part in parts()) {
-            if (last != '\n'.code.toByte()) { to.write('\n'.code); last = '\n'.code.toByte() }
-            try {
-                GZIPInputStream(part.inputStream(), BUFFER).use { input ->
-                    while (true) { val n = input.read(chunk); if (n < 0) break; to.write(chunk, 0, n); last = chunk[n - 1] }
-                }
-            } catch (_: IOException) {
-                // cut off by a crash
+    fun copyRaw(to: OutputStream) {
+        var last = NEWLINE
+        for (part in rawParts(path)) {
+            if (last != NEWLINE) { to.write('\n'.code); last = NEWLINE }
+            readRawPart(part) { chunk, n ->
+                to.write(chunk, 0, n)
+                last = chunk[n - 1]
             }
         }
     }
 
-    fun writeAtomic(file: File, bytes: ByteArray) {
-        val fresh = File(file.parentFile, "${file.name}.new")
-        FileOutputStream(fresh).use { it.write(bytes); it.fd.sync() }
-        Files.move(fresh.toPath(), file.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
-    }
-
     companion object {
         const val HEADER = "t_ms,module,request,outcome,code,declared,bytes,from"
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        private const val BUFFER = 64 * 1024
 
         /** The code is hex, or -1 for a request the board refused and never sent ([Answer.REFUSED_BY_BOARD]). */
         fun rowOf(a: Answer): ByteArray {
@@ -164,9 +199,6 @@ internal class ScanFolder(val path: File) {
         }
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02X".format(it) }
-
-        private fun unhex(s: String): ByteArray? =
-            if (s.length % 2 != 0) null else try { ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() } } catch (_: NumberFormatException) { null }
 
         /** Null for a row that does not rebuild. */
         fun answerOf(row: String): Answer? = try {
@@ -185,9 +217,4 @@ internal class ScanFolder(val path: File) {
             null // also NumberFormatException
         }
     }
-}
-
-private fun ByteArray.indexOfByte(b: Byte, from: Int = 0): Int {
-    for (i in from until size) if (this[i] == b) return i
-    return -1
 }

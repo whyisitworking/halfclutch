@@ -260,6 +260,50 @@ class DetectorsTest {
         assertEquals(0, d.found)
     }
 
+    @Test fun resetLetsTheSameFindingHappenAgain() {
+        val slipping = moments(0, 1_000) +
+            moments(1_000, 10_000) { copy(kmh = 2f + tMs / 1_000f, clutch = tMs < 4_000, pedal = 20f) } +
+            moments(10_000, 14_000) { copy(kmh = 30f, clutch = tMs in 11_000 until 13_500, pedal = 20f) }
+        val cases = mapOf(
+            "clutch-waiting" to (driveThenStand(12_000) { if (tMs < 8_100) copy(clutch = true) else this } to 8_000L),
+            "slipping-clutch" to (slipping to 13_100L),
+            "long-idle" to (driveThenStand(64_000) to 63_100L),
+            "straining" to (moments(0, 1_500) { copy(kmh = 20f, rpm = 1_100f, effort = 0.8f) } to 1_000L),
+            "cold-revs" to (moments(0, 1_500) { copy(coolant = 50f, rpm = 3_000f, kmh = 40f) } to 1_000L),
+        )
+        for ((id, case) in cases) {
+            val (ms, at) = case
+            val d = detector(id)
+            assertEquals(id, listOf(Finding(id, at)), play(d, ms))
+            d.reset()
+            assertEquals(id, listOf(Finding(id, at)), play(d, ms))
+        }
+    }
+
+    @Test fun resetDropsAHoldInProgress() {
+        val slipping = moments(0, 1_000) +
+            moments(1_000, 14_000) { copy(kmh = 30f, clutch = tMs in 11_000 until 13_500, pedal = 20f) }
+        val cases = mapOf(
+            "slipping-clutch" to (slipping to 12_000L),
+            "straining" to (moments(0, 1_500) { copy(kmh = 20f, rpm = 1_100f, effort = 0.8f) } to 500L),
+            "cold-revs" to (moments(0, 1_500) { copy(coolant = 50f, rpm = 3_000f, kmh = 40f) } to 500L),
+        )
+        for ((id, case) in cases) {
+            val (ms, at) = case
+            // as it is, the hold that began before [at] is long enough to find
+            assertEquals(id, 1, play(detector(id), ms).size)
+            // reset in the middle: the hold begins again, and the rest is too short
+            val d = detector(id)
+            val recent = Recent()
+            val found = ms.mapNotNull { m ->
+                if (m.tMs == at) d.reset()
+                recent.add(m)
+                d.step(m, recent)
+            }
+            assertTrue(id, found.isEmpty())
+        }
+    }
+
     @Test fun unknownRuleThrows() {
         val rule = book.rules.first().copy(id = "no-such-rule")
         val thrown = runCatching { detectorFor(rule) }.exceptionOrNull()
@@ -271,8 +315,6 @@ class DetectorsTest {
         moments(0, 3_000) { copy(kmh = if (tMs < 2_000) tMs / 100f else 0f) }.forEach(recent::add)
         assertNull(recent.at(1_000))
         assertEquals(2_500L, recent.at(2_550)!!.tMs)
-        assertEquals(19f, recent.maxKmh(1_900)!!, 0f)
-        assertEquals(0f, recent.minKmh(1_900)!!, 0f)
         assertEquals(2_000L, recent.standingSinceMs)
     }
 }

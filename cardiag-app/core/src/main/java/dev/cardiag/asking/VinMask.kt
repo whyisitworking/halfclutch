@@ -108,26 +108,18 @@ object VinMask {
         return buildString { for (b in masked) append("%02X".format(b)); append(field, even, field.length) }
     }
 
-    private fun unhex(s: String): ByteArray? {
-        if (s.length % 2 != 0) return null
-        val out = ByteArray(s.length / 2)
-        for (i in out.indices) {
-            val hi = Character.digit(s[2 * i], 16)
-            val lo = Character.digit(s[2 * i + 1], 16)
-            if (hi < 0 || lo < 0) return null
-            out[i] = (hi * 16 + lo).toByte()
-        }
-        return out
-    }
-
     /**
      * The VIN of the first 09 02 / 1A 90 reply in a raw log (lines `<t_ms> t<III><L><hex>` or `T<8 hex id>…`, `#` header
      * lines), or null. [source] writes the log into the stream it is given; it is read as it goes, and stops early.
      */
     fun findInRawLog(source: (OutputStream) -> Unit): ByteArray? = RawLogMask.find(source)
 
-    /** Every different VIN (at most 16) in the replies of a raw log, in one streaming pass. */
-    fun findAllInRawLog(source: (OutputStream) -> Unit): List<ByteArray> = RawLogMask.findAll(source)
+    /**
+     * Reads a raw log once, planning where each of [known] is blanked and finding every other VIN in its replies (at most
+     * 16 more, planned in one more pass only if there is one). The result's [MaskedRawLog.vins] are all of them, and its
+     * [MaskedRawLog.writeTo] copies the log with them blanked, so no line is written before every VIN is known.
+     */
+    fun prepareRawLog(source: (OutputStream) -> Unit, known: List<ByteArray>): MaskedRawLog = RawLogMask.prepare(source, known)
 
     /**
      * Copies the raw log from [source] to [to] with the VIN blanked, in two streaming passes ([source] is called
@@ -141,4 +133,17 @@ object VinMask {
 
     fun maskRawLog(log: ByteArray, vin: ByteArray): ByteArray =
         ByteArrayOutputStream().also { out -> maskRawLog({ it.write(log) }, vin, out) }.toByteArray()
+}
+
+/** The bytes of hex text, or null if it is not whole bytes of hex digits. */
+internal fun unhex(s: String): ByteArray? {
+    if (s.length % 2 != 0) return null
+    val out = ByteArray(s.length / 2)
+    for (i in out.indices) {
+        val hi = Character.digit(s[2 * i], 16)
+        val lo = Character.digit(s[2 * i + 1], 16)
+        if (hi < 0 || lo < 0) return null
+        out[i] = (hi * 16 + lo).toByte()
+    }
+    return out
 }

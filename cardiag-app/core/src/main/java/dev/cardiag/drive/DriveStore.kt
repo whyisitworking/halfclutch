@@ -1,6 +1,10 @@
 package dev.cardiag.drive
 
 import dev.cardiag.asking.VinMask
+import dev.cardiag.files.BUFFER
+import dev.cardiag.files.newFolder
+import dev.cardiag.files.writeAtomic
+import dev.cardiag.files.writeDecimal
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
@@ -11,12 +15,7 @@ import java.util.zip.ZipOutputStream
 /** All drives on storage, one folder each. A crash loses at most what came after the last flush. */
 class DriveStore(private val root: File, private val appVersion: String, private val freeBytes: () -> Long) {
     fun create(startedAtMs: Long, boardVersion: Int, demo: Boolean): DriveWriter {
-        var id = startedAtMs.toString()
-        var n = 1
-        while (!File(root, id).mkdirs()) {
-            if (!File(root, id).exists()) throw IOException("cannot create a folder for the drive")
-            id = "$startedAtMs-${++n}"
-        }
+        val id = newFolder(root, startedAtMs, "drive")
         val info = DriveInfo(id, startedAtMs, demo = demo, boardVersion = boardVersion, appVersion = appVersion)
         try {
             return DriveWriter(folder(id), info, freeBytes)
@@ -34,7 +33,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
     fun marks(id: String): List<Mark> = folder(id).readMarks()
 
     /** Keeps the sound of what the driver said about the mark at [tMs]. It stays on the phone: [export] leaves it out. */
-    fun saveWords(id: String, tMs: Long, sound: ByteArray) = folder(id).write(wordsFile(id, tMs), sound)
+    fun saveWords(id: String, tMs: Long, sound: ByteArray) = writeAtomic(wordsFile(id, tMs), sound)
 
     /** The sound kept for the mark at [tMs], which may not exist. */
     fun wordsFile(id: String, tMs: Long) = folder(id).wordsFile(tMs)
@@ -60,7 +59,8 @@ class DriveStore(private val root: File, private val appVersion: String, private
      * Writes a drive as one zip: raw.log with its pieces joined, the notes as they are, and [extra]
      * files. Only messages whose id is [wanted] go in. The raw log has every VIN in [vins], and any VIN
      * found in its own replies (up to 16 different ones), blanked (D46): the replies a drive asked for may hold the car's identity.
-     * Both passes stream, so memory is only that of the replies open at once. Slow for a long drive.
+     * Two passes over the raw log, a third only when it holds a VIN not in [vins]; all stream, so memory is only that of
+     * the replies open at once. Slow for a long drive.
      */
     fun export(id: String, wanted: (id: Int) -> Boolean, extra: Map<String, String>, to: OutputStream, vins: List<ByteArray> = emptyList()) {
         val folder = folder(id)
@@ -68,10 +68,11 @@ class DriveStore(private val root: File, private val appVersion: String, private
         val snapshot = folder.snapshot()
         // the lines to share, as "<t> <row>\n"; read again for each pass
         val source = { sink: OutputStream ->
-            val out = BufferedOutputStream(sink, 64 * 1024)
+            val out = BufferedOutputStream(sink, BUFFER)
+            val time = ByteArray(20)
             folder.eachMessage(snapshot = snapshot) { tMs, row, from, length ->
                 if (idAt(row, from, length).let { it >= 0 && wanted(it) }) {
-                    out.write(tMs.toString().toByteArray(Charsets.US_ASCII))
+                    out.writeDecimal(tMs, time)
                     out.write(' '.code)
                     out.write(row, from, length)
                     out.write('\n'.code)
@@ -79,19 +80,27 @@ class DriveStore(private val root: File, private val appVersion: String, private
             }
             out.flush()
         }
-        // settled before anything is written, so that no line goes out unmasked
-        val all = (vins + VinMask.findAllInRawLog(source)).distinctBy { it.toList() }
+        // read once before anything is written, so that no line goes out unmasked
+        val log = VinMask.prepareRawLog(source, vins.distinctBy { it.toList() })
         ZipOutputStream(to).use { zip ->
-            zip.putNextEntry(ZipEntry("raw.log"))
-            zip.write(folder.header(info(id)))
-            zip.write(HEADER.toByteArray())
-            if (all.isNotEmpty()) zip.write(BLANKED.toByteArray())
-            if (all.isEmpty()) source(zip) else VinMask.maskRawLog(source, all, zip)
-            for (file in listOf(folder.infoFile, folder.marksFile, folder.motionFile)) if (file.exists()) {
-                zip.putNextEntry(ZipEntry(file.name))
-                file.inputStream().use { it.copyTo(zip) }
+            // every entry is written through one buffer, flushed before the next entry starts
+            val out = BufferedOutputStream(zip, BUFFER)
+            fun entry(name: String, write: (OutputStream) -> Unit) {
+                out.flush()
+                zip.putNextEntry(ZipEntry(name))
+                write(out)
+                out.flush()
             }
-            for ((name, text) in extra) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()) }
+            entry("raw.log") {
+                it.write(folder.header(info(id)))
+                it.write(HEADER.toByteArray())
+                if (log.vins.isNotEmpty()) it.write(BLANKED.toByteArray())
+                log.writeTo(it)
+            }
+            for (file in listOf(folder.infoFile, folder.marksFile, folder.motionFile)) if (file.exists()) {
+                entry(file.name) { out -> file.inputStream().use { it.copyTo(out) } }
+            }
+            for ((name, text) in extra) entry(name) { it.write(text.toByteArray()) }
         }
     }
 

@@ -10,6 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 COMMIT=18b05be638aeee7b1bcedc3a0db263a91276cdd8
+MODEL_REVISION=92741c5b07d085ff840e26fea8ce43110b87852f
+VOICES_REVISION=48cc4f312168a83651a71485b58640f09ad4bc36
 VOICE=gDT1nz7Ie36ZhL-C.safetensors
 SRC=build/phonon/xn-ptts
 LIBS=app/src/main/jniLibs/arm64-v8a
@@ -36,18 +38,19 @@ unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
 mkdir -p "$LIBS"
 cp "$SRC/target/aarch64-linux-android/release/libptts_ffi.so" "$LIBS/"
 
-# 3. The model and the voice, copied out of the cache (its files are links).
-snapshot() { ls -d "$HOME/.cache/huggingface/hub/models--gradium--$1/snapshots/"*/ 2>/dev/null | head -1; }
-MODEL=$(snapshot phonon-31m-en)
-if [ -z "$MODEL" ] || [ ! -f "$MODEL/model.safetensors" ]; then
-    hf download gradium/phonon-31m-en config.json model.safetensors tokenizer.json >/dev/null
-    MODEL=$(snapshot phonon-31m-en)
+# 3. The model and the voice at their pinned revisions, copied out of the cache (its files are links).
+snapshot() { echo "$HOME/.cache/huggingface/hub/models--gradium--$1/snapshots/$2"; }
+MODEL=$(snapshot phonon-31m-en "$MODEL_REVISION")
+if [ ! -f "$MODEL/model.safetensors" ]; then
+    hf download gradium/phonon-31m-en --revision "$MODEL_REVISION" config.json model.safetensors tokenizer.json >/dev/null
 fi
-VOICES=$(snapshot phonon-voices)
-if [ -z "$VOICES" ] || [ ! -f "$VOICES/voices/$VOICE" ]; then
-    hf download gradium/phonon-voices "voices/$VOICE" >/dev/null
-    VOICES=$(snapshot phonon-voices)
+VOICES=$(snapshot phonon-voices "$VOICES_REVISION")
+if [ ! -f "$VOICES/voices/$VOICE" ]; then
+    hf download gradium/phonon-voices --revision "$VOICES_REVISION" "voices/$VOICE" >/dev/null
 fi
+for f in "$MODEL/model.safetensors" "$VOICES/voices/$VOICE"; do
+    [ -f "$f" ] || { echo "phonon.sh: $f is missing after the download" >&2; exit 1; }
+done
 rm -rf "$OUT"
 mkdir -p "$OUT/model/voices"
 for f in config.json model.safetensors tokenizer.json; do cp -L "$MODEL/$f" "$OUT/model/$f"; done

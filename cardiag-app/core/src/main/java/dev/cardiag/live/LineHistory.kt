@@ -5,8 +5,7 @@ package dev.cardiag.live
  * Written by one thread, read by the drawing.
  */
 class LineHistory internal constructor(capacity: Int = POINTS) {
-    /** A reusable copy of part of the history, oldest first. Unknown load is NaN. */
-    /** Room for about 32 seconds: more than the small window's 30 shows. */
+    /** A reusable copy of part of the history, oldest first. Unknown load is NaN. Room for about 32 seconds: more than the small window's 30 shows. */
     class Window(capacity: Int = POINTS) {
         val tMs = LongArray(capacity)
         val rpm = FloatArray(capacity)

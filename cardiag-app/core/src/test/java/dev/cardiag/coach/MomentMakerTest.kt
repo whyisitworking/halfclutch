@@ -11,7 +11,7 @@ class MomentMakerTest {
     private val profile = CarProfile.verna()
     private var clock = 0L
     private val moments = mutableListOf<Moment>()
-    private val maker = MomentMaker(profile, Motion(), { moments += it }, { clock })
+    private val maker = MomentMaker(profile, Motion(), { moments += it }, { clock }).also { it.decoding = true }
     private val parser = SlcanParser(maker)
     private val engineId = profile.engineSpeed!!.id
     private val pedalId = profile.pedal!!.id
@@ -32,6 +32,14 @@ class MomentMakerTest {
         repeat(3) { frame(engineId, "211B5C0C1B100000"); clock += 10 }
         assertEquals(3, moments.size)
         assertEquals(791f, moments[0].rpm!!, 0f)
+    }
+
+    @Test fun notDecodingStillKnowsTheCar() {
+        maker.decoding = false
+        introduce()
+        assertEquals(true, maker.known)
+        frame(engineId, "211B5C0C1B100000")
+        assertTrue(moments.isEmpty())
     }
 
     @Test fun clutchFrom329() {
@@ -72,7 +80,7 @@ class MomentMakerTest {
             var sawMotion = false
             val motion = Motion()
             var t = 0L
-            val m = MomentMaker(profile, motion, { count++; if (it.turning != null) sawMotion = true }, { t })
+            val m = MomentMaker(profile, motion, { count++; if (it.turning != null) sawMotion = true }, { t }).also { it.decoding = true }
             SampleDrive.play(id, m, motion) { t = it }
             assertTrue("$id: $count moments", count >= 10_000)
             assertTrue("$id: motion", sawMotion)

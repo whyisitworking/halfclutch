@@ -11,6 +11,11 @@ import dev.cardiag.car.CarCheck
 import dev.cardiag.live.AskedStrip
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.RUNNING_RPM
+import dev.cardiag.scan.CheckFail
+import dev.cardiag.scan.FirstCheck
+import dev.cardiag.scan.PauseWhy
+import dev.cardiag.scan.ScanEngine
+import dev.cardiag.scan.ScanStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.IOException
@@ -37,7 +42,7 @@ internal class ScanRun(
 ) {
     private sealed interface Command {
         class Begin(val ready: ScanClerk.Ready) : Command
-        class Pause(val why: String) : Command
+        class Pause(val why: PauseWhy) : Command
     }
 
     /** Guards [attached] against the clerk handing over a scan as the board goes. */
@@ -58,7 +63,7 @@ internal class ScanRun(
     private var active: Active? = null
     private var checkAt = 0L
     /** A pause pressed while the clerk was still getting the scan ready. */
-    private var pauseOnBegin: String? = null
+    private var pauseOnBegin: PauseWhy? = null
 
     init {
         clerk?.toReader = { ready -> hand(Command.Begin(ready)) }
@@ -82,22 +87,21 @@ internal class ScanRun(
             val snap = stats.snapshot()
             val known = snap.known == true
             val engine = if (known) {
-                if ((snap.engine ?: 0f) < RUNNING_RPM) OFF else RUNNING
+                if ((snap.engine ?: 0f) < RUNNING_RPM) ScanEngine.OFF else ScanEngine.RUNNING
             } else {
                 if (parked == null || engineRunning == null) { state.update { it.copy(needsAnswers = true) }; return }
-                if (!parked) { parkRefused = true; state.update { it.copy(why = PARK_FIRST) }; return }
-                if (engineRunning) RUNNING else OFF
+                if (!parked) { parkRefused = true; state.update { it.copy(why = ScanRefusal.NOT_PARKED) }; return }
+                if (engineRunning) ScanEngine.RUNNING else ScanEngine.OFF
             }
             parkRefused = false
             startedKnown = known
             stopDrive()
+            // The progress shown, and [ScanState.open] (a scan just paused may still be closing), stay until the clerk has
+            // the scan ready, so a refused Continue still says where it was. What the press settled goes: the questions
+            // asked first of a car the app does not know, a refusal, and the next step.
+            // copy() keeps every ScanState field as it was: a new field stays on the scan unless it is reset here
             state.update {
-                // a scan just paused may still be being closed: it stays unshareable until it is
-                // the progress shown stays until the clerk has the scan ready, so a refused Continue still says where it was
-                ScanState(
-                    running = true, engine = engine, status = it.status, firstCheck = null, open = it.open, asked = it.asked, total = it.total,
-                    modules = it.modules, answers = it.answers, phase = it.phase, part = it.part, partTotal = it.partTotal, found = it.found,
-                )
+                it.copy(running = true, engine = engine, firstCheck = null, canStart = false, why = null, next = null, needsAnswers = false)
             }
             clerk.begin(
                 ScanClerk.Start(
@@ -109,19 +113,19 @@ internal class ScanRun(
     }
 
     /** See [Recorder.pauseScan]. */
-    fun pause() { hand(Command.Pause(PAUSED)) }
+    fun pause() { hand(Command.Pause(PauseWhy.USER)) }
 
     /** Why Scan cannot be pressed now, or null. */
-    private fun refusal(): String? {
-        val s = session ?: return "No board"
-        if (!s.asks) return "Board too old to ask"
-        if (clerk == null) return "Nowhere to keep scans"
-        if (link() != Link.LISTENING) return if (link() == Link.SILENT) "The car is silent" else "No board"
-        if (stats.broadcastIds() == null) return "Listening to the car…"
+    private fun refusal(): ScanRefusal? {
+        val s = session ?: return ScanRefusal.NO_BOARD
+        if (!s.asks) return ScanRefusal.BOARD_TOO_OLD
+        if (clerk == null) return ScanRefusal.NOWHERE_TO_KEEP
+        if (link() != Link.LISTENING) return if (link() == Link.SILENT) ScanRefusal.CAR_SILENT else ScanRefusal.NO_BOARD
+        if (stats.broadcastIds() == null) return ScanRefusal.LISTENING
         val snap = stats.snapshot()
         if (snap.known == true) {
-            val speed = snap.speed ?: return "Reading the car's speed…"
-            if (speed > 0f) return "Stop the car first"
+            val speed = snap.speed ?: return ScanRefusal.READING_SPEED
+            if (speed > 0f) return ScanRefusal.MOVING
         }
         return null
     }
@@ -147,14 +151,11 @@ internal class ScanRun(
             attached = false
             buildList { while (true) add(commands.poll() ?: break) }
         }
-        if (active != null) pause("unplugged")
-        for (c in left) if (c is Command.Begin) {
-            clerk?.pause("unplugged", c.ready.plan.asked, c.ready.plan.modules)
-            state.update { it.copy(running = false, status = "paused: unplugged") }
-        }
+        if (active != null) pause(PauseWhy.UNPLUGGED)
+        for (c in left) if (c is Command.Begin) paused(PauseWhy.UNPLUGGED, c.ready.plan)
         asker = null
         session = null
-        state.update { it.copy(canStart = false, why = "No board", needsAnswers = false) }
+        state.update { it.copy(canStart = false, why = ScanRefusal.NO_BOARD, needsAnswers = false) }
     }
 
     fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
@@ -171,8 +172,8 @@ internal class ScanRun(
         val a = active ?: return
         when {
             a.holdUntil >= 0 -> a.windowFault = true
-            a.plan.phase == ScanPlan.Phase.FIRST_CHECK -> a.ending = "failed: board fault"
-            else -> pause("board fault")
+            a.plan.phase == ScanPlan.Phase.FIRST_CHECK -> a.ending = FirstCheck.Failed(CheckFail.BOARD_FAULT)
+            else -> pause(PauseWhy.BOARD_FAULT)
         }
     }
 
@@ -182,7 +183,7 @@ internal class ScanRun(
             is Command.Pause -> {
                 val a = active
                 if (a == null) { if (state.value.running) pauseOnBegin = c.why }
-                else if (c.why == PAUSED) a.draining = true
+                else if (c.why == PauseWhy.USER) a.draining = true
                 else pause(c.why)
             }
         }
@@ -203,12 +204,12 @@ internal class ScanRun(
                 val speed = if (snap.known == true) snap.speed else null
                 // unknown while the rest of the bus talks; a bus gone quiet is "silent" (or, in the first check's window, its verdict)
                 if (speed == null) {
-                    if (a.holdUntil < 0 && t - stats.lastFrameAt < BUS_ALIVE_MS) { pause("speed unknown"); return }
+                    if (a.holdUntil < 0 && t - stats.lastFrameAt < BUS_ALIVE_MS) { pause(PauseWhy.SPEED_UNKNOWN); return }
                 }
-                else if (speed > 0f) { pause("moving"); return }
+                else if (speed > 0f) { pause(PauseWhy.MOVING); return }
             }
             // during the first check's window a quiet bus is the check's own verdict
-            if (a.holdUntil < 0 && t - stats.lastFrameAt > SILENT_AFTER_MS) { pause("silent"); return }
+            if (a.holdUntil < 0 && t - stats.lastFrameAt > SILENT_AFTER_MS) { pause(PauseWhy.SILENT); return }
         }
         val k = asker ?: return
         // let go of, or going: nothing more is sent; detached() pauses the scan
@@ -217,7 +218,7 @@ internal class ScanRun(
         if (active !== a) return
         a.ending?.let { finish(it); return }
         if (k.busy) return
-        if (a.draining) pause(PAUSED)
+        if (a.draining) pause(PauseWhy.USER)
         else if (a.plan.phase == ScanPlan.Phase.DONE && a.holdUntil < 0) finish(null)
     }
 
@@ -227,19 +228,17 @@ internal class ScanRun(
         val why = pauseOnBegin
         pauseOnBegin = null
         if (s == null || k == null || !s.asks || why != null) {
-            val because = why ?: "board cannot ask"
-            clerk?.pause(because, ready.plan.asked, ready.plan.modules)
-            state.update { it.copy(running = false, status = "paused: $because") }
+            paused(why ?: PauseWhy.BOARD_CANNOT_ASK, ready.plan)
             return
         }
         // reply ids this scan heard before, on a board that may not have heard them yet: never asked
         ready.heard.forEach(k::heard)
-        val a = Active(ready.plan, ready.engine == OFF, ready.answers, startedKnown)
+        val a = Active(ready.plan, ready.engine == ScanEngine.OFF, ready.answers, startedKnown)
         active = a
         s.startAsking()
         k.questions = a
         state.update {
-            it.copy(running = true, status = "running", firstCheck = ready.firstCheck, engine = ready.engine, why = null, canStart = false)
+            it.copy(running = true, status = ScanStatus.Running, firstCheck = ready.firstCheck, engine = ready.engine, why = null, canStart = false)
         }
         a.show()
         a.drawRows()
@@ -250,8 +249,8 @@ internal class ScanRun(
         when (val failed = verdict(a.windowFault, a.baseline, a.windowFrames, WINDOW_MS)) {
             null -> {
                 a.holdUntil = -1
-                clerk?.firstCheck(PASSED, a.plan.asked, a.plan.modules)
-                state.update { it.copy(firstCheck = PASSED) }
+                clerk?.firstCheck(FirstCheck.Passed, a.plan.asked, a.plan.modules)
+                state.update { it.copy(firstCheck = FirstCheck.Passed) }
                 a.show()
                 a.drawRows()
             }
@@ -260,21 +259,26 @@ internal class ScanRun(
     }
 
     /** Back to listening only: the scan is kept, to be continued. */
-    private fun pause(why: String) {
+    private fun pause(why: PauseWhy) {
         val a = active ?: return
         quiet()
-        clerk?.pause(why, a.plan.asked, a.plan.modules)
-        state.update { it.copy(running = false, status = "paused: $why") }
+        paused(why, a.plan)
+    }
+
+    /** Tells the clerk, and the screens, that the scan of [plan] paused. */
+    private fun paused(why: PauseWhy, plan: ScanPlan) {
+        clerk?.pause(why, plan.asked, plan.modules)
+        state.update { it.copy(running = false, status = ScanStatus.Paused(why)) }
     }
 
     /** The scan is over: done, or stopped for good by a failed first check ([firstCheck]). */
-    private fun finish(firstCheck: String?) {
+    private fun finish(firstCheck: FirstCheck.Failed?) {
         val a = active ?: return
         quiet()
         // the state first: the clerk sets the next hint after it, from storage, and must not be overwritten
         state.update {
             it.copy(
-                running = false, status = DONE, asked = a.plan.asked, total = a.plan.asked, modules = a.plan.modules.size,
+                running = false, status = ScanStatus.Done, asked = a.plan.asked, total = a.plan.asked, modules = a.plan.modules.size,
                 answers = a.answers, firstCheck = firstCheck ?: it.firstCheck, next = null,
             )
         }
@@ -299,11 +303,11 @@ internal class ScanRun(
         val why = refusal()
         val snap = stats.snapshot()
         val unknownCar = snap.known == false && stats.broadcastIds() != null
-        val engine = if (snap.known == true) snap.engine?.let { if (it < RUNNING_RPM) OFF else RUNNING } else null
+        val engine = if (snap.known == true) snap.engine?.let { if (it < RUNNING_RPM) ScanEngine.OFF else ScanEngine.RUNNING } else null
         state.update {
             if (it.running) it
             else it.copy(
-                canStart = why == null, why = why ?: if (parkRefused) PARK_FIRST else null,
+                canStart = why == null, why = why ?: if (parkRefused) ScanRefusal.NOT_PARKED else null,
                 needsAnswers = why == null && unknownCar, engine = engine ?: if (unknownCar) null else it.engine,
             )
         }
@@ -319,7 +323,7 @@ internal class ScanRun(
         /** The user paused: the request in flight is let finish, nothing more is sent. */
         var draining = false
         /** Set when the scan must end; acted on in [tick], not inside the asker. */
-        var ending: String? = null
+        var ending: FirstCheck.Failed? = null
         private var sweep22 = false
         /** The row the request in flight belongs to, the first check's label once asked, and what the module is asked. */
         private var rowAsked = AskedStrip.SWEEP
@@ -342,7 +346,7 @@ internal class ScanRun(
             drawRows()
             if (!sweep22 && r.service == 0x22 && r.payload.let { (it[1].toInt() and 0xFF shl 8) or (it[2].toInt() and 0xFF) } !in PROBES_22) {
                 sweep22 = true
-                if (engineOff) state.update { it.copy(next = LONG_PART) }
+                if (engineOff) state.update { it.copy(next = NextStep.START_ENGINE_FOR_LONG_PART) }
             }
             return r
         }
@@ -354,7 +358,7 @@ internal class ScanRun(
             strip.answered(rowAsked, kindOf(answer.outcome), answer.bytes.size, answer.atMs)
             if (answer.outcome == Outcome.ANSWERED) answers++
             if (first) when (plan.firstCheckPassed) {
-                false -> ending = "failed: no reply"
+                false -> ending = FirstCheck.Failed(CheckFail.NO_REPLY)
                 true -> { holdUntil = now() + WINDOW_MS; windowFrames = 0 }
                 null -> Unit
             }
@@ -364,7 +368,7 @@ internal class ScanRun(
 
         fun show() = state.update {
             it.copy(
-                asked = plan.asked, total = plan.total, modules = plan.modules.size, answers = answers, phase = if (checking) "first check" else phaseText(plan.phase),
+                asked = plan.asked, total = plan.total, modules = plan.modules.size, answers = answers, phase = if (checking) ScanPlan.Phase.FIRST_CHECK else plan.phase,
                 part = plan.sweepAsked, partTotal = plan.sweepTotal, found = plan.modules.toList(),
             )
         }
@@ -401,12 +405,6 @@ internal class ScanRun(
     companion object {
         private fun hex(id: Int) = "%03X".format(id)
 
-        private fun phaseText(phase: ScanPlan.Phase) = when (phase) {
-            ScanPlan.Phase.FIRST_CHECK -> "first check"
-            ScanPlan.Phase.SWEEP -> "sweep"
-            ScanPlan.Phase.MODULES, ScanPlan.Phase.DONE -> "modules"
-        }
-
         /** A reply that came, even cut short or from another id, is drawn as answered (D49); it is told apart in results.csv. */
         internal fun kindOf(outcome: Outcome) = when (outcome) {
             Outcome.REFUSED -> AskedStrip.REFUSED
@@ -419,23 +417,16 @@ internal class ScanRun(
          * window falling below half the rate before the request. With no rate measured before (0), it passes if anything
          * at all came in the window, and fails only if nothing did.
          */
-        internal fun verdict(fault: Boolean, baseline: Int, windowFrames: Int, windowMs: Int): String? {
+        internal fun verdict(fault: Boolean, baseline: Int, windowFrames: Int, windowMs: Int): FirstCheck.Failed? {
             val perSecond = windowFrames * 1_000 / windowMs
             return when {
-                fault -> "failed: board fault"
-                baseline == 0 && windowFrames == 0 -> "failed: bus disturbed"
-                perSecond * 2 < baseline -> "failed: bus disturbed"
+                fault -> FirstCheck.Failed(CheckFail.BOARD_FAULT)
+                baseline == 0 && windowFrames == 0 -> FirstCheck.Failed(CheckFail.BUS_DISTURBED)
+                perSecond * 2 < baseline -> FirstCheck.Failed(CheckFail.BUS_DISTURBED)
                 else -> null
             }
         }
 
-        const val OFF = "off"
-        const val RUNNING = "running"
-        const val DONE = "done"
-        const val PASSED = "passed"
-        const val PAUSED = "paused"
-        const val PARK_FIRST = "Park the car first"
-        const val LONG_PART = "Start the engine: the next part takes about an hour"
         private val PROBES_22 = setOf(0xF190, 0xF187, 0xF189, 0xF18C)
         private const val CHECK_MS = 100L
         private const val WINDOW_MS = 2_000

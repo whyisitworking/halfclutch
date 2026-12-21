@@ -19,8 +19,8 @@ class ScanStoreTest {
     @get:Rule val tmp = TemporaryFolder()
     private val store by lazy { ScanStore(File(tmp.root, "scans")) }
 
-    private fun info(car: String = "abc", at: Long = 1_000, firstCheck: String? = null) =
-        ScanInfo("", car, at, "off", null, null, 3, firstCheck, listOf("7E0"), 0, "running")
+    private fun info(car: String = "abc", at: Long = 1_000, firstCheck: FirstCheck? = null) =
+        ScanInfo("", car, at, ScanEngine.OFF, null, null, 3, firstCheck, listOf("7E0"), 0, ScanStatus.Running)
 
     private fun answer(i: Int) = Answer(Request.of(0x7A0, 0x22, i shr 8, i and 0xFF)!!, Outcome.ANSWERED, null, 3, byteArrayOf(0x62, 1, i.toByte()), 100L + i, 0x7A8)
 
@@ -65,18 +65,44 @@ class ScanStoreTest {
         assertEquals(1, store.answers(w.id).size)
     }
 
-    @Test fun firstCheckPassedPerCar() {
-        store.create(info("a", 1, "failed: nothing")).close()
-        store.create(info("b", 2, "passed")).close()
-        assertFalse(store.firstCheckPassed("a")); assertTrue(store.firstCheckPassed("b")); assertFalse(store.firstCheckPassed("c"))
+    /** A scan.json written before its fields were typed reads as it always did, and is written back the same. */
+    @Test fun anOldScanJsonStillReads() {
+        val dir = File(tmp.root, "scans/1000").apply { mkdirs() }
+        fun old(engine: String, firstCheck: String, status: String) = File(dir, "scan.json").writeText(
+            """{"id":"1000","car":"abc","startedAtMs":1000,"engine":"$engine","firstCheck":"$firstCheck","modules":["7E0"],"asked":4,"status":"$status","notes":[]}""",
+        )
+        old("off", "passed", "paused: moving")
+        store.list().single().let {
+            assertEquals(ScanEngine.OFF, it.engine); assertEquals(FirstCheck.Passed, it.firstCheck); assertEquals(ScanStatus.Paused(PauseWhy.MOVING), it.status)
+        }
+        old("running", "failed: bus disturbed", "done")
+        store.list().single().let {
+            assertEquals(ScanEngine.RUNNING, it.engine); assertEquals(FirstCheck.Failed(CheckFail.BUS_DISTURBED), it.firstCheck); assertEquals(ScanStatus.Done, it.status)
+        }
+        old("off", "not needed", "paused: paused")
+        assertEquals(FirstCheck.NotNeeded to ScanStatus.Paused(PauseWhy.USER), store.list().single().let { it.firstCheck to it.status })
+        old("off", "failed: something new", "paused: something new")
+        assertEquals(FirstCheck.Failed(null) to ScanStatus.Paused(null), store.list().single().let { it.firstCheck to it.status })
+        old("running", "passed", "running")
+        assertEquals(ScanStatus.Running, store.list().single().status)
+        // written back in the same words
+        store.reopen("1000").apply { info { it.copy(status = ScanStatus.Paused(PauseWhy.SPEED_UNKNOWN), firstCheck = FirstCheck.Failed(CheckFail.NO_REPLY)) } }.close()
+        val text = File(dir, "scan.json").readText()
+        for (word in listOf("\"engine\":\"running\"", "\"status\":\"paused: speed unknown\"", "\"firstCheck\":\"failed: no reply\"")) assertTrue(text, word in text)
+    }
+
+    @Test fun listsPerCar() {
+        store.create(info("a", 1, FirstCheck.Failed(null))).close()
+        store.create(info("b", 2, FirstCheck.Passed)).close()
+        assertEquals(FirstCheck.Failed(null), store.list("a").single().firstCheck); assertTrue(store.list("c").isEmpty())
         assertEquals(listOf("b"), store.list("b").map { it.car })
         assertEquals(2, store.list().size)
     }
 
     @Test fun infoUpdatesAreKept() {
-        val w = store.create(info()); w.info { it.copy(asked = 9, status = "done") }; w.close()
+        val w = store.create(info()); w.info { it.copy(asked = 9, status = ScanStatus.Done) }; w.close()
         assertEquals(9, store.list().single().asked)
-        assertEquals("done", store.list().single().status)
+        assertEquals(ScanStatus.Done, store.list().single().status)
     }
 
     @Test fun sameStartTimeGetsAnotherFolder() {
@@ -130,7 +156,7 @@ class ScanStoreTest {
         val vin = "ABCDEFGH123456789".toByteArray()
         val w = store.create(info())
         w.answer(Answer(Request.of(0x7E0, 9, 2)!!, Outcome.ANSWERED, null, 20, byteArrayOf(0x49, 2, 1) + vin, 100L, 0x7E8))
-        w.info { it.copy(status = "done") }; w.close()
+        w.info { it.copy(status = ScanStatus.Done) }; w.close()
         assertEquals(listOf("ABCDEFGH123456789"), store.knownVins().map { String(it) })
         val cache = File(tmp.root, "scans").walkTopDown().single { it.name == "vin.txt" }
         assertEquals("ABCDEFGH123456789", cache.readText().trim())
@@ -411,13 +437,13 @@ class ScanStoreTest {
 
     /** A share asks for the known VINs while a paused scan is continued: what it finds then is not kept for later. */
     @Test fun aScanBeingWrittenAgainHasNoVinKept() {
-        val w = store.create(info()); w.answer(answer(1)); w.info { it.copy(status = "paused: moving") }; w.close()
+        val w = store.create(info()); w.answer(answer(1)); w.info { it.copy(status = ScanStatus.Paused(PauseWhy.MOVING)) }; w.close()
         assertTrue(store.knownVins().isEmpty())
         assertEquals("none", cacheOf(w.id).readText().trim())
         val again = store.reopen(w.id)
         assertTrue(store.knownVins().isEmpty()) // the scan.json still says paused
         assertFalse("nothing kept while it is written", cacheOf(w.id).exists())
-        again.answer(vinAnswer()); again.info { it.copy(status = "done") }; again.close()
+        again.answer(vinAnswer()); again.info { it.copy(status = ScanStatus.Done) }; again.close()
         assertEquals(listOf(vinText), store.knownVins().map { String(it) })
     }
 
@@ -425,7 +451,7 @@ class ScanStoreTest {
     @Test fun aSettledScanStillOpenHasNoVinKept() {
         val w = store.create(info())
         w.answer(answer(1)); frames(w, 7)
-        w.info { it.copy(status = "done") }
+        w.info { it.copy(status = ScanStatus.Done) }
         store.knownVins()
         assertFalse(cacheOf(w.id).exists())
         w.close()
@@ -435,7 +461,7 @@ class ScanStoreTest {
 
     /** A writer closed after its scan was settled lets go of anything kept from before. */
     @Test fun closingAWriterDropsWhatWasKept() {
-        val w = store.create(info()); w.answer(answer(1)); w.info { it.copy(status = "done") }; w.close()
+        val w = store.create(info()); w.answer(answer(1)); w.info { it.copy(status = ScanStatus.Done) }; w.close()
         store.knownVins()
         val again = store.reopen(w.id)
         cacheOf(w.id).writeText("none") // kept by something that raced the reopen
@@ -444,7 +470,7 @@ class ScanStoreTest {
     }
 
     @Test fun onlyAWholeVinOrNoneIsBelieved() {
-        val w = store.create(info()); w.answer(vinAnswer()); w.info { it.copy(status = "done") }; w.close()
+        val w = store.create(info()); w.answer(vinAnswer()); w.info { it.copy(status = ScanStatus.Done) }; w.close()
         for (bad in listOf("ABCDEFGH12345678", "abcdefgh123456789", "ABCDEFGH12345678O", "", "nothing")) {
             cacheOf(w.id).writeText(bad)
             assertEquals(bad, listOf(vinText), store.knownVins().map { String(it) })

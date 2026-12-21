@@ -60,7 +60,8 @@ class RecorderStrip internal constructor(private val capacity: Int = KEPT) {
     /** As the approved picture orders them: by how often they come, and within that by number. */
     private fun order(tMs: Long) {
         orderedAt = tMs
-        fun every(id: Int) = rows[id]!!.let { (tMs - it.firstAt + 1).toDouble() / it.count.coerceAtLeast(1) }
+        // a row heard once or not yet has no rate: it comes after every row that has one
+        fun every(id: Int) = rows[id]!!.let { if (it.count < 2) Double.MAX_VALUE else (tMs - it.firstAt + 1).toDouble() / it.count }
         ids = heardIds.sortedBy(::every).take(MOST_ROWS)
             .sortedWith(compareBy({ id -> PERIODS_MS.count { every(id) > it } }, { it }))
     }

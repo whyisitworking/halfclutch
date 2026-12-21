@@ -8,17 +8,15 @@ data class ScanInfo(
     val id: String,
     val car: String,
     val startedAtMs: Long,
-    /** "off" or "running". */
-    val engine: String,
+    val engine: ScanEngine,
     val rpm: Float? = null,
     val coolant: Float? = null,
     val boardVersion: Int = 0,
-    /** "passed", "failed: <why>", or "not needed" (an earlier scan of the car passed it); null before it is done. */
-    val firstCheck: String? = null,
+    /** Null before it is done. */
+    val firstCheck: FirstCheck? = null,
     val modules: List<String> = emptyList(),
     val asked: Int = 0,
-    /** "running", "paused: <why>" or "done". */
-    val status: String = "running",
+    val status: ScanStatus = ScanStatus.Running,
     /** Things worth knowing about how the scan went: resumes, answers set aside, messages lost. */
     val notes: List<String> = emptyList(),
 )

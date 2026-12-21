@@ -4,6 +4,7 @@ import dev.cardiag.live.RUNNING_RPM
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -105,6 +106,10 @@ internal class EnginePainter(
     private val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val washStops = FloatArray(LEVELS + 1) { it / LEVELS.toFloat() }
     private val washColors = IntArray(LEVELS + 1)
+    /** One unit-width gradient per stretch of the line, rebuilt only when its colours change and moved into place by a matrix. */
+    private val washShaders = arrayOfNulls<LinearGradient>(WASH_SLOTS)
+    private val washSeen = Array(WASH_SLOTS) { IntArray(LEVELS + 1) }
+    private val washMatrix = Matrix()
     private var wallsScale = 0f
     private val wallsAt = RectF(0f, WALLS_TOP, WIDTH, WALLS_BOTTOM)
     private val window = LineHistory.Window()
@@ -112,8 +117,9 @@ internal class EnginePainter(
     private val gasX = Array(CYLINDER_X.size) { FloatArray(GAS) }
     private val gasY = Array(CYLINDER_X.size) { FloatArray(GAS) }
     private var left = Float.NaN
-    /** How fast the paper runs: slower in the small window. */
-    private var unitsPerSecond = UNITS_PER_SECOND
+    /** The small window: no words, and the paper runs slower. Set by [prepare]. */
+    private var compact = false
+    private val unitsPerSecond get() = if (compact) COMPACT_UNITS_PER_SECOND else UNITS_PER_SECOND
     private var effortPercent = -1
     private var effortText = ""
 
@@ -169,8 +175,9 @@ internal class EnginePainter(
         }
     }
 
-    /** Call before drawing, with the pixels per drawing unit and where the screen's margins and left edge fall. */
-    fun prepare(pixelsPerUnit: Float, marginAt: Float, penAt: Float, edgeAt: Float) {
+    /** Call before drawing, with the pixels per drawing unit and where the screen's margins and left edge fall; [compact] is for the small window. */
+    fun prepare(pixelsPerUnit: Float, marginAt: Float, penAt: Float, edgeAt: Float, compact: Boolean = false) {
+        this.compact = compact
         scale = pixelsPerUnit
         margin = marginAt
         pen = penAt
@@ -391,13 +398,12 @@ internal class EnginePainter(
 
     /**
      * Engine speed under the engine: height is speed, redness and thickness are effort. The paper runs
-     * from the screen's left edge, where it fades out, to the pen on the right margin. [compact] is for
-     * the small window: no words, and the edge and pen are the window's, from [prepare], and the paper runs slower.
+     * from the screen's left edge, where it fades out, to the pen on the right margin. In the
+     * small window ([prepare]'s compact) it has no words, and the edge and pen are the window's.
      */
-    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean, compact: Boolean = false) {
+    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean) {
         // what was is gone with the connection; the line starts anew with the next one
         var y = 495f
-        unitsPerSecond = if (compact) COMPACT_UNITS_PER_SECOND else UNITS_PER_SECOND
         if (connected) {
             canvas.saveLayer(edge, LAYER_TOP, pen, 500f, null)
             y = trace(canvas, history, nowMs, 382f, 495f)
@@ -439,20 +445,36 @@ internal class EnginePainter(
         canvas.clipRect(edge, top - 12, pen, bottom + 3)
         // the wash under the line: one shape for each stretch without a gap, its redness following the line smoothly
         var from = 0
+        var slotUsed = 0
         while (from < window.count) {
             var to = from
             while (to + 1 < window.count && !window.gapAfter(to)) to++
             val x0 = x(window.tMs[from], nowMs)
             val x1 = if (to == window.count - 1 && !stale) pen else x(window.tMs[to], nowMs)
-            if (x1 > x0) {
+            var lit = false
+            for (k in washColors.indices) {
+                washColors[k] = see(red, .5f * levels[from + ((to - from) * washStops[k]).roundToInt()] / LEVELS)
+                if (washColors[k] ushr 24 != 0) lit = true
+            }
+            // a wash with no redness anywhere is transparent: nothing to draw
+            if (x1 > x0 && lit) {
                 shape.rewind()
                 shape.moveTo(x0, bottom)
                 for (i in from..to) shape.lineTo(x(window.tMs[i], nowMs), y(window.rpm[i]))
                 shape.lineTo(x1, y(window.rpm[to]))
                 shape.lineTo(x1, bottom)
                 shape.close()
-                for (k in washColors.indices) washColors[k] = see(red, .5f * levels[from + ((to - from) * washStops[k]).roundToInt()] / LEVELS)
-                wash.shader = LinearGradient(x0, 0f, x1, 0f, washColors, washStops, Shader.TileMode.CLAMP)
+                val slot = min(slotUsed++, WASH_SLOTS - 1)
+                var gradient = washShaders[slot]
+                if (gradient == null || !washColors.contentEquals(washSeen[slot])) {
+                    gradient = LinearGradient(0f, 0f, 1f, 0f, washColors, washStops, Shader.TileMode.CLAMP)
+                    washShaders[slot] = gradient
+                    washColors.copyInto(washSeen[slot])
+                }
+                washMatrix.setScale(x1 - x0, 1f)
+                washMatrix.postTranslate(x0, 0f)
+                gradient.setLocalMatrix(washMatrix)
+                wash.shader = gradient
                 canvas.drawPath(shape, wash)
             }
             from = to + 1
@@ -548,6 +570,7 @@ internal class EnginePainter(
         private const val NIB_RADIUS = 4.5f
         private const val LEVELS = 32
         private const val LEAD_IN_MS = 650
+        private const val WASH_SLOTS = 4
         private const val WHITE = -1
         private const val ENGINE_BOTTOM = 346f
         private const val MOMENTS_PER_TURN = 26

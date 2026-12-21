@@ -9,7 +9,8 @@ class Request private constructor(val to: Int, private val bytes: ByteArray) {
     /** A copy: the request itself cannot be changed once made. */
     val payload: ByteArray get() = bytes.clone()
 
-    private val line: String = buildLine()
+    /** Made when first sent: a scan's results.csv rebuilds many requests that are never sent. */
+    private val line: String by lazy(LazyThreadSafetyMode.PUBLICATION) { buildLine() }
 
     /** The first payload byte: the service. */
     val service: Int get() = bytes[0].toInt() and 0xFF
@@ -18,12 +19,15 @@ class Request private constructor(val to: Int, private val bytes: ByteArray) {
     fun slcan(): String = line
 
     private fun buildLine(): String {
-        val payload = bytes
-        val sb = StringBuilder(21).append('t').append("%03X".format(to)).append('8')
-        sb.append("%02X".format(payload.size))
-        payload.forEach { sb.append("%02X".format(it.toInt() and 0xFF)) }
-        repeat(7 - payload.size) { sb.append("00") }
+        val sb = StringBuilder(21).append('t').hex(to, 3).append('8').hex(bytes.size, 2)
+        bytes.forEach { sb.hex(it.toInt() and 0xFF, 2) }
+        repeat(7 - bytes.size) { sb.append("00") }
         return sb.toString()
+    }
+
+    private fun StringBuilder.hex(value: Int, digits: Int): StringBuilder {
+        for (shift in 4 * (digits - 1) downTo 0 step 4) append(HEX[(value shr shift) and 0xF])
+        return this
     }
 
     override fun toString() = slcan()
@@ -35,6 +39,7 @@ class Request private constructor(val to: Int, private val bytes: ByteArray) {
         /** The request ids a module can be asked on, and the functional broadcast. */
         private val MODULE_IDS = 0x700..0x7F7
         private const val BROADCAST = 0x7DF
+        private const val HEX = "0123456789ABCDEF"
 
         /** Null for anything the app may never send. It does not know which ids the car uses itself; the asker checks. */
         fun of(to: Int, vararg bytes: Int): Request? {

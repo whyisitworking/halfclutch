@@ -32,10 +32,7 @@ internal const val COACH_FOOT = "Five more habits wait for the summary, because 
 internal const val NEEDS_CAR = "The coach needs a car Cardiag can read."
 
 /** The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line. */
-internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>) {
-    val lines: List<String>
-        get() = if (!settings) listOf(NEEDS_CAR) else listOf(COACH_LEAD, VOICE_LABEL, level, SPEAKS_LABEL) + names + COACH_FOOT
-}
+internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>)
 
 /** [names] are the habits the coach may speak about. */
 internal fun coachSheet(s: CoachState, names: List<String>) = CoachSheetText(canCoach(s), levelLine(s.level), names)

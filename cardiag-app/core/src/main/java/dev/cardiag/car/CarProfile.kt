@@ -105,9 +105,6 @@ class CarProfile private constructor(
     /** 1 when the brake pedal is on. */
     val brake = decoder("brake_on")
 
-    /** True when the user has checked the signal against the car. */
-    fun confirmed(key: String) = signals.firstOrNull { it.key == key }?.status == Status.CONFIRMED
-
     /** True when the signal is confirmed or likely. A guess that is only unknown is not trusted. */
     fun trusted(key: String) = signals.firstOrNull { it.key == key }?.status.let { it == Status.CONFIRMED || it == Status.LIKELY }
 

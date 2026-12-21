@@ -6,8 +6,8 @@ import kotlin.math.abs
 class AccelThenBrake(rule: Rule) : Detector(rule) {
     private val pedalPct = limit("pedalPct")
     private val withinMs = limitMs("withinS")
-    private var wasPressed: Boolean? = null
-    private var wasBraking: Boolean? = null
+    private val pressedEdge = Edge()
+    private val brakeEdge = Edge()
     private var liftAt: Long? = null
 
     override fun step(m: Moment, recent: Recent): Finding? {
@@ -15,38 +15,34 @@ class AccelThenBrake(rule: Rule) : Detector(rule) {
         val brake = m.brake
         if (pedal == null || brake == null) { forget(); return null }
         val pressed = pedal > pedalPct
-        if (pressed) liftAt = null else if (wasPressed == true) liftAt = m.tMs
-        wasPressed = pressed
-        val braked = brake && wasBraking == false
-        wasBraking = brake
-        if (!braked) return null
+        val pressEdge = pressedEdge.update(pressed)
+        if (pressed) liftAt = null else if (pressEdge == false) liftAt = m.tMs
+        if (brakeEdge.update(brake) != true) return null
         chances++
         val lift = liftAt
         liftAt = null
         return if (lift != null && m.tMs - lift <= withinMs) finding(m) else null
     }
 
-    private fun forget() {
-        wasPressed = null
-        wasBraking = null
+    override fun forget() {
+        pressedEdge.clear()
+        brakeEdge.clear()
         liftAt = null
-    }
-
-    override fun reset() {
-        super.reset()
-        forget()
     }
 }
 
 /**
  * Rule 8, from road speed alone: slowing faster than `decelMs2` (m/s²), measured over `overS`. A
- * chance is each slowing episode: speed falls 10 km/h or more from a peak above 15 km/h. The
- * episode ends when speed rises 3 km/h from its lowest, or the car stands. At most one finding per
+ * chance is each slowing episode: speed falls `dropKmh` or more from a peak above `peakKmh`. The
+ * episode ends when speed rises `riseKmh` from its lowest, or the car stands. At most one finding per
  * episode.
  */
 class HardBraking(rule: Rule) : Detector(rule) {
     private val decelLimit = limit("decelMs2")
     private val overMs = limitMs("overS")
+    private val peakKmh = limit("peakKmh")
+    private val dropKmh = limit("dropKmh")
+    private val riseKmh = limit("riseKmh")
     private var peak: Float? = null
     private var low = 0f
     private var slowing = false
@@ -57,7 +53,7 @@ class HardBraking(rule: Rule) : Detector(rule) {
         val top = peak
         if (top == null) { peak = kmh; low = kmh; return null }
         low = minOf(low, kmh)
-        if (kmh >= low + RISE_KMH || kmh < STANDING_KMH) {
+        if (kmh >= low + riseKmh || kmh < STANDING_KMH) {
             // a new rise, or standing: look for the next peak from here
             slowing = false
             peak = kmh
@@ -65,7 +61,7 @@ class HardBraking(rule: Rule) : Detector(rule) {
             return null
         }
         if (kmh > top) { peak = kmh; return null }
-        if (!slowing && top > PEAK_KMH && top - kmh >= DROP_KMH) {
+        if (!slowing && top > peakKmh && top - kmh >= dropKmh) {
             slowing = true
             told = false
             chances++
@@ -79,26 +75,19 @@ class HardBraking(rule: Rule) : Detector(rule) {
         return finding(m)
     }
 
-    private fun forget() {
+    override fun forget() {
         peak = null
         slowing = false
     }
 
     override fun reset() {
         super.reset()
-        forget()
         told = false
-    }
-
-    private companion object {
-        const val PEAK_KMH = 15f
-        const val DROP_KMH = 10f
-        const val RISE_KMH = 3f
     }
 }
 
 /**
- * Rule 9: an upshift (clutch pressed over 10 km/h while speed rose over the last 2 s) where,
+ * Rule 9: an upshift (clutch pressed over `upshiftKmh` while speed rose over the last `risingS`) where,
  * within `withinS` after the clutch comes up, rpm moves more than `rpmJump` from where it was, or
  * the jolt passes its limit. With no motion, rpm only. A chance is each upshift.
  */
@@ -106,8 +95,10 @@ class RoughShift(rule: Rule) : Detector(rule) {
     private val rpmJump = limit("rpmJump")
     private val withinMs = limitMs("withinS")
     private val joltLimit = limit("jolt")
+    private val upshiftKmh = limit("upshiftKmh")
+    private val risingMs = limitMs("risingS")
     private val upshiftRpms = mutableListOf<Float>()
-    private var wasDown: Boolean? = null
+    private val down = Edge()
     private var inUpshift = false
     private var releasedAt: Long? = null
     private var releaseRpm = 0f
@@ -126,18 +117,18 @@ class RoughShift(rule: Rule) : Detector(rule) {
         val kmh = m.kmh
         val clutch = m.clutch
         if (rpm == null || kmh == null || clutch == null) { forget(); return null }
-        if (clutch && wasDown == false) {
+        val edge = down.update(clutch)
+        if (edge == true) {
             releasedAt = null
-            val earlier = recent.at(m.tMs - RISING_MS)?.kmh
-            inUpshift = kmh > UPSHIFT_KMH && earlier != null && kmh > earlier
+            val earlier = recent.at(m.tMs - risingMs)?.kmh
+            inUpshift = kmh > upshiftKmh && earlier != null && kmh > earlier
             if (inUpshift) { chances++; upshiftRpms += rpm }
         }
-        if (!clutch && wasDown == true && inUpshift) {
+        if (edge == false && inUpshift) {
             inUpshift = false
             releasedAt = m.tMs
             releaseRpm = rpm
         }
-        wasDown = clutch
         val at = releasedAt ?: return null
         if (m.tMs - at > withinMs) { releasedAt = null; return null }
         val jolt = m.jolt
@@ -146,20 +137,14 @@ class RoughShift(rule: Rule) : Detector(rule) {
         return finding(m)
     }
 
-    private fun forget() {
-        wasDown = null
+    override fun forget() {
+        down.clear()
         inUpshift = false
         releasedAt = null
     }
 
     override fun reset() {
         super.reset()
-        forget()
         upshiftRpms.clear()
-    }
-
-    private companion object {
-        const val UPSHIFT_KMH = 10f
-        const val RISING_MS = 2_000L
     }
 }

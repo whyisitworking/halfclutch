@@ -3,7 +3,9 @@ package dev.cardiag.recording
 import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
+import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanInfo
+import dev.cardiag.scan.ScanStatus
 import dev.cardiag.scan.ScanStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +32,7 @@ class ScanLibraryTest {
     @After fun end() = scope.cancel()
 
     private fun scanOf(car: Set<Int>, at: Long, answered: Int, refused: Int): String {
-        val w = store.create(ScanInfo("", store.carFor(car), at, "off", status = "done"))
+        val w = store.create(ScanInfo("", store.carFor(car), at, ScanEngine.OFF, status = ScanStatus.Done))
         for (i in 0 until answered + refused) {
             val outcome = if (i < answered) Outcome.ANSWERED else Outcome.REFUSED
             w.answer(Answer(Request.of(0x7A0, 0x21, i)!!, outcome, null, 3, byteArrayOf(0x61, i.toByte(), 0), 10L + i, 0x7A8))
@@ -74,7 +76,7 @@ class ScanLibraryTest {
         val listed = until { it.size == 1 }
         Thread.sleep(200)
         assertEquals(null, library.scans.value.single().answers)
-        scan.value = ScanState(status = "done")
+        scan.value = ScanState(status = ScanStatus.Done)
         until { it.single().answers == 2 }
         assertEquals(1, listed.size)
     }

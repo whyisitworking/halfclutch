@@ -3,7 +3,8 @@ package dev.cardiag.coach
 import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarCheck
 import dev.cardiag.car.CarProfile
-import dev.cardiag.car.Decoder
+import dev.cardiag.live.KnownCar
+import dev.cardiag.live.Signal
 import dev.cardiag.live.effort
 
 /**
@@ -17,49 +18,33 @@ class MomentMaker(
     private val out: (Moment) -> Unit,
     private val now: () -> Long,
 ) : BoardListener {
-    private class Value(private val decoder: Decoder?) {
-        val id = decoder?.id ?: -1
-        private var value = Float.NaN
-        private var at = 0L
+    private val car = KnownCar(CarCheck(profile))
+    private val engine = Signal(profile.engineSpeed)
+    private val speed = Signal(profile.roadSpeed)
+    private val torque = Signal(profile.torque)
+    private val coolant = Signal(profile.coolant)
+    private val pedal = Signal(profile.pedal)
+    private val clutch = Signal(profile.clutch)
+    private val brake = Signal(profile.brake)
+    private val values = arrayOf(engine, speed, torque, coolant, pedal, clutch, brake)
+    private val reading = Motion.Reading()
 
-        fun hear(data: ByteArray, length: Int, tMs: Long) {
-            value = decoder?.read(data, length) ?: return
-            at = tMs
-        }
-
-        fun forget() { value = Float.NaN }
-
-        fun fresh(tMs: Long): Float? = if (value.isNaN() || tMs - at > STALE_MS) null else value
-    }
-
-    private val check = CarCheck(profile)
-    private val engine = Value(profile.engineSpeed)
-    private val speed = Value(profile.roadSpeed)
-    private val torque = Value(profile.torque)
-    private val coolant = Value(profile.coolant)
-    private val pedal = Value(profile.pedal)
-    private val clutch = Value(profile.clutch)
-    private val brake = Value(profile.brake)
-    private val values = listOf(engine, speed, torque, coolant, pedal, clutch, brake)
-    private var lastAt = 0L
+    /** False when nobody uses the moments: the car is still checked, and nothing is read out of it. */
+    var decoding = false
 
     /** Whether the car is the one in the profile; null until it is clear. */
-    val known: Boolean? get() = check.known
+    val known: Boolean? get() = car.check.known
 
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
         val t = now()
-        // the adapter may have been moved to another car meanwhile
-        if (t - lastAt > MOVED_MS) { check.reset(); values.forEach { it.forget() } }
-        lastAt = t
-        val wasKnown = check.known
-        check.hear(id, t)
-        if (check.known != true) {
-            if (wasKnown == true) values.forEach { it.forget() }
-            return
-        }
-        for (v in values) if (v.id == id) v.hear(data, length, t)
+        val isCar = car.hear(id, t)
+        // the adapter may have been moved to another car, or this one is not the car after all
+        if (car.moved || car.lost) for (i in values.indices) values[i].forget()
+        if (!isCar || !decoding) return
+        for (i in values.indices) { val v = values[i]; if (v.id == id) v.hear(data, length, t) }
         if (id != engine.id) return
         val rpm = engine.fresh(t)
+        motion.read(t, reading)
         out(Moment(
             tMs = t,
             rpm = rpm,
@@ -69,17 +54,12 @@ class MomentMaker(
             coolant = coolant.fresh(t),
             clutch = clutch.fresh(t)?.let { it > 0f },
             brake = brake.fresh(t)?.let { it > 0f },
-            turning = motion.turning(t),
-            jolt = motion.jolt(t),
+            turning = reading.turning,
+            jolt = reading.jolt,
         ))
     }
 
     override fun onReply(text: String) = Unit
     override fun onRefused() = Unit
     override fun onDamaged() = Unit
-
-    private companion object {
-        const val STALE_MS = 1_000L
-        const val MOVED_MS = 2_000L
-    }
 }

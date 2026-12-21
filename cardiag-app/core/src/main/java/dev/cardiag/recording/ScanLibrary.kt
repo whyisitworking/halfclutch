@@ -39,8 +39,9 @@ class ScanLibrary(
 
     init {
         scope.launch(worker) {
-            // the car's ids settle while it is listened to, which ends the Listening refusal (why)
-            combine(scan, state, asked) { s, r, n -> listOf(s.status, s.open, s.running, s.why, s.needsAnswers, r.connected, n) }
+            // the car's ids settle while it is listened to, which ends the Listening refusal; other refusals come and go
+            // with the car's speed and change nothing listed
+            combine(scan, state, asked) { s, r, n -> listOf(s.status, s.open, s.running, s.why == ScanRefusal.LISTENING, s.needsAnswers, r.connected, n) }
                 .distinctUntilChanged().collectLatest { load(it[1] as String?, it[5] as Boolean) }
         }
     }
@@ -69,7 +70,8 @@ class ScanLibrary(
         mutableScans.value = listed
         for (past in listed) if (past.answers == null && past.info.id != open) {
             yield()
-            val n = try { store.answers(past.info.id).count { it.outcome == Outcome.ANSWERED } } catch (_: Exception) { continue }
+            var n = 0
+            try { store.eachAnswer(past.info.id) { if (it.outcome == Outcome.ANSWERED) n++ } } catch (_: Exception) { continue }
             counted[past.info.id to past.info.asked] = n
             val done = PastScan(past.info, n)
             mutableScans.value = mutableScans.value.map { if (it === past) done else it }

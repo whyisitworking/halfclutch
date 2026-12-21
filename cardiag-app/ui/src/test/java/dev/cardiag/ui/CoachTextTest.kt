@@ -3,10 +3,8 @@ package dev.cardiag.ui
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.CoachSummary
 import dev.cardiag.coach.Level
-import dev.cardiag.live.LiveSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.Locale
 
 class CoachTextTest {
     private val names = listOf(
@@ -26,13 +24,15 @@ class CoachTextTest {
     }
 
     @Test fun unknownCarSheet() {
-        assertEquals(listOf("The coach needs a car Cardiag can read."), coachSheet(known.copy(known = false), names).lines)
+        assertEquals(false, coachSheet(known.copy(known = false), names).settings)
+        assertEquals("The coach needs a car Cardiag can read.", NEEDS_CAR)
         val sheet = coachSheet(known, names)
-        assertEquals(
-            listOf("Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road.", "Voice while driving", levelLine(Level.RARE), "It may speak about") + names + "Five more habits wait for the summary, because traffic often explains them.",
-            sheet.lines,
-        )
         assertEquals(true, sheet.settings)
+        assertEquals(levelLine(Level.RARE), sheet.level)
+        assertEquals(names, sheet.names)
+        assertEquals("Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road.", COACH_LEAD)
+        assertEquals(listOf("Voice while driving", "It may speak about"), listOf(VOICE_LABEL, SPEAKS_LABEL))
+        assertEquals("Five more habits wait for the summary, because traffic often explains them.", COACH_FOOT)
     }
 
     @Test fun levelLines() {
@@ -59,14 +59,5 @@ class CoachTextTest {
         assertEquals(listOf("To improve"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), listOf(bad))).sections.map { it.name })
         assertEquals(listOf("Went well"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", listOf(well), emptyList())).sections.map { it.name })
         assertEquals(emptyList<SummarySection>(), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), emptyList())).sections)
-    }
-
-    @Test fun pipNumbers() {
-        val s = LiveSnapshot.Empty.copy(known = true, engine = 1240f, effort = .18f)
-        assertEquals(listOf("1,240 rpm", "18 % effort"), pipReadout(s, connected = true, Locale.UK).map { (n, unit) -> "$n $unit" })
-        assertEquals("rounded to tens, as on the main screen", "1,240", pipReadout(s.copy(engine = 1244f), connected = true, Locale.UK)[0].first)
-        val none = pipReadout(s, connected = false, Locale.UK)
-        assertEquals(listOf("rpm", "% effort"), none.map { it.second })
-        assertEquals("no numbers without the car", false, none.any { (n, _) -> n.any(Char::isDigit) })
     }
 }

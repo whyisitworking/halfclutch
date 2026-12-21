@@ -3,6 +3,7 @@ package dev.cardiag.app
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.content.FileProvider
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -30,20 +32,9 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
     val state: StateFlow<Sharing> = mutableState.asStateFlow()
 
     /** Null if another drive is being packed, or if this one could not be, which [state] then says. */
-    suspend fun prepare(drive: DriveInfo): Intent? {
-        if (mutableState.value.packing != null) return null
-        mutableState.value = Sharing(packing = drive.id)
-        val file = try {
-            withContext(Dispatchers.IO) { pack(drive) }
-        } catch (_: IOException) {
-            null
-        } catch (e: Throwable) {
-            mutableState.value = Sharing(failed = drive.id)
-            throw e
-        }
-        mutableState.value = Sharing(failed = if (file == null) drive.id else null)
-        return file?.let { share(it) }
-    }
+    suspend fun prepare(drive: DriveInfo): Intent? =
+        // a drive still being recorded may be packed: DriveStore.export reads a snapshot of the raw parts, so every pass sees the same bytes
+        prepareFile(drive.id, "Cardiag", drive.startedAtMs) { store.share(drive.id, profile, it, scans?.knownVins().orEmpty()) }
 
     /**
      * Like [prepare] for a scan. Its VIN is blanked in everything packed. Null without a scan store, or if it could not be
@@ -51,30 +42,25 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
      */
     suspend fun prepareScan(scan: ScanInfo): Intent? {
         val store = scans ?: return null
+        return prepareFile(scan.id, "Cardiag scan", scan.startedAtMs) { store.export(scan.id, it) }
+    }
+
+    private suspend fun prepareFile(id: String, prefix: String, startedAtMs: Long, write: (OutputStream) -> Unit): Intent? {
         if (mutableState.value.packing != null) return null
-        mutableState.value = Sharing(packing = scan.id)
+        mutableState.value = Sharing(packing = id)
         val file = try {
-            withContext(Dispatchers.IO) {
-                val started = Instant.ofEpochMilli(scan.startedAtMs).atZone(ZoneId.systemDefault())
-                val out = File(sharedFolder(), "Cardiag scan ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
-                try {
-                    out.outputStream().use { store.export(scan.id, it) }
-                } catch (e: Throwable) {
-                    out.delete() // a cut-short zip is never offered
-                    throw e
-                }
-                out
-            }
+            withContext(Dispatchers.IO) { pack(prefix, startedAtMs, write) }
         } catch (_: ScanInUseException) {
-            mutableState.value = Sharing(inUse = scan.id)
+            mutableState.value = Sharing(inUse = id)
             return null
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            Log.w(TAG, "could not pack $id", e)
             null
         } catch (e: Throwable) {
-            mutableState.value = Sharing(failed = scan.id)
+            mutableState.value = Sharing(failed = id)
             throw e
         }
-        mutableState.value = Sharing(failed = if (file == null) scan.id else null)
+        mutableState.value = Sharing(failed = if (file == null) id else null)
         return file?.let { share(it) }
     }
 
@@ -93,19 +79,20 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return folder
     }
 
-    // a drive still being recorded may be packed: DriveStore.export reads a snapshot of the raw parts, so every pass sees the same bytes
-    private fun pack(drive: DriveInfo): File {
-        val folder = sharedFolder()
-        val started = Instant.ofEpochMilli(drive.startedAtMs).atZone(ZoneId.systemDefault())
-        val file = File(folder, "Cardiag ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
+    private fun pack(prefix: String, startedAtMs: Long, write: (OutputStream) -> Unit): File {
+        val started = Instant.ofEpochMilli(startedAtMs).atZone(ZoneId.systemDefault())
+        val file = File(sharedFolder(), "$prefix ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss", Locale.ROOT))}.zip")
         try {
-            file.outputStream().use { store.share(drive.id, profile, it, scans?.knownVins().orEmpty()) }
+            file.outputStream().use(write)
         } catch (e: Throwable) {
-            file.delete()
+            file.delete() // a cut-short zip is never offered
             throw e
         }
         return file
     }
 
-    private companion object { const val KEPT_MS = 24 * 60 * 60 * 1000L }
+    private companion object {
+        const val TAG = "DriveShares"
+        const val KEPT_MS = 24 * 60 * 60 * 1000L
+    }
 }

@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import dev.cardiag.ui.engine.EngineMotion
+import java.text.NumberFormat
 import java.util.Locale
 
 class LiveTextTest {
@@ -210,4 +211,14 @@ class LiveTextTest {
 
     /** A drive under 3 minutes has no summary, so no line. */
     @Test fun noLineWithoutSummary() = assertEquals(null, text(RecorderState(), coach = CoachState(on = true)).driveDone)
+
+    @Test fun pipNumbers() {
+        val uk = NumberFormat.getIntegerInstance(Locale.UK)
+        val s = LiveSnapshot.Empty.copy(known = true, engine = 1240f, effort = .18f)
+        assertEquals(listOf("1,240 rpm", "18 % effort"), pipReadout(s, connected = true, uk).map { (n, unit) -> "$n $unit" })
+        assertEquals("rounded to tens, as on the main screen", "1,240", pipReadout(s.copy(engine = 1244f), connected = true, uk)[0].first)
+        val none = pipReadout(s, connected = false, uk)
+        assertEquals(listOf("rpm", "% effort"), none.map { it.second })
+        assertEquals("no numbers without the car", false, none.any { (n, _) -> n.any(Char::isDigit) })
+    }
 }

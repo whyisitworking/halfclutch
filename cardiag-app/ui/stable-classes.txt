@@ -6,3 +6,7 @@ dev.cardiag.drive.DriveInfo
 dev.cardiag.recording.ScanState
 dev.cardiag.recording.PastScan
 dev.cardiag.scan.ScanInfo
+dev.cardiag.scan.ScanStatus
+dev.cardiag.scan.ScanStatus.*
+dev.cardiag.scan.FirstCheck
+dev.cardiag.scan.FirstCheck.*

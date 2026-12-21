@@ -31,7 +31,7 @@ class SummaryTest {
         said: List<Pair<Utterance, Long>> = emptyList(),
         runningMs: Long = 10 * 60_000L,
         kmh: FloatArray = FloatArray(600) { 40f },
-    ) = summarise(rules, detectors, said, runningMs, kmh, endedAtMs = 99L, clock = { "t$it" })
+    ) = summarise(detectors, said, runningMs, kmh, endedAtMs = 99L, clock = { "t$it" })
 
     @Test fun underThreeMinutesNothing() {
         assertNull(summarise(detectors(), runningMs = 3 * 60_000L - 1))

@@ -41,7 +41,6 @@ private val NUMBER_WORDS = listOf("no", "one", "two", "three", "four")
  * "14:32". Null for under three minutes of engine running.
  */
 fun summarise(
-    rules: List<Rule>,
     detectors: List<Detector>,
     said: List<Pair<Utterance, Long>>,
     runningMs: Long,
@@ -50,15 +49,13 @@ fun summarise(
     clock: (Long) -> String,
 ): CoachSummary? {
     if (runningMs < MIN_RUNNING_MS) return null
-    val counted = rules.mapNotNull { r -> detectors.firstOrNull { it.rule.id == r.id } }
-
     val well = buildList {
-        for (d in counted) if (d.chances >= d.rule.minChances && d.found == 0) add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
-        val rough = counted.firstOrNull { it.rule.id == "rough-shift" }
-        if (rough != null && none { it.ruleId == rough.rule.id }) easyUpshifts(rough)?.let(::add)
+        for (d in detectors) if (d.chances >= d.rule.minChances && d.found == 0) add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
+        // a rule with upshift figures but too few clean chances may still show its easy upshifts
+        addAll(detectors.filter { d -> none { it.ruleId == d.rule.id } }.mapNotNull(::easyUpshifts))
     }.take(2)
 
-    val improve = counted.filter { it.found > 0 }.sortedByDescending { it.found }.take(2).map { d ->
+    val improve = detectors.filter { it.found > 0 }.sortedByDescending { it.found }.take(2).map { d ->
         val first = said.firstOrNull { (u, _) -> u.ruleId == d.rule.id && u.why != Why.PRAISE }
         CoachSummary.Item(d.rule.id, d.rule.title, fill(d.rule.improve, d), d.rule.reason, first?.let { clock(it.second) } ?: "Not said aloud")
     }

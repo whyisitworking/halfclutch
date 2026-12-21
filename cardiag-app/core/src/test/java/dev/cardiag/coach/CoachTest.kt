@@ -161,6 +161,17 @@ class CoachTest {
         assertTrue(state.flags.isEmpty())
     }
 
+    @Test fun offStillReportsTheCar() {
+        coach.settings(on = false, level = Level.RARE)
+        run(2_000)
+        assertEquals(true, state.known)
+        assertFalse(state.driving)
+        // and turning it on mid-drive starts reading again
+        coach.settings(on = true, level = Level.RARE)
+        run(1_000)
+        assertTrue(state.driving)
+    }
+
     @Test fun speakingShownUntilTheVoiceIsDone() {
         voice.atOnce = false
         coach.settings(on = true, level = Level.OFTEN)

@@ -144,11 +144,20 @@ private fun numbers(awake: Boolean, s: LiveSnapshot, number: NumberFormat): List
         number.format(s.errors) to if (s.errors == 1) "error" else "errors",
     )
     else -> listOf(
-        (s.engine?.takeIf { awake }?.let { number.format((it / 10).roundToInt() * 10) } ?: "–") to "rpm",
+        rpmText(s.engine?.takeIf { awake }, number) to "rpm",
         (s.speed?.takeIf { awake }?.let { "${it.roundToInt()}" } ?: "–") to "km/h",
         (s.coolant?.takeIf { awake }?.let { "${it.roundToInt()}" } ?: "–") to "°C coolant",
     )
 }
+
+/** Engine speed to the nearest ten, as on every screen; a dash when it is not known. */
+private fun rpmText(rpm: Float?, number: NumberFormat) = rpm?.let { number.format((it / 10).roundToInt() * 10) } ?: "–"
+
+/** The two numbers along the top of the small window: rpm and effort, as number and unit. Dashes without the car. */
+internal fun pipReadout(s: LiveSnapshot, connected: Boolean, number: NumberFormat): List<Pair<String, String>> = listOf(
+    rpmText(s.engine?.takeIf { connected }, number) to "rpm",
+    (s.effort?.takeIf { connected }?.let { "${(it * 100).roundToInt()}" } ?: "–") to "% effort",
+)
 
 private fun words(state: RecorderState, s: LiveSnapshot, heat: Float): Pair<String, String> =
     when {

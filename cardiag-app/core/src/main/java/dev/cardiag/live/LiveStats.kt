@@ -4,7 +4,6 @@ import dev.cardiag.board.BoardListener
 import dev.cardiag.board.BoardSession
 import dev.cardiag.car.CarCheck
 import dev.cardiag.car.CarProfile
-import dev.cardiag.car.Decoder
 
 /**
  * Counts the car's messages and keeps the newest values. Written by the thread that reads them; the
@@ -17,44 +16,21 @@ internal class LiveStats(
     private val history: LineHistory,
     private val now: () -> Long,
     keepMs: Long = 0,
-    private val check: CarCheck = CarCheck(profile),
+    check: CarCheck = CarCheck(profile),
     /** The broadcast rows of the Scan screen's paper, for a live car. */
     private val strip: RecorderStrip? = null,
 ) : BoardListener {
-    /** The newest value of one signal, and perhaps the ones before it, beside the decoder that reads it. */
-    private class Value(private val decoder: Decoder?, keepMs: Long) {
-        val id = decoder?.id ?: -1
-        var now = Float.NaN
-            private set
-        private var at = 0L
-        private val earlier = if (keepMs > 0) TimedRing((keepMs / EARLIER_EVERY_MS).toInt() + 2, columns = 1) else null
-
-        fun hear(data: ByteArray, length: Int, tMs: Long) {
-            now = decoder?.read(data, length) ?: return
-            at = tMs
-            earlier?.run { if (tMs - (newest ?: -EARLIER_EVERY_MS) >= EARLIER_EVERY_MS) { add(tMs); set(0, size - 1, now) } }
-        }
-
-        fun forget() { now = Float.NaN; earlier?.clear() }
-
-        /** Null if it was unknown then, or had not been heard for a while. */
-        fun fresh(tMs: Long): Float? {
-            if (now.isNaN()) return null
-            if (tMs >= at) return if (tMs - at > STALE_MS) null else now
-            return earlier?.around(tMs, STALE_MS)
-        }
-    }
-
-    private val engine = Value(profile.engineSpeed, keepMs)
-    private val speed = Value(profile.roadSpeed, keepMs)
-    private val torque = Value(profile.torque, keepMs)
-    private val coolant = Value(profile.coolant, keepMs)
+    private val engine = Signal(profile.engineSpeed, keepMs)
+    private val speed = Signal(profile.roadSpeed, keepMs)
+    private val torque = Signal(profile.torque, keepMs)
+    private val coolant = Signal(profile.coolant, keepMs)
     private val values = listOf(engine, speed, torque, coolant)
     /** How many messages came in each whole second of a past drive, kept where the next one begins. */
     private val seconds = if (keepMs > 0) TimedRing((keepMs / SECOND_MS).toInt() + 2, columns = 1) else null
     private var second = -1L
     private var inSecond = 0
 
+    private val car = KnownCar(check)
     private val seen = BooleanArray(0x800)
     private val last = LongArray(0x800)
     private val strangers = HashSet<Int>()
@@ -69,14 +45,10 @@ internal class LiveStats(
         private set
 
     /** When the last message came. */
-    @Volatile var lastFrameAt = 0L
-        private set
+    val lastFrameAt get() = car.lastFrameAt
 
     @Synchronized override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
         val t = now()
-        // the adapter may have been moved to another car meanwhile
-        if (t - lastFrameAt > MOVED_MS) check.reset()
-        lastFrameAt = t
         seconds?.run {
             if (t / SECOND_MS != second) {
                 if (second >= 0) { add(t); set(0, size - 1, inSecond.toFloat()) }
@@ -85,10 +57,8 @@ internal class LiveStats(
             }
             inSecond++
         }
-        val wasKnown = check.known
-        check.hear(id, t)
-        val known = check.known == true
-        if (wasKnown == true && !known) forgetValues()
+        val known = car.hear(id, t)
+        if (car.lost) forgetValues()
         val bucket = t / BUCKET_MS
         val slot = (bucket % BUCKETS).toInt()
         if (bucketOf[slot] != bucket) { bucketOf[slot] = bucket; buckets[slot] = 0 }
@@ -136,18 +106,18 @@ internal class LiveStats(
         for (i in 0 until BUCKETS) if (bucketOf[i] in current - 10 until current) rate += buckets[i]
         val rpm = engine.fresh(tMs)
         return LiveSnapshot(
-            check.known, seconds?.run { around(tMs, 2 * SECOND_MS)?.toInt() ?: 0 } ?: rate, types, errors,
+            car.check.known, seconds?.run { around(tMs, 2 * SECOND_MS)?.toInt() ?: 0 } ?: rate, types, errors,
             engine = rpm, speed = speed.fresh(tMs), effort = rpm?.let { torque.fresh(tMs)?.let { effort(it, rpm) } }, coolant = coolant.fresh(tMs),
         )
     }
 
     /** The car's broadcast ids once they are settled; null before. See [CarCheck.broadcastIds]. */
-    @Synchronized fun broadcastIds(): Set<Int>? = check.broadcastIds()
+    @Synchronized fun broadcastIds(): Set<Int>? = car.check.broadcastIds()
 
     @Synchronized fun reset() {
         seen.fill(false); strangers.clear(); buckets.fill(0); bucketOf.fill(-1)
         types = 0; errors = 0
-        check.reset()
+        car.check.reset()
         strip?.clear()
         forgetValues()
     }
@@ -162,9 +132,6 @@ internal class LiveStats(
     private companion object {
         const val BUCKET_MS = 100L
         const val BUCKETS = 12
-        const val STALE_MS = 1_000L
-        const val EARLIER_EVERY_MS = 50L
         const val SECOND_MS = 1_000L
-        const val MOVED_MS = 2_000L
     }
 }

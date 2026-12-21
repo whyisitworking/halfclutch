@@ -1,7 +1,16 @@
 package dev.cardiag.ui
 
+import dev.cardiag.asking.ScanPlan
+import dev.cardiag.recording.NextStep
+import dev.cardiag.recording.ScanRefusal
 import dev.cardiag.recording.ScanState
+import dev.cardiag.recording.ScanWish
+import dev.cardiag.scan.CheckFail
+import dev.cardiag.scan.FirstCheck
+import dev.cardiag.scan.PauseWhy
+import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanInfo
+import dev.cardiag.scan.ScanStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -26,55 +35,33 @@ internal data class ScanText(
 )
 
 /**
- * A press of Scan, Continue or Scan again, kept until the car allows a scan (D49, ruling W). Only the short wait to
- * know the car keeps it; anything that needs the user (stop the car, plug in, park) drops it, and then nothing is sent
- * without another tap. A scan paused or done in this run of the app is shown as it is: opening the screen sends nothing.
- */
-internal object ScanWish {
-    /** Opening the Scan screen is a press of Scan only when this run of the app has no scan to show. */
-    fun onOpen(s: ScanState): Boolean = s.status == null && !s.running
-
-    /** What a wish becomes in state [s]: whether it is still [Step.wanted], and whether to [Step.start] the scan now. */
-    fun step(s: ScanState, wanted: Boolean): Step = when {
-        s.running || !wanted -> Step(wanted = false, start = false)
-        s.canStart && !s.needsAnswers -> Step(wanted = false, start = true)
-        // another car: its two questions stand until it is started or refused
-        s.canStart -> Step(wanted = true, start = false)
-        s.why == null || s.why in KEEPS -> Step(wanted = true, start = false)
-        else -> Step(wanted = false, start = false)
-    }
-
-    data class Step(val wanted: Boolean, val start: Boolean)
-
-    private val KEEPS = setOf("Listening to the car…", "Reading the car's speed…")
-}
-
-/**
  * [wanted]: a scan was asked for and has not started ([ScanWish]); for a car the app does not know, its questions are
  * shown when [ScanState.needsAnswers]. [parked] and [engineRunning] are their answers so far.
  */
 internal fun scanText(s: ScanState, wanted: Boolean, parked: Boolean?, engineRunning: Boolean?): ScanText {
     if (!s.running && s.needsAnswers && wanted) {
-        val notParked = parked == false || s.why == PARK_FIRST
+        val notParked = parked == false || s.why == ScanRefusal.NOT_PARKED
         return ScanText(
             if (notParked) PARK_FIRST else "New car · nothing sent yet",
             if (notParked) "The scan goes no further without a yes" else "Two questions first",
             questions = true, startable = parked == true && engineRunning != null,
         )
     }
-    if (s.running) return ScanText("${engineWords(s.engine)} · ${part(s)}", s.next ?: runningHint(s), ScanAction.PAUSE)
-    val status = s.status
+    if (s.running) return ScanText("${engineWords(s.engine)} · ${part(s)}", s.next?.let(::nextWords) ?: runningHint(s), ScanAction.PAUSE)
     val again = ScanAction.AGAIN.takeIf { s.canStart }
-    if (status == "done") {
-        val failed = s.firstCheck?.takeIf { it.startsWith("failed") }
-        if (failed != null) return ScanText("Scan stopped · first check failed", failedHint(failed.substringAfter(": ")), again)
-        return ScanText("Scan done · ${count(s.modules, "module")} · ${count(s.answers, "answer")}", s.next.orEmpty(), again)
-    }
-    if (status != null && status.startsWith("paused")) {
-        // the sweep counts its own questions, so its next one is counted the same way
-        val next = if (s.phase == "sweep") s.part + 1 else s.asked + 1
-        val hint = s.why?.let(::continueHint) ?: pausedHint(status.substringAfter(": "), next)
-        return ScanText("Paused · ${part(s)}", hint, ScanAction.CONTINUE.takeIf { s.canStart })
+    when (val status = s.status) {
+        ScanStatus.Done -> {
+            val failed = s.firstCheck as? FirstCheck.Failed
+            if (failed != null) return ScanText("Scan stopped · first check failed", failedHint(failed.why), again)
+            return ScanText("Scan done · ${count(s.modules, "module")} · ${count(s.answers, "answer")}", s.next?.let(::nextWords).orEmpty(), again)
+        }
+        is ScanStatus.Paused -> {
+            // the sweep counts its own questions, so its next one is counted the same way
+            val next = if (s.phase == ScanPlan.Phase.SWEEP) s.part + 1 else s.asked + 1
+            val hint = s.why?.let(::continueHint) ?: pausedHint(status.why, next)
+            return ScanText("Paused · ${part(s)}", hint, ScanAction.CONTINUE.takeIf { s.canStart })
+        }
+        ScanStatus.Running, null -> Unit
     }
     val why = s.why ?: return ScanText("Ready to scan", "Nothing is sent to the car until you start", ScanAction.AGAIN.takeIf { s.canStart })
     val refusal = refused(why, wanted)
@@ -82,29 +69,34 @@ internal fun scanText(s: ScanState, wanted: Boolean, parked: Boolean?, engineRun
     return if (wanted || why in HOPELESS) refusal else refusal.copy(action = ScanAction.AGAIN)
 }
 
-private val HOPELESS = setOf("No board", "Board too old to ask", "Nowhere to keep scans")
+private val HOPELESS = setOf(ScanRefusal.NO_BOARD, ScanRefusal.BOARD_TOO_OLD, ScanRefusal.NOWHERE_TO_KEEP)
 
 private const val PARK_FIRST = "Park the car first"
 
-private fun engineWords(engine: String?) = when (engine) {
-    "off" -> "Engine off"
-    "running" -> "Engine running"
-    else -> "Scanning"
+private fun engineWords(engine: ScanEngine?) = when (engine) {
+    ScanEngine.OFF -> "Engine off"
+    ScanEngine.RUNNING -> "Engine running"
+    null -> "Scanning"
+}
+
+private fun nextWords(next: NextStep) = when (next) {
+    NextStep.START_ENGINE_AND_SCAN_AGAIN -> "Start the engine and scan again"
+    NextStep.START_ENGINE_FOR_LONG_PART -> "Start the engine: the next part takes about an hour"
 }
 
 /** What the scan has got to: the first check, the sweep with its own count, or the modules' questions of all. */
 private fun part(s: ScanState) = when (s.phase) {
-    "first check" -> "first check"
-    "sweep" -> "finding modules · ${number(s.part)} of ${number(s.partTotal)}"
+    ScanPlan.Phase.FIRST_CHECK -> "first check"
+    ScanPlan.Phase.SWEEP -> "finding modules · ${number(s.part)} of ${number(s.partTotal)}"
     null -> "starting"
-    else -> "${number(s.asked)} of ${number(s.total)} · ${count(s.modules, "module")}"
+    ScanPlan.Phase.MODULES, ScanPlan.Phase.DONE -> "${number(s.asked)} of ${number(s.total)} · ${count(s.modules, "module")}"
 }
 
 private fun runningHint(s: ScanState) = when (s.phase) {
-    "first check" -> "One question to the engine, then a short wait"
-    "sweep" -> if (s.found.isEmpty()) "None found yet" else "Found so far: " + s.found.joinToString(", ") { "%03X".format(it) }
+    ScanPlan.Phase.FIRST_CHECK -> "One question to the engine, then a short wait"
+    ScanPlan.Phase.SWEEP -> if (s.found.isEmpty()) "None found yet" else "Found so far: " + s.found.joinToString(", ") { "%03X".format(it) }
     null -> "Nothing is sent before the car is checked"
-    else -> timeLeft(s.total - s.asked)
+    ScanPlan.Phase.MODULES, ScanPlan.Phase.DONE -> timeLeft(s.total - s.asked)
 }
 
 /** About a tenth of a second a question: 50 ms between them and the car's reply. */
@@ -117,45 +109,54 @@ private fun timeLeft(questions: Int): String {
     }
 }
 
-private fun pausedHint(why: String, nextQuestion: Int) = when (why) {
-    "paused" -> "Continue picks up at question ${number(nextQuestion)}"
-    "sharing" -> "It was being shared; Continue once that is done"
-    "moving" -> "The car moved"
-    "speed unknown" -> "The car's speed was no longer heard"
-    "silent" -> "The car went quiet"
-    "board fault" -> "The board could not send"
-    "unplugged" -> "The adapter came out"
-    "storage" -> "The phone could not save the scan"
-    else -> "Continue picks up at question ${number(nextQuestion)}"
+private fun pausedHint(why: PauseWhy?, nextQuestion: Int) = when (why) {
+    PauseWhy.SHARING -> "It was being shared; Continue once that is done"
+    PauseWhy.MOVING -> "The car moved"
+    PauseWhy.SPEED_UNKNOWN -> "The car's speed was no longer heard"
+    PauseWhy.SILENT -> "The car went quiet"
+    PauseWhy.BOARD_FAULT -> "The board could not send"
+    PauseWhy.UNPLUGGED -> "The adapter came out"
+    PauseWhy.STORAGE -> "The phone could not save the scan"
+    PauseWhy.USER, PauseWhy.BOARD_CANNOT_ASK, null -> "Continue picks up at question ${number(nextQuestion)}"
 }
 
 /** A paused scan that cannot go on yet: what would let it. */
-private fun continueHint(why: String) = when (why) {
-    "No board" -> "Plug in the adapter to continue"
-    "Stop the car first" -> "Park the car to continue"
-    PARK_FIRST -> "Park the car to continue"
-    "Board too old to ask" -> "Update the board to V1012 to continue"
-    else -> why
+private fun continueHint(why: ScanRefusal) = when (why) {
+    ScanRefusal.NO_BOARD -> "Plug in the adapter to continue"
+    ScanRefusal.MOVING, ScanRefusal.NOT_PARKED -> "Park the car to continue"
+    ScanRefusal.BOARD_TOO_OLD -> "Update the board to V1012 to continue"
+    else -> refusalWords(why)
 }
 
-private fun failedHint(why: String) = when (why) {
-    "no reply" -> "The engine did not answer; nothing more is asked"
-    "bus disturbed" -> "The car's messages slowed while it was asked"
-    "board fault" -> "The board could not send; nothing more is asked"
-    else -> why
+private fun failedHint(why: CheckFail?) = when (why) {
+    CheckFail.NO_REPLY -> "The engine did not answer; nothing more is asked"
+    CheckFail.BUS_DISTURBED -> "The car's messages slowed while it was asked"
+    CheckFail.BOARD_FAULT -> "The board could not send; nothing more is asked"
+    null -> ""
+}
+
+/** What stops a scan, in its own words: the bold line of [refused], and a paused scan's hint when nothing better says what would let it. */
+private fun refusalWords(why: ScanRefusal) = when (why) {
+    ScanRefusal.NO_BOARD -> "No board"
+    ScanRefusal.BOARD_TOO_OLD -> "Board too old to ask"
+    ScanRefusal.NOWHERE_TO_KEEP -> "Nowhere to keep scans"
+    ScanRefusal.CAR_SILENT -> "The car is silent"
+    ScanRefusal.LISTENING -> "Listening to the car…"
+    ScanRefusal.READING_SPEED -> "Reading the car's speed…"
+    ScanRefusal.MOVING -> "Stop the car first"
+    ScanRefusal.NOT_PARKED -> PARK_FIRST
 }
 
 /** A scan that cannot start: what stops it, what would let it, and what the Asked part says meanwhile. */
-private fun refused(why: String, wanted: Boolean): ScanText = when (why) {
-    "No board" -> ScanText("Not connected", "Plug in the adapter to scan")
-    "Board too old to ask" -> ScanText(why, "Update the board to V1012 to scan", reason = "This board only listens")
-    "Listening to the car…", "Reading the car's speed…" ->
-        ScanText(why, if (wanted) "The scan starts once the car is known" else "Tap Scan again to scan it", reason = NOTHING_YET)
-    "Stop the car first" -> ScanText(PARK_FIRST, "Stop the car, then tap Scan again", reason = "Nothing is asked while the car moves")
-    "The car is silent" -> ScanText(why, "Tap Scan again once the car talks", reason = NOTHING_YET)
-    "Nowhere to keep scans" -> ScanText(why, "The phone's storage could not be opened")
-    PARK_FIRST -> ScanText(why, "The scan goes no further without a yes", reason = NOTHING_YET)
-    else -> ScanText(why, "", reason = NOTHING_YET)
+private fun refused(why: ScanRefusal, wanted: Boolean): ScanText = when (why) {
+    ScanRefusal.NO_BOARD -> ScanText("Not connected", "Plug in the adapter to scan")
+    ScanRefusal.BOARD_TOO_OLD -> ScanText(refusalWords(why), "Update the board to V1012 to scan", reason = "This board only listens")
+    ScanRefusal.LISTENING, ScanRefusal.READING_SPEED ->
+        ScanText(refusalWords(why), if (wanted) "The scan starts once the car is known" else "Tap Scan again to scan it", reason = NOTHING_YET)
+    ScanRefusal.MOVING -> ScanText(PARK_FIRST, "Stop the car, then tap Scan again", reason = "Nothing is asked while the car moves")
+    ScanRefusal.CAR_SILENT -> ScanText(refusalWords(why), "Tap Scan again once the car talks", reason = NOTHING_YET)
+    ScanRefusal.NOWHERE_TO_KEEP -> ScanText(refusalWords(why), "The phone's storage could not be opened")
+    ScanRefusal.NOT_PARKED -> ScanText(PARK_FIRST, "The scan goes no further without a yes", reason = NOTHING_YET)
 }
 
 private const val NOTHING_YET = "Nothing asked yet"
@@ -171,12 +172,12 @@ internal fun number(n: Int): String {
     return (if (n < 0) "-" else "") + pairs + "," + digits.takeLast(3)
 }
 
-/** The word in place of an earlier scan's Share. */
-internal fun shareWord(id: String, sharing: Sharing): String = when (id) {
+/** The word in place of an earlier scan's Share, or of a drive's length ([idle]) while it is being packed. */
+internal fun shareWord(id: String, sharing: Sharing, idle: String = "Share"): String = when (id) {
     sharing.packing -> "Packing…"
     sharing.inUse -> "Scan in use"
     sharing.failed -> "No room to pack it"
-    else -> "Share"
+    else -> idle
 }
 
 /** "21 Dec, 18:40", the bold line of an earlier scan. */
@@ -185,9 +186,9 @@ internal fun scanTitle(info: ScanInfo, zone: ZoneId = ZoneId.systemDefault()): S
 
 /** "engine off · 1 module · 52 answers", the grey line under it; [answers] is null until counted. */
 internal fun scanLine(info: ScanInfo, answers: Int?): String = buildList {
-    add("engine ${info.engine}")
-    if (info.firstCheck?.startsWith("failed") == true) { add("first check failed"); return@buildList }
-    if (info.status != "done") add("paused")
+    add(if (info.engine == ScanEngine.OFF) "engine off" else "engine running")
+    if (info.firstCheck is FirstCheck.Failed) { add("first check failed"); return@buildList }
+    if (info.status != ScanStatus.Done) add("paused")
     add(count(info.modules.size, "module"))
     if (answers != null) add(count(answers, "answer"))
 }.joinToString(" · ")

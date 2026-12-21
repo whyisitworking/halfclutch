@@ -16,7 +16,7 @@ class DetectorsOnSamplesTest {
         val maker = MomentMaker(profile, motion, { m ->
             recent.add(m)
             for (d in detectors) d.step(m, recent)
-        }, { t })
+        }, { t }).also { it.decoding = true }
         SampleDrive.play(id, maker, motion) { t = it }
         return detectors
     }

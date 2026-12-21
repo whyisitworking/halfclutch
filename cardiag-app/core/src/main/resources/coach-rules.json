@@ -30,7 +30,7 @@
       "reason": "less control, no engine braking",
       "kind": "SPOKEN",
       "needs": ["road_speed", "clutch_down"],
-      "limits": { "holdS": 3, "movingKmh": 5, "stopWithinS": 8 },
+      "limits": { "holdS": 3, "movingKmh": 5, "nearStopKmh": 3 },
       "phrases": [
         "Clutch up between gear changes.",
         "Keep your foot off the clutch while moving.",
@@ -74,7 +74,7 @@
       "reason": "strains the engine and drivetrain",
       "kind": "SPOKEN",
       "needs": ["engine_speed", "engine_torque", "road_speed"],
-      "limits": { "belowRpm": 1200, "effort": 0.7, "holdS": 1 },
+      "limits": { "belowRpm": 1200, "effort": 0.7, "holdS": 1, "chanceBelowRpm": 1500, "chanceEveryS": 10 },
       "phrases": [
         "If the engine labours at low revs, try a lower gear.",
         "Low revs and working hard? A lower gear helps.",
@@ -96,7 +96,7 @@
       "reason": "the oil is not warm yet",
       "kind": "SPOKEN",
       "needs": ["engine_speed", "coolant"],
-      "limits": { "aboveRpm": 2500, "belowC": 70, "holdS": 1 },
+      "limits": { "aboveRpm": 2500, "belowC": 70, "holdS": 1, "chanceEveryS": 30 },
       "phrases": [
         "Keep the revs gentle while the engine warms.",
         "Easy on the revs until the engine is warm.",
@@ -152,7 +152,7 @@
       "reason": "wear and comfort",
       "kind": "AFTER",
       "needs": ["road_speed"],
-      "limits": { "decelMs2": 3, "overS": 1 },
+      "limits": { "decelMs2": 3, "overS": 1, "peakKmh": 15, "dropKmh": 10, "riseKmh": 3 },
       "phrases": [
         "Back there, earlier and softer braking is kinder to the brakes.",
         "Braking a little sooner is gentler on the car."
@@ -169,7 +169,7 @@
       "reason": "wear on the gearbox and mounts",
       "kind": "AFTER",
       "needs": ["engine_speed", "road_speed", "clutch_down"],
-      "limits": { "rpmJump": 300, "withinS": 0.5, "jolt": 2.5, "easyLowRpm": 1600, "easyHighRpm": 2500 },
+      "limits": { "rpmJump": 300, "withinS": 0.5, "jolt": 2.5, "easyLowRpm": 1600, "easyHighRpm": 2500, "upshiftKmh": 10, "risingS": 2 },
       "phrases": [
         "Back there, a smoother clutch release helps the gearbox.",
         "Let the clutch up gently on gear changes."
@@ -186,7 +186,7 @@
       "reason": "fuel",
       "kind": "AFTER",
       "needs": ["engine_speed", "road_speed"],
-      "limits": { "idleS": 60 },
+      "limits": { "idleS": 60, "chanceS": 20 },
       "phrases": [
         "Back there, the engine idled a while; switching off saves fuel.",
         "At a long wait, the engine can be switched off."

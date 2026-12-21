@@ -20,11 +20,15 @@ abstract class Detector(val rule: Rule) {
     /** Called once per moment, after the moment has been added to [recent]. */
     abstract fun step(m: Moment, recent: Recent): Finding?
 
-    /** Clears everything, for a new drive. */
+    /** Clears everything, for a new drive. Detectors with more state than [forget] clears add to it. */
     open fun reset() {
         chances = 0
         found = 0
+        forget()
     }
+
+    /** A signal is lost: the state that needs an unbroken run of moments is dropped. */
+    protected open fun forget() {}
 
     protected fun limit(key: String): Float = rule.limits[key] ?: error("rule ${rule.id} has no limit $key")
 
@@ -63,12 +67,6 @@ class Recent(private val spanMs: Long = 10_000) {
         }
         return best
     }
-
-    fun minKmh(sinceMs: Long): Float? = since(sinceMs).minOrNull()
-
-    fun maxKmh(sinceMs: Long): Float? = since(sinceMs).maxOrNull()
-
-    private fun since(sinceMs: Long) = ring.asReversed().asSequence().takeWhile { it.tMs >= sinceMs }.mapNotNull { it.kmh }
 }
 
 /** The detector for [rule]. A rule with no code here fails loudly. */
@@ -94,6 +92,9 @@ internal const val MOVING_KMH = 5f
 
 /** Standing this long after moving is a stop. */
 internal const val STOP_MS = 2_000L
+
+/** The most time one moment is counted for; a longer silence is a gap. */
+internal const val MAX_GAP_MS = 1_000L
 
 /** At or over this the engine is running. */
 internal const val RUNNING_RPM = 400f
@@ -132,6 +133,55 @@ internal class Stops {
     }
 }
 
+/** A condition that must hold for a while, and is acted on once. */
+internal class Hold {
+    private var since: Long? = null
+    private var told = false
+
+    /** How long the condition has held at [tMs], or null while it does not. */
+    fun track(tMs: Long, on: Boolean): Long? {
+        if (!on) { since = null; return null }
+        val start = since ?: tMs.also { since = it }
+        return tMs - start
+    }
+
+    /** True once, when the condition has held for [forMs] and [ready]. */
+    fun held(tMs: Long, on: Boolean, forMs: Long, ready: Boolean = true): Boolean {
+        return claim(track(tMs, on) ?: return false, forMs, ready)
+    }
+
+    /** As [held], for a duration [track] has just given. */
+    fun claim(heldMs: Long, forMs: Long, ready: Boolean = true): Boolean {
+        if (told || !ready || heldMs < forMs) return false
+        told = true
+        return true
+    }
+
+    /** Allows the next [held] to be true again. */
+    fun rearm() { told = false }
+
+    fun clear() { since = null }
+
+    fun reset() {
+        since = null
+        told = false
+    }
+}
+
+/** Tells when a switch goes on or off between one moment and the next. */
+internal class Edge {
+    private var was: Boolean? = null
+
+    /** Records [now]. True if it just went on, false if it just went off, null if no change or no earlier value. */
+    fun update(now: Boolean): Boolean? {
+        val before = was
+        was = now
+        return if (before == null || before == now) null else now
+    }
+
+    fun clear() { was = null }
+}
+
 /** Opens one chance at the start of each [everyMs] spent in some state. */
 internal class ChanceClock(private val everyMs: Long) {
     private var spentMs = 0L
@@ -156,9 +206,5 @@ internal class ChanceClock(private val everyMs: Long) {
         spentMs = 0L
         nextMs = 0L
         lastMs = null
-    }
-
-    private companion object {
-        const val MAX_GAP_MS = 1_000L
     }
 }

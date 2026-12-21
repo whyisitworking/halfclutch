@@ -87,14 +87,16 @@ internal class Plan {
     private val map = HashMap<Int, ArrayList<Int>>()
     fun add(line: Int, hexAt: Int) { map.getOrPut(line) { ArrayList(4) }.add(hexAt) }
     fun at(line: Int): List<Int>? = if (map.isEmpty()) null else map[line]
+    val isEmpty: Boolean get() = map.isEmpty()
 }
 
 /**
- * Pass one over a raw log. With no VIN it looks for one in the replies (and stops at the first); with one it
- * plans which data bytes to blank. Memory is that of the replies open at once, each capped at what its first frame declared.
+ * Pass one over a raw log. With no VIN it looks for one in the replies (and stops at the first); with some it
+ * plans which data bytes to blank, and with [others] also keeps every other VIN its replies hold. Memory is that of the
+ * replies open at once, each capped at what its first frame declared.
  */
-internal class RawScan(private val vins: List<ByteArray>?, private val all: Boolean = false) : LineSink() {
-    /** With [all], every different VIN found, at most [MAX_VINS]. */
+internal class RawScan(private val vins: List<ByteArray>?, private val others: Boolean = false) : LineSink() {
+    /** With [others], every different VIN found that is not one of [vins], at most [MAX_VINS]. */
     val found = ArrayList<ByteArray>()
     val plan = Plan()
     private val frame = LogFrame()
@@ -146,8 +148,11 @@ internal class RawScan(private val vins: List<ByteArray>?, private val all: Bool
     private fun flush(key: Long) {
         val c = convs[key] ?: return
         if (c.size > 0) {
-            if (vins == null) VinMask.vinIn(c.bytes, c.size)?.let { v -> if (!all) throw Found(v) else if (found.size < MAX_VINS && found.none { it.contentEquals(v) }) found.add(v) }
+            if (vins == null) VinMask.vinIn(c.bytes, c.size)?.let { throw Found(it) }
             else {
+                if (others) VinMask.vinIn(c.bytes, c.size)?.let { v ->
+                    if (found.size < MAX_VINS && found.none { it.contentEquals(v) } && vins.none { it.contentEquals(v) }) found.add(v)
+                }
                 val h = BooleanArray(c.size)
                 for (vin in vins) VinMask.runs(c.bytes, c.size, vin, h)
                 for (i in 0 until c.size) if (h[i]) plan.add(c.lines[i], c.offs[i])
@@ -178,14 +183,29 @@ internal object RawLogMask {
         return try { source(scan); scan.end(); null } catch (f: RawScan.Found) { f.vin }
     }
 
-    fun findAll(source: (OutputStream) -> Unit): List<ByteArray> = RawScan(null, all = true).also { source(it); it.end() }.found
+    fun mask(source: (OutputStream) -> Unit, vins: List<ByteArray>, to: OutputStream) = rewrite(source, plan(source, vins).plan, to)
 
-    fun mask(source: (OutputStream) -> Unit, vins: List<ByteArray>, to: OutputStream) {
-        val scan = RawScan(vins)
-        source(scan)
-        scan.end()
-        val out = RawRewrite(scan.plan, to)
+    fun prepare(source: (OutputStream) -> Unit, known: List<ByteArray>): MaskedRawLog {
+        val scan = plan(source, known, others = true)
+        if (scan.found.isEmpty()) return MaskedRawLog(source, known, scan.plan)
+        // a VIN not known before: every line is planned again, with it
+        val all = known + scan.found
+        return MaskedRawLog(source, all, plan(source, all).plan)
+    }
+
+    private fun plan(source: (OutputStream) -> Unit, vins: List<ByteArray>, others: Boolean = false) = RawScan(vins, others).also { source(it); it.end() }
+
+    fun rewrite(source: (OutputStream) -> Unit, plan: Plan, to: OutputStream) {
+        // nothing to blank: the log goes as it is, without being split into lines
+        if (plan.isEmpty) { source(to); return }
+        val out = RawRewrite(plan, to)
         source(out)
         out.finish()
     }
+}
+
+/** A raw log read once and planned: [vins] are every VIN that [writeTo] blanks in it. */
+class MaskedRawLog internal constructor(private val source: (OutputStream) -> Unit, val vins: List<ByteArray>, private val plan: Plan) {
+    /** Copies the log, a pass of its own, with [vins] blanked. */
+    fun writeTo(to: OutputStream) = RawLogMask.rewrite(source, plan, to)
 }

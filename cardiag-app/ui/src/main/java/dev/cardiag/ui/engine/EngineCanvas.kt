@@ -28,6 +28,7 @@ import dev.cardiag.live.Instruments
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.ui.MARGIN
 import dev.cardiag.ui.PaperRange
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
@@ -177,17 +178,22 @@ internal fun EngineCanvas(state: EngineState, painter: EnginePainter, modifier: 
     }
 }
 
-/** Fits the 390 x 500 drawing to the space there is, in the middle, and tells the painter where the screen's margins and edge fall. */
-private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EnginePainter, draw: (android.graphics.Canvas) -> Unit) {
+/**
+ * Fits the 390 x 500 drawing to the space there is, in the middle, and tells the painter where the screen's margins and edge fall.
+ * [compact], for the small window, fits only the part from the layer's top down, to the full width, with a [margin] of its own.
+ */
+internal inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EnginePainter, compact: Boolean = false, margin: Dp = MARGIN, draw: (android.graphics.Canvas) -> Unit) {
     state.frame // read here, so that a new frame draws again
-    val scale = min(size.width / EnginePainter.WIDTH, size.height / EnginePainter.HEIGHT)
-    val shift = (size.width - EnginePainter.WIDTH * scale) / 2
+    val top = if (compact) EnginePainter.LAYER_TOP else 0f
+    val scale = if (compact) size.height / (EnginePainter.HEIGHT - top) else min(size.width / EnginePainter.WIDTH, size.height / EnginePainter.HEIGHT)
+    val shift = if (compact) 0f else (size.width - EnginePainter.WIDTH * scale) / 2
     drawIntoCanvas {
         val canvas = it.nativeCanvas
         canvas.save()
         canvas.translate(shift, 0f)
         canvas.scale(scale, scale)
-        painter.prepare(scale, marginAt = (MARGIN.toPx() - shift) / scale, penAt = (size.width - MARGIN.toPx() - shift) / scale, edgeAt = -shift / scale)
+        canvas.translate(0f, -top)
+        painter.prepare(scale, marginAt = (margin.toPx() - shift) / scale, penAt = (size.width - margin.toPx() - shift) / scale, edgeAt = -shift / scale, compact)
         painter.dress(state.alive, state.hot)
         draw(canvas)
         canvas.restore()

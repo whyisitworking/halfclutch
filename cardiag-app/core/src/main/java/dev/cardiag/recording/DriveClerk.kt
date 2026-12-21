@@ -21,6 +21,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
+/** Messages a clerk holds for storage before it gives more up: about twenty seconds of a busy bus. */
+internal const val MOST_WAITING = 20_000
+
 /**
  * Owns the drive being recorded: when it starts and ends, and everything written to storage. It has
  * one thread and takes all its work, in order, from one queue, so nothing here needs a lock. Asking
@@ -255,8 +258,6 @@ internal class DriveClerk(
     }
 
     private companion object {
-        /** About twenty seconds of traffic. */
-        const val MOST_WAITING = 20_000
         const val TICK_MS = 200L
         const val GATHER_MS = 50L
         const val KEPT_FLAGS = 50

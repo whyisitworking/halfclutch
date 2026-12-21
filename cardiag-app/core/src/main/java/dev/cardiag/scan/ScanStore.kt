@@ -2,15 +2,20 @@ package dev.cardiag.scan
 
 import dev.cardiag.asking.Answer
 import dev.cardiag.asking.VinMask
+import dev.cardiag.files.BUFFER
+import dev.cardiag.files.FLUSH_MS
+import dev.cardiag.files.RawFile
+import dev.cardiag.files.newFolder
+import dev.cardiag.files.storedJson
+import dev.cardiag.files.writeAtomic
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -26,18 +31,12 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     internal var whileSettingAside: () -> Unit = {}
 
     fun create(info: ScanInfo): ScanWriter {
-        var id = info.startedAtMs.toString()
-        var n = 1
-        root.mkdirs()
-        while (!File(root, id).mkdirs()) {
-            if (!File(root, id).exists()) throw IOException("cannot create a folder for the scan")
-            id = "${info.startedAtMs}-${++n}"
-        }
+        val id = newFolder(root, info.startedAtMs, "scan")
         val key = key(id)
         val token = claimWriting(id, key)
         try {
             whileCreating()
-            return ScanWriter(folder(id), info.copy(id = id), now, onClose = { closed(key, token) })
+            return ScanWriter(folder(id), info.copy(id = id), now, onClose = { closed(id, key, token) })
         } catch (e: Throwable) {
             releaseWriting(key, token)
             File(root, id).deleteRecursively()
@@ -55,7 +54,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         val token = claimWriting(id, key)
         try {
             folder(id).vinFile.delete()
-            return ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now, onClose = { closed(key, token) })
+            return ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now, onClose = { closed(id, key, token) })
         } catch (e: Throwable) {
             releaseWriting(key, token)
             throw e
@@ -63,8 +62,8 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     }
 
     /** A writer of the scan closed, everything flushed: a VIN kept while it was written may be wrong, so it goes. */
-    private fun closed(key: String, token: Long) {
-        try { File(key, VIN_FILE).delete() } finally { releaseWriting(key, token) }
+    private fun closed(id: String, key: String, token: Long) {
+        try { folder(id).vinFile.delete() } finally { releaseWriting(key, token) }
     }
 
     /** Returns the claim's token; only that token lets it go. */
@@ -95,6 +94,9 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     /** Every answer kept, in the order asked. A row a crash cut short is left out. */
     fun answers(id: String): List<Answer> = folder(id).readAnswers()
 
+    /** Like [answers], one at a time as they are read: a scan's answers can be many, and need not all be held. */
+    fun eachAnswer(id: String, each: (Answer) -> Unit) = folder(id).eachAnswer(each)
+
     /**
      * Keeps the first [keep] answers of scan [id] in results.csv (those a resumed plan accepted, so the rest are asked
      * again rather than left in the way) and moves the rest, byte for byte, to results-set-aside.csv in the same folder.
@@ -111,9 +113,6 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
             releaseWriting(key, token)
         }
     }
-
-    /** True if some scan of [car] passed its first check. */
-    fun firstCheckPassed(car: String): Boolean = list(car).any { it.firstCheck == "passed" }
 
     /**
      * The key of the car whose broadcast ids are [ids]: the stored car that is most like them (Jaccard
@@ -157,7 +156,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     }
 
     private fun readCar(key: String): CarFile = try {
-        json.decodeFromString<CarFile>(carFile(key).readText())
+        storedJson.decodeFromString<CarFile>(carFile(key).readText())
     } catch (_: IOException) {
         CarFile()
     } catch (_: IllegalArgumentException) {
@@ -166,7 +165,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     private fun writeCar(key: String, car: CarFile) {
         root.mkdirs()
-        ScanFolder(root).writeAtomic(carFile(key), json.encodeToString(car).toByteArray())
+        writeAtomic(carFile(key), storedJson.encodeToString(car).toByteArray())
     }
 
     private fun cars(): List<Pair<String, CarFile>> = root.listFiles { f -> f.isFile && f.name.startsWith("car-") && f.name.endsWith(".json") }.orEmpty()
@@ -199,13 +198,17 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         // the VIN is settled before anything is written, so that no file goes out unmasked
         val vin = folder.findVin() ?: VinMask.findInRawLog { folder.copyRaw(it) }
         ZipOutputStream(to).use { zip ->
+            // every entry is written through one buffer, flushed before the next entry starts
+            val out = BufferedOutputStream(zip, BUFFER)
             for (file in listOf(folder.infoFile, folder.resultsFile, folder.asideFile)) if (file.exists()) {
                 zip.putNextEntry(ZipEntry(file.name))
-                if (vin == null || file == folder.infoFile) file.inputStream().use { it.copyTo(zip) }
-                else file.inputStream().use { VinMask.maskCsv(it, zip, vin) }
+                if (vin == null || file == folder.infoFile) file.inputStream().use { it.copyTo(out) }
+                else file.inputStream().use { VinMask.maskCsv(it, out, vin) }
+                out.flush()
             }
             zip.putNextEntry(ZipEntry("raw.log"))
-            if (vin == null) folder.copyRaw(zip) else VinMask.maskRawLog({ folder.copyRaw(it) }, vin, zip)
+            if (vin == null) folder.copyRaw(out) else VinMask.maskRawLog({ folder.copyRaw(it) }, vin, out)
+            out.flush()
         }
     }
 
@@ -220,7 +223,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         val f = folder(info.id)
         val key = key(info.id)
         val (writing, since) = synchronized(IN_USE) { ((IN_USE[key]?.writer ?: 0L) != 0L) to LAST_WRITER[key] }
-        val settled = !writing && (info.status == "done" || info.status.startsWith("paused"))
+        val settled = !writing && info.status.settled
         if (settled) try {
             val kept = f.vinFile.takeIf { it.exists() }?.readText()?.trim()
             if (kept == "none") return null
@@ -230,7 +233,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         if (settled) synchronized(IN_USE) {
             // a writer opened while this was being found: what was found may already be out of date
             if ((IN_USE[key]?.writer ?: 0L) == 0L && LAST_WRITER[key] == since) try {
-                f.writeAtomic(f.vinFile, (vin?.let { String(it, Charsets.US_ASCII) } ?: "none").toByteArray())
+                writeAtomic(f.vinFile, (vin?.let { String(it, Charsets.US_ASCII) } ?: "none").toByteArray())
             } catch (_: IOException) { }
         }
         return vin
@@ -240,8 +243,6 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     private fun carFile(car: String) = File(root, "car-$car.json")
 
     private companion object {
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-
         /** Who has a scan, by its folder's path: the token of its open writer (0 for none), and how many exports at once. */
         private class Use(var writer: Long = 0, var exports: Int = 0)
 
@@ -249,7 +250,6 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         /** The token of the latest writer claim of each scan, so a VIN found across a claim is not kept. */
         private val LAST_WRITER = HashMap<String, Long>()
         private var nextToken = 1L
-        private const val VIN_FILE = "vin.txt"
         const val SAME_CAR = 0.8
         const val FAULT_DRIVES = 2
     }
@@ -273,7 +273,7 @@ class ScanWriter internal constructor(
     val id: String get() = info.id
 
     private val results = openResults()
-    private var raw: Pair<BufferedOutputStream, FileOutputStream>? = null
+    private var raw: RawFile? = null
     private var nextFlush = now() + FLUSH_MS
     private var closed = false
     private var failed = false
@@ -284,11 +284,7 @@ class ScanWriter internal constructor(
 
     /** [line] is the board's own text, without its CR. */
     fun frame(tMs: Long, line: ByteArray) = guarded {
-        val (out) = raw ?: folder.newRaw(info).also { raw = it }
-        out.write(tMs.toString().toByteArray(Charsets.US_ASCII))
-        out.write(' '.code)
-        out.write(line)
-        out.write('\n'.code)
+        (raw ?: folder.newRaw(info).also { raw = it }).write(tMs, line, line.size)
         tick()
     }
 
@@ -310,7 +306,7 @@ class ScanWriter internal constructor(
     }
 
     private fun flush() {
-        raw?.let { (out, file) -> out.flush(); file.fd.sync() }
+        raw?.flush()
         results.fd.sync()
     }
 
@@ -325,11 +321,7 @@ class ScanWriter internal constructor(
         try {
             if (!failed) flush()
         } finally {
-            try { raw?.first?.close() } finally { try { results.close() } finally { onClose() } }
+            try { raw?.close() } finally { try { results.close() } finally { onClose() } }
         }
-    }
-
-    private companion object {
-        const val FLUSH_MS = 5_000L
     }
 }

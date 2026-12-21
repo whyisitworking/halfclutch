@@ -1,5 +1,7 @@
 package dev.cardiag.drive
 
+import dev.cardiag.files.FLUSH_MS
+import dev.cardiag.files.RawFile
 import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.FileOutputStream
@@ -17,7 +19,7 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
     private var damaged = info.damagedLines
     private var lengthMs = info.lengthMs
 
-    private var raw: DriveFolder.RawFile? = null
+    private var raw: RawFile? = null
     private val marks = FileOutputStream(folder.marksFile, true)
     private val motionFile = FileOutputStream(folder.motionFile, true)
     private val motion = BufferedOutputStream(motionFile)
@@ -116,7 +118,6 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
     }
 
     private companion object {
-        const val FLUSH_MS = 5_000L
         const val NEARLY_FULL_BYTES = 500_000_000L
     }
 }

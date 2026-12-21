@@ -49,7 +49,7 @@ class Recorder internal constructor(
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
-    private val scanState = MutableStateFlow(ScanState(why = "No board"))
+    private val scanState = MutableStateFlow(ScanState(why = ScanRefusal.NO_BOARD))
     override val scan: StateFlow<ScanState> = scanState.asStateFlow()
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
     private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState, asked)

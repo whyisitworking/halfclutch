@@ -36,9 +36,10 @@ In `:core`:
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
 | `live` | The newest values (`LiveStats`), the engine line and its flags: together the `Instruments` the screen is drawn from |
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
-| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one; `ScanRun` asks and `ScanClerk` writes scans, with `ScanState` for what the screen shows and `ScanLibrary` to list them; `DriveAsking` asks during a drive |
+| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one; `ScanRun` asks and `ScanClerk` writes scans, with `ScanState` for what the screen shows, `ScanWish` for when a press of Scan starts one, and `ScanLibrary` to list them; `DriveAsking` asks during a drive |
 | `asking` | Read-only questions: `Request`, `Replies` (answers from any module), `Asker`, `ScanPlan` and `ModuleQuestions` (what a scan asks, in order), `DriveQuestions` and `Backoff` (what a drive keeps asking), `VinMask` and `RawLogMask` (the VIN blanked in shares) |
 | `scan` | Scans on storage in `scans/` beside the drives: `ScanStore`, `ScanFolder`, `ScanWriter`, `ScanInfo` |
+| `files` | What drives and scans keep alike on storage: one `Json` for the notes, atomic writes, and the raw log in parts (`StoredFiles`) |
 
 In `:app`, the coach's voice is `dev.cardiag.voice`: `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Imogen), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK.
 

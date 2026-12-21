@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,8 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -60,10 +57,7 @@ private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks:
     Column(Modifier.pressable(clickLabel = "play this drive") { onOpen(info) }.padding(top = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Words(title, Type.row, Modifier.weight(1f)) { inks.ink }
-            Words(
-                when (info.id) { sharing.packing -> "Packing…"; sharing.failed -> "No room to pack it"; else -> lengthText(info.lengthMs) },
-                Type.row,
-            ) { inks.ink }
+            Words(shareWord(info.id, sharing, idle = lengthText(info.lengthMs)), Type.row) { inks.ink }
             Box(Modifier.offset(x = 15.dp).size(48.dp).pressable(free) { onShare(info) }, contentAlignment = Alignment.Center) {
                 Image(painterResource(R.drawable.ic_share), "Share the drive of $title", colorFilter = ColorFilter.tint(if (free) inks.ink else inks.soft))
             }
@@ -72,6 +66,3 @@ private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks:
         Line(inks.range.awake.rule)
     }
 }
-
-@Composable
-private fun Line(color: Color) = Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind { drawRect(color) })
