@@ -167,15 +167,15 @@ const DR=[["20 December, 1:05 am","5 min",[1144,1004,948,1368,890,1102,1049,910,
 function lists(){DR.forEach(d=>{d.v.width=692;d.v.height=104;const g=d.v.getContext('2d');g.scale(2,2);g.lineWidth=1.6;const st=getComputedStyle($('ph'));for(let i=1;i<230;i++){g.strokeStyle=mix(hex(st.getPropertyValue('--ink').trim()),hex(st.getPropertyValue('--red').trim()),S((d[3][i]-10)/45));g.beginPath();g.moveTo((i-1)*1.505,50-d[2][i-1]/78);g.lineTo(i*1.505,50-d[2][i]/78);g.stroke()}})}
 // ---- the Scan screen (D49): the recorder paper again, what the car says by itself above, what the phone asks and the car answers below
 // a question every tenth of a second, so its ticks stand 6 px apart, never closer than the recorder's 60 ms (D36); red only while the phone is asking
-const SH=520,QDT=.1,X0=78,SC=(()=>{const v=$('c2');v.width=W*DPR;v.height=SH*DPR;const x=v.getContext('2d');x.scale(DPR,DPR);return x})();
+const SH=520,QDT=.1,TICK=.06,X0=78,SC=(()=>{const v=$('c2');v.width=W*DPR;v.height=SH*DPR;const x=v.getContext('2d');x.scale(DPR,DPR);return x})();
 const BC=[['0A0',10],['0A1',10],['18F',10],['260',10],['2A0',10],['2C0',10],['316',10],['329',10],['545',10],['350',20],['4F0',20],['580',20],['5E4',100],['690',100],['5A0',1000],['5A1',1005],['5A2',1000]];
 // what each question got: 0 no reply, 1 refused, 2 answered, as tall as the reply is long; 52 of the engine's 600 answer
-const got=j=>j%23==4||j%23==15?{k:2,h:.45+.5*(((j*2654435761)>>>0)%997/997)}:j%41==7?{k:0}:{k:1};
+const tallOf=bytes=>.45+.55*Math.min(1,(bytes-1)/63),got=j=>j%23==4||j%23==15?{k:2,h:tallOf(2+((j*2654435761)>>>0)%90)}:j%41==7?{k:0}:{k:1};
 // the sweep: Mode 01 PID 00, then 1A 80, to every id 700..7F7 not heard on the bus; 7E0 answers the first and is asked no more
 const SW=[];for(let id=0x700;id<=0x7F7;id++){if(id==0x7E8)continue;SW.push(id==0x7E0?{k:2,h:.5}:{k:0});if(id!=0x7E0)SW.push({k:0})}const FOUND=SW.findIndex(e=>e.k);
 const SVC=[[0,'Mode 01'],[62,'Mode 02'],[72,'Mode 03'],[73,'Mode 07'],[74,'Mode 09'],[84,'Mode 1A'],[340,'Mode 21'],[596,'Mode 22']],svc=j=>SVC.filter(s=>s[0]<=j).pop()[1];
 const PH={check:{n:1,rows:()=>[[sc.newCar?'7DF':'7E0','Check']]},sweep:{n:SW.length,ev:j=>SW[j],rows:q=>[['7xx','Sweep'],...q>FOUND?[['7E0','Found']]:[]]},
- mods:{n:600,ev:got,rows:q=>[['7E0',q>=600?'Done':svc(Math.floor(q))]]},long:{n:65536+600,ev:j=>({...got(j+11),row:1}),rows:()=>[['7E0','Done'],['7D0','Mode 22']]}};
+ mods:{n:600,ev:got,rows:q=>[['7E0',q>=600?'Done':svc(Math.floor(q))]]},long:{n:65536+600,dt:.055,ev:j=>({...got(j+11),row:1}),rows:()=>[['7E0','Done'],['7D0','Mode 22']]}};
 const WHY={off:['Not connected','Plug in the adapter to scan'],old:['Board too old to ask','Update the board to V1012 to scan','This board only listens'],
  listen:['Listening to the car…','The scan starts once the car is known','Nothing asked yet'],moving:['Park the car first','The scan starts when the car stands still','Nothing is asked while the car moves'],
  ask:['New car · nothing sent yet','Two questions first'],noPark:['Park the car first','The scan goes no further without a yes']};
@@ -183,9 +183,9 @@ let ST=60,sc={};const num=n=>Math.floor(n).toLocaleString('en-IN');
 function scanGo(k,q=0){sc={k,ph:PH[k]?k:k=='paused'||k=='done'?'mods':null,q0:q,qn:q,t0:ST,run:!!PH[k],done:k=='done',stop:k=='paused'?ST-1.2:k=='done'?ST-2:0,eng:sc.eng||'Engine off'};
  if(k=='done')sc.qn=600;if(k=='ask'){sc.eng=null;[...$('qp').children,...$('qe').children].forEach(b=>b.setAttribute('aria-pressed',false));$('sstart').disabled=true}scanUI()}
 function scanTick(dt){ST+=dt;if(!sc.run)return;if(sc.ph=='check'){if(ST-sc.t0>3)scanGo('sweep');else sc.qn=ST-sc.t0>.5?1:0;return}
- sc.qn=sc.q0+(ST-sc.t0)/QDT;if(sc.qn>=PH[sc.ph].n){if(sc.ph=='sweep')scanGo('mods');else if(sc.ph=='mods')scanGo('done')}}
+ sc.qn=sc.q0+(ST-sc.t0)/(PH[sc.ph].dt||QDT);if(sc.qn>=PH[sc.ph].n){if(sc.ph=='sweep')scanGo('mods');else if(sc.ph=='mods')scanGo('done')}}
 function scanText(){const n=Math.floor(sc.qn),e=sc.eng||'Engine off';if(!sc.ph){const w=sc.k=='ask'&&$('qp').children[1].getAttribute('aria-pressed')=='true'?WHY.noPark:WHY[sc.k];return w}
- if(sc.done)return['Scan done · 1 module · 52 answers','Start the engine and scan again'];
+ if(sc.done)return['Scan done · 1 module · 52 answers',sc.eng=='Engine running'?'':'Start the engine and scan again'];
  const part={check:'first check',sweep:`finding modules · ${num(n)} of ${num(SW.length)}`,mods:`${num(n)} of 600 · 1 module`,long:`${num(600+n)} of 66,736 · 2 modules`}[sc.ph];
  if(!sc.run)return[`Paused · ${part}`,`Continue picks up at question ${num(n+1)}`];
  return[`${e} · ${part}`,sc.ph=='long'?'Start the engine: the next part takes about an hour':sc.ph=='check'?'One question to the engine, then a short wait':sc.ph=='sweep'?(n>FOUND?'Found so far: 7E0':'None found yet'):'Less than a minute left']}
@@ -201,11 +201,13 @@ function scanDraw(){if(sc.k=='ask')return;c=SC;c.fillStyle=P.paper;c.fillRect(0,
   for(let k=Math.floor(ST/st);k>=0;k--){const x=PEN-(ST-k*st)*PX;if(x<X0||k*st<born)break;const a=p<=10?.3+Math.abs(Math.sin(k*.23+i*1.7))*.25*(i%3?1:.4):p<=20?.5+.2*Math.sin(k*.4+i):.85;c.moveTo(x,y);c.lineTo(x,y-a*(dy-3))}c.stroke();c.globalAlpha=1});
  // what is asked, a row for each module
  const ph=PH[sc.ph],rows=ph?ph.rows(sc.qn):[],pitch=Math.min(102,204/Math.max(rows.length,2)),tall=pitch-26,ry=i=>276+(i+1)*pitch-6,asking=sc.run&&live;
- rows.forEach(([id,sub],i)=>{const y=ry(i);c.fillStyle=P.ink;c.font='600 16px "Barlow Condensed","Avenir Next Condensed",sans-serif';c.fillText(id,22,y-pitch+30);c.fillStyle=P.soft;c.font='500 12px Barlow,"Avenir Next",sans-serif';c.fillText(sub,22,y-pitch+45);c.strokeStyle=P.rule;c.lineWidth=.8;line([X0,y],[PEN,y])});
- if(!rows.length&&WHY[sc.k]&&WHY[sc.k][2]){c.font='500 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=P.soft;c.textAlign='center';c.fillText(WHY[sc.k][2],(X0+PEN)/2,340);c.textAlign='left'}
+ rows.forEach(([id,sub],i)=>{const y=ry(i);c.fillStyle=P.ink;c.font='600 16px "Barlow Condensed","Avenir Next Condensed",sans-serif';c.fillText(id,22,y-pitch+30);c.fillStyle=P.soft;c.font='500 12px Barlow,"Avenir Next",sans-serif';c.fillText(sub,22,y-pitch+45,X0-28);c.strokeStyle=P.rule;c.lineWidth=.8;line([X0,y],[PEN,y])});
+ if(!rows.length&&WHY[sc.k]&&WHY[sc.k][2]){c.font='500 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=P.soft;c.textAlign='center';const tw=c.measureText(WHY[sc.k][2]).width+16;c.fillStyle=P.paper;c.fillRect((X0+PEN-tw)/2,322,tw,26);c.fillStyle=P.soft;c.fillText(WHY[sc.k][2],(X0+PEN)/2,340);c.textAlign='left'}
  if(ph){const lag=sc.ph=='check'?Math.max(0,ST-sc.t0-.5-QDT):sc.run?0:ST-sc.stop,qn=sc.qn;
-  for(let j=Math.ceil(qn)-1;j>=0;j--){const x=PEN-lag*PX-(qn-j)*QDT*PX;if(x<X0)break;const e=ph.ev?ph.ev(j):{k:2,h:.6},y=ry(e.row||0);
-   c.strokeStyle=e.k?P.ink:P.soft;c.globalAlpha=e.k?1:.6;c.lineWidth=e.k==2?1.6:1;line([x,y],[x,y-(e.k==2?e.h*tall:7)]);c.globalAlpha=1}}
+  // a tick for each 60 ms of paper and module, never closer (D36): tall if any question in it was answered, else short if any was refused, else faint
+  const dq=ph.dt||QDT,end=ST-lag,bk=new Map();for(let j=Math.ceil(qn)-1;j>=0;j--){const t=end-(qn-j)*dq;if(PEN-(ST-t)*PX<X0-PX*TICK)break;const e=ph.ev?ph.ev(j):{k:2,h:.6},r=e.row||0,key=Math.floor(t/TICK)*8+r,o=bk.get(key);
+   if(!o||e.k>o.k||e.k==o.k&&(e.h||0)>(o.h||0))bk.set(key,{...e,r,t:Math.floor(t/TICK)*TICK})}
+  for(const e of bk.values()){const x=PEN-(ST-e.t)*PX,y=ry(e.r);if(x<X0)continue;c.strokeStyle=e.k?P.ink:P.soft;c.globalAlpha=e.k?1:.6;c.lineWidth=e.k==2?1.6:1;line([x,y],[x,y-(e.k==2?e.h*tall:7)]);c.globalAlpha=1}}
  // the pen: red while asking, with a dot on the module being asked
  c.strokeStyle=asking?P.red:P.soft;c.lineWidth=asking?1.5:1;line([PEN,4],[PEN,foot]);if(asking&&rows.length){c.fillStyle=P.red;c.beginPath();c.arc(PEN,ry(sc.ph=='sweep'?0:rows.length-1)-4,4.5,0,TAU);c.fill()}
  // the key
@@ -215,7 +217,7 @@ $('scn').onclick=openScan;$('sback').onclick=closeScan;
 $('sgo').onclick=()=>{if(sc.done)scanGo('sweep');else if(sc.run){sc.run=false;sc.stop=ST}else{sc.run=true;sc.q0=sc.qn;sc.t0=ST}scanUI();draw()};
 const yes=(id,fn)=>[...$(id).children].forEach(b=>b.onclick=()=>{[...$(id).children].forEach(x=>x.setAttribute('aria-pressed',x==b));fn(b.textContent=='Yes');const p=$('qp').children[0].getAttribute('aria-pressed')=='true';$('sstart').disabled=!(p&&sc.eng);scanUI()});
 yes('qp',()=>{});yes('qe',v=>sc.eng=v?'Engine running':'Engine off');$('sstart').onclick=()=>{const e=sc.eng;scanGo('check');sc.eng=e;sc.newCar=true;scanUI();draw()};
-[['old','Old board'],['listen','Listening'],['moving','Moving'],['ask','New car'],['check','First check'],['sweep','Sweep'],['mods','Modules'],['long','Long part'],['paused','Paused'],['done','Done']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.onclick=()=>{if(!want)setC(1);scanGo(k,{sweep:470,mods:412,paused:412,long:640}[k]||0);if(k=='paused')sc.qn=412;draw()};$('sbt').append(b)});
+[['idle','Idling'],['old','Old board'],['listen','Listening'],['moving','Moving'],['ask','New car'],['check','First check'],['sweep','Sweep'],['mods','Modules'],['long','Long part'],['paused','Paused'],['done','Done']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.onclick=()=>{if(!want)setC(1);sc.eng=null;if(k=='idle'){scanGo('mods',412);sc.eng='Engine running';sc.k='idle';scanUI()}else scanGo(k,{sweep:470,mods:412,paused:412,long:640}[k]||0);if(k=='paused')sc.qn=412;draw()};$('sbt').append(b)});
 let fps=0,lt=0;function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;fps=fps*.95+.05/Math.max(dt,.001);if(!paused){tick(dt);draw()}if(n-lt>500){lt=n;lists();}requestAnimationFrame(loop)}
 document.fonts.ready.then(()=>{settle();const h=location.hash.slice(1);if(h){paused=true;sync();alive=1;const k=h.split('=')[1];if(k){$('ph').classList.add('scan');$('sgrp').hidden=false;$('sbt').querySelector(`[data-k=${k}]`).click();if(k=='listen'){sc.t0=ST-1.6}if(k=='check'){sc.t0=ST-1.2;sc.qn=1}if(k=='ask'){$('qp').children[0].click();$('qe').children[1].click()}}draw()}requestAnimationFrame(loop)});
 </script></body></html>
