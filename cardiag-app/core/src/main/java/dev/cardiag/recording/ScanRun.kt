@@ -49,7 +49,9 @@ internal class ScanRun(
     @Volatile private var parkRefused = false
 
     // ---- the reader thread only
-    private var asker: Asker? = null
+    /** The one asker of the board, shared with a drive's asking ([DriveAsking]); the two never ask at once. */
+    var asker: Asker? = null
+        private set
     private var active: Active? = null
     private var checkAt = 0L
     /** A pause pressed while the clerk was still getting the scan ready. */

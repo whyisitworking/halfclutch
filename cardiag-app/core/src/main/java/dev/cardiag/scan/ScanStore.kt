@@ -75,7 +75,19 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     fun askingOff(car: String): Boolean = readCar(car).askingOff
 
-    fun setAskingOff(car: String, off: Boolean) = writeCar(car, readCar(car).copy(askingOff = off))
+    /** Turning asking on again (a new scan passed its first check) also forgets the drives that faulted. */
+    fun setAskingOff(car: String, off: Boolean) =
+        writeCar(car, readCar(car).let { it.copy(askingOff = off, faultDrives = if (off) it.faultDrives else 0) })
+
+    /**
+     * A drive's asking ended [offByFault] (a board fault with the bus alive), or with asking still on. Two drives in a
+     * row off by fault turn asking off for the car (design §3); a drive still asking at its end starts the count again.
+     */
+    fun driveAsked(car: String, offByFault: Boolean) {
+        val c = readCar(car)
+        val n = if (offByFault) c.faultDrives + 1 else 0
+        writeCar(car, c.copy(faultDrives = n, askingOff = c.askingOff || n >= FAULT_DRIVES))
+    }
 
     private fun readCar(key: String): CarFile = try {
         json.decodeFromString<CarFile>(carFile(key).readText())
@@ -120,6 +132,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     private companion object {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         const val SAME_CAR = 0.8
+        const val FAULT_DRIVES = 2
     }
 }
 

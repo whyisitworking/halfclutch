@@ -115,9 +115,13 @@ class ScanRunTest {
         val ready = recorder.scan.value
         assertTrue("$ready", ready.canStart)
         assertEquals("off", ready.engine)
+        // asking during drives was turned off by faults; a scan whose first check passes turns it on again
+        val key = scans.carFor(verna.ids.toSet())
+        scans.setAskingOff(key, true)
         recorder.startScan()
         assertTrue(recorder.scan.value.running)
         until("done") { recorder.scan.value.status == "done" }
+        assertFalse(scans.askingOff(key))
         val s = recorder.scan.value
         assertFalse(s.running)
         val info = theScan()

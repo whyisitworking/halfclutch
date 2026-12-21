@@ -1,5 +1,6 @@
 package dev.cardiag.recording
 
+import dev.cardiag.drive.AskingSummary
 import dev.cardiag.drive.DriveLifecycle
 import dev.cardiag.drive.DriveLifecycle.Effect
 import dev.cardiag.drive.DriveStore
@@ -45,6 +46,7 @@ internal class DriveClerk(
         class Lost(override val tMs: Long, val fromMs: Long) : Job
         class DroppedByBoard(override val tMs: Long) : Job
         class Damaged(override val tMs: Long) : Job
+        class Asking(override val tMs: Long, val driveId: String, val summary: AskingSummary) : Job
         class Settle(override val tMs: Long, val done: CountDownLatch) : Job
         class Quit(override val tMs: Long) : Job
     }
@@ -85,6 +87,9 @@ internal class DriveClerk(
     fun unplugged() = jobs.put(Job.Unplugged(now()))
     fun damagedLine() { if (wantsFrames) jobs.put(Job.Damaged(now())) }
     fun boardDroppedFrames() { if (wantsFrames) jobs.put(Job.DroppedByBoard(now())) }
+
+    /** How the asking of drive [driveId] stands; the newest is kept in its notes. Given up once that drive has ended. */
+    fun asking(driveId: String, summary: AskingSummary) = jobs.put(Job.Asking(now(), driveId, summary))
 
     /** One row of motion readings, without its time. */
     fun motion(values: String) { if (wantsFrames && backlog < MOST_WAITING) jobs.put(Job.Motion(now(), values)) }
@@ -193,6 +198,7 @@ internal class DriveClerk(
             is Job.Lost -> writer?.gap(Gap(job.fromMs - zero, t - zero, "lost"))
             is Job.DroppedByBoard -> writer?.boardDroppedFrames()
             is Job.Damaged -> writer?.damaged()
+            is Job.Asking -> writer?.takeIf { it.id == job.driveId }?.asking(job.summary)
             is Job.Settle, is Job.Quit -> Unit
         }
     }

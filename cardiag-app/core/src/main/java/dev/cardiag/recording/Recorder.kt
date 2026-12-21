@@ -22,7 +22,8 @@ import kotlin.concurrent.thread
 /**
  * What the screens talk to. It outlives them, reads the board on a thread of its own, keeps the live
  * numbers, and hands everything about the drive to the [DriveClerk]. It also runs a scan of the car: the asking on the
- * reading thread ([ScanRun]), the files on the [ScanClerk]'s. The reading thread never touches storage.
+ * reading thread ([ScanRun]), the files on the [ScanClerk]'s. Once a car has been scanned, its drives keep asking for
+ * what the scan found ([DriveAsking]). The reading thread never touches storage.
  */
 class Recorder internal constructor(
     store: DriveStore,
@@ -48,6 +49,9 @@ class Recorder internal constructor(
     val scan: StateFlow<ScanState> = scanState.asStateFlow()
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
     private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState)
+    private val driveAsking = DriveAsking(
+        stats, scanClerk, clerk, { state.value.driveId?.takeIf { clerk.wantsFrames } }, { scanState.value.running }, { scanRun.asker }, now,
+    )
 
     private class Reader {
         @Volatile var session: BoardSession? = null
@@ -152,9 +156,12 @@ class Recorder internal constructor(
         clerk.plugged(opened.version, isDemo)
         val ear = Ear(me, isDemo)
         scanRun.attached(session, opened.version)
+        driveAsking.attached(session)
         try {
-            session.run(ear, ear::onStatus, scanRun::tick)
+            // the drive's asking first: a scan starting stops it before the scan opens the board to ask
+            session.run(ear, ear::onStatus) { driveAsking.tick(); scanRun.tick() }
         } finally {
+            driveAsking.detached()
             scanRun.detached()
         }
         clerk.unplugged()
@@ -168,6 +175,7 @@ class Recorder internal constructor(
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
             stats.onFrame(id, data, length, line, lineLength)
             scanRun.onFrame(id, data, length, line, lineLength)
+            driveAsking.onFrame(id, data, length)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return
             if (!clerk.frame(now(), line.copyOf(lineLength))) stats.onLost()
@@ -181,6 +189,7 @@ class Recorder internal constructor(
         fun onStatus(flags: Int) {
             stats.onStatus(flags)
             scanRun.onStatus(flags)
+            driveAsking.onStatus(flags)
             if (flags and BoardSession.DROPPED != 0) clerk.boardDroppedFrames()
             if (!silent && now() - stats.lastFrameAt > SILENT_AFTER_MS) {
                 silent = true

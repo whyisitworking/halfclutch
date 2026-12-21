@@ -23,6 +23,9 @@ data class ScanInfo(
     val notes: List<String> = emptyList(),
 )
 
-/** Kept beside the scans of a car: the ids that name it, and whether asking is off. */
+/**
+ * Kept beside the scans of a car: the ids that name it, whether asking during drives is off, and how many drives in a
+ * row ended their asking with a board fault.
+ */
 @Serializable
-internal data class CarFile(val ids: List<Int> = emptyList(), val askingOff: Boolean = false)
+internal data class CarFile(val ids: List<Int> = emptyList(), val askingOff: Boolean = false, val faultDrives: Int = 0)

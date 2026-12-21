@@ -92,6 +92,21 @@ class ScanStoreTest {
         store.setAskingOff("a", false); assertFalse(store.askingOff("a"))
     }
 
+    @Test fun twoDrivesInARowOffByFaultTurnAskingOffForTheCar() {
+        store.driveAsked("a", offByFault = true)
+        assertFalse(store.askingOff("a"))
+        store.driveAsked("a", offByFault = false) // a drive still asking at its end starts the count again
+        store.driveAsked("a", offByFault = true)
+        assertFalse(store.askingOff("a"))
+        store.driveAsked("a", offByFault = true)
+        assertTrue(store.askingOff("a"))
+        assertTrue("kept", ScanStore(File(tmp.root, "scans")).askingOff("a"))
+        // a scan's first check passing turns it on again, and the count starts again
+        store.setAskingOff("a", false)
+        store.driveAsked("a", offByFault = true)
+        assertFalse(store.askingOff("a"))
+    }
+
     @Test fun exportHoldsEverythingAndSurvivesACutRawLog() {
         val w = store.create(info())
         w.frame(5, "t1238AABBCCDDEEFF00".toByteArray()); w.answer(answer(1)); w.close()

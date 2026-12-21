@@ -22,6 +22,10 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
         }
     val busy: Boolean get() = replies.pending(now())
 
+    /** Requests sent so far. A request [Questions.next] gave that was reported NO_REPLY without this changing was never sent. */
+    var sends = 0
+        private set
+
     private val replies = Replies()
     private val heardIds = HashSet<Int>()
     private val askedIds = HashSet<Int>()
@@ -67,6 +71,7 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
             replies.expect(r, t)
             lastSentAt = t
             waitMs = q.waitMs
+            sends++
             send(r)
             return
         }

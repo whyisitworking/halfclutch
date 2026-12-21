@@ -1,0 +1,250 @@
+package dev.cardiag.recording
+
+import dev.cardiag.asking.Answer
+import dev.cardiag.asking.Outcome
+import dev.cardiag.asking.Request
+import dev.cardiag.board.FakeClock
+import dev.cardiag.board.SimBoard
+import dev.cardiag.board.SimCar
+import dev.cardiag.board.TimedLine
+import dev.cardiag.car.CarProfile
+import dev.cardiag.drive.DriveInfo
+import dev.cardiag.drive.DriveStore
+import dev.cardiag.drive.lines
+import dev.cardiag.scan.ScanInfo
+import dev.cardiag.scan.ScanStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
+import java.io.File
+
+/** Drives that keep asking for what a scan found (design §3): the recorder, a pretend board at V1012 and a pretend car. */
+class DriveAskingTest {
+    @get:Rule val folder = TemporaryFolder()
+    @get:Rule val noHanging: Timeout = Timeout.seconds(180)
+    private val verna = CarProfile.verna()
+    private val clock = FakeClock(1_000_000)
+    @Volatile private var limit = clock.ms
+    private val wall = 1_797_616_209_055L
+    private val drives get() = DriveStore(File(folder.root, "drives"), "0.1") { Long.MAX_VALUE }
+    private val scans get() = ScanStore(File(folder.root, "scans"), clock)
+    private val recorder by lazy { Recorder(drives, verna, clock, { wall + clock.ms }, scans) }
+
+    /** The car in the profile: each of its ids every 50 ms, standing still, its engine at [rpm]. */
+    private val broadcast = object : AbstractList<TimedLine>() {
+        override val size = verna.ids.size * 20
+        override fun get(index: Int): TimedLine {
+            val id = verna.ids[index % verna.ids.size]
+            val data = IntArray(8)
+            if (id == ENGINE_SPEED_ID) { data[2] = (rpm * 4) and 0xFF; data[3] = (rpm * 4) shr 8 }
+            return TimedLine(index / verna.ids.size * 50L, "t%03X8".format(id) + data.joinToString("") { "%02X".format(it) })
+        }
+    }
+    @Volatile private var rpm = 0
+
+    private val vin = "KMHCT41DAEU123456".map { it.code }.toIntArray()
+    private val car = SimCar().apply {
+        module(0x7E0).apply {
+            answer("2101", 0x61, 0x01, *IntArray(20) { it })
+            answer("0105", 0x41, 0x05, 0x7B)
+            answer("1A90", 0x5A, 0x90, *vin)
+            refuseTheRest(0x12)
+        }
+    }
+
+    private fun board() = SimBoard(
+        broadcast, clock, version = "V1012", car = car.asBoardCar,
+        wait = { if (clock.ms < limit && recorder.backlog < 10_000) clock.ms += it else Thread.sleep(1) },
+    )
+
+    private fun eventually(what: String, test: () -> Boolean) {
+        val deadline = System.nanoTime() + 60_000_000_000
+        while (!test()) {
+            if (System.nanoTime() > deadline) throw AssertionError("never happened: $what; ${recorder.state.value}")
+            Thread.sleep(1)
+        }
+    }
+
+    private fun pass(ms: Long) {
+        limit += ms
+        eventually("time reaches $limit") { clock.ms >= limit }
+        recorder.settle()
+    }
+
+    private fun until(what: String, mostMs: Long = 60_000, test: () -> Boolean) {
+        val end = limit + mostMs
+        while (!test()) {
+            if (limit >= end) throw AssertionError("not within $mostMs ms: $what")
+            pass(100)
+        }
+    }
+
+    /** Passes [ms] a tenth of a second at a time, so that the clerks keep up with the reader. */
+    private fun steps(ms: Long) = repeat((ms / 100).toInt()) { pass(100) }
+
+    private fun attach(port: SimBoard) {
+        recorder.attach { port }
+        limit += 500
+        eventually("listening") { recorder.state.value.link == Link.LISTENING }
+        pass(11_000)
+    }
+
+    private fun record() { recorder.record(); eventually("recording") { recorder.state.value.recording } }
+    /** Stops the drive, and lets the reader see that it ended. */
+    private fun stop() { recorder.stop(); eventually("stopped") { !recorder.state.value.recording }; steps(300) }
+    private fun requests(b: SimBoard) = b.written.filter { it.startsWith("t") }
+    private fun newestDrive(): DriveInfo = drives.list().first()
+
+    /** The car scanned with the engine off and at idle, both done. */
+    private fun scanned() {
+        val store = scans
+        val key = store.carFor(verna.ids.toSet())
+        for ((i, engine) in listOf("off", "running").withIndex()) {
+            val w = store.create(ScanInfo("", key, wall + i, engine, firstCheck = "passed", status = "done"))
+            fun row(to: Int, payload: IntArray, reply: IntArray) = w.answer(
+                Answer(Request.of(to, *payload)!!, Outcome.ANSWERED, null, reply.size, ByteArray(reply.size) { reply[it].toByte() }, 10, to + 8),
+            )
+            row(0x7E0, intArrayOf(0x01, 0x00), intArrayOf(0x41, 0x00, 0x08, 0, 0, 0))
+            row(0x7E0, intArrayOf(0x01, 0x05), intArrayOf(0x41, 0x05, 0x7B + i))
+            row(0x7E0, intArrayOf(0x1A, 0x90), intArrayOf(0x5A, 0x90, *vin))
+            row(0x7E0, intArrayOf(0x21, 0x01), intArrayOf(0x61, 0x01, *IntArray(20) { it }))
+            w.close()
+        }
+    }
+
+    @After fun end() { limit += 1_000; recorder.shutdown() }
+
+    @Test fun aDriveAsksForWhatTheScanFoundAndKeepsTheReplies() {
+        scanned()
+        val b = board()
+        attach(b)
+        assertFalse("nothing is asked before a drive", "O" in b.written)
+        record()
+        steps(5_000)
+        stop()
+        assertTrue("O" in b.written)
+        val sent = requests(b)
+        assertTrue("${sent.size}", sent.size > 20)
+        assertEquals(setOf("t7E080221010000000000", "t7E080201050000000000"), sent.toSet())
+        assertTrue("listening only again", b.written.lastIndexOf("L") > b.written.indexOfLast { it.startsWith("t") })
+        val drive = newestDrive()
+        val raw = drives.lines(drive.id).map { it.second }
+        assertTrue("the requests", raw.any { it == "t7E080221010000000000" })
+        assertTrue("a whole long reply", raw.any { it.startsWith("t7E881016") } && raw.any { it.startsWith("t7E8821") })
+        assertTrue("a short reply", raw.any { it.startsWith("t7E8803410") })
+        val asking = checkNotNull(drive.asking)
+        assertTrue(asking.on)
+        assertNull(asking.stoppedWhy)
+        assertTrue("$asking", asking.sent > 20)
+        assertTrue("$asking", asking.answered >= asking.sent - 1)
+        assertEquals(0, asking.missed)
+        assertTrue("$asking", asking.perSecond > 5f)
+    }
+
+    @Test fun aCarNeverScannedIsNotAsked() {
+        val b = board()
+        attach(b)
+        record()
+        steps(5_000)
+        stop()
+        assertFalse("O" in b.written)
+        assertTrue(requests(b).isEmpty())
+        assertNull(newestDrive().asking)
+    }
+
+    @Test fun aBoardFaultWithTheBusAliveEndsAskingAndTwoInARowTurnItOffForTheCar() {
+        scanned()
+        val b = board()
+        attach(b)
+        val key = scans.carFor(verna.ids.toSet())
+        repeat(2) { drive ->
+            val earlier = requests(b).size
+            record()
+            until("asking") { requests(b).size > earlier }
+            b.status = 0x80
+            steps(5_000)
+            val listening = b.written.lastIndexOf("L")
+            assertTrue("listening only after the fault", listening > b.written.indexOfLast { it.startsWith("t") })
+            val before = requests(b).size
+            steps(3_000)
+            assertEquals("nothing more is asked in this drive", before, requests(b).size)
+            stop()
+            val asking = newestDrive().asking!!
+            assertFalse(asking.on)
+            assertEquals("board fault", asking.stoppedWhy)
+            assertEquals("drive ${drive + 1}", drive == 1, scans.askingOff(key))
+            pass(61_000) // the next Record is a new drive
+        }
+        val opened = b.written.count { it == "O" }
+        val sent = requests(b).size
+        record()
+        steps(5_000)
+        stop()
+        assertEquals("off for the car", opened, b.written.count { it == "O" })
+        assertEquals(sent, requests(b).size)
+        val asking = newestDrive().asking!!
+        assertFalse(asking.on)
+        assertEquals("off for this car", asking.stoppedWhy)
+    }
+
+    @Test fun aFaultAsTheBusGoesQuietIsNotCounted() {
+        scanned()
+        val b = board()
+        attach(b)
+        record()
+        until("asking") { requests(b).isNotEmpty() }
+        b.status = 0x80
+        b.silence(true)
+        steps(1_500)
+        b.silence(false)
+        steps(5_000)
+        assertEquals("opened again after the fault", 2, b.written.count { it == "O" })
+        val afterFault = b.written.lastIndexOf("O")
+        assertTrue("listening only in between", "L" in b.written.subList(b.written.indexOf("O"), afterFault))
+        assertTrue("asked again after the quiet", b.written.drop(afterFault).count { it.startsWith("t") } > 10)
+        stop()
+        val asking = newestDrive().asking!!
+        assertTrue(asking.on)
+        assertNull(asking.stoppedWhy)
+        assertFalse(scans.askingOff(scans.carFor(verna.ids.toSet())))
+    }
+
+    @Test fun aFaultAsTheEngineStartsIsNotCounted() {
+        scanned()
+        val b = board()
+        attach(b)
+        record()
+        until("asking") { requests(b).isNotEmpty() }
+        rpm = 800
+        b.status = 0x80
+        steps(5_000)
+        assertEquals("opened again after the fault", 2, b.written.count { it == "O" })
+        val afterFault = b.written.lastIndexOf("O")
+        assertTrue("asked again", b.written.drop(afterFault).count { it.startsWith("t") } > 10)
+        stop()
+        val asking = newestDrive().asking!!
+        assertTrue(asking.on)
+        assertNull(asking.stoppedWhy)
+    }
+
+    @Test fun aScanStopsTheDrivesAsking() {
+        scanned()
+        val b = board()
+        attach(b)
+        record()
+        until("asking") { requests(b).isNotEmpty() }
+        recorder.startScan()
+        until("the scan asks") { requests(b).any { !it.startsWith("t7E080221") && !it.startsWith("t7E080201") } }
+        assertFalse("the drive ended", recorder.state.value.recording)
+        recorder.pauseScan()
+        until("paused") { !recorder.scan.value.running }
+    }
+
+    private companion object { const val ENGINE_SPEED_ID = 0x316 }
+}
