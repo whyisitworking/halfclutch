@@ -84,14 +84,25 @@ object VinMask {
 
     fun maskCsv(csv: ByteArray, vin: ByteArray): ByteArray = ByteArrayOutputStream().also { maskCsv(csv.inputStream(), it, vin) }.toByteArray()
 
+    /**
+     * A whole row (eight fields) has its bytes column masked. Any other row is a half-written one, whose fields
+     * cannot be told apart, so every field that is all hex digits is masked on its even-length prefix (a lone last
+     * nibble is kept as it is: it cannot hold a character).
+     */
     private fun maskRow(row: String, vin: ByteArray): String {
         val f = row.split(',').toMutableList()
-        if (f.size != 8) return row
-        val bytes = unhex(f[6]) ?: return row
-        val masked = mask(bytes, vin)
-        if (masked.contentEquals(bytes)) return row
-        f[6] = buildString { for (b in masked) append("%02X".format(b)) }
+        val whole = f.size == 8 && unhex(f[6]) != null
+        for (i in f.indices) if (!whole || i == 6) f[i] = maskHex(f[i], vin)
         return f.joinToString(",")
+    }
+
+    private fun maskHex(field: String, vin: ByteArray): String {
+        val even = field.length - field.length % 2
+        if (even < 2) return field
+        val bytes = unhex(field.substring(0, even)) ?: return field
+        val masked = mask(bytes, vin)
+        if (masked.contentEquals(bytes)) return field
+        return buildString { for (b in masked) append("%02X".format(b)); append(field, even, field.length) }
     }
 
     private fun unhex(s: String): ByteArray? {

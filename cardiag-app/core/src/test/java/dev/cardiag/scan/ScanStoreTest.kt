@@ -304,4 +304,29 @@ class ScanStoreTest {
         assertEquals(300_005, raw.lines().size) // header, 300,000 frames, 3 reply frames, and the empty piece after the last newline
         assertTrue("memory grew by ${peak / 1_000_000} MB", peak < 24_000_000)
     }
+
+    private fun cutRowScan(): String {
+        val w = store.create(info())
+        w.answer(answer(1)); frames(w, 7); w.close()
+        // a crash in the middle of the VIN answer: seven fields, no newline
+        File(tmp.root, "scans/${w.id}/results.csv").appendText("10,7E0,0902,ANSWERED,,20," + hexOf(vinReply.copyOfRange(0, 12)))
+        return w.id
+    }
+
+    @Test fun aHalfWrittenVinRowAtTheEndOfResultsIsMasked() {
+        val id = cutRowScan()
+        val csv = String(zipOf(id)["results.csv"]!!)
+        assertFalse(csv, csv.contains("4142434445"))
+        assertTrue(csv, csv.contains("490201" + "58".repeat(9)))
+    }
+
+    @Test fun aHalfWrittenVinRowInTheAsideFileIsMasked() {
+        val id = cutRowScan()
+        store.setAside(id, 1)
+        val files = zipOf(id)
+        assertTrue(files.keys.toString(), "results-set-aside.csv" in files)
+        val aside = String(files["results-set-aside.csv"]!!)
+        assertFalse(aside, aside.contains("4142434445"))
+        assertTrue(aside, aside.contains("490201" + "58".repeat(9)))
+    }
 }

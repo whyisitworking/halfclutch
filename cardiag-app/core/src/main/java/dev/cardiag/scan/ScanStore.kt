@@ -97,6 +97,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
      * One zip: scan.json, results.csv, results-set-aside.csv if there is one, and raw.log (its pieces joined).
      * The car's VIN, wherever a reply holds it, is blanked in all but scan.json (which never has it). Everything
      * streams, row by row and line by line; without a VIN the files go in unchanged.
+     * Never call it while a writer of scan [id] is open (as with [setAside]): it would read files being written.
      */
     fun export(id: String, to: OutputStream) {
         val folder = folder(id)

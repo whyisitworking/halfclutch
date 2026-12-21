@@ -36,6 +36,9 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
             withContext(Dispatchers.IO) { pack(drive) }
         } catch (_: IOException) {
             null
+        } catch (e: Throwable) {
+            mutableState.value = Sharing(failed = drive.id)
+            throw e
         }
         mutableState.value = Sharing(failed = if (file == null) drive.id else null)
         return file?.let { share(it) }
@@ -52,14 +55,17 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
                 val out = File(sharedFolder(), "Cardiag scan ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
                 try {
                     out.outputStream().use { store.export(scan.id, it) }
-                } catch (e: IOException) {
-                    out.delete()
+                } catch (e: Throwable) {
+                    out.delete() // a cut-short zip is never offered
                     throw e
                 }
                 out
             }
         } catch (_: IOException) {
             null
+        } catch (e: Throwable) {
+            mutableState.value = Sharing(failed = scan.id)
+            throw e
         }
         mutableState.value = Sharing(failed = if (file == null) scan.id else null)
         return file?.let { share(it) }
@@ -86,7 +92,7 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         val file = File(folder, "Cardiag ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
         try {
             file.outputStream().use { store.share(drive.id, profile, it) }
-        } catch (e: IOException) {
+        } catch (e: Throwable) {
             file.delete()
             throw e
         }
