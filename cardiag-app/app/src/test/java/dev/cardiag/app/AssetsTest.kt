@@ -1,6 +1,7 @@
 package dev.cardiag.app
 
 import dev.cardiag.board.readCanlog
+import dev.cardiag.coach.LessonBook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,17 @@ class AssetsTest {
         val rpms = lines.filter { it.text.startsWith("t316") }.map { rpm(it.text) }
         assertTrue(abs(rpms.first() - rpms.last()) < 50)
         assertTrue("${rpms.max()}", rpms.max() > 3_400)
+    }
+
+    /** Each lesson's example moment is an asset that reads as a canlog and holds no diagnostic replies. */
+    @Test fun lessonExamplesRead() {
+        val examples = LessonBook.load().lessons.mapNotNull { it.example }
+        assertTrue(examples.isNotEmpty())
+        for (example in examples) {
+            val lines = GZIPInputStream(File(assets, example.asset).inputStream()).use { readCanlog(it) }
+            assertTrue(example.asset, lines.size > 1_000 && lines.first().tMs < 100 && lines.last().tMs in 14_000L..16_000L)
+            assertTrue(example.asset, lines.none { it.text.startsWith("t7E8") || it.text.startsWith("t7DF") })
+        }
     }
 
     /** The coach's voice is not kept in git: tools/phonon.sh makes it. */

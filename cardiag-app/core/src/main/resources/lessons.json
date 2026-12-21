@@ -14,7 +14,7 @@
         "Dropping off the accelerator all at once while moving",
         "Hard work at low revs, where a lower gear would help"
       ],
-      "example": null,
+      "example": { "asset": "lesson-throttle.canlog", "line": "A sudden lift off the accelerator at 1:48 of a drive." },
       "rules": ["pedal-jab", "sudden-lift", "straining"],
       "measures": [
         {
@@ -48,7 +48,7 @@
         "Slowing harder than a brisk stop",
         "The brake straight after the accelerator, with no rolling between"
       ],
-      "example": null,
+      "example": { "asset": "lesson-brakes.canlog", "line": "A hard stop at 4:51 of a drive." },
       "rules": ["hard-braking", "accel-then-brake"],
       "measures": [
         {
@@ -85,7 +85,7 @@
         "Long idling while the car stands",
         "The brake straight after the accelerator"
       ],
-      "example": null,
+      "example": { "asset": "lesson-fuel.canlog", "line": "Slowing with the foot still on the accelerator at 12:26 of a drive." },
       "rules": ["rough-shift", "slowing-on-power", "long-idle", "accel-then-brake"],
       "measures": [
         {
@@ -130,7 +130,7 @@
         "The clutch held down while the car stands",
         "The clutch going down long before a stop"
       ],
-      "example": null,
+      "example": { "asset": "lesson-clutch.canlog", "line": "The clutch held down while the car moves at 7:00 of a drive." },
       "rules": ["riding-clutch", "slipping-clutch", "clutch-waiting", "early-clutch"],
       "measures": [
         {
@@ -172,7 +172,7 @@
         "A jolt as the drive takes up",
         "The revs at which you change up"
       ],
-      "example": null,
+      "example": { "asset": "lesson-gears.canlog", "line": "A rough change of gear at 3:06 of a short drive." },
       "rules": ["rough-shift"],
       "measures": [
         {
