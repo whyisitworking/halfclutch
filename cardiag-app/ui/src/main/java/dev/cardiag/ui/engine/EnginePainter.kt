@@ -102,6 +102,12 @@ internal class EnginePainter(
     /** Fades the oldest part of the paper out towards the screen's edge. */
     private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private var fadeFrom = Float.NaN
+    /** Fades the line and its wash out at the top and bottom of the paper, leaving the flags alone. */
+    private val fadeEnds = Paint().apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        val rise = FADE / (HEIGHT - LAYER_TOP)
+        shader = LinearGradient(0f, LAYER_TOP, 0f, HEIGHT, intArrayOf(0, WHITE, WHITE, 0), floatArrayOf(0f, rise, 1 - rise, 1f), Shader.TileMode.CLAMP)
+    }
     /** The wash under the speed line, coloured along its length as the website does. */
     private val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val washStops = FloatArray(LEVELS + 1) { it / LEVELS.toFloat() }
@@ -403,12 +409,13 @@ internal class EnginePainter(
      */
     fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean) {
         // what was is gone with the connection; the line starts anew with the next one
-        var y = 495f
+        var y = LINE_BOTTOM
         if (connected) {
-            canvas.saveLayer(edge, LAYER_TOP, pen, 500f, null)
-            y = trace(canvas, history, nowMs, 382f, 495f)
+            canvas.saveLayer(edge, LAYER_TOP, pen, HEIGHT, null)
+            y = trace(canvas, history, nowMs, LINE_TOP, LINE_BOTTOM)
+            canvas.drawRect(edge, LAYER_TOP, pen, HEIGHT, fadeEnds)
             flags(canvas, flags, nowMs, words = !compact)
-            canvas.drawRect(edge, LAYER_TOP, pen, 500f, fade)
+            canvas.drawRect(edge, LAYER_TOP, pen, HEIGHT, fade)
             canvas.restore()
         }
         nib(canvas, y)
@@ -442,7 +449,7 @@ internal class EnginePainter(
         // with no news for a while the line stops where it was, instead of pretending nothing changed
         val stale = window.stale(nowMs)
         canvas.save()
-        canvas.clipRect(edge, top - 12, pen, bottom + 3)
+        canvas.clipRect(edge, LAYER_TOP, pen, HEIGHT)
         // the wash under the line: one shape for each stretch without a gap, its redness following the line smoothly
         var from = 0
         var slotUsed = 0
@@ -459,10 +466,10 @@ internal class EnginePainter(
             // a wash with no redness anywhere is transparent: nothing to draw
             if (x1 > x0 && lit) {
                 shape.rewind()
-                shape.moveTo(x0, bottom)
+                shape.moveTo(x0, HEIGHT)
                 for (i in from..to) shape.lineTo(x(window.tMs[i], nowMs), y(window.rpm[i]))
                 shape.lineTo(x1, y(window.rpm[to]))
-                shape.lineTo(x1, bottom)
+                shape.lineTo(x1, HEIGHT)
                 shape.close()
                 val slot = min(slotUsed++, WASH_SLOTS - 1)
                 var gradient = washShaders[slot]
@@ -564,6 +571,10 @@ internal class EnginePainter(
         private const val PAPER_TOP = 376f
         /** Above the pennants and their words, below "Engine speed". */
         const val LAYER_TOP = 366f
+        /** How far the line's paper fades out at its top and bottom, and the line's range inside that, clear of it. */
+        private const val FADE = 28f
+        private const val LINE_TOP = LAYER_TOP + FADE + 4
+        private const val LINE_BOTTOM = HEIGHT - FADE - 5
         private const val PENNANT_TOP = 372f
         private const val PENNANT_WIDTH = 12f
         private const val PENNANT_HEIGHT = 9f

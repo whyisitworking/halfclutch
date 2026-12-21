@@ -133,15 +133,16 @@ function engine(s){const on=s.rpm>40;c.lineCap='butt';
 // the engine line: height is speed, colour and thickness are load
 function trace(s,x0,x1,yt,yb,wash){const n=Math.floor(Math.min(x1-x0,s.t*PX)/2);if(n<1||!want)return yb;const q=[];let h=0;for(let i=n+20;i>=0;i--){const t=s.t-i*2/PX;if(t<0)continue;const v=sim(t),g=heat(v.eff);h+=(g-h)*(g>h?.5:.06);if(i<=n)q.push([x1-i*2,yb-v.rpm/(LEVEL<0?2700:RMAX)*(yb-yt),LEVEL?h:g])}
  const a=q[0][0],m=q.length-1,fade=fn=>{const g=c.createLinearGradient(a,0,x1,0);for(let i=0;i<=32;i++)g.addColorStop(i/32,fn(q[Math.round(i/32*m)][2]));return g},w=[.2,.34,.5][LEVEL],k=[1.4,2.1,3][LEVEL];
- if(wash){c.fillStyle=fade(h=>`rgba(${P.rgb},${h*w})`);c.beginPath();c.moveTo(a,yb);q.forEach(p=>c.lineTo(p[0],p[1]));c.lineTo(x1,yb);c.fill()}
+ if(wash){c.fillStyle=fade(h=>`rgba(${P.rgb},${h*w})`);c.beginPath();c.moveTo(a,H);q.forEach(p=>c.lineTo(p[0],p[1]));c.lineTo(x1,H);c.fill()}
  c.fillStyle=fade(h=>mix(P.ir,P.rr,h));c.beginPath();q.forEach(p=>c.lineTo(p[0],p[1]-1.1-p[2]*k));[...q].reverse().forEach(p=>c.lineTo(p[0],p[1]+1.1+p[2]*k));c.fill();return q[m][1]}
 // a pole for each flag, pennant at the top: the user's solid and silent, the app's outlined with its words
 function flags(s,x1,top){c.font='600 14px Barlow,"Avenir Next",sans-serif';c.textAlign='left';c.textBaseline='alphabetic';for(const m of [{t:WARM,n:'Fully warm'},...marks]){const x=x1-(s.t-m.t)*PX;if(s.t<m.t||x<-12)continue;c.strokeStyle=c.fillStyle=P.ink;c.lineWidth=m.n?1.2:2.4;line([x,top],[x,H]);c.beginPath();c.moveTo(x,top);c.lineTo(x+12,top+4.5);c.lineTo(x,top+9);c.closePath();if(!m.n){c.fill();continue}c.fillStyle=P.paper;c.fill();c.lineWidth=1.2;c.stroke();if(x+16+c.measureText(m.n).width>x1)continue;c.fillStyle=P.ink;c.fillText(m.n,x+16,top+9)}}
 // the pen: a red upright line, with a dot where the engine's speed is now
 function nib(x1,y,top){c.strokeStyle=P.red;c.lineWidth=1.5;line([x1,top],[x1,H]);c.fillStyle=P.red;c.beginPath();c.arc(x1,y,4.5,0,TAU);c.fill()}
 // the paper runs from the screen's edge, fading out over its leftmost quarter, to the pen on the right margin
-const LT=366,lc=layer(W,H-LT),M=22,PEN=W-M;
-function engineLine(s){const top=352;let y=H-5;if(want){const main=c;c=lc;c.setTransform(DPR,0,0,DPR,0,-LT*DPR);c.clearRect(0,LT,W,H);y=trace(s,0,PEN,top+30,H-5,true);flags(s,PEN,top+20);
+const LT=366,FD=28,lc=layer(W,H-LT),M=22,PEN=W-M;
+function engineLine(s){const top=352;let y=H-FD-5;if(want){const main=c;c=lc;c.setTransform(DPR,0,0,DPR,0,-LT*DPR);c.clearRect(0,LT,W,H);y=trace(s,0,PEN,LT+FD+4,H-FD-5,true);
+  const v=c.createLinearGradient(0,LT,0,H),e=FD/(H-LT);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(e,'#000');v.addColorStop(1-e,'#000');v.addColorStop(1,'rgba(0,0,0,0)');c.globalCompositeOperation='destination-in';c.fillStyle=v;c.fillRect(0,LT,W,H-LT);c.globalCompositeOperation='source-over';flags(s,PEN,top+20);
   const g=c.createLinearGradient(0,0,W/4,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'#000');c.globalCompositeOperation='destination-in';c.fillStyle=g;c.fillRect(0,LT,PEN,H-LT);c.globalCompositeOperation='source-over';
   c=main;c.drawImage(lc.canvas,0,LT,W,H-LT)}nib(PEN,y,top+24);
  c.font='500 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=P.ink;c.fillText('Engine speed',M,top+12);if(want){c.textAlign='right';c.font='600 15px Barlow,"Avenir Next",sans-serif';c.fillStyle=mix(P.ir,P.rr,LEVEL?s.hot:0);c.fillText(`Effort ${Math.round(s.eff*100)} %`,PEN,top+12);c.textAlign='left'}}
