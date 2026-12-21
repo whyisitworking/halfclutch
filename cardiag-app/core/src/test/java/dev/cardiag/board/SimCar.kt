@@ -19,6 +19,10 @@ class SimCar {
     }
 
     class Module(val replyId: Int, val answers: MutableMap<String, Answer> = mutableMapOf()) {
+        /** What it says to a request it has no answer for; null (the default) is silence. */
+        var otherwise: Answer? = null
+        /** Refuses every request it has no answer for with [nrc]. */
+        fun refuseTheRest(nrc: Int) = apply { otherwise = Answer.Refuse(nrc) }
         /** The payload is written as hex, e.g. "2101"; the answer starts with the positive service byte. */
         fun answer(payload: String, vararg reply: Int) = apply { answers[payload] = Answer.Data(reply.toList()) }
         fun refuse(payload: String, nrc: Int) = apply { answers[payload] = Answer.Refuse(nrc) }
@@ -41,7 +45,7 @@ class SimCar {
 
     private fun reply(module: Module, request: Request): List<TimedLine> {
         val hex = request.payload.joinToString("") { "%02X".format(it) }
-        return when (val a = module.answers[hex]) {
+        return when (val a = module.answers[hex] ?: module.otherwise) {
             null, Answer.Silent -> emptyList()
             is Answer.Data -> frames(module.replyId, a.bytes, 5)
             is Answer.Refuse -> frames(module.replyId, listOf(0x7F, request.service, a.nrc), 5)

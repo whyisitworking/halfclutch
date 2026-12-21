@@ -59,6 +59,13 @@ internal class ScanFolder(val path: File) {
         return out
     }
 
+    /** Keeps only the first [count] rows of results.csv, as one atomic change. */
+    fun keepAnswers(count: Int) {
+        if (!resultsFile.exists()) return
+        val rows = String(resultsFile.readBytes(), Charsets.US_ASCII).split('\n')
+        writeAtomic(resultsFile, (rows.take(1 + count).joinToString("\n") + "\n").toByteArray(Charsets.US_ASCII))
+    }
+
     /** The whole rows that rebuild into answers, in the order written, up to the first one that does not. */
     fun readAnswers(): List<Answer> {
         if (!resultsFile.exists()) return emptyList()

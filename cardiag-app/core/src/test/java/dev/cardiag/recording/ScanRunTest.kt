@@ -1,0 +1,373 @@
+package dev.cardiag.recording
+
+import dev.cardiag.asking.Outcome
+import dev.cardiag.board.FakeClock
+import dev.cardiag.board.SimBoard
+import dev.cardiag.board.SimCar
+import dev.cardiag.board.TimedLine
+import dev.cardiag.car.CarProfile
+import dev.cardiag.drive.DriveStore
+import dev.cardiag.scan.ScanStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
+import java.io.File
+
+/** A scan run end to end: the recorder, a pretend board at V1012 and a pretend car. */
+class ScanRunTest {
+    @get:Rule val folder = TemporaryFolder()
+    @get:Rule val noHanging: Timeout = Timeout.seconds(180)
+    private val verna = CarProfile.verna()
+    private val clock = FakeClock(1_000_000)
+    @Volatile private var limit = clock.ms
+    private val wall = 1_797_616_209_055L
+    private val drives get() = DriveStore(File(folder.root, "drives"), "0.1") { Long.MAX_VALUE }
+    private val scans get() = ScanStore(File(folder.root, "scans"), clock)
+    @Volatile private var current: Recorder? = null
+    private val recorder: Recorder get() = current ?: newRecorder().also { current = it }
+    private fun newRecorder() = Recorder(drives, verna, clock, { wall + clock.ms }, scans)
+
+    /** The car in the profile: each of its ids every 50 ms, with its engine speed and road speed as set. */
+    private class Broadcast(private val ids: List<Int>, private val extra: Int? = null) : AbstractList<TimedLine>() {
+        @Volatile var speed = 0
+        @Volatile var rpm = 0
+        private val all = ids + listOfNotNull(extra)
+        override val size = all.size * 20
+        override fun get(index: Int): TimedLine {
+            val id = all[index % all.size]
+            val data = IntArray(8)
+            if (id == ENGINE_SPEED_ID) { data[2] = (rpm * 4) and 0xFF; data[3] = (rpm * 4) shr 8; data[6] = speed }
+            return TimedLine(index / all.size * 50L, "t%03X8".format(id) + data.joinToString("") { "%02X".format(it) })
+        }
+    }
+
+    private val broadcast = Broadcast(verna.ids)
+    private val car = SimCar()
+    private val engine = car.module(0x7E0).apply {
+        answer("0100", 0x41, 0x00, 0x80, 0x00, 0x00, 0x00) // only PID 01
+        answer("0101", 0x41, 0x01, 0x00, 0x07, 0x65, 0x00)
+        answer("2101", 0x61, 0x01, *IntArray(20) { it }) // a long reply
+        answer("1A90", 0x5A, 0x90, *IntArray(17) { 0x41 + it })
+        for (probe in listOf("22F190", "22F187", "22F189", "22F18C")) refuse(probe, 0x11)
+        refuseTheRest(0x12)
+    }
+
+    private fun board(version: String = "V1012", lines: List<TimedLine> = broadcast) = SimBoard(
+        lines, clock, version = version, car = car.asBoardCar,
+        wait = { if (clock.ms < limit && recorder.backlog < 10_000 && recorder.scanBacklog < 10_000) clock.ms += it else Thread.sleep(1) },
+    )
+
+    private fun eventually(what: String, test: () -> Boolean) {
+        val deadline = System.nanoTime() + 60_000_000_000
+        while (!test()) {
+            if (System.nanoTime() > deadline) throw AssertionError("never happened: $what; ${recorder.scan.value}")
+            Thread.sleep(1)
+        }
+    }
+
+    private fun pass(ms: Long) {
+        limit += ms
+        eventually("time reaches $limit") { clock.ms >= limit }
+        recorder.settle()
+    }
+
+    /** Passes time until [test] is true, a little at a time. */
+    private fun until(what: String, mostMs: Long = 300_000, test: () -> Boolean) {
+        val end = limit + mostMs
+        while (!test()) {
+            if (limit >= end) throw AssertionError("not within $mostMs ms: $what; ${recorder.scan.value}")
+            pass(100)
+        }
+    }
+
+    /** Plugs [port] in and listens long enough to know the car. */
+    private fun attach(port: SimBoard) {
+        recorder.attach { port }
+        limit += 500
+        eventually("listening") { recorder.state.value.link == Link.LISTENING }
+        pass(11_000)
+    }
+
+    private fun requests(b: SimBoard) = b.written.filter { it.startsWith("t") }
+
+    /** "L" came after the last request. */
+    private fun listeningAgain(b: SimBoard) = b.written.lastIndexOf("L") > b.written.indexOfLast { it.startsWith("t") }
+
+    private fun theScan() = scans.list().single()
+
+    /** Lets the reader see that it was let go, as the real board's reads time out by themselves. */
+    private fun close() { limit += 1_000; recorder.shutdown() }
+
+    @After fun end() = close()
+
+    @Test fun aWholeScanOfOneModule() {
+        val b = board()
+        attach(b)
+        val ready = recorder.scan.value
+        assertTrue("$ready", ready.canStart)
+        assertEquals("off", ready.engine)
+        recorder.startScan()
+        assertTrue(recorder.scan.value.running)
+        until("done") { recorder.scan.value.status == "done" }
+        val s = recorder.scan.value
+        assertFalse(s.running)
+        val info = theScan()
+        assertEquals("done", info.status)
+        assertEquals("passed", info.firstCheck)
+        assertEquals(listOf("7E0"), info.modules)
+        assertEquals("off", info.engine)
+        val rows = scans.answers(info.id)
+        assertEquals(s.asked, rows.size)
+        assertEquals(info.asked, rows.size)
+        assertTrue("${rows.size}", rows.size > 1_000)
+        assertEquals("the first check, then 01 00 to the engine once more", rows.size, rows.map { it.request.slcan() }.distinct().size + 1)
+        assertEquals(1, s.modules)
+        assertEquals(rows.count { it.outcome == Outcome.ANSWERED }, s.answers)
+        // every request the board was given has its row; the rest were never sent because the car uses their ids
+        val sent = requests(b)
+        assertTrue(sent.toSet().all { line -> rows.any { it.request.slcan() == line } })
+        assertTrue(rows.filter { it.request.slcan() !in sent }.all { it.outcome == Outcome.NO_REPLY })
+        assertEquals("t7E080201000000000000", sent.first())
+        assertTrue(listeningAgain(b))
+        assertEquals("Start the engine and scan again", s.next)
+        // the raw log holds the car's own messages and the asking alike
+        val raw = java.io.ByteArrayOutputStream().also { scans.export(info.id, it) }.toByteArray()
+        val log = java.util.zip.ZipInputStream(raw.inputStream()).use { z ->
+            generateSequence { z.nextEntry }.first { it.name == "raw.log" }; z.readBytes().toString(Charsets.US_ASCII)
+        }
+        assertTrue(log.contains(" t3168") && log.contains(" t7E08") && log.contains(" t7E88"))
+    }
+
+    @Test fun movingPausesAndListensOnly() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(20_000)
+        broadcast.speed = 12
+        until("paused") { recorder.scan.value.status == "paused: moving" }
+        assertFalse(recorder.scan.value.running)
+        assertTrue(listeningAgain(b))
+        val asked = requests(b).size
+        pass(5_000)
+        assertEquals("nothing more is asked", asked, requests(b).size)
+        assertEquals("paused: moving", theScan().status)
+        assertFalse(recorder.scan.value.canStart)
+    }
+
+    @Test fun continueResumesWithoutARepeatedRequest() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(40_000)
+        recorder.pauseScan()
+        until("paused") { recorder.scan.value.status == "paused: paused" }
+        assertTrue(listeningAgain(b))
+        pass(3_000)
+        assertTrue(recorder.scan.value.canStart)
+        recorder.startScan()
+        until("done") { recorder.scan.value.status == "done" }
+        val sent = requests(b)
+        assertEquals("the first check, then 01 00 to the engine once more", sent.size, sent.distinct().size + 1)
+        val rows = scans.answers(theScan().id)
+        assertEquals(rows.size, rows.map { it.request.slcan() }.distinct().size + 1)
+        assertEquals(recorder.scan.value.asked, rows.size)
+        assertEquals(1, scans.list().size)
+    }
+
+    @Test fun aPausedScanContinuesAfterTheAppWasClosed() {
+        attach(board())
+        recorder.startScan()
+        pass(30_000)
+        val before = recorder.scan.value.asked
+        close()
+        current = newRecorder()
+        limit = clock.ms
+        val b = board()
+        attach(b)
+        assertTrue(recorder.scan.value.canStart)
+        recorder.startScan()
+        until("done") { recorder.scan.value.status == "done" }
+        assertTrue(recorder.scan.value.asked > before)
+        val rows = scans.answers(theScan().id)
+        assertEquals(rows.size, rows.map { it.request.slcan() }.distinct().size + 1)
+        assertTrue("no new first check; 01 00 once, as the module's first question", requests(b).count { it == "t7E080201000000000000" } <= 1)
+        assertTrue("the engine's reply id is not asked, though this board has not heard it yet", requests(b).none { it.startsWith("t7E8") })
+        assertEquals("passed", theScan().firstCheck)
+    }
+
+    @Test fun aBoardFaultPauses() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(10_000)
+        b.status = 0x80
+        until("paused") { recorder.scan.value.status == "paused: board fault" }
+        assertTrue(listeningAgain(b))
+        assertEquals("paused: board fault", theScan().status)
+    }
+
+    @Test fun unpluggedIsAPauseOnStorage() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(10_000)
+        b.unplug()
+        eventually("paused") { recorder.scan.value.status == "paused: unplugged" }
+        recorder.settle()
+        assertEquals("paused: unplugged", theScan().status)
+        assertFalse(recorder.scan.value.canStart)
+    }
+
+    @Test fun silentBusPauses() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(10_000)
+        b.silence(true)
+        until("paused") { recorder.scan.value.status == "paused: silent" }
+        assertTrue(listeningAgain(b))
+    }
+
+    @Test fun anOldBoardCannotAsk() {
+        val b = board(version = "V1011")
+        attach(b)
+        val s = recorder.scan.value
+        assertFalse(s.canStart)
+        assertEquals("Board too old to ask", s.why)
+        recorder.startScan(); pass(2_000)
+        assertFalse(recorder.scan.value.running)
+        assertTrue(requests(b).isEmpty())
+        assertTrue("O" !in b.written)
+    }
+
+    @Test fun notBeforeTheCarIsKnown() {
+        recorder.attach { board() }
+        limit += 500
+        eventually("listening") { recorder.state.value.link == Link.LISTENING }
+        pass(2_000)
+        assertFalse(recorder.scan.value.canStart)
+        assertEquals("Listening to the car…", recorder.scan.value.why)
+    }
+
+    @Test fun aMovingCarCannotStart() {
+        val b = board()
+        broadcast.speed = 30
+        attach(b)
+        assertFalse(recorder.scan.value.canStart)
+        recorder.startScan(); pass(1_000)
+        assertFalse(recorder.scan.value.running)
+        assertTrue(requests(b).isEmpty())
+    }
+
+    @Test fun aFirstCheckWithNoReplyStopsTheScan() {
+        engine.silent("0100")
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        until("done") { recorder.scan.value.status == "done" }
+        pass(5_000)
+        assertEquals(listOf("t7E080201000000000000"), requests(b))
+        assertEquals("failed: no reply", theScan().firstCheck)
+        assertEquals("failed: no reply", recorder.scan.value.firstCheck)
+        assertNull(recorder.scan.value.next)
+        assertTrue(listeningAgain(b))
+    }
+
+    @Test fun aFirstCheckThatDisturbsTheBusStopsTheScan() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        while (requests(b).isEmpty()) pass(1)
+        pass(6) // the reply comes
+        b.silence(true)
+        until("done") { recorder.scan.value.status == "done" }
+        assertEquals("failed: bus disturbed", theScan().firstCheck)
+        assertEquals(1, requests(b).size)
+    }
+
+    @Test fun aBoardFaultAfterTheFirstCheckFailsIt() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        while (requests(b).isEmpty()) pass(1)
+        b.status = 0x80
+        until("done") { recorder.scan.value.status == "done" }
+        assertEquals("failed: board fault", theScan().firstCheck)
+        assertEquals(1, requests(b).size)
+    }
+
+    @Test fun theFirstCheckRunsOnlyUntilItPassedOnce() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(5_000)
+        recorder.pauseScan()
+        until("paused") { recorder.scan.value.status == "paused: paused" }
+        // a finished scan: the next one starts with the sweep
+        File(folder.root, "scans").listFiles()!!.filter { it.isDirectory }.forEach { dir ->
+            val f = File(dir, "scan.json"); f.writeText(f.readText().replace("\"paused: paused\"", "\"done\""))
+        }
+        recorder.startScan()
+        pass(2_000)
+        val newest = scans.list().first()
+        assertEquals("not needed", newest.firstCheck)
+        assertEquals(2, scans.list().size)
+        assertEquals(1, requests(b).count { it == "t7E080201000000000000" })
+    }
+
+    @Test fun recordingADriveThenScanningKeepsTheDrive() {
+        attach(board())
+        recorder.record()
+        eventually("recording") { recorder.state.value.recording }
+        pass(3_000)
+        recorder.startScan()
+        eventually("stopped") { !recorder.state.value.recording }
+        pass(2_000)
+        val drive = drives.list().single()
+        assertTrue(drive.ended)
+        assertTrue(recorder.scan.value.running)
+        recorder.record(); pass(1_000)
+        assertFalse("no drive during a scan", recorder.state.value.recording)
+    }
+
+    @Test fun anUnknownCarIsAskedFirst() {
+        val other = Broadcast(verna.ids, extra = 0x17C)
+        val b = board(lines = other)
+        attach(b)
+        val s = recorder.scan.value
+        assertTrue("$s", s.canStart)
+        assertTrue(s.needsAnswers)
+        recorder.startScan(); pass(500)
+        assertFalse(recorder.scan.value.running)
+        assertTrue(recorder.scan.value.needsAnswers)
+        recorder.startScan(parked = false, engineRunning = false); pass(500)
+        assertFalse(recorder.scan.value.running)
+        assertEquals("Park the car first", recorder.scan.value.why)
+        recorder.startScan(parked = true, engineRunning = true); pass(500)
+        assertTrue(recorder.scan.value.running)
+        assertFalse(recorder.scan.value.needsAnswers)
+        assertEquals("running", recorder.scan.value.engine)
+        pass(3_000)
+        assertEquals("t7DF80201000000000000", requests(b).first())
+        assertEquals("running", theScan().engine)
+        assertEquals("passed", theScan().firstCheck)
+        assertEquals(listOf("7E0"), theScan().modules)
+    }
+
+    @Test fun beforeALongModeTwentyTwoSweepTheEngineShouldRun() {
+        engine.answer("22F190", 0x62, 0xF1, 0x90, 0x01)
+        attach(board())
+        recorder.startScan()
+        until("hint") { recorder.scan.value.next == "Start the engine: the next part takes about an hour" }
+        assertTrue(recorder.scan.value.running)
+        assertTrue(recorder.scan.value.total > 65_000)
+    }
+
+    private companion object { const val ENGINE_SPEED_ID = 0x316 }
+}

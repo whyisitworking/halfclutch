@@ -11,6 +11,7 @@ import dev.cardiag.live.LiveStats
 import dev.cardiag.live.Flag
 import dev.cardiag.live.WarmthFlag
 import dev.cardiag.live.LineHistory
+import dev.cardiag.scan.ScanStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,14 +21,16 @@ import kotlin.concurrent.thread
 
 /**
  * What the screens talk to. It outlives them, reads the board on a thread of its own, keeps the live
- * numbers, and hands everything about the drive to the [DriveClerk]. The reading thread never
- * touches storage.
+ * numbers, and hands everything about the drive to the [DriveClerk]. It also runs a scan of the car: the asking on the
+ * reading thread ([ScanRun]), the files on the [ScanClerk]'s. The reading thread never touches storage.
  */
 class Recorder(
     store: DriveStore,
     profile: CarProfile,
     private val now: () -> Long,
     wallClock: () -> Long,
+    /** Where scans are kept; without it the car is never asked anything. */
+    scans: ScanStore? = null,
 ) : LiveSource, BoardUser {
     override val redLineRpm = profile.redLineRpm
     override val firingOrder = profile.firingOrder
@@ -36,6 +39,10 @@ class Recorder(
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
+    private val scanState = MutableStateFlow(ScanState(why = "No board"))
+    val scan: StateFlow<ScanState> = scanState.asStateFlow()
+    private val scanClerk = scans?.let { ScanClerk(it, now, wallClock, scanState) }
+    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState)
 
     private class Reader {
         @Volatile var session: BoardSession? = null
@@ -47,14 +54,18 @@ class Recorder(
     /** The newest reading thread, kept even after its board was let go: the next one waits for it to end. */
     private var lastThread: Thread? = null
 
-    init { clerk.start() }
+    init {
+        clerk.start()
+        scanClerk?.start()
+    }
 
     override fun snapshot(): LiveSnapshot = stats.snapshot()
 
     private val warmth = WarmthFlag()
     override fun flags(): List<Flag> = warmth.beside(clerk.flags, stats.warmAtMs)
 
-    fun record() = clerk.record()
+    /** Starts recording a drive; not while a scan runs, which is a session of its own. */
+    fun record() { if (!scanState.value.running) clerk.record() }
     fun stop() = clerk.stop()
     /** Marks the moment [atMs], which may be a little while ago. */
     fun mark(atMs: Long = now()) = clerk.mark(atMs)
@@ -63,6 +74,17 @@ class Recorder(
     internal fun words(atMs: Long, samples: ShortArray) = clerk.words(atMs, samples)
     fun motion(values: String) = clerk.motion(values)
     internal val backlog get() = clerk.backlog
+    internal val scanBacklog get() = scanClerk?.backlog ?: 0
+
+    /**
+     * Scans the car (design §2), or continues its scan that was paused. A drive being recorded is saved first. A car
+     * the app knows must stand still, and its engine state is read from it; for any other car the user must say
+     * [parked] (no means no scan) and [engineRunning], or [ScanState.needsAnswers] stays true. See [ScanState.why].
+     */
+    fun startScan(parked: Boolean? = null, engineRunning: Boolean? = null) = scanRun.start(parked, engineRunning)
+
+    /** Pauses the scan after the question in flight; the board listens only. Scan again continues it. */
+    fun pauseScan() = scanRun.pause()
 
     /**
      * Opens a board and starts reading it, all on a new thread. Any earlier board is let go and
@@ -124,7 +146,12 @@ class Recorder(
         show(me, Link.SILENT, isDemo)
         clerk.plugged(opened.version, isDemo)
         val ear = Ear(me, isDemo)
-        session.run(ear, ear::onStatus)
+        scanRun.attached(session, opened.version)
+        try {
+            session.run(ear, ear::onStatus, scanRun::tick)
+        } finally {
+            scanRun.detached()
+        }
         clerk.unplugged()
         show(me, Link.NONE, demo = false)
     }
@@ -135,6 +162,7 @@ class Recorder(
 
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
             stats.onFrame(id, data, length, line, lineLength)
+            scanRun.onFrame(id, data, length, line, lineLength)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return
             if (!clerk.frame(now(), line.copyOf(lineLength))) stats.onLost()
@@ -147,6 +175,7 @@ class Recorder(
 
         fun onStatus(flags: Int) {
             stats.onStatus(flags)
+            scanRun.onStatus(flags)
             if (flags and BoardSession.DROPPED != 0) clerk.boardDroppedFrames()
             if (!silent && now() - stats.lastFrameAt > SILENT_AFTER_MS) {
                 silent = true
@@ -156,11 +185,17 @@ class Recorder(
     }
 
     /** Waits until everything asked so far is done. */
-    internal fun settle() = clerk.settle()
+    internal fun settle() {
+        clerk.settle()
+        scanClerk?.settle()
+    }
 
     internal fun shutdown() {
+        val reading = synchronized(this) { lastThread }
         detach()
+        reading?.join(2_000) // a scan in hand is paused before its clerk stops
         clerk.quit()
+        scanClerk?.quit()
     }
 
     private companion object { const val SILENT_AFTER_MS = 2_000L }

@@ -2,7 +2,7 @@ package dev.cardiag.scan
 
 import kotlinx.serialization.Serializable
 
-/** What is known about one scan. [car] is the fingerprint of the car it was made on. */
+/** What is known about one scan. [car] is the key of the car it was made on ([ScanStore.carFor]). */
 @Serializable
 data class ScanInfo(
     val id: String,
@@ -13,12 +13,14 @@ data class ScanInfo(
     val rpm: Float? = null,
     val coolant: Float? = null,
     val boardVersion: Int = 0,
-    /** "passed" or "failed: <why>"; null before it is done. */
+    /** "passed", "failed: <why>", or "not needed" (an earlier scan of the car passed it); null before it is done. */
     val firstCheck: String? = null,
     val modules: List<String> = emptyList(),
     val asked: Int = 0,
     /** "running", "paused: <why>" or "done". */
     val status: String = "running",
+    /** Things worth knowing about how the scan went: resumes, answers set aside, messages lost. */
+    val notes: List<String> = emptyList(),
 )
 
 /** Kept beside the scans of a car: the ids that name it, and whether asking is off. */

@@ -73,6 +73,12 @@ class CarProfileTest {
         assertEquals(emptyList<String>(), leaks)
     }
 
+    /** A scan asks the engine computer first; any other car's engine computer is found by asking every module. */
+    @Test fun knowsWhereItsEngineComputerIsAsked() {
+        assertEquals(0x7E0, verna.engineRequestId)
+        assertNull(CarProfile.load(verna.text.replace("\"engineComputer\"", "\"somethingElse\"")).engineRequestId)
+    }
+
     @Test fun carriesWhatTheScreenNeedsToKnow() {
         assertEquals(4_500f, verna.redLineRpm, 0f)
         assertEquals(0x316, verna.engineSpeed!!.id)

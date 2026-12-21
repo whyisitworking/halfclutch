@@ -36,6 +36,10 @@ class CarProfile private constructor(
     /** The profile as written, to send along with a drive: it says what the bytes mean, and how sure that is. */
     val text: String,
 ) {
+    /** The ids the engine computer is asked on and answers from, as hex. */
+    @Serializable
+    private data class EngineComputer(val request: String, val reply: String? = null)
+
     @Serializable
     private data class ProfileFile(
         val firingOrder: List<Int>,
@@ -44,6 +48,7 @@ class CarProfile private constructor(
         val warmFromCelsius: Float,
         val ids: List<String>,
         val signals: List<Signal>,
+        val engineComputer: EngineComputer? = null,
     )
 
     init {
@@ -57,6 +62,9 @@ class CarProfile private constructor(
     val redLineRpm: Float get() = file.redLineRpm
     val coldBelowCelsius: Float get() = file.coldBelowCelsius
     val warmFromCelsius: Float get() = file.warmFromCelsius
+
+    /** The id the engine computer is asked on; null when the profile does not say. */
+    val engineRequestId: Int? = file.engineComputer?.request?.toInt(16)
 
     /** Message types the car broadcasts; [CarCheck] knows the car by them. */
     val ids: List<Int> = file.ids.map { it.toInt(16) }

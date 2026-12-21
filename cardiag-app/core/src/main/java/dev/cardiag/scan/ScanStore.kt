@@ -42,6 +42,12 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     /** Every answer kept, in the order asked. A row a crash cut short is left out. */
     fun answers(id: String): List<Answer> = folder(id).readAnswers()
 
+    /**
+     * Keeps only the first [count] answers of scan [id]: those a resumed plan accepted, so that the rows after them
+     * are asked again rather than left in the way. Call before [reopen], never while a writer of the scan is open.
+     */
+    fun keepAnswers(id: String, count: Int) = folder(id).keepAnswers(count)
+
     /** True if some scan of [car] passed its first check. */
     fun firstCheckPassed(car: String): Boolean = list(car).any { it.firstCheck == "passed" }
 
