@@ -10,7 +10,8 @@
 #include "can_ids.h"
 #include "heard.h"
 
-// Diagnostic services that only read: 01, 02, 03, 07, 09, 1A, 21, 22.
+// Diagnostic services that only read: 01, 02, 03, 07, 09, 1A, 21, 22 (D2)
+// and 06, 0A, 18, 19 (D52). 14 (clear) and everything else is refused.
 bool guard_service_allowed(uint8_t service);
 
 // Request ids: 7DF (functional) always; any physical id 700-7F7 that the car

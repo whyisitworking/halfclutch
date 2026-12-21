@@ -83,7 +83,7 @@ static void other_bit_rates_are_refused(void) {
 
 static void identity_and_status(void) {
     init();
-    CHECK(line_is(cmd("V", false), "V1013\r"));
+    CHECK(line_is(cmd("V", false), "V1014\r"));
     CHECK(line_is(cmd("N", false), "NCDG1\r"));
     CHECK(line_is(cmd("F", false), "F00\r"));
     CHECK(line_is(cmd("F", true), "F01\r")); // bit 0: receive queue overflowed
@@ -113,6 +113,11 @@ static void open_enables_guarded_transmit(void) {
     CHECK(line_is(cmd("t7e08021a900000000000", false), "z\r")); // lower-case hex
     CHECK(line_is(cmd("t7DF802010000000000000", false), "\a")); // one digit too many
     CHECK(line_is(cmd("t7DF802010C0000000000", false), "z\r"));
+    CHECK(line_is(cmd("t7DF8061904123456FF00", false), "z\r")); // D52: 19 04 <code> FF
+    CHECK(line_is(cmd("t7DF80206000000000000", false), "z\r")); // 06 00
+    CHECK(line_is(cmd("t7DF8010A000000000000", false), "z\r")); // 0A
+    CHECK(line_is(cmd("t7DF8041802FF00000000", false), "z\r")); // 18 02 FF 00
+    CHECK(line_is(cmd("t7DF80414FFFFFF000000", false), "\a")); // 14 clear stays refused
 }
 
 static void requests_follow_the_heard_set(void) {

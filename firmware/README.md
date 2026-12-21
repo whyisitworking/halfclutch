@@ -2,7 +2,7 @@
 
 Firmware for the Waveshare RP2350-LCD-1.47 USB CAN adapter. The decision and its reasons are in [D10](../docs/DECISIONS.md); the wiring is in [CIRCUIT.md](../docs/CIRCUIT.md).
 
-**Status (2026-12-22):** `V1013` compiles for the RP2350 and its core passes the host tests (`make test`). It was flashed on 2026-12-22 and passes the bench loopback (20 of 20 runs, 5 of 5 echoed); nothing has been sent to a car yet.
+**Status (2026-12-22):** `V1014` (D52) compiles for the RP2350 and its core passes the host tests (`make test`). It is not flashed yet: the board still runs `V1013`, which was flashed on 2026-12-22 and passes the bench loopback (20 of 20 runs, 5 of 5 echoed). Nothing has been sent to a car yet.
 
 ## What it does today
 
@@ -28,7 +28,7 @@ The LCD shows whether the bus is alive, frames per second, total frames, distinc
 | `Makefile` | Runs the host tests |
 | `CMakeLists.txt` | Builds the board firmware; downloads can2040 and LVGL at pinned commits |
 
-The board answers `V1013`. Requests (D46): after `O`, the guard accepts a single-frame read request to 7DF, or to any physical id 0x700–0x7F7 that the board has not heard a frame from since power-up. The board keeps that "heard" set itself: every received frame marks its id, for good. A request it queues to X also makes X+8 (the reply id) "pending": a request to X+8 is refused from that moment until the reply has started, the reply window is over, or 5.5 s have passed (longer while the module says "please wait"). Every reply id has its own pending entry, so a later request to another id never releases an earlier one, and asking the same module again is allowed. So the board never transmits on an id a module of the car uses or is about to answer on, and the sweep still reaches every unheard id 0x700–0x7F7 except 0x7DF. Flow control is sent only for a first frame from the request id + 8. With no heard set the guard refuses every physical id.
+The board answers `V1014`. Requests (D46): after `O`, the guard accepts a single-frame read request for one of the read-only services 01, 02, 03, 07, 09, 1A, 21, 22 (D2) or 06, 0A, 18, 19 (D52; 14, clearing codes, stays refused) to 7DF, or to any physical id 0x700–0x7F7 that the board has not heard a frame from since power-up. The board keeps that "heard" set itself: every received frame marks its id, for good. A request it queues to X also makes X+8 (the reply id) "pending": a request to X+8 is refused from that moment until the reply has started, the reply window is over, or 5.5 s have passed (longer while the module says "please wait"). Every reply id has its own pending entry, so a later request to another id never releases an earlier one, and asking the same module again is allowed. So the board never transmits on an id a module of the car uses or is about to answer on, and the sweep still reaches every unheard id 0x700–0x7F7 except 0x7DF. Flow control is sent only for a first frame from the request id + 8. With no heard set the guard refuses every physical id.
 
 ## Host tests
 

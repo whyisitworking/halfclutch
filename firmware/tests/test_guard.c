@@ -3,14 +3,14 @@
 #include "../core/heard.h"
 
 static void services_that_read_are_allowed(void) {
-    const uint8_t ok[] = {0x01, 0x02, 0x03, 0x07, 0x09, 0x1A, 0x21, 0x22};
+    const uint8_t ok[] = {0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22};
     for (size_t i = 0; i < sizeof ok; i++) CHECK(guard_service_allowed(ok[i]));
 }
 
 static void every_other_service_is_refused(void) {
     int allowed = 0;
     for (int s = 0; s <= 0xFF; s++) allowed += guard_service_allowed((uint8_t)s);
-    CHECK(allowed == 8);
+    CHECK(allowed == 12); // D2 and D52
     // The dangerous ones, named so a regression is obvious.
     CHECK(!guard_service_allowed(0x04)); // clear codes
     CHECK(!guard_service_allowed(0x08)); // control on-board system
@@ -26,6 +26,25 @@ static void every_other_service_is_refused(void) {
     CHECK(!guard_service_allowed(0x3B)); // KWP write data by local id
     CHECK(!guard_service_allowed(0x3D)); // write memory
     CHECK(!guard_service_allowed(0x3E)); // tester present
+    CHECK(!guard_service_allowed(0x85)); // control DTC setting
+    CHECK(!guard_service_allowed(0x28)); // communication control
+    CHECK(!guard_service_allowed(0x17)); // KWP read status of DTC (not in D52)
+}
+
+static void the_d52_services_pass_in_frames(void) {
+    heard_t h;
+    heard_init(&h);
+    const uint8_t m06[8] = {0x02, 0x06, 0x00, 0, 0, 0, 0, 0};
+    const uint8_t m0a[8] = {0x01, 0x0A, 0, 0, 0, 0, 0, 0};
+    const uint8_t m18[8] = {0x04, 0x18, 0x02, 0xFF, 0x00, 0, 0, 0};
+    const uint8_t m19[8] = {0x06, 0x19, 0x04, 0x12, 0x34, 0x56, 0xFF, 0};
+    CHECK(guard_tx_frame_allowed(&h, 0x7E0, m06, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7DF, m0a, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7D1, m18, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7F7, m19, 8));
+    const uint8_t clear14[8] = {0x04, 0x14, 0xFF, 0xFF, 0xFF, 0, 0, 0};
+    CHECK(!guard_tx_frame_allowed(&h, 0x7E0, clear14, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7DF, clear14, 8));
 }
 
 static void physical_ids_0x700_to_0x7F7_are_allowed_when_not_heard(void) {
@@ -64,10 +83,10 @@ static void a_null_heard_set_fails_closed(void) {
     CHECK(guard_tx_frame_allowed(NULL, 0x7DF, f, 8));
 }
 
-static void services_other_than_the_eight_are_refused_at_every_id(void) {
+static void services_other_than_the_twelve_are_refused_at_every_id(void) {
     heard_t h;
     heard_init(&h);
-    const uint8_t bad[] = {0x10, 0x27, 0x2E, 0x31, 0x14, 0x3E};
+    const uint8_t bad[] = {0x04, 0x10, 0x11, 0x14, 0x27, 0x2E, 0x31, 0x3E, 0x85};
     const uint32_t ids[] = {0x700, 0x7D1, 0x7DF, 0x7E0, 0x7F7};
     for (size_t i = 0; i < sizeof bad; i++)
         for (size_t j = 0; j < sizeof ids / sizeof ids[0]; j++) {
@@ -169,9 +188,10 @@ int main(void) {
     RUN(physical_ids_0x700_to_0x7F7_are_allowed_when_not_heard);
     RUN(a_heard_id_is_refused_but_0x7DF_never);
     RUN(a_null_heard_set_fails_closed);
-    RUN(services_other_than_the_eight_are_refused_at_every_id);
+    RUN(services_other_than_the_twelve_are_refused_at_every_id);
     RUN(a_read_request_passes_to_every_unheard_id);
     RUN(single_frame_read_requests_pass);
+    RUN(the_d52_services_pass_in_frames);
     RUN(forbidden_services_are_blocked_in_frames);
     RUN(frames_to_other_ids_are_blocked);
     RUN(malformed_single_frames_are_blocked);

@@ -7,8 +7,12 @@ bool guard_service_allowed(uint8_t service) {
     case 0x01: // current data
     case 0x02: // freeze-frame data
     case 0x03: // stored trouble codes
+    case 0x06: // on-board test results (D52)
     case 0x07: // pending trouble codes
     case 0x09: // vehicle information
+    case 0x0A: // permanent trouble codes (D52)
+    case 0x18: // KWP2000 read DTCs by status (D52)
+    case 0x19: // UDS read DTC information (D52)
     case 0x1A: // KWP2000 read ECU identification
     case 0x21: // KWP2000 read data by local id
     case 0x22: // UDS read data by id
