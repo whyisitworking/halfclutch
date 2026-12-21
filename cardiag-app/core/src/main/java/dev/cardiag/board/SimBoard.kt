@@ -38,7 +38,14 @@ class SimBoard(
     @Volatile private var hung = false
     private var streaming = false
     private var mayTransmit = false
-    private val due = java.util.PriorityQueue<Pair<Long, String>>(compareBy { it.first })
+    private class Due(val at: Long, val seq: Long, val text: String, val heard: Boolean)
+    private var seq = 0L
+    private val due = java.util.PriorityQueue<Due>(compareBy<Due>({ it.at }, { it.seq }))
+    private val heard = java.util.BitSet(0x800)
+
+    private fun hear(line: String) {
+        if (line.length >= 4 && line[0] == 't') line.substring(1, 4).toIntOrNull(16)?.let { heard.set(it) }
+    }
     private var startedAt = 0L
     private var next = 0
     private var lap = 0L
@@ -86,9 +93,12 @@ class SimBoard(
         val bytes = hex.chunked(2).map { it.toInt(16) }
         val request = if (bytes[0] in 1..7) Request.of(id, *bytes.subList(1, 1 + bytes[0]).toIntArray()) else null
         if (request == null) return "\u0007"
+        // like heard_t: a physical request to an id the car is heard using is refused; 0x7DF always passes
+        if (id != 0x7DF && heard.get(id)) return "\u0007"
+        if (id != 0x7DF) heard.set(id + 8)
         val at = now()
-        due += at to command + "\r"
-        car?.invoke(request)?.forEach { due += at + it.tMs to it.text + "\r" }
+        due += Due(at, seq++, command + "\r", false)
+        car?.invoke(request)?.forEach { due += Due(at + it.tMs, seq++, it.text + "\r", true) }
         return "z\r"
     }
 
@@ -116,14 +126,14 @@ class SimBoard(
     private fun collectDueFrames() {
         if (!streaming || hung) return
         val text = StringBuilder()
-        while (due.isNotEmpty() && due.peek().first <= now()) {
-            val line = due.poll().second
-            if (!silent) text.append(line)
+        while (due.isNotEmpty() && due.peek().at <= now()) {
+            val d = due.poll()
+            if (!silent) { text.append(d.text); if (d.heard) hear(d.text) }
         }
         if (lines.isEmpty()) { if (text.isNotEmpty()) reply(text.toString()); return }
         val dueTime = ((now() - startedAt) * speed.toDouble()).toLong()
         while (next < lines.size && lap * lapMs + lines[next].tMs <= dueTime) {
-            if (!silent) text.append(lines[next].text).append('\r')
+            if (!silent) { text.append(lines[next].text).append('\r'); hear(lines[next].text) }
             if (++next == lines.size && loop) { next = 0; lap++ }
         }
         if (text.isNotEmpty()) reply(text.toString())

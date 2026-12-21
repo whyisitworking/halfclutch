@@ -46,4 +46,12 @@ class RequestTest {
         }
         assertEquals(readOnly.size * 0xF8, made)
     }
+
+    @Test fun aRequestCannotBeChangedAfterItIsMade() {
+        val r = Request.of(0x7E0, 0x21, 0x01)!!
+        r.payload[0] = 0x27
+        assertEquals(0x21, r.service)
+        assertEquals("t7E080221010000000000", r.slcan())
+        assertEquals(0x21, r.payload[0].toInt())
+    }
 }

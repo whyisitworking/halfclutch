@@ -34,9 +34,14 @@ class SimCar {
 
     /** What the board is given as `car`. A module that does not know a request stays silent. */
     val asBoardCar: (Request) -> List<TimedLine> = { request ->
-        val module = modules[request.to]
+        // 7DF goes to every module that answers the payload, each on its own reply id
+        val asked = if (request.to == 0x7DF) modules.values else listOfNotNull(modules[request.to])
+        asked.flatMap { module -> reply(module, request) }
+    }
+
+    private fun reply(module: Module, request: Request): List<TimedLine> {
         val hex = request.payload.joinToString("") { "%02X".format(it) }
-        when (val a = module?.answers?.get(hex)) {
+        return when (val a = module.answers[hex]) {
             null, Answer.Silent -> emptyList()
             is Answer.Data -> frames(module.replyId, a.bytes, 5)
             is Answer.Refuse -> frames(module.replyId, listOf(0x7F, request.service, a.nrc), 5)
@@ -51,7 +56,7 @@ class SimCar {
             listOf(listOf(bytes.size) + bytes)
         } else {
             val first = listOf(0x10 or (bytes.size shr 8), bytes.size and 0xFF) + bytes.take(6)
-            first.let { listOf(it) } + bytes.drop(6).chunked(7).mapIndexed { i, c -> listOf(0x21 + i % 16) + c }
+            first.let { listOf(it) } + bytes.drop(6).chunked(7).mapIndexed { i, c -> listOf(0x20 or ((i + 1) and 0x0F)) + c }
         }
         return chunks.mapIndexed { i, c ->
             val padded = c + List(8 - c.size) { 0 }

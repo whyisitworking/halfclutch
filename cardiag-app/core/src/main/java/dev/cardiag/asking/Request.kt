@@ -5,12 +5,20 @@ package dev.cardiag.asking
  * which refuses every service outside the read-only set and every id outside the module request range,
  * so nothing that could change the car can be built. The board's own guard checks the same again.
  */
-class Request private constructor(val to: Int, val payload: ByteArray) {
+class Request private constructor(val to: Int, private val bytes: ByteArray) {
+    /** A copy: the request itself cannot be changed once made. */
+    val payload: ByteArray get() = bytes.clone()
+
+    private val line: String = buildLine()
+
     /** The first payload byte: the service. */
-    val service: Int get() = payload[0].toInt() and 0xFF
+    val service: Int get() = bytes[0].toInt() and 0xFF
 
     /** The line the board takes: `t`, id, 8, then the single frame padded with zeros to 8 bytes. */
-    fun slcan(): String {
+    fun slcan(): String = line
+
+    private fun buildLine(): String {
+        val payload = bytes
         val sb = StringBuilder(21).append('t').append("%03X".format(to)).append('8')
         sb.append("%02X".format(payload.size))
         payload.forEach { sb.append("%02X".format(it.toInt() and 0xFF)) }

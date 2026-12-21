@@ -25,8 +25,17 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
     @Volatile var asks = false
         private set
 
+    /** The thread inside [run], which owns the port while it runs. */
+    @Volatile private var reader: Thread? = null
+
+    private fun onReaderThread() {
+        val t = reader
+        check(t == null || t === Thread.currentThread()) { "requests are sent from the reader thread only" }
+    }
+
     /** Makes sure this is our board, then starts listening. The USB identity alone is shared with other projects. */
     fun open(): OpenResult = try {
+        asks = false
         send(Command.CLOSE)
         val quietAt = now() + SETTLE_MS
         while (now() < quietAt) read()
@@ -54,6 +63,7 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
             }
         })
         var askAt = now() + POLL_MS
+        reader = Thread.currentThread()
         try {
             while (!stopped) {
                 val n = port.read(buffer, READ_MS)
@@ -68,21 +78,25 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
             }
         } catch (_: IOException) {
             // the board went away while being written to
+        } finally {
+            reader = null
         }
     }
 
     /** Lets the board transmit guarded requests. Needs [asks]. */
     fun startAsking() {
         check(asks) { "this board cannot ask" }
+        onReaderThread()
         send(Command.OPEN_TO_ASK)
     }
 
     /** Back to listening only. */
-    fun stopAsking() = send(Command.LISTEN)
+    fun stopAsking() { onReaderThread(); send(Command.LISTEN) }
 
     /** Writes one request. Call only from the reader thread (from [run]'s onTick), after [startAsking]. */
     fun send(request: Request) {
         check(asks) { "this board cannot ask" }
+        onReaderThread()
         port.write((request.slcan() + "\r").toByteArray(Charsets.US_ASCII))
     }
 

@@ -96,6 +96,33 @@ class BoardSessionTest {
         assertTrue("$seen", "t7E880361010200000000" in seen)
     }
 
+    @Test fun onlyTheReaderThreadMaySend() {
+        val board = sim("V1012")
+        val session = BoardSession(board, clock)
+        session.open()
+        val request = Request.of(0x7E0, 0x21, 0x01)!!
+        var inside: Throwable? = null
+        var outside: Throwable? = null
+        val end = clock.ms + 100
+        session.run(object : BoardListener by Deaf {
+            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+                if (clock.ms >= end) session.stop()
+            }
+        }, {}, {
+            if (inside == null && outside == null) {
+                inside = runCatching { session.send(request) }.exceptionOrNull()
+                val other = Thread { outside = runCatching { session.send(request) }.exceptionOrNull() }
+                other.start(); other.join()
+                runCatching { session.startAsking() }.exceptionOrNull().let { assertTrue("$it", it is IllegalStateException || it == null) }
+            }
+        })
+        assertEquals(null, inside)
+        assertTrue("$outside", outside is IllegalStateException)
+        val other = Thread { outside = runCatching { session.stopAsking() }.exceptionOrNull() }
+        other.start(); other.join()
+        assertEquals(null, outside)  // not running: any thread may use it again
+    }
+
     @Test fun opensWhileTrafficIsFlowing() {
         val board = sim()
         board.write("L\r".toByteArray())
