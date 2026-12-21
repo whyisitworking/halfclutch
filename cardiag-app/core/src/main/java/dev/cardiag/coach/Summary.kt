@@ -60,9 +60,11 @@ fun summarise(
         CoachSummary.Item(d.rule.id, d.rule.title, fill(d.rule.improve, d), d.rule.reason, first?.let { clock(it.second) } ?: "Not said aloud")
     }
 
-    val minutes = (runningMs / 60_000).toInt()
-    return CoachSummary(endedAtMs, minutes, "$minutes minutes, ${traffic(kmh)}", well, improve)
+    return CoachSummary(endedAtMs, (runningMs / 60_000).toInt(), describe(runningMs, kmh), well, improve)
 }
+
+/** A drive in a few words, e.g. "14 minutes, town and open road". [kmh] is one road speed a second. */
+internal fun describe(runningMs: Long, kmh: FloatArray) = "${runningMs / 60_000} minutes, ${traffic(kmh)}"
 
 private fun fill(text: String, d: Detector) = text.replace("{n}", "%,d".format(Locale.ENGLISH, d.found)).replace("{chances}", "%,d".format(Locale.ENGLISH, d.chances))
 
@@ -80,7 +82,7 @@ private fun easyUpshifts(d: Detector): CoachSummary.Item? {
 internal fun round100(rpm: Float) = Math.round(rpm / 100f) * 100
 
 /** From the median speed while moving. */
-internal fun traffic(kmh: FloatArray): String {
+private fun traffic(kmh: FloatArray): String {
     val moving = kmh.filter { it >= STANDING_KMH }.sorted()
     val n = moving.size
     val median = when {

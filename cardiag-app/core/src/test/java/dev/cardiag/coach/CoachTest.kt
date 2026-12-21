@@ -355,4 +355,40 @@ class CoachTest {
         assertFalse(plain === detectors())
         assertTrue(detectors().any { (it as Detector).rule.id == "pedal-jab" })
     }
+
+    @Test fun lessonChosenAgainMidDriveComparesWithThisPractice() {
+        coach.lesson("brakes")
+        repeat(6) { hardStop() }
+        run(2 * 60_000L)
+        coach.lesson("brakes") // chosen again before this practice is kept
+        silence(3_000)
+        val first = state.review!!
+        assertTrue(first.counted)
+        assertEquals("Brake control", state.lesson)
+        brakePractice()
+        assertEquals(first.rows.map { it.thisDrive }, state.review!!.rows.map { it.lastTime })
+    }
+
+    @Test fun lessonSpeaksWhenTheCoachIsSilent() {
+        coach.settings(on = true, level = Level.SILENT)
+        coach.lesson("brakes")
+        hardStopThenCruise()
+        assertEquals(1, voice.said.size)
+    }
+
+    @Test fun plainDrivesLeaveTheLessonsFileAlone() {
+        run(5 * 60_000L)
+        silence(3_000)
+        run(500)
+        assertFalse(lessonFile.exists())
+    }
+
+    @Test fun lessonShownIsTheOnePractised() {
+        coach.lesson("brakes")
+        run(1_000)
+        coach.lesson("throttle")
+        assertEquals("Brake control", state.lesson)
+        silence(3_000)
+        assertEquals("Throttle control", state.lesson)
+    }
 }

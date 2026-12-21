@@ -17,7 +17,8 @@ interface CoachVoice {
  * What the screens show of the coach. [speaking] holds the words while they are being said, and
  * [lastSaid] the last words with when they were said. [flags] are this drive's, one per phrase.
  * [summary] is the last drive's, until the next one starts. [lesson] is the title of the lesson
- * chosen for the next drive, and [review] the last lesson drive's, until the next drive starts.
+ * being practised, or else of the one chosen for the next drive, and [review] the last lesson
+ * drive's, until the next drive starts.
  */
 data class CoachState(
     val on: Boolean = false,
@@ -44,7 +45,8 @@ data class CoachState(
  *
  * A lesson chosen with [lesson] runs for one drive, from the next drive's start (one chosen mid-drive
  * waits for the next), with the coach on or off. It adds its lesson-only rules, speaks only about its
- * rules, and at the end gives a review instead of nothing; then the coach is back to its settings.
+ * rules, on its own schedule whatever the level, and at the end gives a review; then the coach is
+ * back to its settings.
  */
 class Coach(
     private val profile: CarProfile,
@@ -94,6 +96,8 @@ class Coach(
     private var review: LessonReview? = lessonStore.review()
     /** The practice to keep, once [save] runs. */
     private var keep: Practice? = null
+    /** [review] changed, so the lessons' file must show it. */
+    private var reviewBehind = false
 
     /** Calls to the voice, made after the lock is let go. */
     private val later = ArrayList<() -> Unit>()
@@ -171,8 +175,9 @@ class Coach(
 
     private fun voiceLevel() = when {
         !front || voice == null -> Level.SILENT
+        // a lesson's schedule replaces the level, on or off; the speaker only minds SILENT then
+        practice != null -> Level.RARE
         on -> level
-        practice != null -> Level.RARE // a lesson speaks with the coach off; the speaker only minds SILENT then
         else -> Level.SILENT
     }
 
@@ -231,7 +236,7 @@ class Coach(
     private fun start() {
         driving = true
         summary = null
-        review = null
+        if (review != null) { review = null; reviewBehind = true }
         storeBehind = true
         practice = chosen
         val ids = practice?.lesson?.rules
@@ -264,11 +269,13 @@ class Coach(
         summary = summarise(detectors.filterNot { it.rule.lessonOnly }, speaker.said, runningMs, kmh, lastFrameAt, clock)
         practice?.let { p ->
             val l = p.lesson
-            val description = summary?.description ?: "${runningMs / 60_000} minutes, ${traffic(kmh)}"
-            val (r, kept) = review(l, detectors.filter { it.rule.id in l.rules }, runningMs, description, p.last, wallNow())
+            val (r, kept) = review(l, detectors.filter { it.rule.id in l.rules }, runningMs, describe(runningMs, kmh), p.last, wallNow())
             review = r
+            reviewBehind = true
             keep = kept
-            if (chosen === p) chosen = null
+            val again = chosen
+            // chosen again during the drive: compare its next practice with this one
+            chosen = if (again === p) null else if (kept != null && again?.lesson?.id == l.id) Choice(again.lesson, kept) else again
             practice = null
             maker.decoding = watching()
         }
@@ -279,14 +286,17 @@ class Coach(
     /** Makes the files match the newest summary and review, outside the coach's lock. Never on the board's thread. */
     private fun save() {
         synchronized(storeLock) {
+            var show = false
             val (s, r, p) = synchronized(this) {
                 if (!storeBehind) return
                 storeBehind = false
+                show = reviewBehind
+                reviewBehind = false
                 Triple(summary, review, keep).also { keep = null }
             }
             if (s == null) store.clear() else store.write(s)
             p?.let(lessonStore::keep)
-            lessonStore.show(r)
+            if (show) lessonStore.show(r)
         }
     }
 
@@ -301,7 +311,7 @@ class Coach(
             block()
             if (changed) {
                 changed = false
-                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, chosen?.lesson?.title, review)
+                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, (practice ?: chosen)?.lesson?.title, review)
             }
             if (later.isEmpty()) emptyList() else later.toList().also { later.clear() }
         }

@@ -2,6 +2,7 @@ package dev.cardiag.coach
 
 import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarProfile
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -79,6 +80,7 @@ class CoachOnSamplesTest {
             SampleDrive.play(id, coach, coach::motion, ticking(coach) { t = it })
             coach.unplugged()
             val r = checkNotNull(coach.state.value.review) { "$name: no review" }
+            assertEquals("$name: counted", lesson.id != "warm-up", r.counted) // this drive started warm
             println("$name: counted ${r.counted}; ${r.description}; ${r.rows.joinToString { "${it.label}: ${it.thisDrive}" }}; ${r.change} Next time, ${r.next}")
         }
     }
