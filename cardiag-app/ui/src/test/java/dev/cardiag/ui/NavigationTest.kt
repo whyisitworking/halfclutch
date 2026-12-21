@@ -84,27 +84,35 @@ class NavigationTest {
     @Test fun aLessonsExampleReturnsToItsLesson() {
         navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
         assertEquals("the example plays at the car", Place.Live, navigation.place.value)
-        navigation.exampleEnded()
+        navigation.exampleEnded(board = false)
         assertEquals(Place.Lesson("throttle"), navigation.place.value)
         assertTrue(navigation.back()); assertEquals(Place.Lessons, navigation.place.value)
     }
 
     @Test fun theSampleFromTheCarStaysAtTheCar() {
-        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded()
+        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded(board = false)
         navigation.back(); navigation.back()
-        navigation.exampleEnded()
+        navigation.exampleEnded(board = false)
         assertEquals("an example is returned from once", Place.Live, navigation.place.value)
         navigation.playExample()
         assertEquals("an example plays only from a lesson's page", Place.Live, navigation.place.value)
-        navigation.exampleEnded()
+        navigation.exampleEnded(board = false)
         assertEquals(Place.Live, navigation.place.value)
     }
 
     @Test fun anExampleEndedElsewhereLeavesTheScreenAsItIs() {
         navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
-        navigation.showDrives(); navigation.exampleEnded()
+        navigation.showDrives(); navigation.exampleEnded(board = false)
         assertEquals(Place.Drives, navigation.place.value)
-        navigation.back(); navigation.exampleEnded()
+        navigation.back(); navigation.exampleEnded(board = false)
         assertEquals("and is forgotten", Place.Live, navigation.place.value)
+    }
+
+    @Test fun aBoardTakingOverFromAnExampleKeepsTheCar() {
+        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.exampleEnded(board = true)
+        assertEquals(Place.Live, navigation.place.value)
+        navigation.exampleEnded(board = false)
+        assertEquals("and the example is forgotten", Place.Live, navigation.place.value)
     }
 }

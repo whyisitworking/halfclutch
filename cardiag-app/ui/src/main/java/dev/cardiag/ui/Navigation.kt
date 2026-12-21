@@ -62,11 +62,14 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         mutablePlace.value = Place.Live
     }
 
-    /** The sample drive has stopped. If it was a lesson's example and the car is still shown, back to that lesson. */
-    fun exampleEnded() {
+    /**
+     * The sample drive has stopped. If it was a lesson's example and the car is still shown, back to that lesson,
+     * unless a real [board] took its place: then the car is what is wanted.
+     */
+    fun exampleEnded(board: Boolean) {
         val id = example ?: return
         example = null
-        if (place.value == Place.Live) mutablePlace.value = Place.Lesson(id)
+        if (place.value == Place.Live && !board) mutablePlace.value = Place.Lesson(id)
     }
 
     /** Plays [drive], from the list or in place of the one being played. From anywhere else it is let go at once. */

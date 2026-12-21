@@ -26,6 +26,7 @@ import dev.cardiag.recording.BoardKeeper
 import dev.cardiag.recording.DriveLibrary
 import dev.cardiag.recording.DrivePlayer
 import dev.cardiag.recording.DriveShapes
+import dev.cardiag.recording.Link
 import dev.cardiag.recording.Recorder
 import dev.cardiag.recording.ScanLibrary
 import dev.cardiag.scan.ScanStore
@@ -43,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.launch
@@ -124,8 +126,13 @@ class CardiagApp : Application() {
                 .runningFold(CoachLink()) { link, (c, id) -> link.next(c, id) }
                 .collect { link -> link.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
         }
-        // however the sample drive ends (Back, the app left, a board plugged in), a lesson's example returns to its page
-        scope.launch { recorder.state.map { it.demo }.distinctUntilChanged().collect { if (!it) navigation.exampleEnded() } }
+        // however the sample drive ends (Back, the app left), a lesson's example returns to its page; a real board
+        // taking its place, being opened or read or refused, keeps the car in front
+        scope.launch {
+            recorder.state.distinctUntilChangedBy { it.demo }.collect {
+                if (!it.demo) navigation.exampleEnded(board = it.link != Link.NONE && it.link != Link.NEEDS_PERMISSION)
+            }
+        }
         scope.launch { recorder.state.collect { boards.check() } }
         // a scan keeps the board open in the background, as a drive does
         scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
