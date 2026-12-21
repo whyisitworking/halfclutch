@@ -18,10 +18,11 @@ void heard_init(heard_t *h);
 void heard_mark(heard_t *h, uint32_t can_id);
 bool heard_has(const heard_t *h, uint32_t can_id);
 
-// Call when one of our own frames has gone out. A frame to a physical id X
-// (0x700-0x7F7, not 0x7DF) makes the module answer on X + 8, so that id is
-// marked: we must never transmit on an id a module is about to use.
-// Our own frame's id itself is never marked (only received frames do that).
+// Call when one of our own frames is queued for transmit (not after it is
+// sent: the id must be refused from the moment the request is accepted).
+// A frame to a physical id X (0x700-0x7F7, not 0x7DF) makes the module answer
+// on X + 8, so it marks X + 8 only: we must never transmit on an id a module
+// is about to use. X itself is not marked (only received frames do that).
 void heard_on_sent(heard_t *h, const can_frame_t *frame);
 
 #endif

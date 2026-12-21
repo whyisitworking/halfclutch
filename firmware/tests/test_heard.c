@@ -55,6 +55,18 @@ static void sending_a_request_marks_its_reply_id(void) {
     CHECK(heard_has(&h, 0x7D9));
 }
 
+static void a_queued_request_refuses_its_reply_id_at_once(void) {
+    heard_t h;
+    heard_init(&h);
+    uint8_t d[8] = {0x02, 0x21, 0x01};
+    CHECK(guard_tx_frame_allowed(&h, 0x7D1, d, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7D9, d, 8)); // pipelined second request, not yet queued
+    can_frame_t f = {.id = 0x7D1, .dlc = 8, .data = {0x02, 0x21, 0x01}};
+    heard_on_sent(&h, &f); // queue time; no transmit-complete event simulated
+    CHECK(!guard_tx_frame_allowed(&h, 0x7D9, d, 8));
+    CHECK(guard_tx_frame_allowed(&h, 0x7D1, d, 8)); // asking the same module again is fine
+}
+
 static void only_physical_requests_mark_a_reply_id(void) {
     heard_t h;
     heard_init(&h);
@@ -79,6 +91,7 @@ static void only_physical_requests_mark_a_reply_id(void) {
 int main(void) {
     RUN(word_boundaries_set_only_their_own_id);
     RUN(sending_a_request_marks_its_reply_id);
+    RUN(a_queued_request_refuses_its_reply_id_at_once);
     RUN(only_physical_requests_mark_a_reply_id);
     RUN(a_fresh_set_has_nothing);
     RUN(marked_ids_are_remembered);

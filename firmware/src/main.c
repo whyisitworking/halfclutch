@@ -47,7 +47,13 @@ static bus_stats_t bus_stats;
 
 static bool can_running;
 static volatile bool tx_enabled;        // can2040 owns the transmit pin
-static heard_t heard;                   // ids the car uses; written only in the interrupt
+// Ids the car uses (D46). Writers: the interrupt (heard_mark on every received
+// frame) and send_guarded (heard_on_sent when a request is queued), which runs
+// in the main loop and in the interrupt. Main-loop writes and the guard check
+// that precedes them run with interrupts off, so a read-modify-write is never
+// torn and "once a request to X is accepted, X+8 is refused" holds even for
+// requests pipelined in one USB read. Bits are only ever set.
+static heard_t heard;
 static tester_t tester;                 // touched only in the interrupt
 static uint32_t tx_started_main;        // frames queued from the main loop
 static volatile uint32_t tx_started_irq; // flow-control frames queued in the interrupt
@@ -66,7 +72,14 @@ static uint32_t now_ms(void) {
 static bool send_guarded(const can_frame_t *frame) {
     if (!tx_enabled || frame->extended || frame->remote)
         return false;
-    if (!guard_tx_frame_allowed(&heard, frame->id, frame->data, frame->dlc))
+    // Check the guard and mark the reply id (id + 8) as one step, before the
+    // frame is queued: a later request to that id is then refused at once.
+    uint32_t irq_state = save_and_disable_interrupts();
+    bool allowed = guard_tx_frame_allowed(&heard, frame->id, frame->data, frame->dlc);
+    if (allowed)
+        heard_on_sent(&heard, frame);
+    restore_interrupts(irq_state);
+    if (!allowed)
         return false;
     struct can2040_msg msg = {.id = frame->id, .dlc = frame->dlc};
     for (int i = 0; i < 8; i++)
@@ -96,7 +109,6 @@ static void on_can_event(struct can2040 *cd, uint32_t notify, struct can2040_msg
     if (notify == CAN2040_NOTIFY_TX) {
         tx_finished = tx_finished + 1;
         tester_on_sent(&tester, &frame, now_ms());
-        heard_on_sent(&heard, &frame); // the module will answer on id + 8
         return;
     }
     if (!frame.extended) // a 29-bit id is not an 11-bit one
