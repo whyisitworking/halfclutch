@@ -7,7 +7,7 @@ drive's marks:
 
   mark 1 to mark 2   clutch pressed three times
   mark 2 to mark 3   brake pressed three times
-  mark 3 to the end  both pressed once
+  mark 3 to mark 4   both pressed once (to the end if there is no mark 4)
 
   python3 pedals.py drive.zip
 
@@ -109,14 +109,19 @@ def other_bits(rows, pedal):
     return [b for b in ALL_BITS if b not in SHOWN and len(changes(rows, b)) == wanted]
 
 
+def cross_window(why, clutch_rows, brake_rows, also=""):
+    """Neither pedal may move in the other's window."""
+    if not never_changes(clutch_rows, BRAKE):
+        why.append(f"{name(BRAKE)} changed in the clutch window")
+    if not never_changes(brake_rows, CLUTCH):
+        why.append(f"{name(CLUTCH)} {also}changed in the brake window")
+
+
 def verdicts(clutch_rows, brake_rows, both_rows):
     clutch_why, brake_why = [], []
     if not toggles_cleanly(clutch_rows, CLUTCH):
         clutch_why.append(f"{name(CLUTCH)} did not go 0 to 1 to 0 exactly {PRESSES} times in the clutch window")
-    if not never_changes(clutch_rows, BRAKE):
-        clutch_why.append(f"{name(BRAKE)} changed in the clutch window")
-    if not never_changes(brake_rows, CLUTCH):
-        clutch_why.append(f"{name(CLUTCH)} also changed in the brake window")
+    cross_window(clutch_why, clutch_rows, brake_rows, also="also ")
     if not goes_up_once(both_rows, CLUTCH):
         clutch_why.append(f"{name(CLUTCH)} did not go up once in the both window")
 
@@ -124,10 +129,7 @@ def verdicts(clutch_rows, brake_rows, both_rows):
         brake_why.append(f"{name(BRAKE)} did not go 0 to 1 to 0 exactly {PRESSES} times in the brake window")
     if any(bit_of(d, BRAKE_OPPOSITE) == bit_of(d, BRAKE) for _, d in brake_rows):
         brake_why.append(f"{name(BRAKE_OPPOSITE)} was not always the opposite of {name(BRAKE)} in the brake window")
-    if not never_changes(clutch_rows, BRAKE):
-        brake_why.append(f"{name(BRAKE)} changed in the clutch window")
-    if not never_changes(brake_rows, CLUTCH):
-        brake_why.append(f"{name(CLUTCH)} changed in the brake window")
+    cross_window(brake_why, clutch_rows, brake_rows)
     if not goes_up_once(both_rows, BRAKE):
         brake_why.append(f"{name(BRAKE)} did not go up once in the both window")
     return clutch_why, brake_why
@@ -176,7 +178,7 @@ def main(argv=None):
             raw = z.read("raw.log").decode("ascii", "replace")
             names = z.namelist()
             marks = read_marks(z.read("marks.jsonl").decode("utf-8")) if "marks.jsonl" in names else []
-    except (OSError, KeyError, zipfile.BadZipFile) as e:
+    except (OSError, KeyError, zipfile.BadZipFile, UnicodeDecodeError) as e:
         print(f"cannot read {args.zip}: {e}", file=sys.stderr)
         return 2
     if len(marks) < 3:

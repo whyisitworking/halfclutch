@@ -47,12 +47,16 @@ def check_command(cmd):
     return cmd
 
 
+def is_physical_request_id(can_id):
+    return 0x700 <= can_id <= 0x7F7 and can_id != FUNCTIONAL_ID
+
+
 def request_frame(request, to=REQUEST_ID):
     """'2101' -> 't7E080221010000000000'. Refuses anything that is not a read.
 
     to is 0x7DF or a 0x700..0x7F7 id (D46); the adapter checks it again.
     """
-    if not (to == FUNCTIONAL_ID or 0x700 <= to <= 0x7F7):
+    if not (to == FUNCTIONAL_ID or is_physical_request_id(to)):
         raise ValueError(f"refused id {to:#x}: not 0x7DF or 0x700..0x7F7")
     try:
         payload = bytes.fromhex(request.replace(" ", ""))
@@ -182,13 +186,19 @@ class MultiReassembler:
 
     def __init__(self):
         self.pairs = {REQUEST_ID: Reassembler()}
+        self.by_id = {}  # frame id -> the pairs that want it, in creation order
+        self._index(self.pairs[REQUEST_ID])
         self.functional = {}
         self.last_request_id = None
         self.functional_request = ""
 
+    def _index(self, re_):
+        for i in (re_.request_id, re_.response_id):
+            self.by_id.setdefault(i, []).append(re_)
+
     def feed(self, t_ms, can_id, data):
         out = []
-        is_request = (data and (0x700 <= can_id <= 0x7F7 or can_id == FUNCTIONAL_ID)
+        is_request = (data and (is_physical_request_id(can_id) or can_id == FUNCTIONAL_ID)
                       and data[0] >> 4 == 0 and 1 <= (data[0] & 0x0F) <= len(data) - 1
                       and data[1] in READ_SERVICES)
         if is_request:
@@ -200,13 +210,14 @@ class MultiReassembler:
                 return out
             if can_id not in self.pairs:
                 self.pairs[can_id] = Reassembler(can_id, can_id + 8)
+                self._index(self.pairs[can_id])
         elif self.last_request_id == FUNCTIONAL_ID and 0x7E8 <= can_id <= 0x7EF:
             if can_id not in self.functional:
                 re_ = Reassembler(FUNCTIONAL_ID, can_id)
                 re_.module, re_.request = f"{FUNCTIONAL_ID:03X}", self.functional_request
                 self.functional[can_id] = re_
             return self.functional[can_id].feed(t_ms, can_id, data)
-        for re_ in self.pairs.values():
+        for re_ in self.by_id.get(can_id, ()):
             out += re_.feed(t_ms, can_id, data)
         return out
 
