@@ -1,0 +1,88 @@
+package dev.cardiag.asking
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AskerTest {
+    private class Qs(var queue: MutableList<Request>, override var waitMs: Int = 1_500) : Questions {
+        val answers = mutableListOf<Answer>()
+        override fun next(): Request? = if (queue.isEmpty()) null else queue.removeAt(0)
+        override fun answered(answer: Answer) { answers += answer }
+    }
+
+    private var t = 0L
+    private val sent = mutableListOf<Request>()
+    private val asker = Asker({ sent += it }, { t })
+    private fun req(to: Int, vararg b: Int) = Request.of(to, *b)!!
+    private fun frame(id: Int, vararg b: Int) = asker.onFrame(id, ByteArray(8) { b.getOrElse(it) { 0 }.toByte() }, 8)
+
+    @Test fun oneAtATime() {
+        asker.questions = Qs(mutableListOf(req(0x7D2, 0x21, 1), req(0x7D2, 0x21, 2)))
+        asker.tick(); t = 10; asker.tick(); t = 100; asker.tick()
+        assertEquals(1, sent.size)
+        assertTrue(asker.busy)
+    }
+
+    @Test fun fiftyMsSpacing() {
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1), req(0x7D2, 0x21, 2)))
+        asker.questions = q
+        asker.tick()
+        t = 20; frame(0x7DA, 3, 0x61, 1, 5)
+        asker.tick()
+        assertEquals(1, sent.size)
+        t = 50; asker.tick()
+        assertEquals(2, sent.size)
+        assertEquals(Outcome.ANSWERED, q.answers[0].outcome)
+    }
+
+    @Test fun noReplyAfterWait() {
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1)))
+        asker.questions = q
+        asker.tick(); t = 1_499; asker.tick()
+        assertTrue(q.answers.isEmpty())
+        t = 1_500; asker.tick()
+        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+        assertTrue(!asker.busy)
+    }
+
+    @Test fun waitIsReadWhenSent() {
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1)), waitMs = 150)
+        asker.questions = q
+        asker.tick(); q.waitMs = 1_500; t = 200; asker.tick()
+        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+    }
+
+    @Test fun heardIdIsNeverSent() {
+        val q = Qs(mutableListOf(req(0x7E0, 0x21, 1), req(0x7DF, 0x01, 0)))
+        asker.questions = q
+        asker.heard(0x7E0); asker.heard(0x7DF)
+        asker.tick()
+        assertEquals(listOf(0x7DF), sent.map { it.to })
+        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+        assertNull(q.answers[0].code)
+        assertEquals(0x7E0, q.answers[0].request.to)
+    }
+
+    @Test fun ourOwnEchoIsNotHeard() {
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1), req(0x7D2, 0x21, 2)))
+        asker.questions = q
+        asker.tick()
+        asker.heard(0x7D2)      // the board echoes our request
+        t = 100; frame(0x7DA, 3, 0x61, 1, 5)
+        asker.tick()
+        assertEquals(2, sent.size)
+    }
+
+    @Test fun pleaseWaitExtendsTo5500() {
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1)))
+        asker.questions = q
+        asker.tick()
+        t = 10; frame(0x7DA, 3, 0x7F, 0x21, 0x78)
+        t = 5_499; asker.tick()
+        assertTrue(q.answers.isEmpty())
+        t = 5_500; asker.tick()
+        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+    }
+}

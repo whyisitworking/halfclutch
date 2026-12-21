@@ -85,7 +85,9 @@ class Replies {
             // another module's single frame that is not itself a request
             val looksLikeRequest = kind == 0 && n >= 2 && (data[1].toInt() and 0xFF) in REQUEST_SERVICES
             if (kind != 0 || looksLikeRequest || low !in 1..n - 1) return null
-            return settle(atMs, Outcome.OTHER_ID, null, data.copyOfRange(1, 1 + low), low)
+            val b = data.copyOfRange(1, 1 + low)
+            if (!answers(req, b)) return null // a late reply to some other question
+            return settle(atMs, Outcome.OTHER_ID, null, b, low)
         }
         if (from != -1 && id != from) return null // a second module answering the broadcast
         when (kind) {

@@ -94,6 +94,13 @@ class RepliesTest {
         assertArrayEquals(hex("61 01 05"), a.bytes)
     }
 
+    @Test fun aLateReplyToAnotherQuestionIsNotAnotherId() {
+        val r = ask(0x7D2, 0x21, 0x01)
+        assertNull(r.send(5, 0x7D9, "03 61 02 05 00 00 00 00"))  // answers 21 02, not 21 01
+        assertNull(r.send(6, 0x7D9, "03 7F 22 12 00 00 00 00"))  // refusal of another service
+        assertTrue(r.pending(7))
+    }
+
     @Test fun broadcastsAndOurOwnEchoAreIgnored() {
         val r = ask(0x7D1, 0x21, 0x01)
         assertNull(r.send(1, 0x316, "00 00 00 00 00 00 00 00"))
