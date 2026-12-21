@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,29 +29,32 @@ import kotlinx.coroutines.flow.StateFlow
  * The last lesson's review, raised over the screen by its engine-off line (D48), laid out as the summary is: the
  * lesson, the drive's length and roads; Listen, which reads it aloud with its numbers, since the car is parked; this
  * drive beside the last practice; what changed; what to try next time; and at the foot, when there is a [rest], the
- * row that opens the coach's usual summary. No score. [reading] is true while it is read aloud.
+ * row that opens the coach's usual summary. No score. [reading] is true while it is read aloud; it stops when the
+ * sheet goes away.
  */
 @Composable
 internal fun ReviewSheet(review: LessonReview, reading: StateFlow<Boolean>, actions: ScreenActions, rest: (() -> Unit)?, close: () -> Unit) {
     val range = paperRange()
     val inks = remember(range) { Inks.awake(range) }
+    // however the sheet goes away, its reading stops with it
+    DisposableEffect(Unit) { onDispose(actions::stopListening) }
     PaperSheet(close) { c ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = 22.dp)) {
             Words(review.title, Title) { c.ink }
             Words(review.description, Type.body, Modifier.padding(top = 4.dp)) { c.soft }
             Listen(review.spoken(), reading, inks, actions)
             Table(review.rows, c)
-            Words(review.change, BODY, Modifier.padding(top = 12.dp)) { c.ink }
-            Ruled("Next time", c) { Words(review.next.replaceFirstChar { it.uppercase() }, BODY, Modifier.padding(top = 2.dp)) { c.ink } }
+            Words(review.change, LESSON_BODY, Modifier.padding(top = 12.dp)) { c.ink }
+            Ruled("Next time", c) { Words(review.next.replaceFirstChar { it.uppercase() }, LESSON_BODY, Modifier.padding(top = 2.dp)) { c.ink } }
             rest?.let { RestOfTheDrive(c, it) }
         }
     }
 }
 
-/** Each measure on a line, this drive in bold beside last time, under the two headings and a rule in full ink. */
+/** Each measure on a line, this drive in bold beside last time, under the two headings and a rule in full ink; nothing without measures. */
 @Composable
 private fun Table(rows: List<LessonReview.Row>, c: PaperColors) {
-    Column(Modifier.padding(top = 6.dp)) {
+    if (rows.isNotEmpty()) Column(Modifier.padding(top = 6.dp)) {
         Row(Modifier.fillMaxWidth().drawBehind { drawRect(c.ink, Offset(0f, size.height - 1.dp.toPx()), size.copy(height = 1.dp.toPx())) }.padding(top = 6.dp, bottom = 4.dp)) {
             Spacer(Modifier.weight(1f))
             Words("This drive", HEAD, Modifier.width(COLUMN)) { c.soft }
@@ -85,7 +89,5 @@ private fun RestOfTheDrive(c: PaperColors, open: () -> Unit) {
     }
 }
 
-/** The review's sentences, as the lesson's: a little larger than the summary's lines. */
-private val BODY = Type.body.copy(fontSize = 15.5.sp, lineHeight = 23.25.sp)
 private val HEAD = Type.strong.copy(fontSize = 13.5.sp, textAlign = TextAlign.End)
 private val COLUMN = 72.dp

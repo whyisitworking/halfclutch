@@ -51,7 +51,7 @@ internal fun LessonScreen(lesson: Lesson, car: RecorderState, reading: StateFlow
             Words(lesson.title, Type.number.copy(fontSize = 34.sp, lineHeight = 35.7.sp), Modifier.padding(top = 2.dp)) { inks.ink }
             Listen(lesson.learn.joinToString(" "), reading, inks, actions)
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (p in lesson.learn) Words(p, Type.body.copy(fontSize = 15.5.sp, lineHeight = 23.25.sp)) { inks.ink }
+                for (p in lesson.learn) Words(p, LESSON_BODY) { inks.ink }
             }
             lesson.example?.let { ExampleRow(it, examplePlays(car), inks) { actions.playExample(it.asset) } }
             Words("On the drive, the coach listens for", Type.strong, Modifier.padding(top = 18.dp)) { inks.ink }
@@ -66,6 +66,9 @@ internal fun LessonScreen(lesson: Lesson, car: RecorderState, reading: StateFlow
         }
     }
 }
+
+/** A lesson's sentences and its review's: a little larger than the summary's lines. */
+internal val LESSON_BODY = Type.body.copy(fontSize = 15.5.sp, lineHeight = 23.25.sp)
 
 /** An outlined row: a triangle and Listen, or a square and Stop while reading; how long it takes at its end. */
 @Composable

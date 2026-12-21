@@ -69,7 +69,7 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
     LaunchedEffect(summary) { if (summary == null && open == Opened.SUMMARY) open = Opened.NONE }
     when (open) {
         Opened.REVIEW -> review?.let {
-            ReviewSheet(it, reading, actions, rest = summary?.let { { open = Opened.SUMMARY } }) { actions.stopListening(); open = Opened.NONE }
+            ReviewSheet(it, reading, actions, rest = summary?.let { { open = Opened.SUMMARY } }) { open = Opened.NONE }
         }
         Opened.SUMMARY -> summary?.let { SummarySheet(it) { open = Opened.NONE } }
         Opened.NONE -> {}
