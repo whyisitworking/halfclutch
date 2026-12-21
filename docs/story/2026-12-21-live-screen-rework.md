@@ -64,6 +64,10 @@ Then came the release build on the phone, the merge into `cardiag-app` and the p
 
 **"Now it's too much."** Rather than guess, a throwaway demo of the website ran five speeds side by side: D41's, 0.35, a half, 0.7 and a piston's full pace. The user chose **a half**. That is **D43**.
 
+## Keeping the code good
+
+At the end of the day the user asked that the codebase stay really good. An independent architecture review found no bug, and the three modules still kept to their jobs. But the day's changes had left some seams. Where the user was (the car, the list, a drive being played) was spread over three files. The engine was handed its car in two pieces. The cylinder count was written down twice. The bar shared by every screen lived in the car screen's file. All of it was fixed: one `Navigation` class with one Back, the engine holding its car, the firing order alone giving the count, and `Bars.kt`. Tests were added for each. The architecture is described in [cardiag-app/README.md](../../cardiag-app/README.md).
+
 ## What is still open
 
 - Not yet tried in the car: the faster air, the fading line, flags, the clock icon and Back.
