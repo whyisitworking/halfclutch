@@ -31,7 +31,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
    - (a) The user's go-ahead, then flash `V1012` and run the bench loopback `D` once more: it must still read `echoed=5/5`. Plug the board into the phone with no car: the screen should say "Listening to the car…" and then "The car is silent" with "Tap Scan again once the car talks"; nothing is sent. With no board at all it says "Not connected" with "Plug in the adapter to scan".
    - (b) Install the build on the phone.
-   - (c) At the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan.
+   - (c) At the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan. Before driving, check on the Scan screen that the engine module's row has well over 40 answers; a handful means the asking stopped early, so bring the scan back instead of driving on it.
    - (d) Start the engine: the idle scan.
    - (e) A short drive with asking.
    - (f) A long drive.
@@ -70,6 +70,12 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-21
 
+- **Final review fixes for scan and asking (D46, Ruling Y), on branch `cardiag-app`.** Not flashed, not installed, not tried on the car.
+  - The app took the board's own flow-control echo (`30 00 00…` on the engine's request id) for the car using that id, so the first long reply ended all asking of the module: Mode 21 and drive asking would have done nothing. The echo is now ignored, and the pretend board sends it as the real one does.
+  - Firmware `V1012` (still not flashed): a request to X no longer marks X+8 heard for good, which skipped half the sweep. X+8 is refused only while the reply to X may still come (Ruling Y, recorded in D46).
+  - A request the board refuses (BEL) is kept at once as "no reply" with code -1 and is not counted as an error.
+  - A VIN kept for a scan is never kept while the scan is written, and is let go when its writer closes, so a share cannot miss a VIN found later; only a whole VIN or "none" is believed. Claims on a scan are per writer, and setting rows aside holds one.
+  - Tests, run 2026-12-21: `./gradlew test :app:assembleDebug` in `cardiag-app`: core 489, ui 94, app 5, 0 failed; `make test` in `firmware`: all seven suites 0 failed, and the RP2350 build links; `python3 -m unittest test_canlog` in `tools`: 29 tests OK. The car checklist (Next, item 1c) now checks the engine row's answer count before driving.
 - **Scan and asking built (D46), on branch `cardiag-app`; docs brought up to date.** Not flashed, not installed on the phone, not tried on the car.
   - Firmware `V1012`: the guard accepts requests to 0x7DF or to any unheard id in 0x700..0x7F7, the board keeps the heard set and marks the reply id when a request is queued, and flow control follows. Built for the RP2350, not flashed.
   - `tools/canlog.py` asks and replays any module.

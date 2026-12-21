@@ -731,6 +731,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Details:** [2026-12-21-car-scan-design.md](superpowers/specs/2026-12-21-car-scan-design.md).
 
+**Reply ids (Ruling Y, 2026-12-21, final review):** the board no longer marks X+8 as heard for good when it queues a request to X; that skipped every other block of eight ids in the sweep. Instead X+8 is the "pending reply id" of the request still in flight: a request to it is refused from the moment the request to X is queued until the reply has started, the reply window is over, or 5.5 s pass (held longer by "please wait"). Ids heard from the car stay refused for good. So the sweep covers every unheard id 0x700–0x7F7 except 0x7DF. A request the board refuses is kept as "no reply" with code -1 (not sent) and is not counted as an error.
+
 **Status:** Built (2026-12-21) on branch cardiag-app; not yet flashed or tried on the car.
 
 ## D47. A live driving coach that speaks, with Phonon 31M on the phone (2026-12-21)
