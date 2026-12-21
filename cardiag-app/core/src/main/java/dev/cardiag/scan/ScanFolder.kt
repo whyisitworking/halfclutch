@@ -105,6 +105,10 @@ internal class ScanFolder(val path: File) {
         }
     }
 
+    /** The answers in the side file that rebuild; rows that do not are skipped. */
+    fun readAsideAnswers(): List<Answer> =
+        if (!asideFile.exists()) emptyList() else asideFile.readLines(Charsets.ISO_8859_1).drop(1).mapNotNull { answerOf(it) }
+
     /**
      * Raw lines as "<t> <text>", pieces joined, with a newline between pieces if one ended without it.
      * A piece cut off by a crash ends where it was cut. Every piece has the header of the scan's start;

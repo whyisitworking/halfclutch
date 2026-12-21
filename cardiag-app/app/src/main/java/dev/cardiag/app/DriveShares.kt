@@ -8,6 +8,8 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.recording.share
+import dev.cardiag.scan.ScanInfo
+import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Sharing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Packs a drive into one file and hands it to Android's share menu, the only way anything leaves the phone. */
-class DriveShares(private val context: Context, private val store: DriveStore, private val profile: CarProfile) {
+class DriveShares(private val context: Context, private val store: DriveStore, private val profile: CarProfile, private val scans: ScanStore? = null) {
     private val mutableState = MutableStateFlow(Sharing())
     val state: StateFlow<Sharing> = mutableState.asStateFlow()
 
@@ -39,6 +41,30 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return file?.let { share(it) }
     }
 
+    /** Like [prepare] for a scan. Its VIN is blanked in everything packed. Null without a scan store, or if it could not be packed. */
+    suspend fun prepareScan(scan: ScanInfo): Intent? {
+        val store = scans ?: return null
+        if (mutableState.value.packing != null) return null
+        mutableState.value = Sharing(packing = scan.id)
+        val file = try {
+            withContext(Dispatchers.IO) {
+                val started = Instant.ofEpochMilli(scan.startedAtMs).atZone(ZoneId.systemDefault())
+                val out = File(sharedFolder(), "Cardiag scan ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
+                try {
+                    out.outputStream().use { store.export(scan.id, it) }
+                } catch (e: IOException) {
+                    out.delete()
+                    throw e
+                }
+                out
+            }
+        } catch (_: IOException) {
+            null
+        }
+        mutableState.value = Sharing(failed = if (file == null) scan.id else null)
+        return file?.let { share(it) }
+    }
+
     private fun share(file: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -46,11 +72,16 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return Intent.createChooser(send, null)
     }
 
-    private fun pack(drive: DriveInfo): File {
+    private fun sharedFolder(): File {
         val folder = File(context.cacheDir, "shared").apply { mkdirs() }
         // an app it was shared with may still be reading yesterday's copy, but not an older one
         val old = System.currentTimeMillis() - KEPT_MS
         folder.listFiles { f -> f.lastModified() < old }?.forEach { it.delete() }
+        return folder
+    }
+
+    private fun pack(drive: DriveInfo): File {
+        val folder = sharedFolder()
         val started = Instant.ofEpochMilli(drive.startedAtMs).atZone(ZoneId.systemDefault())
         val file = File(folder, "Cardiag ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
         try {

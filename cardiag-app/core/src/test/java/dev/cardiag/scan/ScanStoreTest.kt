@@ -202,4 +202,24 @@ class ScanStoreTest {
         }
         assertTrue(names.toString(), "results-set-aside.csv" in names)
     }
+
+    @Test fun exportMasksTheVinInResultsAndRawLogButNotWithoutOne() {
+        val vin = "ABCDEFGH123456789".toByteArray()
+        fun hex(b: ByteArray) = b.joinToString("") { "%02X".format(it) }
+        val payload = byteArrayOf(0x49, 0x02, 0x01) + vin
+        val w = store.create(info())
+        w.answer(Answer(Request.of(0x7E0, 0x09, 0x02)!!, Outcome.ANSWERED, null, 20, payload, 5, 0x7E8))
+        w.frame(1, ("t7E88" + "1014" + hex(payload.copyOfRange(0, 6))).toByteArray())
+        w.frame(2, ("t7E88" + "21" + hex(payload.copyOfRange(6, 13))).toByteArray())
+        w.frame(3, ("t7E88" + "22" + hex(payload.copyOfRange(13, 20))).toByteArray())
+        w.close()
+        val out = ByteArrayOutputStream(); store.export(w.id, out)
+        val files = mutableMapOf<String, String>()
+        ZipInputStream(out.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.forEach { files[it.name] = String(z.readBytes()) } }
+        for ((name, text) in files) {
+            assertFalse(name, text.contains("ABCDEFGH") || text.contains(hex(vin).substring(0, 12)) || text.contains("49020141"))
+        }
+        assertTrue(files["results.csv"]!!.contains("490201" + "58".repeat(17)))
+        assertTrue(files["raw.log"]!!.contains("22" + "58".repeat(7)))
+    }
 }

@@ -1,9 +1,11 @@
 package dev.cardiag.scan
 
 import dev.cardiag.asking.Answer
+import dev.cardiag.asking.VinMask
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -92,16 +94,22 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     private fun cars(): List<Pair<String, CarFile>> = root.listFiles { f -> f.isFile && f.name.startsWith("car-") && f.name.endsWith(".json") }.orEmpty()
         .map { it.name.removePrefix("car-").removeSuffix(".json").let { key -> key to readCar(key) } }
 
-    /** One zip: scan.json, results.csv, results-set-aside.csv if there is one, and raw.log (its pieces joined). */
+    /**
+     * One zip: scan.json, results.csv, results-set-aside.csv if there is one, and raw.log (its pieces joined).
+     * The car's VIN, wherever a reply holds it, is blanked in all but scan.json (which never has it).
+     */
     fun export(id: String, to: OutputStream) {
         val folder = folder(id)
+        val vin = VinMask.find(folder.readAnswers()) ?: VinMask.find(folder.readAsideAnswers())
         ZipOutputStream(to).use { zip ->
             for (file in listOf(folder.infoFile, folder.resultsFile, folder.asideFile)) if (file.exists()) {
                 zip.putNextEntry(ZipEntry(file.name))
-                file.inputStream().use { it.copyTo(zip) }
+                if (vin == null || file == folder.infoFile) file.inputStream().use { it.copyTo(zip) }
+                else zip.write(VinMask.maskCsv(file.readBytes(), vin))
             }
             zip.putNextEntry(ZipEntry("raw.log"))
-            folder.copyRaw(zip)
+            if (vin == null) folder.copyRaw(zip)
+            else zip.write(VinMask.maskRawLog(ByteArrayOutputStream().also { folder.copyRaw(it) }.toByteArray(), vin))
         }
     }
 
