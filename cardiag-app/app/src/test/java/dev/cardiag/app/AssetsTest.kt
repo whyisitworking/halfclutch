@@ -23,4 +23,14 @@ class AssetsTest {
         assertTrue(abs(rpms.first() - rpms.last()) < 50)
         assertTrue("${rpms.max()}", rpms.max() > 3_400)
     }
+
+    /** The coach's voice is not kept in git: tools/phonon.sh makes it. */
+    @Test fun phononAssetsArePresent() {
+        val phonon = File("phonon")
+        val wanted = listOf("config.json", "model.safetensors", "tokenizer.json", "voices/gDT1nz7Ie36ZhL-C.safetensors")
+        val missing = wanted.filter { !File(phonon, "model/$it").isFile }
+        assertEquals("Run tools/phonon.sh in cardiag-app to make app/phonon/", emptyList<String>(), missing)
+        val source = File(phonon, "SOURCE.txt")
+        assertTrue("Run tools/phonon.sh in cardiag-app to make app/phonon/", source.isFile && "18b05be638aeee7b1bcedc3a0db263a91276cdd8" in source.readText())
+    }
 }

@@ -2,6 +2,7 @@ package dev.cardiag.motion
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -12,6 +13,8 @@ class RowMakerTest {
         assertNull(rows.rowAt(1_000))
         rows.add(0, floatArrayOf(3f, 0f, 10f), 3)
         assertEquals("2.000,0.000,9.500,,,,", rows.rowAt(1_100))
+        assertEquals(listOf(2f, 0f, 9.5f), rows.values.take(3))
+        assertTrue(rows.values.drop(3).all { it.isNaN() })
         assertNull(rows.rowAt(1_150))
     }
 

@@ -2,12 +2,16 @@ package dev.cardiag.app
 
 import dev.cardiag.BuildConfig
 import android.app.Application
+import android.text.format.DateFormat
 import dev.cardiag.usb.UsbBoards
 import android.os.StatFs
 import android.os.SystemClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
+import dev.cardiag.coach.Coach
+import dev.cardiag.coach.RuleBook
+import dev.cardiag.coach.SummaryStore
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.motion.MotionLog
@@ -19,6 +23,7 @@ import dev.cardiag.recording.Recorder
 import dev.cardiag.ui.Navigation
 import dev.cardiag.ui.Replay
 import dev.cardiag.ui.engine.EngineState
+import dev.cardiag.voice.PhononVoice
 import dev.cardiag.words.PhoneMicrophone
 import dev.cardiag.words.WordTaker
 import kotlinx.coroutines.CoroutineScope
@@ -26,10 +31,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Date
 import java.util.zip.GZIPInputStream
 
 /** 77 seconds of a real drive, gzipped, cut where it ends as it begins (samples/README.md). */
@@ -50,6 +58,9 @@ class CardiagApp : Application() {
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
     val shares by lazy { DriveShares(this, store, profile) }
     val engine by lazy { EngineState(recorder, isConnected = { recorder.state.value.connected }) }
+    private val book by lazy { RuleBook.load() }
+    val voice by lazy { PhononVoice(this, book.voiceFile) }
+    val coach by lazy { Coach(profile, book, SummaryStore(File(filesDir, "coach-summary.json")), voice, SystemClock::elapsedRealtime, ::clockText) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
     private val usb by lazy { UsbBoards(this) }
@@ -59,7 +70,19 @@ class CardiagApp : Application() {
     override fun onCreate() {
         super.onCreate()
         usb.watch(boards::check)
-        val motion = MotionLog(this, recorder::motion)
+        recorder.coach = coach
+        val motion = MotionLog(this, recorder::motion) { tMs, v ->
+            // a phone without a gyroscope tells the coach nothing about turning
+            if (!v[0].isNaN() && !v[3].isNaN()) coach.motion(tMs, v[0], v[1], v[2], v[3], v[4], v[5])
+        }
+        scope.launch { words.state.map { it.listening }.distinctUntilChanged().collect(coach::listening) }
+        scope.launch(Dispatchers.IO) {
+            // The coach sees the messages stop, and keeps its file, while a board is there or a drive has not ended.
+            // A cable pulled out is only silence to it, so plugging back in at once is the same drive.
+            combine(recorder.state, coach.state) { r, c -> r.connected || c.driving }.distinctUntilChanged().collectLatest {
+                while (it) { coach.tick(); delay(TICK_MS) }
+            }
+        }
         scope.launch { recorder.state.collect { boards.check() } }
         scope.launch {
             recorder.state.map { it.recording }.distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
@@ -73,6 +96,7 @@ class CardiagApp : Application() {
     fun inFront() {
         leaving?.cancel()
         boards.inFront(true)
+        coach.inFront(true)
     }
 
     /** Turning the phone or a quick look elsewhere should not stop anything, so this waits a moment. */
@@ -83,6 +107,7 @@ class CardiagApp : Application() {
             delay(LET_GO_AFTER_MS)
             if (recorder.state.value.demo) stopSample()
             boards.inFront(false)
+            coach.inFront(false)
         }
     }
 
@@ -101,5 +126,12 @@ class CardiagApp : Application() {
         recorder.detach()
     }
 
-    private companion object { const val LET_GO_AFTER_MS = 5_000L }
+    /** The phone's own time of day, in its 12- or 24-hour style, at an elapsedRealtime moment. */
+    private fun clockText(ms: Long): String =
+        DateFormat.getTimeFormat(this).format(Date(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - ms)))
+
+    private companion object {
+        const val LET_GO_AFTER_MS = 5_000L
+        const val TICK_MS = 250L
+    }
 }

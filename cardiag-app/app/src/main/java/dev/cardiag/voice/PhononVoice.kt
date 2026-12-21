@@ -1,0 +1,158 @@
+package dev.cardiag.voice
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.os.SystemClock
+import android.system.Os
+import android.util.Log
+import dev.cardiag.coach.CoachVoice
+import java.io.Closeable
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * The coach's voice: Phonon 31M, on the phone's CPU. The model ships in the APK under `model/`; on
+ * first use it is copied to the app's files, loaded once, and kept. Everything runs on one thread of
+ * its own, one phrase after another. [voiceFile] is the voice's file in `model/voices/`.
+ */
+class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice, Closeable {
+    private val voiceName = voiceFile.removeSuffix(".safetensors")
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "coach voice") }
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(attributes)
+        .build()
+
+    // Made and used on the worker thread; [stop] also cuts the speaker from outside
+    private var tts: PhononTTS? = null
+    @Volatile private var track: AudioTrack? = null
+
+    @Volatile private var failed = false
+    /** Each phrase gets the next number; [stop] cuts every phrase up to the newest. */
+    private val issued = AtomicLong()
+    private val stoppedThrough = AtomicLong()
+
+    override fun say(text: String, done: (ok: Boolean) -> Unit) {
+        if (failed) return done(false)
+        val mine = issued.incrementAndGet()
+        worker.execute {
+            val ok = try {
+                speak(text) { mine <= stoppedThrough.get() }
+            } catch (t: Throwable) {
+                Log.w(TAG, "speaking failed", t)
+                false
+            }
+            done(ok)
+        }
+    }
+
+    override fun stop() {
+        stoppedThrough.set(issued.get())
+        // Cut what is already in the speaker. The worker writes without blocking, so it sees the stop.
+        track?.let { runCatching { it.pause(); it.flush() } }
+    }
+
+    override fun close() {
+        stop()
+        worker.execute {
+            tts?.close(); tts = null
+            track?.release(); track = null
+        }
+        worker.shutdown()
+    }
+
+    /** True if the whole phrase was played. */
+    private fun speak(text: String, stopped: () -> Boolean): Boolean {
+        if (stopped()) return false
+        val tts = load() ?: return false
+        val track = track ?: return false
+        audio.requestAudioFocus(focus)
+        try {
+            track.pause(); track.flush()
+            track.play()
+            var written = 0
+            tts.speak(text) { pcm ->
+                // A blocking write could wait for ever on a speaker that stop() paused
+                var at = 0
+                while (at < pcm.size && !stopped()) {
+                    val n = track.write(pcm, at, pcm.size - at, AudioTrack.WRITE_NON_BLOCKING)
+                    if (n < 0) return@speak false
+                    at += n
+                    if (at < pcm.size) Thread.sleep(10)
+                }
+                written += at
+                !stopped()
+            }
+            // The last pieces are still in the speaker: wait for them, or for a stop
+            val giveUpAt = SystemClock.elapsedRealtime() + written * 1_000L / RATE + 1_000
+            while (!stopped() && track.playbackHeadPosition < written && SystemClock.elapsedRealtime() < giveUpAt) Thread.sleep(20)
+            val whole = !stopped()
+            track.pause(); track.flush()
+            return whole
+        } finally {
+            audio.abandonAudioFocusRequest(focus)
+        }
+    }
+
+    /** The model, loaded the first time. Null, and [failed], if it cannot be. */
+    private fun load(): PhononTTS? {
+        tts?.let { return it }
+        if (failed) return null
+        return try {
+            val dir = File(context.filesDir, "phonon")
+            copy("model", dir)
+            // One thread per core is too many on phones that mix fast and slow cores (xn-ptts/android/README.md)
+            Os.setenv("RAYON_NUM_THREADS", "2", true)
+            val loaded = PhononTTS(dir.path, "en")
+            loaded.setVoice(voiceName)
+            track = AudioTrack.Builder()
+                .setAudioAttributes(attributes)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                        .setSampleRate(RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                )
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            tts = loaded
+            loaded
+        } catch (t: Throwable) {
+            Log.w(TAG, "Phonon did not load", t)
+            failed = true
+            null
+        }
+    }
+
+    /** Copies the asset folder [from] to [to], each file only if its size differs. */
+    private fun copy(from: String, to: File) {
+        val assets = context.assets
+        for (name in assets.list(from).orEmpty()) {
+            val path = "$from/$name"
+            val file = File(to, name)
+            if (assets.list(path).orEmpty().isNotEmpty()) {
+                copy(path, file)
+                continue
+            }
+            val size = assets.openFd(path).use { it.length }
+            if (file.length() == size) continue
+            file.parentFile?.mkdirs()
+            assets.open(path).use { input -> file.outputStream().use { input.copyTo(it) } }
+        }
+    }
+
+    private companion object {
+        const val TAG = "PhononVoice"
+        const val RATE = 24_000
+    }
+}

@@ -15,13 +15,15 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+        // Phonon's library is built for 64-bit ARM phones only (tools/phonon.sh)
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // For the user's own phone only; a published app needs a key of its own.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -33,11 +35,15 @@ android {
         }
     }
     sourceSets {
+        // The coach's voice, made by tools/phonon.sh
+        getByName("main").assets.directories += "phonon"
         for (type in listOf("debug", "benchmark")) getByName(type) {
             kotlin.directories += "src/stage/java"
             manifest.srcFile("src/stage/AndroidManifest.xml")
         }
     }
+    // Packing the model saves little and slows every build; unpacked, the app can read each file's size
+    androidResources { noCompress += listOf("safetensors", "json") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -60,5 +66,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.jna) { artifact { type = "aar" } }
     testImplementation(libs.junit)
 }

@@ -9,8 +9,15 @@ import android.os.Handler
 import android.os.HandlerThread
 import java.util.Locale
 
-/** Averages the phone's motion sensors to ten rows a second: ax,ay,az,gx,gy,gz,hpa. Slope is worked out later. */
-class MotionLog(context: Context, private val row: (String) -> Unit) : SensorEventListener {
+/**
+ * Averages the phone's motion sensors to ten rows a second: ax,ay,az,gx,gy,gz,hpa. Slope is worked out later.
+ * [row] gets each row as text, and [reading] the same row as numbers, NaN where a sensor is missing.
+ */
+class MotionLog(
+    context: Context,
+    private val row: (String) -> Unit,
+    private val reading: (tMs: Long, values: FloatArray) -> Unit,
+) : SensorEventListener {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val sums = RowMaker()
     private var thread: HandlerThread? = null
@@ -35,7 +42,10 @@ class MotionLog(context: Context, private val row: (String) -> Unit) : SensorEve
             Sensor.TYPE_GYROSCOPE -> sums.add(3, event.values, 3)
             Sensor.TYPE_PRESSURE -> sums.add(6, event.values, 1)
         }
-        sums.rowAt(event.timestamp / 1_000_000)?.let(row)
+        val tMs = event.timestamp / 1_000_000
+        val text = sums.rowAt(tMs) ?: return
+        row(text)
+        reading(tMs, sums.values)
     }
 
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
@@ -47,6 +57,9 @@ internal class RowMaker {
     private val counts = IntArray(7)
     private var rowStart = -1L
 
+    /** The last row as numbers, NaN where a sensor gave nothing. Overwritten by the next row. */
+    val values = FloatArray(7)
+
     fun add(column: Int, values: FloatArray, count: Int) {
         for (i in 0 until count) { sums[column + i] += values[i]; counts[column + i]++ }
     }
@@ -55,6 +68,7 @@ internal class RowMaker {
         if (rowStart < 0) rowStart = tMs
         if (tMs - rowStart < 100) return null
         rowStart = tMs
+        for (i in sums.indices) values[i] = if (counts[i] == 0) Float.NaN else (sums[i] / counts[i]).toFloat()
         val text = sums.indices.joinToString(",") { if (counts[it] == 0) "" else String.format(Locale.ROOT, "%.3f", sums[it] / counts[it]) }
         sums.fill(0.0)
         counts.fill(0)
