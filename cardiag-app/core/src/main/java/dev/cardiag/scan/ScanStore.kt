@@ -19,6 +19,12 @@ class ScanInUseException(id: String, why: String) : IOException("scan $id is $wh
 
 /** All scans on storage, one folder each, plus a small file per car. Beside the drives' root, not inside it. */
 class ScanStore(private val root: File, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    /** For tests: runs inside [create] once the scan is claimed. */
+    internal var whileCreating: () -> Unit = {}
+
+    /** For tests: runs inside [setAside] while the rows are being moved. */
+    internal var whileSettingAside: () -> Unit = {}
+
     fun create(info: ScanInfo): ScanWriter {
         var id = info.startedAtMs.toString()
         var n = 1
@@ -28,11 +34,12 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
             id = "${info.startedAtMs}-${++n}"
         }
         val key = key(id)
-        claimWriting(id, key)
+        val token = claimWriting(id, key)
         try {
-            return ScanWriter(folder(id), info.copy(id = id), now, onClose = { release(WRITING, key) })
-        } catch (e: IOException) {
-            release(WRITING, key)
+            whileCreating()
+            return ScanWriter(folder(id), info.copy(id = id), now, onClose = { closed(key, token) })
+        } catch (e: Throwable) {
+            releaseWriting(key, token)
             File(root, id).deleteRecursively()
             throw e
         }
@@ -40,29 +47,41 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     /**
      * Opens a scan again to add to it, as after the app was killed. Throws [ScanInUseException] while the scan is being
-     * exported, so nothing is appended to a copy being made.
+     * exported, so nothing is appended to a copy being made. The VIN kept for it is let go: claimed first, so that
+     * [knownVins] keeps nothing more for it until the writer is closed.
      */
     fun reopen(id: String): ScanWriter {
         val key = key(id)
-        claimWriting(id, key)
+        val token = claimWriting(id, key)
         try {
             folder(id).vinFile.delete()
-            return ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now, onClose = { release(WRITING, key) })
+            return ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now, onClose = { closed(key, token) })
         } catch (e: Throwable) {
-            release(WRITING, key)
+            releaseWriting(key, token)
             throw e
         }
     }
 
-    private fun claimWriting(id: String, key: String) = synchronized(IN_USE) {
-        // a writer of this run that was never closed (a test standing in for a killed app) does not stop a new one
-        if (IN_USE[key].let { it != null && it >= EXPORTING }) throw ScanInUseException(id, "being shared")
-        IN_USE[key] = WRITING
+    /** A writer of the scan closed, everything flushed: a VIN kept while it was written may be wrong, so it goes. */
+    private fun closed(key: String, token: Long) {
+        try { File(key, VIN_FILE).delete() } finally { releaseWriting(key, token) }
     }
 
-    private fun release(what: Int, key: String) = synchronized(IN_USE) {
-        if (what == WRITING) { if (IN_USE[key] == WRITING) IN_USE.remove(key) }
-        else IN_USE.compute(key) { _, n -> if (n == null || n <= EXPORTING) null else n - 1 }
+    /** Returns the claim's token; only that token lets it go. */
+    private fun claimWriting(id: String, key: String): Long = synchronized(IN_USE) {
+        val use = IN_USE.getOrPut(key) { Use() }
+        if (use.exports > 0) throw ScanInUseException(id, "being shared")
+        // a writer of this run that was never closed (a test standing in for a killed app) does not stop a new one
+        val token = nextToken++
+        use.writer = token
+        LAST_WRITER[key] = token
+        token
+    }
+
+    private fun releaseWriting(key: String, token: Long) = synchronized(IN_USE) {
+        val use = IN_USE[key] ?: return@synchronized
+        if (use.writer == token) use.writer = 0
+        if (use.writer == 0L && use.exports == 0) IN_USE.remove(key)
     }
 
     /** Every store on the same folder sees the same claims: they are kept by the scan folder's own path. */
@@ -82,8 +101,15 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
      * Returns how many rows were moved. Call before [reopen], never while a writer of the scan is open.
      */
     fun setAside(id: String, keep: Int): Int {
-        if (synchronized(IN_USE) { IN_USE[key(id)].let { it != null && it >= EXPORTING } }) throw ScanInUseException(id, "being shared")
-        return folder(id).setAside(keep)
+        val key = key(id)
+        // claimed for writing throughout, so that no export copies a half-moved pair
+        val token = claimWriting(id, key)
+        try {
+            whileSettingAside()
+            return folder(id).setAside(keep)
+        } finally {
+            releaseWriting(key, token)
+        }
     }
 
     /** True if some scan of [car] passed its first check. */
@@ -155,11 +181,17 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     fun export(id: String, to: OutputStream) {
         val key = key(id)
         synchronized(IN_USE) {
-            val now = IN_USE[key]
-            if (now == WRITING) throw ScanInUseException(id, "being written")
-            IN_USE[key] = (now ?: 0) + 1 // EXPORTING, or one more export of it at once
+            val use = IN_USE.getOrPut(key) { Use() }
+            if (use.writer != 0L) throw ScanInUseException(id, "being written")
+            use.exports++ // one more export of it at once
         }
-        try { exportUnclaimed(id, to) } finally { release(EXPORTING, key) }
+        try {
+            exportUnclaimed(id, to)
+        } finally {
+            synchronized(IN_USE) {
+                IN_USE[key]?.let { use -> use.exports--; if (use.writer == 0L && use.exports <= 0) IN_USE.remove(key) }
+            }
+        }
     }
 
     private fun exportUnclaimed(id: String, to: OutputStream) {
@@ -179,19 +211,28 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     /**
      * The VIN found in each stored scan, of every car, without repeats. A scan that is done or paused keeps what was found
-     * in vin.txt (VIN or "none", dropped when the scan is reopened); an older scan is read once and then kept the same way.
+     * in vin.txt (a whole VIN or "none"; anything else is found again). Nothing is kept, or believed, while a writer of
+     * the scan is open, nor kept if one was opened since the search began; closing a writer drops what was kept.
      */
     fun knownVins(): List<ByteArray> = list().mapNotNull { vinOf(it) }.distinctBy { it.toList() }
 
     private fun vinOf(info: ScanInfo): ByteArray? {
         val f = folder(info.id)
-        val settled = info.status == "done" || info.status.startsWith("paused")
+        val key = key(info.id)
+        val (writing, since) = synchronized(IN_USE) { ((IN_USE[key]?.writer ?: 0L) != 0L) to LAST_WRITER[key] }
+        val settled = !writing && (info.status == "done" || info.status.startsWith("paused"))
         if (settled) try {
             val kept = f.vinFile.takeIf { it.exists() }?.readText()?.trim()
-            if (kept != null) return if (kept == "none") null else kept.toByteArray(Charsets.US_ASCII)
+            if (kept == "none") return null
+            if (kept != null && VinMask.isVin(kept.toByteArray(Charsets.US_ASCII))) return kept.toByteArray(Charsets.US_ASCII)
         } catch (_: IOException) { }
         val vin = f.findVin() ?: VinMask.findInRawLog { f.copyRaw(it) }
-        if (settled) try { f.writeAtomic(f.vinFile, (vin?.let { String(it, Charsets.US_ASCII) } ?: "none").toByteArray()) } catch (_: IOException) { }
+        if (settled) synchronized(IN_USE) {
+            // a writer opened while this was being found: what was found may already be out of date
+            if ((IN_USE[key]?.writer ?: 0L) == 0L && LAST_WRITER[key] == since) try {
+                f.writeAtomic(f.vinFile, (vin?.let { String(it, Charsets.US_ASCII) } ?: "none").toByteArray())
+            } catch (_: IOException) { }
+        }
         return vin
     }
 
@@ -201,10 +242,14 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     private companion object {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-        /** Scans open for writing ([WRITING]), or being exported (how many exports at once, at least [EXPORTING]), by path. */
-        private val IN_USE = HashMap<String, Int>()
-        private const val WRITING = -1
-        private const val EXPORTING = 1
+        /** Who has a scan, by its folder's path: the token of its open writer (0 for none), and how many exports at once. */
+        private class Use(var writer: Long = 0, var exports: Int = 0)
+
+        private val IN_USE = HashMap<String, Use>()
+        /** The token of the latest writer claim of each scan, so a VIN found across a claim is not kept. */
+        private val LAST_WRITER = HashMap<String, Long>()
+        private var nextToken = 1L
+        private const val VIN_FILE = "vin.txt"
         const val SAME_CAR = 0.8
         const val FAULT_DRIVES = 2
     }

@@ -35,10 +35,11 @@ class ScanStoreTest {
             answer(1),
             Answer(Request.of(0x7A0, 0x22, 0, 2)!!, Outcome.REFUSED, 0x11, 3, byteArrayOf(0x7F, 0x22, 0x11), 200, 0x7A8),
             Answer(Request.of(0x7B0, 0x01, 0)!!, Outcome.NO_REPLY, null, 0, ByteArray(0), 300),
+            Answer(Request.of(0x7B8, 0x01, 0)!!, Outcome.NO_REPLY, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 400),
         )
         given.forEach(w::answer); w.close()
         val back = store.answers(w.id)
-        assertEquals(3, back.size)
+        assertEquals(4, back.size)
         given.zip(back).forEach { (a, b) -> same(a, b) }
     }
 
@@ -403,5 +404,89 @@ class ScanStoreTest {
         val aside = String(files["results-set-aside.csv"]!!)
         assertFalse(aside, aside.contains("4142434445"))
         assertTrue(aside, aside.contains("490201" + "58".repeat(9)))
+    }
+
+    private fun vinAnswer() = Answer(Request.of(0x7E0, 0x09, 0x02)!!, Outcome.ANSWERED, null, 20, vinReply, 5, 0x7E8)
+    private fun cacheOf(id: String) = File(tmp.root, "scans/$id/vin.txt")
+
+    /** A share asks for the known VINs while a paused scan is continued: what it finds then is not kept for later. */
+    @Test fun aScanBeingWrittenAgainHasNoVinKept() {
+        val w = store.create(info()); w.answer(answer(1)); w.info { it.copy(status = "paused: moving") }; w.close()
+        assertTrue(store.knownVins().isEmpty())
+        assertEquals("none", cacheOf(w.id).readText().trim())
+        val again = store.reopen(w.id)
+        assertTrue(store.knownVins().isEmpty()) // the scan.json still says paused
+        assertFalse("nothing kept while it is written", cacheOf(w.id).exists())
+        again.answer(vinAnswer()); again.info { it.copy(status = "done") }; again.close()
+        assertEquals(listOf(vinText), store.knownVins().map { String(it) })
+    }
+
+    /** The scan is settled before its writer closes: a VIN still in the raw log's buffer is not kept as "none". */
+    @Test fun aSettledScanStillOpenHasNoVinKept() {
+        val w = store.create(info())
+        w.answer(answer(1)); frames(w, 7)
+        w.info { it.copy(status = "done") }
+        store.knownVins()
+        assertFalse(cacheOf(w.id).exists())
+        w.close()
+        assertEquals(listOf(vinText), store.knownVins().map { String(it) })
+        assertEquals(vinText, cacheOf(w.id).readText().trim())
+    }
+
+    /** A writer closed after its scan was settled lets go of anything kept from before. */
+    @Test fun closingAWriterDropsWhatWasKept() {
+        val w = store.create(info()); w.answer(answer(1)); w.info { it.copy(status = "done") }; w.close()
+        store.knownVins()
+        val again = store.reopen(w.id)
+        cacheOf(w.id).writeText("none") // kept by something that raced the reopen
+        again.answer(vinAnswer()); again.close()
+        assertEquals(listOf(vinText), store.knownVins().map { String(it) })
+    }
+
+    @Test fun onlyAWholeVinOrNoneIsBelieved() {
+        val w = store.create(info()); w.answer(vinAnswer()); w.info { it.copy(status = "done") }; w.close()
+        for (bad in listOf("ABCDEFGH12345678", "abcdefgh123456789", "ABCDEFGH12345678O", "", "nothing")) {
+            cacheOf(w.id).writeText(bad)
+            assertEquals(bad, listOf(vinText), store.knownVins().map { String(it) })
+            assertEquals(vinText, cacheOf(w.id).readText().trim())
+        }
+        cacheOf(w.id).writeText("ZZZZZZZZZ11111111\n")
+        assertEquals(listOf("ZZZZZZZZZ11111111"), store.knownVins().map { String(it) })
+    }
+
+    /** A writer left open (a killed app) and closed late does not end the claim of the newer writer. */
+    @Test fun aStaleWriterClosingLateDoesNotFreeTheScan() {
+        val stale = store.create(info()); stale.answer(answer(1))
+        val again = store.reopen(stale.id)
+        stale.close()
+        try { store.export(stale.id, ByteArrayOutputStream()); org.junit.Assert.fail() } catch (_: ScanInUseException) {}
+        again.close()
+        assertTrue(ByteArrayOutputStream().also { store.export(stale.id, it) }.size() > 0)
+    }
+
+    /** Rows being set aside are never shared half moved. */
+    @Test fun aScanBeingSetAsideIsNotExported() {
+        val w = store.create(info()); for (i in 0 until 5) w.answer(answer(i)); w.close()
+        var tried = false
+        store.whileSettingAside = {
+            tried = true
+            try { store.export(w.id, ByteArrayOutputStream()); org.junit.Assert.fail() } catch (_: ScanInUseException) {}
+        }
+        assertEquals(2, store.setAside(w.id, 3))
+        assertTrue(tried)
+        store.whileSettingAside = {}
+        assertTrue(ByteArrayOutputStream().also { store.export(w.id, it) }.size() > 0)
+        store.reopen(w.id).close() // and it can be written again
+    }
+
+    @Test fun aCreateThatFailsLetsGoOfItsClaim() {
+        store.whileCreating = { throw IllegalStateException("boom") }
+        val e = runCatching { store.create(info(at = 5_000)) }.exceptionOrNull()
+        assertTrue("$e", e is IllegalStateException)
+        store.whileCreating = {}
+        assertFalse(File(tmp.root, "scans/5000").exists())
+        // the same folder again, made by hand: no claim is left on it
+        File(tmp.root, "scans/5000").mkdirs()
+        assertTrue(ByteArrayOutputStream().also { store.export("5000", it) }.size() > 0)
     }
 }

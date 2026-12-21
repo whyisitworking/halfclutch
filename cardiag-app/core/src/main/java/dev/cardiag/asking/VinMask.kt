@@ -41,6 +41,9 @@ object VinMask {
         return null
     }
 
+    /** True if [b] is exactly 17 plausible VIN characters. */
+    fun isVin(b: ByteArray): Boolean = b.size == LENGTH && b.all(::plausible)
+
     private fun plausible(c: Byte): Boolean {
         val ch = (c.toInt() and 0xFF).toChar()
         return (ch in 'A'..'Z' && ch != 'I' && ch != 'O' && ch != 'Q') || ch in '0'..'9'
