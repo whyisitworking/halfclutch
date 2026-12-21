@@ -116,4 +116,85 @@ class RepliesTest {
         assertNull(r.send(1, 0x7D9, "03 61 01 05 00 00 00 00"))
         assertTrue(!r.pending(0))
     }
+
+    @Test fun lateReplyToEarlierRequestIsIgnored() {
+        val r = ask(0x7D1, 0x21, 0x02)
+        assertNull(r.send(5, 0x7D9, "03 61 01 05 00 00 00 00"))
+        assertTrue(r.pending(6))
+        assertEquals(Outcome.ANSWERED, r.send(7, 0x7D9, "03 61 02 05 00 00 00 00")!!.outcome)
+    }
+
+    @Test fun wrongDidEchoIsIgnored() {
+        val r = ask(0x7D1, 0x22, 0xF1, 0x90)
+        assertNull(r.send(5, 0x7D9, "04 62 F1 91 41 00 00 00"))
+        assertEquals(Outcome.ANSWERED, r.send(6, 0x7D9, "04 62 F1 90 41 00 00 00")!!.outcome)
+    }
+
+    @Test fun refusalOfAnotherServiceIsIgnored() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        assertNull(r.send(5, 0x7D9, "03 7F 22 12 00 00 00 00"))
+        assertTrue(r.pending(6))
+    }
+
+    @Test fun lateMultiFrameReplyToAnotherRequestIsIgnored() {
+        val r = ask(0x7D1, 0x21, 0x02)
+        assertNull(r.send(5, 0x7D9, "10 28 61 01 FF FF FF FF"))
+        assertNull(r.send(6, 0x7D9, "21 00 22 00 00 0F 49 62"))
+        assertTrue(r.pending(7))
+    }
+
+    @Test fun serviceWithoutParameterMatchesOnService() {
+        val r = ask(0x7DF, 0x03)
+        assertEquals(Outcome.ANSWERED, r.send(5, 0x7E8 + 0, "02 43 00 00 00 00 00 00")!!.outcome)
+    }
+
+    @Test fun sequenceWrapsPastF() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        val total = 6 + 7 * 17 // 17 consecutive frames: numbers 1..F then 0, 1
+        r.send(0, 0x7D9, "1%X %02X 61 01 FF FF FF FF".format(total shr 8, total and 0xFF))
+        var last: Answer? = null
+        for (i in 1..17) last = r.send(i.toLong(), 0x7D9, "2%X 00 00 00 00 00 00 00".format(i and 0x0F))
+        assertEquals(Outcome.ANSWERED, last!!.outcome)
+        assertEquals(total, last.declared)
+    }
+
+    @Test fun secondModulesFirstFrameIsIgnoredOnFunctionalRequest() {
+        val r = ask(0x7DF, 0x09, 0x02)
+        assertNull(r.send(5, 0x7E8, "10 14 49 02 01 31 32 33"))
+        assertNull(r.send(6, 0x7E9, "10 14 49 02 01 41 42 43"))
+        assertNull(r.send(7, 0x7E8, "21 34 35 36 37 38 39 30"))
+        val a = r.send(8, 0x7E8, "22 31 32 33 34 35 36 00")!!
+        assertEquals(Outcome.ANSWERED, a.outcome)
+        assertEquals(0x33, a.bytes[5].toInt())
+    }
+
+    @Test fun multiFrameNegativeResponseIsRefused() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        // a refusal sent as first frame + consecutive frame: 7F 21 12 plus padding to 8 bytes
+        assertNull(r.send(5, 0x7D9, "10 08 7F 21 12 00 00 00"))
+        val a = r.send(6, 0x7D9, "21 00 00 00 00 00 00 00")!!
+        assertEquals(Outcome.REFUSED, a.outcome)
+        assertEquals(0x12, a.code)
+    }
+
+    @Test fun firstFrameDeclaringLessThan8IsIgnored() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        assertNull(r.send(5, 0x7D9, "10 05 61 01 FF FF FF FF"))
+        assertNull(r.expire(1_000, 1_000)!!.let { if (it.outcome == Outcome.NO_REPLY) null else it })
+    }
+
+    @Test fun singleFrameLengthZeroOrOver7IsIgnored() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        assertNull(r.send(5, 0x7D9, "00 61 01 05 00 00 00 00"))
+        assertNull(r.send(6, 0x7D9, "08 61 01 05 00 00 00 00"))
+        assertTrue(r.pending(7))
+    }
+
+    @Test fun ourOwnFlowControlIsIgnored() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        r.send(5, 0x7D9, "10 28 61 01 FF FF FF FF")
+        assertNull(r.send(6, 0x7D1, "30 00 00 00 00 00 00 00"))
+        assertNull(r.send(7, 0x7D9, "21 00 22 00 00 0F 49 62"))
+        assertTrue(r.pending(8))
+    }
 }
