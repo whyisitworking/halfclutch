@@ -36,9 +36,78 @@ The user then checked it with a meter and reported no shorts, including 5V to GN
 
 - **2026-12-19:** the module's 10 kΩ Rs resistor is bridged with solder, so Rs is tied straight to ground (full-speed mode). Chip orientation on this module, pads at the top: pin 1 (D) is the bottom-right leg; Rs (pin 8) is the bottom-left leg.
 
-## Rebuild around the Waveshare module (D26)
+## Rebuild on double-sided dot board, module underneath (D44)
 
-Drawn 2026-12-19. Not built; the module is ordered, not delivered. This is a new board; the 2026-12-18 board above stays as it is.
+Drawn 2026-12-21, chosen by the user the same day. Not built. This replaces the upright-module plan below (D26). The 2026-12-18 board stays as it is.
+
+![Dot-board layout, module underneath](dotboard-waveshare.png)
+
+**What changed since D26:** the Waveshare SN65HVD230 CAN Board arrived. The user desoldered its right-angle header, its 2-pin CAN header and its screw terminal, and fitted 4 straight pins pointing down from its underside. Seated on those pins, the module stands too tall to fit under the RP2350. The board is double-sided with plated-through holes and separate pads, so the module hangs on the underside instead.
+
+**Board:** 9 × 14 holes of double-sided, plated-through dot board, about 23 × 36 mm. Rows count from the USB end. Columns count from the left as seen from the top (screen up). Below, "c4 r12" means column 4, row 12.
+
+- **RP2350:** on top, in two 9-way female sockets in columns 1 and 8, rows 1–9, as before. Column 8 carries 5V, GND, 3V3, GP0, GP1 from row 1 down.
+- **CAN board:** on the underside, chip facing down (away from the board), its long side along the board. Its 4 pins come up through row 5, columns 3–6, and are soldered on top. Turned over like this, they read from the left, seen from the top: **3.3V, GND, RX, TX**. The user read the order on the delivered unit on 2026-12-21: chip facing you with the pins at the top, it is TX, RX, GND, 3.3V from the left, with CAN-H on the right.
+- **Two legs** (header offcuts or stiff tinned wire) go through the CAN board's CAN-H and CAN-L holes into c4 r12 (CAN-H) and c5 r12 (CAN-L), soldered at both ends. They carry the bus to the board and hold up the module's far end.
+- **R3 (10 kΩ):** stands on top outside the right-hand socket, from c9 r3 (3.3 V) to c9 r5 (TX), as on the 2026-12-18 board.
+- **OBD wires** come in from the top at the far end: ground (OBD pin 5) at c2 r14, CAN-H (pin 6) at c4 r14, CAN-L (pin 14) at c5 r14. OBD pin 16 (12 V) is not connected.
+- **Firmware:** unchanged. GP0 receives, GP1 transmits.
+
+### Nets
+
+| Net | Pads and runs (all on top unless marked) |
+|---|---|
+| GND | c8 r2 (RP2350 GND) · row 2 from c8 to c2 · c3 r2 to c3 r3 · column 2 from r2 to r14 · CAN board GND pin c4 r5 to c4 r4 · **underneath: diagonal c4 r4 to c3 r3** · OBD pin 5 wire at c2 r14 |
+| 3.3 V | c8 r3 (RP2350 3V3) · row 3 from c9 to c4 · **on top: diagonal c4 r3 to c3 r4** · c3 r4 to c3 r5 (CAN board 3.3V) · R3 at c9 r3 |
+| RX → GP0 | c8 r4 · row 4 from c8 to c5 · c5 r4 to c5 r5 (CAN board RX) |
+| TX ← GP1 | c8 r5 · row 5 from c9 to c6 (c6 r5 is CAN board TX) · R3 at c9 r5 |
+| CAN-H | leg at c4 r12 · column 4 from r12 to r14 · OBD pin 6 wire at c4 r14 |
+| CAN-L | leg at c5 r12 · column 5 from r12 to r14 · OBD pin 14 wire at c5 r14 |
+| 5V | c8 r1: socket only, nothing connected |
+
+Every other pad stays unconnected.
+
+**The one crossing:** the module's pins, once turned over, run 3.3V, GND, RX, TX. The RP2350's run GND, 3V3, GP0, GP1, so 3.3 V and GND must swap places once. They cross as two diagonals between the same four pads: 3.3 V from c3 r4 to c4 r3 on top, GND from c4 r4 to c3 r3 underneath. The two never share a pad, and the plated holes carry each net to both sides. No link wire is needed.
+
+**Track cuts:** none. Every pad is separate.
+
+**Neighbouring pads that must stay apart** (bridging any of these is a fault):
+- c3 r3 (GND) with c3 r4 (3.3 V) and with c4 r3 (3.3 V); c4 r4 (GND) with c4 r3 (3.3 V) and with c3 r4 (3.3 V).
+- Row 2 (GND, c4 to c8) with row 3 (3.3 V), including the socket pins c8 r2 and c8 r3.
+- Column 2 (GND) with c3 r4 and c3 r5 (3.3 V). c3 r5 (3.3V pin) with c4 r5 (GND pin).
+- c4 r4 and c4 r5 (GND) with c5 r4 and c5 r5 (RX).
+- c5 r5 (RX) with c6 r5 (TX). Rows 3, 4 and 5 against each other from c5 to c8 (3.3 V, RX, TX).
+- c8 r1 (5V) with c8 r2 (GND).
+- c4 r12–r14 (CAN-H) with c5 r12–r14 (CAN-L).
+
+### Before soldering
+
+1. **Take the 120 Ω resistor off the CAN board** (R2, across CAN-H and CAN-L, marked "121"). The car's bus is already terminated at both ends. Leave R1 alone: it ties the chip's Rs pin to ground through 10 kΩ, which slows the edges a little and is fine at 500 kbit/s (D26).
+2. **Measure the CAN board on its own:** CAN-H to CAN-L should read tens of kΩ or more. About 120 Ω means R2 is still in circuit; near 0 Ω means a short.
+3. **Lay the CAN board under the dot board, pins through row 5,** and check that its CAN-H and CAN-L holes land over c4 r12 and c5 r12. Their place is estimated from Waveshare's photo; Waveshare publishes no drawing. If they fall elsewhere, move the legs and their two runs to suit, keeping CAN-H on the left as seen from the top.
+4. **Trim the module's pins on top** to about 2 mm above the solder, so they stay clear of the underside of the RP2350.
+
+### Meter checks before power-up
+
+With the RP2350 out of its sockets and no USB:
+
+1. **Shorts.** 3V3 (c8 r3) to GND (c8 r2): not near 0 Ω. With the CAN board fitted the chip loads it, so expect a reading in the kilohms or higher, not a short. 5V (c8 r1) to GND: open.
+2. **R3.** 3V3 (c8 r3) to GP1 (c8 r5): about 10 kΩ.
+3. **Continuity, each net end to end:**
+   - GND: c8 r2 to the CAN board's GND pin, and to the end of the OBD ground wire (pin 5 on the plug);
+   - 3.3 V: c8 r3 to the CAN board's 3.3V pin, and to R3's top leg;
+   - RX: c8 r4 to the CAN board's RX pin;
+   - TX: c8 r5 to the CAN board's TX pin, and to R3's bottom leg;
+   - CAN-H: the CAN board's CAN-H hole to OBD pin 6 on the plug;
+   - CAN-L: the CAN board's CAN-L hole to OBD pin 14 on the plug.
+4. **No bridges:** no continuity across any pair in "Neighbouring pads that must stay apart". RX to TX, RX to GND, TX to GND and RX to 3.3 V must not read near 0 Ω; 3.3 V to GND was covered in check 1.
+5. **Bus side.** CAN-H to CAN-L: tens of kΩ or more (R2 is off). CAN-H to GND and CAN-L to GND: not near 0 Ω.
+
+Then plug in the RP2350 and continue with "Build order and checks" below, starting at check 2 (GP1 near 3.3 V in the bootloader and after boot). Before asking the car anything, repeat the loopback transmit test on a bare bus (see TIMELINE, 2026-12-19).
+
+## Rebuild around the Waveshare module (D26, superseded by D44)
+
+Drawn 2026-12-19. **Not built, and replaced by the dot-board layout above (D44):** the module arrived with its headers changed, and it now sits on the underside. Kept for the record.
 
 ![Waveshare module layout](perfboard-waveshare.png)
 

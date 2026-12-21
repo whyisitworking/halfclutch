@@ -452,7 +452,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Not verified:** that the unit delivered is a genuine Waveshare board (the Amazon page could not be opened from here; the listing was identified by a web search), and the module's size.
 
-**Status:** Module ordered, not yet delivered. Wiring drawn, not built.
+**Status:** Module ordered, not yet delivered. Wiring drawn, not built. The module arrived with its pins changed; the layout is replaced by D44 (2026-12-21). The rest of this decision stands.
 
 ## D27. A new Android app for recording real drives, separate from ELM Check (2026-12-19)
 
@@ -663,3 +663,27 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - The drawing still has room for four cylinders only. An engine with another number is refused when the screen is made, in the app and on the website, until a second car can be read.
 
 **Status:** built on branch `claude/live-screen-rework-3d2c57` and the website; 234 tests pass; installed on the user's phone; not yet in the car.
+
+## D44. The Waveshare CAN board hangs under a double-sided dot board (2026-12-21)
+
+**Decision (the user's):** Build the RP2350 adapter on a 9 × 14 hole double-sided, plated-through dot board. The RP2350 sits on top in two 9-way sockets, as before. The Waveshare SN65HVD230 CAN Board hangs on the underside, chip facing down, beneath the RP2350. Its 4 pins come up through row 5. Two legs through its CAN-H and CAN-L holes carry the bus to row 12 and hold up its far end. Layout, nets, the meter checklist and the drawing ([dotboard-waveshare.png](dotboard-waveshare.png)) are in [CIRCUIT.md](CIRCUIT.md).
+
+**This replaces** the D26 layout (module upright in a 4-way socket past the end of the RP2350), which was never built.
+
+**Why:**
+- The module arrived and the user changed its pins: the right-angle header, the 2-pin CAN header and the screw terminal are off, and 4 straight pins point down from its underside. On those pins it stands too tall to go under the RP2350.
+- The user's board is double-sided with plated holes, so parts can go on both sides. Hanging the module underneath keeps the whole adapter within the RP2350's own footprint plus R3's column, and the sockets stay standard height.
+- Three single-sided sketches came first (under a raised RP2350, beside it, in line past its end). The user turned all three down for this.
+- Turned over, the module's pins read 3.3V, GND, RX, TX, against the RP2350's GND, 3V3, GP0, GP1. The one swap is made by two diagonals between the same four pads, one on each side, so no run shares a pad with another net and no link wire is needed.
+
+**Kept from earlier decisions:**
+- GP0 receives and GP1 transmits; the firmware is unchanged (D10). Listen-only stays the firmware's job (D12); the transmit line is wired, so the guarded read-only asking mode (D22) can be tried once the new transceiver passes a loopback test. That matters for cars with a gateway, such as the 2022 Honda City.
+- R3, 10 kΩ from TX to 3.3 V, standing outside the right-hand socket in column 9 (D20 as built).
+- The module's 120 Ω resistor comes off, because the car's bus is already terminated (D26). Its Rs pin stays tied to ground through the module's own 10 kΩ, which is fine at 500 kbit/s (D26). The earlier module's Rs resistor was bridged on 2026-12-19 while it was being diagnosed; that does not carry over.
+- OBD pins 5, 6 and 14 only; pin 16 (12 V) is not connected.
+
+**From the user (2026-12-21):** with the chip facing you and the pins at the top, the delivered module reads TX, RX, GND, 3.3V from the left, and CAN-H is on the right. Waveshare's product photo had suggested CAN-H on the left.
+
+**Not verified:** the module's size and where its CAN-H/CAN-L holes fall (about 27 × 12 mm and 7 holes from the pin row, estimated from Waveshare's photo; Waveshare publishes no drawing). The build starts by laying the module on the board to check.
+
+**Status:** Drawn and chosen. Not built.
