@@ -22,7 +22,8 @@ import dev.cardiag.ui.engine.rememberEnginePainter
 
 /**
  * What the live car and a past drive have in common: the engine with its speed line, the numbers
- * and the sentence. What stands above and below them is the caller's. The frame clock and the
+ * and the sentence. What stands above and below them is the caller's, and it may put something
+ * else in the sentence's place with [message]. The frame clock and the
  * colours it changes are read only while drawing; words are looked at five times a second, and each
  * piece is rebuilt only when it changes itself.
  */
@@ -32,6 +33,7 @@ internal fun CarScreen(
     readout: State<Readout>,
     top: @Composable (Inks) -> Unit,
     bottom: @Composable (Inks) -> Unit,
+    message: @Composable (Inks) -> Unit = { Message(readout, it) },
 ) {
     val range = paperRange()
     val inks = remember(range, engine) { Inks(range, engine::alive, engine::hot) }
@@ -42,7 +44,7 @@ internal fun CarScreen(
             contentDescription = "The engine, with its speed line below. Both turn red as it works harder."
         })
         Numbers(readout, inks)
-        Message(readout, inks)
+        message(inks)
         bottom(inks)
     }
 }
@@ -65,7 +67,7 @@ private fun Numbers(readout: State<Readout>, inks: Inks) {
 
 /** One sentence, and a second line when there is something to do. It takes the same room either way, so nothing else moves. */
 @Composable
-private fun Message(readout: State<Readout>, inks: Inks) {
+internal fun Message(readout: State<Readout>, inks: Inks) {
     val sentence by readout.part { it.sentence }
     val detail by readout.part { it.detail }
     val awake by readout.part { it.awake }

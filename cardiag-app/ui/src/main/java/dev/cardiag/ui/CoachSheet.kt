@@ -150,4 +150,4 @@ private fun Levels(state: CoachState, c: PaperColors, actions: ScreenActions) {
 }
 
 /** The sheet's title, as the drawing's: Barlow Condensed, 26. */
-private val Title = Type.number.copy(fontSize = 26.sp, lineHeight = 28.6.sp)
+internal val Title = Type.number.copy(fontSize = 26.sp, lineHeight = 28.6.sp)

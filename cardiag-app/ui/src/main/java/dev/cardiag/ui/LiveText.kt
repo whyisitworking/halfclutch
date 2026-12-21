@@ -1,5 +1,6 @@
 package dev.cardiag.ui
 
+import dev.cardiag.coach.CoachState
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.recording.Link
@@ -36,16 +37,21 @@ internal data class LiveText(
     val readout: Readout,
     val button: String,
     val action: MainAction,
+    /** The engine-off line, the last drive's summary in one line; it opens the summary. Null when there is none. */
+    val driveDone: String? = null,
 )
 
 /**
  * Recording changes the status and the buttons, and nothing else (D31). [heat] is how red the engine
- * looks, so that the words say what the eye sees.
+ * looks, so that the words say what the eye sees. For a while after the [coach] speaks, its words
+ * stand in the instruction's place; [nowMs] is on the same clock as [CoachState.lastSaid].
  */
-internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs: Long, locale: Locale = Locale.getDefault()): LiveText {
+internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs: Long, coach: CoachState, locale: Locale = Locale.getDefault()): LiveText {
     val number = NumberFormat.getIntegerInstance(locale)
     val awake = state.connected
-    val (sentence, detail) = words(state, s, heat)
+    val (sentence, instruction) = words(state, s, heat)
+    val said = coach.lastSaid?.takeIf { (_, atMs) -> nowMs - atMs in 0 until COACH_WORDS_MS }
+    val detail = said?.let { "Coach: “${it.first}”" } ?: instruction
     val action = when {
         // before all else: the adapter is there, and only this stands in the way
         state.link == Link.NEEDS_PERMISSION -> MainAction.ALLOW
@@ -69,8 +75,13 @@ internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs:
             MainAction.END_DRIVE -> "End the drive now"
         },
         action = action,
+        // stays until the next drive starts, connected or not; never over the sample or a recording
+        driveDone = coach.summary?.takeIf { !coach.driving && !state.recording && !state.demo }?.headline(),
     )
 }
+
+/** How long the coach's words stay on the screen after it speaks. */
+private const val COACH_WORDS_MS = 15_000L
 
 /** What is shown of a past drive at one moment. [waiting] means that moment is still being read. */
 internal fun replayReadout(s: LiveSnapshot, heat: Float, waiting: Boolean, locale: Locale = Locale.getDefault()) = Readout(

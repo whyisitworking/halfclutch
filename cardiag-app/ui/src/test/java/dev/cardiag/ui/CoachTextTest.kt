@@ -1,6 +1,7 @@
 package dev.cardiag.ui
 
 import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.CoachSummary
 import dev.cardiag.coach.Level
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -36,5 +37,25 @@ class CoachTextTest {
         assertEquals("Silent: says nothing. Watches, and sums up after the drive.", levelLine(Level.SILENT))
         assertEquals("Rare: only habits that harm the car right then, each at most once a drive, and never while braking, turning or changing gear.", levelLine(Level.RARE))
         assertEquals("Often: may repeat, and mentions the rest when you stop.", levelLine(Level.OFTEN))
+    }
+
+    @Test fun summarySectionsSkipEmpty() {
+        val well = CoachSummary.Item("a", "No straining at low revs", "No straining in 31 pulls")
+        val bad = CoachSummary.Item("b", "Clutch held down while waiting", "Clutch held down at 11 of 14 stops", "wears the clutch's release bearing; neutral and foot off saves it", "14:32")
+        val quiet = bad.copy(ruleId = "c", title = "Braking just after accelerating", line = "Brake straight after power 37 of 92 times", reason = "wastes fuel and brakes", saidAt = "Not said aloud")
+        val both = summarySheet(CoachSummary(0, 40, "40 minutes, mostly slow traffic", listOf(well), listOf(bad, quiet)))
+        assertEquals("40 minutes, mostly slow traffic", both.description)
+        assertEquals(listOf("Went well", "To improve"), both.sections.map { it.name })
+        assertEquals(SummaryRow("No straining at low revs", "No straining in 31 pulls"), both.sections[0].rows[0])
+        assertEquals(
+            listOf(
+                SummaryRow("Clutch held down while waiting", "Clutch held down at 11 of 14 stops. Wears the clutch's release bearing; neutral and foot off saves it. Said aloud at 14:32."),
+                SummaryRow("Braking just after accelerating", "Brake straight after power 37 of 92 times. Wastes fuel and brakes. Not said aloud."),
+            ),
+            both.sections[1].rows,
+        )
+        assertEquals(listOf("To improve"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), listOf(bad))).sections.map { it.name })
+        assertEquals(listOf("Went well"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", listOf(well), emptyList())).sections.map { it.name })
+        assertEquals(emptyList<SummarySection>(), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), emptyList())).sections)
     }
 }

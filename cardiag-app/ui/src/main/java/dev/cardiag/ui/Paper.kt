@@ -58,6 +58,7 @@ internal class Inks(val range: PaperRange, private val alive: () -> Float, priva
     val ink get() = mix(range.asleep.ink, range.awake.ink, alive())
     val soft get() = mix(range.asleep.soft, range.awake.soft, alive())
     val red get() = mix(range.asleep.red, range.awake.red, alive())
+    val rule get() = mix(range.asleep.rule, range.awake.rule, alive())
 
     /** The background. The whole of it warms a little when the engine works hard. */
     val paper get() = mix(mix(range.asleep.paper, range.awake.paper, alive()), red, hot() * TINT)

@@ -20,6 +20,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,12 +50,26 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
     val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
-    val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs()) }
+    val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs(), coach.value) }
+    val readout = text.part { it.readout }
+    var summaryOpen by rememberSaveable { mutableStateOf(false) }
     CarScreen(
-        engine, text.part { it.readout },
+        engine, readout,
         top = { inks -> TopBar(text, inks, actions) { awake -> CoachButton(coach, habits, awake, inks, actions) } },
         bottom = { inks -> Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions) },
+        message = { inks -> DriveDoneOrMessage(text, readout, inks) { summaryOpen = true } },
     )
+    // gone once the next drive starts
+    val summary = coach.collectAsStateWithLifecycle().value.summary
+    if (summaryOpen && summary != null) SummarySheet(summary) { summaryOpen = false }
+}
+
+/** After a drive the engine-off line stands in the sentence's place, and opens the summary. */
+@Composable
+private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, inks: Inks, open: () -> Unit) {
+    val line by text.part { it.driveDone }
+    val done = line
+    if (done != null) DriveDoneLine(done, inks, open) else Message(readout, inks)
 }
 
 /** "Saved" shows for four seconds after a drive ends, and not again when the screen is reopened. */

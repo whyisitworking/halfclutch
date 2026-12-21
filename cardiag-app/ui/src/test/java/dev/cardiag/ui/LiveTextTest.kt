@@ -1,5 +1,7 @@
 package dev.cardiag.ui
 
+import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.CoachSummary
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
@@ -37,7 +39,8 @@ class LiveTextTest {
     )
     private val connected = RecorderState(link = Link.LISTENING)
     private val recording = connected.copy(recording = true, sinceMs = 10_000)
-    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000) = liveText(state, s, EngineMotion.heat(s.effort ?: 0f), nowMs, Locale.US)
+    private fun text(state: RecorderState, s: LiveSnapshot = car(), nowMs: Long = 52_000, coach: CoachState = CoachState()) =
+        liveText(state, s, EngineMotion.heat(s.effort ?: 0f), nowMs, coach, Locale.US)
 
     /** A listen-only adapter cannot ask the car its name, so the top never says one (D41). */
     @Test fun theTopSaysWhetherThereIsACarAndWhetherItIsRecorded() {
@@ -131,7 +134,7 @@ class LiveTextTest {
 
     /** The words say what the eye sees: the engine still glows just after a pull. */
     @Test fun theWordsFollowTheGlow() =
-        assertEquals("Working hard.", liveText(connected, car(effort = 0f), heat = .9f, nowMs = 0, locale = Locale.US).readout.sentence)
+        assertEquals("Working hard.", liveText(connected, car(effort = 0f), heat = .9f, nowMs = 0, coach = CoachState(), locale = Locale.US).readout.sentence)
 
     @Test fun aPastDriveReadsLikeTheLiveOne() {
         val heat = EngineMotion.heat(.12f)
@@ -168,4 +171,38 @@ class LiveTextTest {
         assertFalse("a sample is not the car", connected.copy(demo = true).keepsAwake)
         assertTrue("the cable came out of a drive", RecorderState(recording = true, paused = true).keepsAwake)
     }
+
+    private val said = CoachState(on = true, lastSaid = "Next long stop, try neutral." to 40_000L, driving = true)
+    private val low = recording.copy(storageLow = true)
+
+    /** For 15 s after it speaks, the coach's words stand in the instruction's place (D39). */
+    @Test fun coachWordsReplaceInstructionFor15s() {
+        assertEquals("Coach: “Next long stop, try neutral.”", text(low, nowMs = 40_000, coach = said).readout.detail)
+        assertEquals("Coach: “Next long stop, try neutral.”", text(low, nowMs = 54_999, coach = said).readout.detail)
+        assertEquals("the sentence stays", "Less than 500 MB left.", text(low, nowMs = 52_000, coach = said).readout.sentence)
+    }
+
+    @Test fun instructionReturnsAfter() {
+        assertEquals("Marks are still saved, but no messages.", text(low, nowMs = 55_000, coach = said).readout.detail)
+        assertEquals("", text(connected, nowMs = 55_000, coach = said).readout.detail)
+    }
+
+    private val summary = CoachSummary(
+        endedAtMs = 0, minutes = 40, description = "40 minutes, mostly slow traffic",
+        well = listOf(CoachSummary.Item("a", "No straining at low revs", "No straining in 31 pulls"), CoachSummary.Item("b", "Easy upshifts", "x")),
+        improve = listOf(CoachSummary.Item("c", "Clutch held down while waiting", "Clutch held down at 11 of 14 stops", "wears it", "14:32")),
+    )
+
+    @Test fun engineOffLineFromSummary() {
+        val done = CoachState(on = true, summary = summary)
+        assertEquals("Drive done: two things went well, one to improve.", text(RecorderState(), coach = done).driveDone)
+        assertEquals("Not connected", text(RecorderState(), coach = done).status)
+        assertEquals("also with the car there", "Drive done: two things went well, one to improve.", text(connected, coach = done).driveDone)
+        assertEquals("not while a drive runs", null, text(connected, coach = done.copy(driving = true)).driveDone)
+        assertEquals("not while recording", null, text(recording, coach = done).driveDone)
+        assertEquals("not over the sample", null, text(connected.copy(demo = true), coach = done).driveDone)
+    }
+
+    /** A drive under 3 minutes has no summary, so no line. */
+    @Test fun noLineWithoutSummary() = assertEquals(null, text(RecorderState(), coach = CoachState(on = true)).driveDone)
 }

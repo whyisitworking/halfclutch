@@ -74,6 +74,7 @@ class CardiagApp : Application() {
         super.onCreate()
         usb.watch(boards::check)
         recorder.coach = coach
+        recorder.coachFlags = { coach.state.value.flags }
         val motion = MotionLog(this, recorder::motion) { tMs, v ->
             // a phone without a gyroscope tells the coach nothing about turning
             if (!v[0].isNaN() && !v[3].isNaN()) coach.motion(tMs, v[0], v[1], v[2], v[3], v[4], v[5])

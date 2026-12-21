@@ -69,8 +69,25 @@ class Recorder internal constructor(
     /** Hears every real message, whether or not a drive is being recorded; never the sample drive's. */
     @Volatile var coach: BoardListener? = null
 
+    /** The coach's flags, one for each time it spoke; outlined, with its words. */
+    var coachFlags: () -> List<Flag> = { emptyList() }
+
     private val warmth = WarmthFlag()
-    override fun flags(): List<Flag> = warmth.beside(clerk.flags, stats.warmAtMs)
+    private var joined: Joined? = null
+
+    /** Asked for on every frame, so a new list is made only when one of the two changed. */
+    override fun flags(): List<Flag> {
+        val own = warmth.beside(clerk.flags, stats.warmAtMs)
+        val coach = coachFlags()
+        if (coach.isEmpty()) return own
+        val j = joined?.takeIf { it.own === own && it.coach === coach } ?: Joined(own, coach).also { joined = it }
+        return j.all
+    }
+
+    private class Joined(val own: List<Flag>, val coach: List<Flag>) {
+        // the flag shows the words without their full stop, as drawn
+        val all = own + coach.map { Flag(it.tMs, it.label?.removeSuffix(".")) }
+    }
 
     /** Starts recording a drive; not while a scan runs, which is a session of its own. */
     fun record() { if (!scanState.value.running) clerk.record() }
