@@ -1,6 +1,9 @@
 package dev.cardiag.board
 
+import dev.cardiag.asking.Request
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,13 +33,67 @@ class BoardSessionTest {
             override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
                 if (clock.ms >= untilMs) stop()
             }
-        }) { statuses += it }
+        }, { statuses += it })
     }
 
     @Test fun opensListenOnly() {
         val board = sim()
         assertEquals(OpenResult.Ready(1011), BoardSession(board, clock).open())
         assertEquals(listOf("C", "N", "V", "L"), board.written)
+    }
+
+    @Test fun anOlderBoardListensButDoesNotAsk() {
+        val board = sim("V1011")
+        val session = BoardSession(board, clock)
+        assertEquals(OpenResult.Ready(1011), session.open())
+        assertFalse(session.asks)
+        val request = Request.of(0x7E0, 0x21, 0x01)!!
+        assertThrows(IllegalStateException::class.java) { session.send(request) }
+        assertThrows(IllegalStateException::class.java) { session.startAsking() }
+        assertTrue(board.written.none { it.startsWith("t") || it == "O" })
+    }
+
+    @Test fun aNewBoardIsOpenedToAskAndThenAsked() {
+        val board = sim("V1012")
+        val session = BoardSession(board, clock)
+        assertEquals(OpenResult.Ready(1012), session.open())
+        assertTrue(session.asks)
+        session.startAsking()
+        session.send(Request.of(0x7E0, 0x21, 0x01)!!)
+        assertEquals(listOf("C", "N", "V", "L", "O", "t7E080221010000000000"), board.written)
+        session.stopAsking()
+        assertEquals("L", board.written.last())
+    }
+
+    @Test fun theBoardRefusesToTransmitUnlessOpenedToAsk() {
+        val board = sim("V1012")
+        board.write("L\r".toByteArray())
+        board.write("t7E080221010000000000\r".toByteArray())
+        val buffer = ByteArray(64)
+        val n = board.read(buffer, 10)
+        assertEquals("\r\u0007", String(buffer, 0, n, Charsets.ISO_8859_1))
+    }
+
+    @Test fun anAskedRequestIsEchoedAndAnswered() {
+        val car = SimCar().apply { module(0x7E0).answer("2101", 0x61, 0x01, 0x02) }
+        val board = SimBoard(traffic, clock, version = "V1012", wait = { clock.ms += it }, car = car.asBoardCar)
+        val session = BoardSession(board, clock)
+        session.open()
+        session.startAsking()
+        val seen = mutableListOf<String>()
+        val replies = mutableListOf<String>()
+        var sent = false
+        val end = clock.ms + 300
+        session.run(object : BoardListener by Deaf {
+            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+                seen += String(line, 0, lineLength, Charsets.US_ASCII)
+                if (clock.ms >= end) session.stop()
+            }
+            override fun onReply(text: String) { replies += text }
+        }, {}, { if (!sent) { sent = true; session.send(Request.of(0x7E0, 0x21, 0x01)!!) } })
+        assertTrue("$replies", "z" in replies)
+        assertTrue("$seen", "t7E080221010000000000" in seen)
+        assertTrue("$seen", "t7E880361010200000000" in seen)
     }
 
     @Test fun opensWhileTrafficIsFlowing() {
@@ -106,7 +163,7 @@ class BoardSessionTest {
             override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
                 if (clock.ms >= end) board.unplug()
             }
-        }) {}
+        }, {})
         // returning at all is the point
         assertTrue(clock.ms < end + 1_000)
     }
@@ -118,7 +175,7 @@ class BoardSessionTest {
         session.open()
         board.hang()
         val from = clock.ms
-        session.run(Deaf) {}
+        session.run(Deaf, {})
         assertTrue("${clock.ms - from}", clock.ms - from in 3_000..5_000)
     }
 
@@ -126,7 +183,7 @@ class BoardSessionTest {
         val board = sim().apply { silence(true) }
         val session = BoardSession(board, clock)
         session.open()
-        session.run(Deaf) { session.stop() }
+        session.run(Deaf, { session.stop() })
     }
 }
 

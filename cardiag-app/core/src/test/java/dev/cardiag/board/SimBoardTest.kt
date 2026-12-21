@@ -25,7 +25,7 @@ class SimBoardTest {
             override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
                 if (clock.ms >= end) session.stop() else frames++
             }
-        }) {}
+        }, {})
         return frames
     }
 

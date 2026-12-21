@@ -1,5 +1,6 @@
 package dev.cardiag.board
 
+import dev.cardiag.asking.Request
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,6 +24,8 @@ class SimBoard(
     private val version: String = "V1011",
     private val loop: Boolean = true,
     private val wait: (Long) -> Unit = { Thread.sleep(it) },
+    /** What the car answers to a request, as lines offset from the moment it was sent. */
+    private val car: ((Request) -> List<TimedLine>)? = null,
 ) : BoardPort {
     /** Every command received, in order, without its CR. */
     val written: MutableList<String> = CopyOnWriteArrayList()
@@ -34,6 +37,8 @@ class SimBoard(
     @Volatile private var silent = false
     @Volatile private var hung = false
     private var streaming = false
+    private var mayTransmit = false
+    private val due = java.util.PriorityQueue<Pair<Long, String>>(compareBy { it.first })
     private var startedAt = 0L
     private var next = 0
     private var lap = 0L
@@ -59,12 +64,32 @@ class SimBoard(
 
     private fun answer(command: String): String = when (command) {
         "" -> "\r"
-        "L" -> { if (!streaming) { streaming = true; startedAt = now(); next = 0; lap = 0 }; "\r" }
-        "C" -> { streaming = false; "\r" }
+        "O" -> { start(); mayTransmit = true; "\r" }
+        "L" -> { start(); mayTransmit = false; "\r" }
+        "C" -> { streaming = false; mayTransmit = false; "\r" }
         "N" -> "NCDG1\r"
         "V" -> "$version\r"
         "F" -> "F%02X\r".format(status).also { status = 0 }
-        else -> "\u0007"
+        else -> if (command.startsWith("t")) transmit(command) else "\u0007"
+    }
+
+    private fun start() {
+        if (!streaming) { streaming = true; startedAt = now(); next = 0; lap = 0 }
+    }
+
+    /** Like the board: refused with BEL unless open to ask and a valid request line; else "z", the frame echoed, the car's answer to come. */
+    private fun transmit(command: String): String {
+        val id = command.drop(1).take(3).toIntOrNull(16)
+        val hex = command.drop(5)
+        val valid = mayTransmit && id != null && command.length == 21 && command[4] == '8' && hex.all { it in "0123456789ABCDEFabcdef" }
+        if (!valid) return "\u0007"
+        val bytes = hex.chunked(2).map { it.toInt(16) }
+        val request = if (bytes[0] in 1..7) Request.of(id, *bytes.subList(1, 1 + bytes[0]).toIntArray()) else null
+        if (request == null) return "\u0007"
+        val at = now()
+        due += at to command + "\r"
+        car?.invoke(request)?.forEach { due += at + it.tMs to it.text + "\r" }
+        return "z\r"
     }
 
     private fun reply(text: String) {
@@ -89,10 +114,15 @@ class SimBoard(
     }
 
     private fun collectDueFrames() {
-        if (!streaming || hung || lines.isEmpty()) return
-        val due = ((now() - startedAt) * speed.toDouble()).toLong()
+        if (!streaming || hung) return
         val text = StringBuilder()
-        while (next < lines.size && lap * lapMs + lines[next].tMs <= due) {
+        while (due.isNotEmpty() && due.peek().first <= now()) {
+            val line = due.poll().second
+            if (!silent) text.append(line)
+        }
+        if (lines.isEmpty()) { if (text.isNotEmpty()) reply(text.toString()); return }
+        val dueTime = ((now() - startedAt) * speed.toDouble()).toLong()
+        while (next < lines.size && lap * lapMs + lines[next].tMs <= dueTime) {
             if (!silent) text.append(lines[next].text).append('\r')
             if (++next == lines.size && loop) { next = 0; lap++ }
         }

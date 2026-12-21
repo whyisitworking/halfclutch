@@ -1,5 +1,6 @@
 package dev.cardiag.board
 
+import dev.cardiag.asking.Request
 import java.io.IOException
 
 sealed interface OpenResult {
@@ -10,14 +11,19 @@ sealed interface OpenResult {
 }
 
 /**
- * Talks to one board. Listen-only: the only commands it can send are the five in [Command],
- * none of which puts a frame on the car's bus (D2).
+ * Talks to one board. It listens, and from firmware 1012 it can also ask: [send] writes a [Request],
+ * which cannot be made unless it is read-only (D2), and the board's own guard checks it again. Only
+ * [startAsking] lets the board transmit at all; [stopAsking] returns it to listening.
  */
 class BoardSession(private val port: BoardPort, private val now: () -> Long) {
-    private enum class Command(val text: String) { CLOSE("C"), NAME("N"), VERSION("V"), LISTEN("L"), FLAGS("F") }
+    private enum class Command(val text: String) { CLOSE("C"), NAME("N"), VERSION("V"), LISTEN("L"), FLAGS("F"), OPEN_TO_ASK("O") }
 
     private val buffer = ByteArray(16 * 1024)
     @Volatile private var stopped = false
+
+    /** True when the opened board is new enough to be asked to send requests. */
+    @Volatile var asks = false
+        private set
 
     /** Makes sure this is our board, then starts listening. The USB identity alone is shared with other projects. */
     fun open(): OpenResult = try {
@@ -28,7 +34,7 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         when {
             version == null -> OpenResult.NotOurBoard
             version < OLDEST_VERSION -> OpenResult.TooOld(version)
-            else -> { send(Command.LISTEN); OpenResult.Ready(version) }
+            else -> { asks = version >= ASKING_VERSION; send(Command.LISTEN); OpenResult.Ready(version) }
         }
     } catch (_: IOException) {
         OpenResult.Gone
@@ -36,9 +42,10 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
 
     /**
      * Blocks until [stop], or until the board goes away or stops answering. Calls [onStatus] with the
-     * board's flags about once a second.
+     * board's flags about once a second. [onTick] runs on this thread after every read; it is the only place
+     * requests are sent from, and must not wait for a reply.
      */
-    fun run(listener: BoardListener, onStatus: (Int) -> Unit) {
+    fun run(listener: BoardListener, onStatus: (Int) -> Unit, onTick: () -> Unit = {}) {
         var unanswered = 0
         val parser = SlcanParser(object : BoardListener by listener {
             override fun onReply(text: String) {
@@ -52,6 +59,7 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
                 val n = port.read(buffer, READ_MS)
                 if (n < 0) return
                 parser.feed(buffer, n)
+                onTick()
                 if (now() >= askAt) {
                     if (unanswered++ == PATIENCE) return
                     send(Command.FLAGS)
@@ -61,6 +69,21 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         } catch (_: IOException) {
             // the board went away while being written to
         }
+    }
+
+    /** Lets the board transmit guarded requests. Needs [asks]. */
+    fun startAsking() {
+        check(asks) { "this board cannot ask" }
+        send(Command.OPEN_TO_ASK)
+    }
+
+    /** Back to listening only. */
+    fun stopAsking() = send(Command.LISTEN)
+
+    /** Writes one request. Call only from the reader thread (from [run]'s onTick), after [startAsking]. */
+    fun send(request: Request) {
+        check(asks) { "this board cannot ask" }
+        port.write((request.slcan() + "\r").toByteArray(Charsets.US_ASCII))
     }
 
     fun stop() {
@@ -95,8 +118,12 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         /** Flag in the board's status: it dropped messages since the last time it was asked. */
         const val DROPPED = 0x01
 
+        /** Flag in the board's status: a request could not be put on the bus. */
+        const val TX_FAULT = 0x80
+
         private const val NAME = "NCDG1"
         private const val OLDEST_VERSION = 1011
+        private const val ASKING_VERSION = 1012
         private const val SETTLE_MS = 100
         private const val ANSWER_MS = 1_000
         private const val READ_MS = 100

@@ -1,0 +1,49 @@
+package dev.cardiag.asking
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RequestTest {
+    private val readOnly = setOf(0x01, 0x02, 0x03, 0x07, 0x09, 0x1A, 0x21, 0x22)
+
+    @Test fun makesTheBoardsLine() {
+        assertEquals("t7E080221010000000000", Request.of(0x7E0, 0x21, 0x01)!!.slcan())
+        assertEquals("t7DF80201000000000000", Request.of(0x7DF, 0x01, 0x00)!!.slcan())
+    }
+
+    @Test fun refusesEveryServiceThatCouldChangeTheCar() {
+        for (service in listOf(0x10, 0x14, 0x27, 0x2E, 0x31, 0x3E, 0x85)) assertNull("$service", Request.of(0x7E0, service, 0x01))
+    }
+
+    @Test fun refusesIdsOutsideTheModuleRange() {
+        assertNull(Request.of(0x6FF, 0x21, 0x01))
+        assertNull(Request.of(0x7F8, 0x21, 0x01))
+    }
+
+    @Test fun refusesTheWrongNumberOfBytes() {
+        assertNull(Request.of(0x7E0))
+        assertNull(Request.of(0x7E0, 0x21, 1, 2, 3, 4, 5, 6, 7))
+        assertNotNull(Request.of(0x7E0, 0x21, 1, 2, 3, 4, 5, 6))
+        assertNull(Request.of(0x7E0, 0x21, 256))
+    }
+
+    @Test fun acceptsTheWholeModuleRangeAndBroadcast() {
+        assertNotNull(Request.of(0x700, 0x01, 0x00))
+        assertNotNull(Request.of(0x7DF, 0x01, 0x00))
+    }
+
+    @Test fun nothingThatIsMadeCanBeUnsafe() {
+        var made = 0
+        for (service in 0..255) for (id in 0..0x7FF) {
+            val r = Request.of(id, service, 0) ?: continue
+            made++
+            assertTrue(r.service in readOnly)
+            assertTrue(id in 0x700..0x7F7 || id == 0x7DF)
+            assertEquals(21, r.slcan().length)
+        }
+        assertEquals(readOnly.size * 0xF8, made)
+    }
+}
