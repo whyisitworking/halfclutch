@@ -9,8 +9,6 @@ import dev.cardiag.board.SimCar
 import dev.cardiag.board.TimedLine
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
-import dev.cardiag.live.AskedStrip
-import dev.cardiag.live.RecorderStrip
 import dev.cardiag.scan.CheckFail
 import dev.cardiag.scan.FirstCheck
 import dev.cardiag.scan.PauseWhy
@@ -153,7 +151,11 @@ class ScanRunTest {
         assertTrue(rows.filter { it.request.slcan() !in sent }.all { it.outcome == Outcome.NO_REPLY })
         assertEquals("t7E080201000000000000", sent.first())
         assertTrue(listeningAgain(b))
-        assertEquals(NextStep.START_ENGINE_AND_SCAN_AGAIN, s.next)
+        assertEquals(info.id, s.id)
+        assertEquals(4, s.progress?.step)
+        assertEquals(listOf(0x7E0), s.progress?.modules?.map { it.id })
+        assertTrue(s.progress!!.modules.single().done)
+        assertTrue("no Mode 22 module, no long sweep", s.progress!!.mode22.isEmpty())
         // the raw log holds the car's own messages and the asking alike
         val raw = java.io.ByteArrayOutputStream().also { scans.export(info.id, it) }.toByteArray()
         val log = java.util.zip.ZipInputStream(raw.inputStream()).use { z ->
@@ -232,33 +234,40 @@ class ScanRunTest {
         assertEquals(0, recorder.snapshot().errors)
     }
 
-    /** D49's paper: the first check's row, then the sweep's beside the modules found, then a row per module saying what it is asked. */
-    @Test fun thePaperFollowsTheScan() {
+    /** D54's steps: the first check, then finding modules, then each module read, with counts the screens show. */
+    @Test fun theStepsFollowTheScan() {
         attach(board())
-        assertEquals(verna.ids.sorted().take(RecorderStrip.MOST_ROWS), recorder.broadcast.ids.sorted())
         recorder.startScan()
-        until("first check asked") { recorder.asked.rows.isNotEmpty() }
-        assertEquals(listOf(AskedStrip.Row(AskedStrip.CHECK, "7E0", "Check")), recorder.asked.rows)
-        assertEquals(AskedStrip.CHECK, recorder.asked.asking)
-        assertEquals(ScanPlan.Phase.FIRST_CHECK, recorder.scan.value.phase)
-        until("sweeping") { recorder.scan.value.phase == ScanPlan.Phase.SWEEP && recorder.scan.value.part > 10 }
+        until("first check asked") { recorder.scan.value.progress != null }
+        until("finding modules") { recorder.scan.value.progress?.step == 2 && recorder.scan.value.progress!!.sweepAsked > 10 }
         val sweep = recorder.scan.value
-        assertEquals(listOf(AskedStrip.Row(AskedStrip.SWEEP, "7xx", "Sweep"), AskedStrip.Row(0x7E0, "7E0", "Found")), recorder.asked.rows)
-        assertEquals(AskedStrip.SWEEP, recorder.asked.asking)
-        assertEquals(listOf(0x7E0), sweep.found)
-        assertTrue("$sweep", sweep.partTotal > 400 && sweep.part < sweep.partTotal)
+        assertEquals(listOf(0x7E0), sweep.progress!!.modules.map { it.id })
+        assertTrue("$sweep", sweep.progress!!.sweepTotal > 400 && sweep.progress!!.sweepAsked < sweep.progress!!.sweepTotal)
         assertEquals("the scan's files are open, so it cannot be shared yet", theScan().id, sweep.open)
-        until("asking the engine") { recorder.scan.value.phase == ScanPlan.Phase.MODULES && recorder.asked.rows.single().line == "Mode 21" }
-        assertEquals(0x7E0, recorder.asked.asking)
+        assertEquals(theScan().id, sweep.id)
+        assertTrue("time left is known", (sweep.secondsLeft ?: -1) > 0)
+        until("reading the engine") { recorder.scan.value.progress?.let { it.step == 3 && it.modules.single().asked > 0 } == true }
+        val reading = recorder.scan.value.progress!!
+        assertTrue(reading.modules.single().asked in 1 until reading.modules.single().total)
+        assertTrue("the service being asked is shown", reading.modules.single().asking != null)
         until("done") { recorder.scan.value.status == ScanStatus.Done }
-        assertEquals(listOf(AskedStrip.Row(0x7E0, "7E0", "Done")), recorder.asked.rows)
-        assertNull("the pen is grey once nothing is asked", recorder.asked.asking)
+        assertEquals(4, recorder.scan.value.progress?.step)
         assertNull(recorder.scan.value.open)
-        val ticks = AskedStrip.Ticks()
-        recorder.asked.read(0x7E0, 0, ticks)
-        val kinds = (0 until ticks.count).map { ticks.kind[it] }.toSet()
-        assertEquals(setOf(AskedStrip.ANSWERED, AskedStrip.REFUSED), kinds - AskedStrip.NO_REPLY)
-        assertTrue((0 until ticks.count).zipWithNext().all { (a, b) -> ticks.tMs[b] - ticks.tMs[a] >= AskedStrip.BUCKET_MS })
+    }
+
+    /** D54: every New scan session is a scan of its own; a stopped one goes on only when chosen. */
+    @Test fun aNewSessionNeverContinuesTheLastScan() {
+        attach(board())
+        recorder.startScan()
+        pass(10_000)
+        recorder.pauseScan()
+        until("paused") { !recorder.scan.value.running }
+        val first = theScan().id
+        recorder.startScan()
+        until("a second scan") { scans.list().size == 2 }
+        assertTrue(recorder.scan.value.running)
+        assertEquals(first, scans.list().last().id)
+        assertEquals(ScanStatus.Paused(PauseWhy.USER), scans.list().last().status)
     }
 
     /** Continue pressed while the paused scan is being shared: nothing is asked, and the scan says why it waits. */
@@ -277,14 +286,15 @@ class ScanRunTest {
         val export = Thread { scans.export(theScan().id, slow) }.apply { start() }
         writing.await()
         val asked = requests(b).size
-        recorder.startScan()
+        val id = theScan().id
+        recorder.startScan(scan = id)
         until("refused") { recorder.scan.value.status == ScanStatus.Paused(PauseWhy.SHARING) }
         assertFalse(recorder.scan.value.running)
         pass(2_000)
         assertEquals("nothing is asked", asked, requests(b).size)
         goOn.countDown(); export.join()
         assertEquals(ScanStatus.Paused(PauseWhy.USER), theScan().status)
-        recorder.startScan()
+        recorder.startScan(scan = id)
         until("going on") { recorder.scan.value.running && requests(b).size > asked }
     }
 
@@ -314,7 +324,7 @@ class ScanRunTest {
         assertTrue(listeningAgain(b))
         pass(3_000)
         assertTrue(recorder.scan.value.canStart)
-        recorder.startScan()
+        recorder.startScan(scan = theScan().id)
         until("done") { recorder.scan.value.status == ScanStatus.Done }
         val sent = requests(b)
         assertEquals("the first check, then 01 00 to the engine once more", sent.size, sent.distinct().size + 1)
@@ -335,7 +345,7 @@ class ScanRunTest {
         val b = board()
         attach(b)
         assertTrue(recorder.scan.value.canStart)
-        recorder.startScan()
+        recorder.startScan(scan = theScan().id)
         until("done") { recorder.scan.value.status == ScanStatus.Done }
         assertTrue(recorder.scan.value.asked > before)
         val rows = scans.answers(theScan().id)
@@ -356,15 +366,26 @@ class ScanRunTest {
         assertEquals(ScanStatus.Paused(PauseWhy.BOARD_FAULT), theScan().status)
     }
 
-    @Test fun unpluggedIsAPauseOnStorage() {
+    /** D54: each way the link can drop pauses the scan, saying which, on storage too. */
+    @Test fun pulledOutIsAPauseOnStorage() = linkDrop(PauseWhy.PULLED_OUT) { it.unplug() }
+
+    @Test fun aFailedReadIsAPauseOnStorage() = linkDrop(PauseWhy.READ_FAILED) { it.failReads() }
+
+    @Test fun aFailedSendIsAPauseOnStorage() = linkDrop(PauseWhy.SEND_FAILED) { it.failWrites() }
+
+    @Test fun aBoardThatStopsAnsweringIsAPauseOnStorage() = linkDrop(PauseWhy.NOT_ANSWERING) { it.hang() }
+
+    private fun linkDrop(why: PauseWhy, drop: (SimBoard) -> Unit) {
         val b = board()
         attach(b)
         recorder.startScan()
         pass(10_000)
-        b.unplug()
-        eventually("paused") { recorder.scan.value.status == ScanStatus.Paused(PauseWhy.UNPLUGGED) }
+        drop(b)
+        // a board that is gone moves the pretend clock no more: wait in real time
+        limit += 10_000
+        eventually("paused") { recorder.scan.value.status == ScanStatus.Paused(why) }
         recorder.settle()
-        assertEquals(ScanStatus.Paused(PauseWhy.UNPLUGGED), theScan().status)
+        assertEquals(ScanStatus.Paused(why), theScan().status)
         assertFalse(recorder.scan.value.canStart)
     }
 
@@ -424,7 +445,6 @@ class ScanRunTest {
         assertEquals(listOf("t7E080201000000000000"), requests(b))
         assertEquals(FirstCheck.Failed(CheckFail.NO_REPLY), theScan().firstCheck)
         assertEquals(FirstCheck.Failed(CheckFail.NO_REPLY), recorder.scan.value.firstCheck)
-        assertNull(recorder.scan.value.next)
         assertTrue(listeningAgain(b))
     }
 
@@ -509,13 +529,80 @@ class ScanRunTest {
         assertEquals(listOf("7E0"), theScan().modules)
     }
 
-    @Test fun beforeALongModeTwentyTwoSweepTheEngineShouldRun() {
+    /** D54: the long Mode 22 sweep is not part of a scan; it is its own step, started on purpose, with the engine running. */
+    @Test fun theLongSweepIsItsOwnStepAndNeedsTheEngine() {
         engine.answer("22F190", 0x62, 0xF1, 0x90, 0x01)
-        attach(board())
+        val b = board()
+        attach(b)
         recorder.startScan()
-        until("hint") { recorder.scan.value.next == NextStep.START_ENGINE_FOR_LONG_PART }
-        assertTrue(recorder.scan.value.running)
-        assertTrue(recorder.scan.value.total > 65_000)
+        until("done") { recorder.scan.value.status == ScanStatus.Done }
+        val done = recorder.scan.value
+        assertTrue("${done.total}", done.total < 2_000)
+        assertEquals(listOf(0x7E0), done.progress?.mode22)
+        assertTrue(requests(b).none { it == "t7E080322000000000000" || it == "t7E080322F10000000000" })
+        val id = theScan().id
+        recorder.startScan(scan = id, longSweep = true); pass(500)
+        assertFalse("the engine is off", recorder.scan.value.running)
+        assertEquals(ScanRefusal.ENGINE_OFF, recorder.scan.value.why)
+        broadcast.rpm = 800
+        pass(1_000)
+        recorder.startScan(scan = id, longSweep = true)
+        until("sweeping") { recorder.scan.value.progress?.longAsked ?: 0 > 20 }
+        val s = recorder.scan.value
+        assertTrue(s.running && s.longSweep)
+        assertEquals(4, s.progress?.step)
+        assertEquals(dev.cardiag.asking.LongSweep.PER_MODULE, s.progress?.longTotal)
+        assertEquals(0x7E0, s.progress?.longModule)
+        assertTrue("F100 first", "t7E080322F10000000000" in requests(b))
+        assertTrue(theScan().longSweep)
+        broadcast.rpm = 0
+        until("paused") { recorder.scan.value.status == ScanStatus.Paused(PauseWhy.ENGINE_STOPPED) }
+        assertEquals(1, scans.list().size)
+    }
+
+    /** D54: Continue first asks the car the question that gave the scan its VIN, and goes on only if it is the same. */
+    @Test fun continueChecksTheVin() {
+        val vin = "MALA851CLHM123456".map { it.code }.toIntArray()
+        engine.answer("0900", 0x49, 0x00, 0x40, 0x00, 0x00, 0x00) // type 02, the VIN
+        engine.answer("0902", 0x49, 0x02, 0x01, *vin)
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        until("the VIN was read") { recorder.settle(); scans.list().firstOrNull()?.let { s -> scans.answers(s.id).any { it.request.payload.contentEquals(byteArrayOf(0x09, 0x02)) } } == true }
+        recorder.pauseScan()
+        until("paused") { !recorder.scan.value.running }
+        val id = theScan().id
+        val rows = scans.answers(id).size
+        val asked = requests(b).count { it == "t7E080209020000000000" }
+        recorder.startScan(scan = id)
+        until("going on") { recorder.scan.value.running && !recorder.scan.value.verifying && scans.answers(id).size > rows + 5 }
+        assertEquals("asked once more", asked + 1, requests(b).count { it == "t7E080209020000000000" })
+        assertEquals("the VIN question is not kept twice", 1, scans.answers(id).count { it.request.payload.contentEquals(byteArrayOf(0x09, 0x02)) })
+        recorder.pauseScan()
+        until("paused again") { !recorder.scan.value.running }
+        // another car of the same model: the same ids, a different VIN
+        engine.answer("0902", 0x49, 0x02, 0x01, *"MALA851CLHM654321".map { it.code }.toIntArray())
+        val before = scans.answers(id).size
+        recorder.startScan(scan = id)
+        until("refused") { recorder.scan.value.status == ScanStatus.Paused(PauseWhy.OTHER_CAR) }
+        recorder.settle()
+        assertEquals(before, scans.answers(id).size)
+        assertEquals(ScanStatus.Paused(PauseWhy.OTHER_CAR), theScan().status)
+    }
+
+    /** D54: a scan of another car (its car key differs) is not continued on this one. */
+    @Test fun aScanOfAnotherCarIsNotContinued() {
+        val store = scans
+        val other = store.carFor(setOf(0x100, 0x200, 0x300))
+        val w = store.create(dev.cardiag.scan.ScanInfo("", other, wall, ScanEngine.OFF, firstCheck = FirstCheck.Passed, status = ScanStatus.Paused(PauseWhy.USER)))
+        w.close()
+        val b = board()
+        attach(b)
+        recorder.startScan(scan = w.id)
+        pass(2_000)
+        assertFalse(recorder.scan.value.running)
+        assertEquals(ScanRefusal.OTHER_CAR, recorder.scan.value.why)
+        assertTrue(requests(b).isEmpty())
     }
 
     @Test fun aKnownCarWhoseSpeedIsNoLongerHeardPauses() {
@@ -541,7 +628,7 @@ class ScanRunTest {
         val rows = csv.readLines()
         val stray = rows.drop(2).joinToString("") { it + "\n" }
         attach(board())
-        recorder.startScan()
+        recorder.startScan(scan = w.id)
         pass(3_000)
         assertEquals(w.id, theScan().id)
         val aside = File(folder.root, "scans/${w.id}/results-set-aside.csv").readText()
@@ -596,26 +683,6 @@ class ScanRunTest {
         assertNull(ScanRun.verdict(false, 300, 300, 2_000))
         assertNull("no rate before, frames after", ScanRun.verdict(false, 0, 5, 2_000))
         assertEquals("nothing before or after", FirstCheck.Failed(CheckFail.BUS_DISTURBED), ScanRun.verdict(false, 0, 0, 2_000))
-    }
-
-    /**
-     * The clerk may set the next hint the very moment it is told the scan is done (here: inline, on the reader thread,
-     * the worst case of the real clerk's own thread winning the race). Finishing must not overwrite it afterwards.
-     */
-    @Test fun theDoneHintSurvivesFinishing() {
-        engine.silent("0100") // the first check fails quickly: the scan is done after one request
-        val hint = NextStep.START_ENGINE_AND_SCAN_AGAIN // set by this clerk when told done, though the check failed
-        current = Recorder(drives, verna, clock, { wall + clock.ms }, scans) { store, state ->
-            object : ScanClerk(store, clock, { wall + clock.ms }, state) {
-                override fun done(failed: FirstCheck.Failed?, asked: Int, modules: List<Int>) {
-                    state.update { it.copy(next = hint) }
-                }
-            }
-        }
-        attach(board())
-        recorder.startScan()
-        until("done") { recorder.scan.value.status == ScanStatus.Done }
-        assertEquals(hint, recorder.scan.value.next)
     }
 
     private companion object { const val ENGINE_SPEED_ID = 0x316 }

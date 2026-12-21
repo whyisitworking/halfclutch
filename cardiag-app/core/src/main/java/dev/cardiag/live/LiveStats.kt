@@ -17,8 +17,6 @@ internal class LiveStats(
     private val now: () -> Long,
     keepMs: Long = 0,
     check: CarCheck = CarCheck(profile),
-    /** The broadcast rows of the Scan screen's paper, for a live car. */
-    private val strip: RecorderStrip? = null,
 ) : BoardListener {
     private val engine = Signal(profile.engineSpeed, keepMs)
     private val speed = Signal(profile.roadSpeed, keepMs)
@@ -32,7 +30,6 @@ internal class LiveStats(
 
     private val car = KnownCar(check)
     private val seen = BooleanArray(0x800)
-    private val last = LongArray(0x800)
     private val strangers = HashSet<Int>()
     private val buckets = IntArray(BUCKETS)
     private val bucketOf = LongArray(BUCKETS) { -1 }
@@ -66,12 +63,6 @@ internal class LiveStats(
         if (id !in seen.indices) {
             if (strangers.add(id)) types++
             return
-        }
-        if (strip != null && CarCheck.isBroadcast(id)) {
-            var bits = 0L
-            for (i in 0 until length) bits = (bits shl 8) or (data[i].toLong() and 0xFF)
-            strip.onFrame(id, if (seen[id]) java.lang.Long.bitCount(bits xor last[id]) else 0, t)
-            last[id] = bits
         }
         if (!seen[id]) { seen[id] = true; types++ }
         if (!known) return
@@ -118,7 +109,6 @@ internal class LiveStats(
         seen.fill(false); strangers.clear(); buckets.fill(0); bucketOf.fill(-1)
         types = 0; errors = 0
         car.check.reset()
-        strip?.clear()
         forgetValues()
     }
 

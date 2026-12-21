@@ -31,7 +31,7 @@ class UsbBoards(private val context: Context) : UsbDoor {
                 val device = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
                 if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) {
                     pulled = device?.deviceName
-                    open?.let { (name, port) -> if (name == pulled) port.unplugged() }
+                    open?.let { (name, port) -> if (name == pulled) port.pulledOut() }
                 } else if (device?.deviceName == pulled) pulled = null
                 changed()
             }

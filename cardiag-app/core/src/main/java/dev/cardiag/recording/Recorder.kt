@@ -3,12 +3,11 @@ package dev.cardiag.recording
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.BoardPort
 import dev.cardiag.board.BoardSession
+import dev.cardiag.board.LinkEnd
 import dev.cardiag.board.OpenResult
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
-import dev.cardiag.live.AskedStrip
 import dev.cardiag.live.LiveSnapshot
-import dev.cardiag.live.RecorderStrip
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.Flag
 import dev.cardiag.live.WarmthFlag
@@ -43,16 +42,14 @@ class Recorder internal constructor(
     override val redLineRpm = profile.redLineRpm
     override val firingOrder = profile.firingOrder
     override val history = LineHistory()
-    override val broadcast = RecorderStrip()
-    override val asked = AskedStrip()
-    private val stats = LiveStats(profile, history, now, strip = broadcast)
+    private val stats = LiveStats(profile, history, now)
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
     private val scanState = MutableStateFlow(ScanState(why = ScanRefusal.NO_BOARD))
     override val scan: StateFlow<ScanState> = scanState.asStateFlow()
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
-    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState, asked)
+    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState)
     private val driveAsking = DriveAsking(
         stats, scanClerk, clerk, { state.value.driveId?.takeIf { clerk.wantsFrames } }, { scanState.value.running }, { scanRun.asker }, now,
     )
@@ -111,13 +108,16 @@ class Recorder internal constructor(
     internal val scanBacklog get() = scanClerk?.backlog ?: 0
 
     /**
-     * Scans the car (design §2), or continues its scan that was paused. A drive being recorded is saved first. A car
-     * the app knows must stand still, and its engine state is read from it; for any other car the user must say
-     * [parked] (no means no scan) and [engineRunning], or [ScanState.needsAnswers] stays true. See [ScanState.why].
+     * Scans the car (design §2): a new scan session, or with [scan] the stopped scan of that id goes on, on the same car
+     * only (D54); with [longSweep] that scan goes on into its optional long sweep, which needs the engine running. A drive
+     * being recorded is saved first. A car the app knows must stand still, and its engine state is read from it; for any
+     * other car the user must say [parked] (no means no scan) and [engineRunning], or [ScanState.needsAnswers] stays
+     * true. See [ScanState.why].
      */
-    fun startScan(parked: Boolean? = null, engineRunning: Boolean? = null) = scanRun.start(parked, engineRunning)
+    fun startScan(parked: Boolean? = null, engineRunning: Boolean? = null, scan: String? = null, longSweep: Boolean = false) =
+        scanRun.start(parked, engineRunning, scan, longSweep)
 
-    /** Pauses the scan after the question in flight; the board listens only. Scan again continues it. */
+    /** Pauses the scan after the question in flight; the board listens only. Continue goes on with it. */
     fun pauseScan() = scanRun.pause()
 
     /**
@@ -182,12 +182,13 @@ class Recorder internal constructor(
         val ear = Ear(me, isDemo)
         scanRun.attached(session, opened.version)
         driveAsking.attached(session)
+        var end = LinkEnd.STOPPED
         try {
             // the drive's asking first: a scan starting stops it before the scan opens the board to ask
-            session.run(ear, ear::onStatus) { driveAsking.tick(); scanRun.tick() }
+            end = session.run(ear, ear::onStatus) { driveAsking.tick(); scanRun.tick() }
         } finally {
             driveAsking.detached()
-            scanRun.detached()
+            scanRun.detached(end)
         }
         clerk.unplugged()
         show(me, Link.NONE, demo = false)

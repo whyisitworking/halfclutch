@@ -5,8 +5,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Where the user is: the live car; one step deeper the list of past drives (D41), the Scan screen (D46) or the
- * lessons (D48); one deeper than the list, a drive being played, and one deeper than the lessons, a lesson.
+ * Where the user is: the live car; one step deeper the list of past drives (D41), the list of scans (D54) or the
+ * lessons (D48); one deeper than the list, a drive being played; one deeper than the scans, one scan session; and one
+ * deeper than the lessons, a lesson.
  */
 sealed interface Place<out T> {
     val depth: Int
@@ -15,11 +16,15 @@ sealed interface Place<out T> {
 
     data object Drives : Place<Nothing> { override val depth = 1 }
 
+    /** The list of scans (D54). */
     data object Scan : Place<Nothing> { override val depth = 1 }
 
     data object Lessons : Place<Nothing> { override val depth = 1 }
 
     data class Lesson(val id: String) : Place<Nothing> { override val depth = 2 }
+
+    /** One scan session (D54): [scan] is its id, or null for the new one being started; [start] asks for a new scan on arrival. */
+    data class Session(val scan: String?, val start: Boolean = false) : Place<Nothing> { override val depth = 2 }
 
     data class Playing<T>(val drive: T) : Place<T> { override val depth = 2 }
 }
@@ -45,6 +50,11 @@ class Navigation<T>(private val leave: (T) -> Unit) {
 
     fun showScan() {
         if (place.value == Place.Live) mutablePlace.value = Place.Scan
+    }
+
+    /** One scan, from the list of scans; [scan] null for a new session, which starts at once when [start]. */
+    fun showSession(scan: String?, start: Boolean = false) {
+        if (place.value == Place.Scan || place.value is Place.Session) mutablePlace.value = Place.Session(scan, start)
     }
 
     fun showLessons() {
@@ -85,6 +95,7 @@ class Navigation<T>(private val leave: (T) -> Unit) {
             Place.Live -> return false
             Place.Drives, Place.Scan, Place.Lessons -> mutablePlace.value = Place.Live
             is Place.Lesson -> mutablePlace.value = Place.Lessons
+            is Place.Session -> mutablePlace.value = Place.Scan
             is Place.Playing -> { leave(now.drive); mutablePlace.value = Place.Drives }
         }
         return true

@@ -30,9 +30,24 @@ enum class PauseWhy(internal val stored: String) {
     SPEED_UNKNOWN("speed unknown"),
     SILENT("silent"),
     BOARD_FAULT("board fault"),
+    /** The link dropped, in a scan made before the app could tell how (D54); also when no board could run it. */
     UNPLUGGED("unplugged"),
     STORAGE("storage"),
     BOARD_CANNOT_ASK("board cannot ask"),
+    // D54: the four ways the link can drop that the phone tells apart, and the app letting the board go
+    /** Android said the board was pulled out. */
+    PULLED_OUT("link: unplugged"),
+    READ_FAILED("link: read failed"),
+    SEND_FAILED("link: send failed"),
+    /** No reply to the phone's status checks for about 3 s. */
+    NOT_ANSWERING("link: not answering"),
+    LET_GO("link: let go"),
+    /** Continue was pressed on another car: its VIN differs from the scan's (D54). */
+    OTHER_CAR("other car"),
+    /** Continue was pressed, and the car did not give its VIN to compare. */
+    VIN_UNREAD("vin unread"),
+    /** The long sweep needs the engine running (D54), and it stopped. */
+    ENGINE_STOPPED("engine stopped"),
 }
 
 /** Where a scan stands. A paused scan's [Paused.why] is null when scan.json gives a reason this app does not know. */

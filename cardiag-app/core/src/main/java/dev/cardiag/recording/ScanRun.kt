@@ -6,9 +6,10 @@ import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Questions
 import dev.cardiag.asking.Request
 import dev.cardiag.asking.ScanPlan
+import dev.cardiag.asking.VinMask
 import dev.cardiag.board.BoardSession
+import dev.cardiag.board.LinkEnd
 import dev.cardiag.car.CarCheck
-import dev.cardiag.live.AskedStrip
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.scan.CheckFail
@@ -22,11 +23,12 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * The reader's side of a scan (design §2): runs the plan through an [Asker] on the board reader thread, checks the first
- * request did no harm, and pauses whenever the car moves, the bus goes quiet, the board faults or the user asks. Every
- * pause sends `L`, so the board only listens again. Storage is the [ScanClerk]'s alone; this side only hands it frames
- * and answers. [start] and [pause] may be called from any thread and reach the reader through a queue; everything else
- * runs on the reader thread, which owns [Asker] and the plan, and never waits.
+ * The reader's side of a scan (design §2, D54): runs the plan through an [Asker] on the board reader thread, checks the
+ * first request did no harm, and pauses whenever the car moves, the bus goes quiet, the board faults, the link drops
+ * (saying how) or the user asks. Before a stopped scan goes on, the car is asked its VIN to make sure it is the same car;
+ * the long sweep needs the engine running. Every pause sends `L`, so the board only listens again. Storage is the
+ * [ScanClerk]'s alone; this side only hands it frames and answers. [start] and [pause] may be called from any thread and
+ * reach the reader through a queue; everything else runs on the reader thread, which owns [Asker] and the plan, and never waits.
  */
 internal class ScanRun(
     private val stats: LiveStats,
@@ -37,8 +39,6 @@ internal class ScanRun(
     private val link: () -> Link,
     private val stopDrive: () -> Unit,
     private val state: MutableStateFlow<ScanState>,
-    /** The asked rows of the Scan screen's paper, kept as the questions are answered. */
-    private val strip: AskedStrip = AskedStrip(),
 ) {
     private sealed interface Command {
         class Begin(val ready: ScanClerk.Ready) : Command
@@ -64,6 +64,8 @@ internal class ScanRun(
     private var checkAt = 0L
     /** A pause pressed while the clerk was still getting the scan ready. */
     private var pauseOnBegin: PauseWhy? = null
+    /** When the scan last paused because the car went quiet. */
+    private var silentAt = Long.MIN_VALUE / 2
 
     init {
         clerk?.toReader = { ready -> hand(Command.Begin(ready)) }
@@ -77,8 +79,11 @@ internal class ScanRun(
 
     // ---- any thread
 
-    /** See [Recorder.startScan]. */
-    fun start(parked: Boolean?, engineRunning: Boolean?) {
+    /**
+     * See [Recorder.startScan]: a new scan, or with [scan] the stopped scan of that id goes on; with [longSweep] the scan
+     * of that id goes on into its optional long sweep, which needs the engine running.
+     */
+    fun start(parked: Boolean?, engineRunning: Boolean?, scan: String? = null, longSweep: Boolean = false) {
         val clerk = clerk ?: return
         synchronized(lock) {
             if (state.value.running) return
@@ -93,20 +98,28 @@ internal class ScanRun(
                 if (!parked) { parkRefused = true; state.update { it.copy(why = ScanRefusal.NOT_PARKED) }; return }
                 if (engineRunning) ScanEngine.RUNNING else ScanEngine.OFF
             }
+            if (longSweep && engine != ScanEngine.RUNNING) { state.update { it.copy(why = ScanRefusal.ENGINE_OFF) }; return }
             parkRefused = false
             startedKnown = known
             stopDrive()
             // The progress shown, and [ScanState.open] (a scan just paused may still be closing), stay until the clerk has
             // the scan ready, so a refused Continue still says where it was. What the press settled goes: the questions
-            // asked first of a car the app does not know, a refusal, and the next step.
+            // asked first of a car the app does not know, and a refusal.
             // copy() keeps every ScanState field as it was: a new field stays on the scan unless it is reset here
             state.update {
-                it.copy(running = true, engine = engine, firstCheck = null, canStart = false, why = null, next = null, needsAnswers = false)
+                it.copy(
+                    running = true, engine = engine, canStart = false, why = null, needsAnswers = false, longSweep = longSweep,
+                    secondsLeft = null,
+                    // a new scan shows nothing of the last one
+                    id = if (scan == null) null else it.id, progress = if (scan == null) null else it.progress,
+                    firstCheck = if (scan == null) null else it.firstCheck, asked = if (scan == null) 0 else it.asked,
+                    answers = if (scan == null) 0 else it.answers, modules = if (scan == null) 0 else it.modules,
+                )
             }
             clerk.begin(
                 ScanClerk.Start(
                     ids, engine, if (known) snap.engine else null, if (known) snap.coolant else null, boardVersion,
-                    if (known) engineId else null,
+                    if (known) engineId else null, scan, longSweep,
                 ),
             )
         }
@@ -115,7 +128,7 @@ internal class ScanRun(
     /** See [Recorder.pauseScan]. */
     fun pause() { hand(Command.Pause(PauseWhy.USER)) }
 
-    /** Why Scan cannot be pressed now, or null. */
+    /** Why a scan cannot be started now, or null. */
     private fun refusal(): ScanRefusal? {
         val s = session ?: return ScanRefusal.NO_BOARD
         if (!s.asks) return ScanRefusal.BOARD_TOO_OLD
@@ -145,14 +158,23 @@ internal class ScanRun(
         pauseOnBegin = null
     }
 
-    /** The board is gone, or let go: a scan in hand pauses as unplugged. */
-    fun detached() {
+    /**
+     * The board is gone, or let go ([end] says how, D54): a scan in hand pauses, saying so. A board that stops altogether
+     * also stops the car's messages, so the scan may have paused as silent a moment before the link was given up: that
+     * pause takes the link's reason instead.
+     */
+    fun detached(end: LinkEnd = LinkEnd.STOPPED) {
+        val why = pauseFor(end)
         val left = synchronized(lock) {
             attached = false
             buildList { while (true) add(commands.poll() ?: break) }
         }
-        if (active != null) pause(PauseWhy.UNPLUGGED)
-        for (c in left) if (c is Command.Begin) paused(PauseWhy.UNPLUGGED, c.ready.plan)
+        if (active != null) pause(why)
+        else if (end != LinkEnd.STOPPED && state.value.status == ScanStatus.Paused(PauseWhy.SILENT) && now() - silentAt <= RECLASSIFY_MS) {
+            state.value.id?.let { id -> clerk?.repause(id, why) }
+            state.update { it.copy(status = ScanStatus.Paused(why)) }
+        }
+        for (c in left) if (c is Command.Begin) paused(why, c.ready.plan, c.ready.id)
         asker = null
         session = null
         state.update { it.copy(canStart = false, why = ScanRefusal.NO_BOARD, needsAnswers = false) }
@@ -194,6 +216,7 @@ internal class ScanRun(
             return
         }
         a.ending?.let { finish(it); return }
+        a.stopping?.let { pause(it); return }
         if (a.holdUntil in 0..t) verdict(a)
         if (active !== a) return
         if (t >= checkAt) {
@@ -207,6 +230,10 @@ internal class ScanRun(
                     if (a.holdUntil < 0 && t - stats.lastFrameAt < BUS_ALIVE_MS) { pause(PauseWhy.SPEED_UNKNOWN); return }
                 }
                 else if (speed > 0f) { pause(PauseWhy.MOVING); return }
+                // the long sweep needs the engine running (D54)
+                if (a.plan.phase == ScanPlan.Phase.LONG_SWEEP && snap.known == true && (snap.engine ?: 0f) < RUNNING_RPM) {
+                    pause(PauseWhy.ENGINE_STOPPED); return
+                }
             }
             // during the first check's window a quiet bus is the check's own verdict
             if (a.holdUntil < 0 && t - stats.lastFrameAt > SILENT_AFTER_MS) { pause(PauseWhy.SILENT); return }
@@ -217,9 +244,10 @@ internal class ScanRun(
         k.tick()
         if (active !== a) return
         a.ending?.let { finish(it); return }
+        a.stopping?.let { pause(it); return }
         if (k.busy) return
         if (a.draining) pause(PauseWhy.USER)
-        else if (a.plan.phase == ScanPlan.Phase.DONE && a.holdUntil < 0) finish(null)
+        else if (a.plan.phase == ScanPlan.Phase.DONE && a.holdUntil < 0 && a.vin == null) finish(null)
     }
 
     private fun begin(ready: ScanClerk.Ready) {
@@ -228,20 +256,22 @@ internal class ScanRun(
         val why = pauseOnBegin
         pauseOnBegin = null
         if (s == null || k == null || !s.asks || why != null) {
-            paused(why ?: PauseWhy.BOARD_CANNOT_ASK, ready.plan)
+            paused(why ?: PauseWhy.BOARD_CANNOT_ASK, ready.plan, ready.id)
             return
         }
         // reply ids this scan heard before, on a board that may not have heard them yet: never asked
         ready.heard.forEach(k::heard)
-        val a = Active(ready.plan, ready.engine == ScanEngine.OFF, ready.answers, startedKnown)
+        val a = Active(ready.plan, ready.answers, startedKnown, ready.vin, ready.vinAsk)
         active = a
         s.startAsking()
         k.questions = a
         state.update {
-            it.copy(running = true, status = ScanStatus.Running, firstCheck = ready.firstCheck, engine = ready.engine, why = null, canStart = false)
+            it.copy(
+                running = true, status = ScanStatus.Running, firstCheck = ready.firstCheck, engine = ready.engine, why = null,
+                canStart = false, id = ready.id, verifying = a.vin != null,
+            )
         }
         a.show()
-        a.drawRows()
     }
 
     /** The first check had its answer; 2 s later: was there a board fault, and did the car keep talking as before? */
@@ -252,7 +282,6 @@ internal class ScanRun(
                 clerk?.firstCheck(FirstCheck.Passed, a.plan.asked, a.plan.modules)
                 state.update { it.copy(firstCheck = FirstCheck.Passed) }
                 a.show()
-                a.drawRows()
             }
             else -> finish(failed)
         }
@@ -261,35 +290,32 @@ internal class ScanRun(
     /** Back to listening only: the scan is kept, to be continued. */
     private fun pause(why: PauseWhy) {
         val a = active ?: return
+        if (why == PauseWhy.SILENT) silentAt = now()
         quiet()
-        paused(why, a.plan)
+        paused(why, a.plan, state.value.id)
     }
 
     /** Tells the clerk, and the screens, that the scan of [plan] paused. */
-    private fun paused(why: PauseWhy, plan: ScanPlan) {
+    private fun paused(why: PauseWhy, plan: ScanPlan, id: String?) {
         clerk?.pause(why, plan.asked, plan.modules)
-        state.update { it.copy(running = false, status = ScanStatus.Paused(why)) }
+        state.update { it.copy(running = false, status = ScanStatus.Paused(why), verifying = false, secondsLeft = null, id = id ?: it.id, progress = plan.progress()) }
     }
 
     /** The scan is over: done, or stopped for good by a failed first check ([firstCheck]). */
     private fun finish(firstCheck: FirstCheck.Failed?) {
         val a = active ?: return
         quiet()
-        // the state first: the clerk sets the next hint after it, from storage, and must not be overwritten
         state.update {
             it.copy(
                 running = false, status = ScanStatus.Done, asked = a.plan.asked, total = a.plan.asked, modules = a.plan.modules.size,
-                answers = a.answers, firstCheck = firstCheck ?: it.firstCheck, next = null,
+                answers = a.answers, firstCheck = firstCheck ?: it.firstCheck, progress = a.plan.progress(), verifying = false, secondsLeft = null,
             )
         }
         clerk?.done(firstCheck, a.plan.asked, a.plan.modules)
     }
 
     private fun quiet() {
-        val a = active
         active = null
-        strip.asking(null)
-        a?.drawRows()
         asker?.questions = null
         try {
             session?.stopAsking()
@@ -307,14 +333,18 @@ internal class ScanRun(
         state.update {
             if (it.running) it
             else it.copy(
-                canStart = why == null, why = why ?: if (parkRefused) ScanRefusal.NOT_PARKED else null,
+                canStart = why == null, why = why ?: if (parkRefused) ScanRefusal.NOT_PARKED else it.why?.takeIf { w -> w == ScanRefusal.ENGINE_OFF || w == ScanRefusal.OTHER_CAR },
                 needsAnswers = why == null && unknownCar, engine = engine ?: if (unknownCar) null else it.engine,
             )
         }
     }
 
-    /** The scan in hand: the plan, and what the asker is given. */
-    private inner class Active(val plan: ScanPlan, val engineOff: Boolean, var answers: Int, val knownCar: Boolean) : Questions {
+    /**
+     * The scan in hand: the plan, and what the asker is given. With [vin], the car is first asked [vinRequest] again (the
+     * question that gave the scan its VIN) and the scan goes on only if the VIN is the same (D54); that question is not
+     * kept with the scan's answers.
+     */
+    private inner class Active(val plan: ScanPlan, var answers: Int, val knownCar: Boolean, var vin: ByteArray?, private val vinRequest: Request?) : Questions {
         /** Until when the first check's verdict waits; -1 when it is not waiting. */
         var holdUntil = -1L
         var baseline = 0
@@ -324,92 +354,83 @@ internal class ScanRun(
         var draining = false
         /** Set when the scan must end; acted on in [tick], not inside the asker. */
         var ending: FirstCheck.Failed? = null
-        private var sweep22 = false
-        /** The row the request in flight belongs to, the first check's label once asked, and what the module is asked. */
-        private var rowAsked = AskedStrip.SWEEP
-        private var checkLabel: String? = null
-        private var service: Int? = null
+        /** Set when the scan must pause (the VIN check failed); acted on in [tick]. */
+        var stopping: PauseWhy? = null
+        /** The pace measured so far, ms a question, for the sweep, the modules and the long sweep (D54). */
+        private val pace = doubleArrayOf(SWEEP_PACE_MS, READ_PACE_MS, LONG_PACE_MS)
+        private var lastAt = -1L
 
-        override val waitMs: Int get() = plan.waitMs
+        override val waitMs: Int get() = if (vin != null) VIN_WAIT_MS else plan.waitMs
 
         override fun next(): Request? {
-            if (holdUntil >= 0 || draining || ending != null) return null
+            if (holdUntil >= 0 || draining || ending != null || stopping != null) return null
+            if (vin != null) return vinRequest ?: run { stopping = PauseWhy.VIN_UNREAD; null }
             val first = plan.phase == ScanPlan.Phase.FIRST_CHECK
             val r = plan.next() ?: return null
             if (first) baseline = stats.snapshot().framesPerSecond
-            rowAsked = when (plan.phase) {
-                ScanPlan.Phase.FIRST_CHECK -> { checkLabel = hex(r.to); AskedStrip.CHECK }
-                ScanPlan.Phase.SWEEP -> AskedStrip.SWEEP
-                else -> { service = r.service; r.to }
-            }
-            strip.asking(rowAsked)
-            drawRows()
-            if (!sweep22 && r.service == 0x22 && r.payload.let { (it[1].toInt() and 0xFF shl 8) or (it[2].toInt() and 0xFF) } !in PROBES_22) {
-                sweep22 = true
-                if (engineOff) state.update { it.copy(next = NextStep.START_ENGINE_FOR_LONG_PART) }
-            }
             return r
         }
 
         override fun answered(answer: Answer) {
+            val expected = vin
+            if (expected != null) {
+                val given = VinMask.vinOf(answer)
+                when {
+                    given == null -> stopping = PauseWhy.VIN_UNREAD
+                    !given.contentEquals(expected) -> stopping = PauseWhy.OTHER_CAR
+                    else -> { vin = null; state.update { it.copy(verifying = false) }; lastAt = -1 }
+                }
+                return
+            }
             val first = plan.phase == ScanPlan.Phase.FIRST_CHECK
+            val phase = plan.phase
             plan.answered(answer)
             clerk?.answered(answer)
-            strip.answered(rowAsked, kindOf(answer.outcome), answer.bytes.size, answer.atMs)
             if (answer.outcome == Outcome.ANSWERED) answers++
+            measure(phase, answer.atMs)
             if (first) when (plan.firstCheckPassed) {
                 false -> ending = FirstCheck.Failed(CheckFail.NO_REPLY)
                 true -> { holdUntil = now() + WINDOW_MS; windowFrames = 0 }
                 null -> Unit
             }
             show()
-            drawRows()
+        }
+
+        private fun measure(phase: ScanPlan.Phase, at: Long) {
+            val i = when (phase) { ScanPlan.Phase.SWEEP -> 0; ScanPlan.Phase.MODULES -> 1; ScanPlan.Phase.LONG_SWEEP -> 2; else -> -1 }
+            if (i >= 0 && lastAt >= 0 && at > lastAt) pace[i] += (at - lastAt - pace[i]) * PACE_WEIGHT
+            lastAt = at
+        }
+
+        /** About how long the part being run has left: the scan's own steps, or the long sweep. */
+        private fun secondsLeft(): Int? {
+            val p = plan.progress()
+            val ms = when (plan.phase) {
+                ScanPlan.Phase.FIRST_CHECK -> return null
+                ScanPlan.Phase.SWEEP -> (p.sweepTotal - p.sweepAsked) * pace[0] + p.readTotal * pace[1]
+                ScanPlan.Phase.MODULES -> (p.readTotal - p.readAsked) * pace[1]
+                ScanPlan.Phase.LONG_SWEEP -> (p.longTotal - p.longAsked) * pace[2]
+                ScanPlan.Phase.DONE -> 0.0
+            }
+            return (ms / 1_000).toInt()
         }
 
         fun show() = state.update {
             it.copy(
-                asked = plan.asked, total = plan.total, modules = plan.modules.size, answers = answers, phase = if (checking) ScanPlan.Phase.FIRST_CHECK else plan.phase,
-                part = plan.sweepAsked, partTotal = plan.sweepTotal, found = plan.modules.toList(),
+                asked = plan.asked, total = plan.total, modules = plan.modules.size, answers = answers,
+                progress = plan.progress(), secondsLeft = secondsLeft(),
             )
-        }
-
-        /** The first check, until its verdict 2 s after its answer. */
-        private val checking get() = plan.phase == ScanPlan.Phase.FIRST_CHECK || holdUntil >= 0
-
-        /** D49's asked rows: the first check alone until its verdict, the sweep beside the modules it found, then each module saying what it is asked. */
-        fun drawRows() {
-            val phase = plan.phase
-            val asking = plan.module
-            val askingAt = plan.modules.indexOf(asking)
-            strip.show(buildList {
-                val check = checkLabel
-                if (check != null && (checking || plan.firstCheckPassed == false)) {
-                    add(AskedStrip.Row(AskedStrip.CHECK, check, if (plan.firstCheckPassed == false) "Failed" else "Check"))
-                }
-                if (checking) return@buildList
-                if (phase == ScanPlan.Phase.SWEEP) add(AskedStrip.Row(AskedStrip.SWEEP, "7xx", "Sweep"))
-                plan.modules.forEachIndexed { i, m ->
-                    val line = when {
-                        phase == ScanPlan.Phase.DONE -> "Done"
-                        phase != ScanPlan.Phase.MODULES -> "Found"
-                        m == asking -> service?.let { "Mode %02X".format(it) } ?: "Found"
-                        i < askingAt -> "Done"
-                        else -> "Found"
-                    }
-                    add(AskedStrip.Row(m, hex(m), line))
-                }
-            })
         }
     }
 
     companion object {
-        private fun hex(id: Int) = "%03X".format(id)
-
-        /** A reply that came, even cut short or from another id, is drawn as answered (D49); it is told apart in results.csv. */
-        internal fun kindOf(outcome: Outcome) = when (outcome) {
-            Outcome.REFUSED -> AskedStrip.REFUSED
-            Outcome.NO_REPLY -> AskedStrip.NO_REPLY
-            Outcome.ANSWERED, Outcome.CUT_SHORT, Outcome.GAP, Outcome.OTHER_ID -> AskedStrip.ANSWERED
+        /** How each way the link can end pauses a scan (D54). */
+        internal fun pauseFor(end: LinkEnd) = when (end) {
+            LinkEnd.UNPLUGGED -> PauseWhy.PULLED_OUT
+            LinkEnd.READ_FAILED -> PauseWhy.READ_FAILED
+            LinkEnd.SEND_FAILED -> PauseWhy.SEND_FAILED
+            LinkEnd.NOT_ANSWERING -> PauseWhy.NOT_ANSWERING
+            LinkEnd.STOPPED -> PauseWhy.LET_GO
         }
 
         /**
@@ -427,11 +448,19 @@ internal class ScanRun(
             }
         }
 
-        private val PROBES_22 = setOf(0xF190, 0xF187, 0xF189, 0xF18C)
         private const val CHECK_MS = 100L
         private const val WINDOW_MS = 2_000
         private const val SILENT_AFTER_MS = 2_000L
         /** A message this recent means the bus is talking. */
         private const val BUS_ALIVE_MS = 500L
+        private const val VIN_WAIT_MS = 1_500
+        /** A silent pause this recent, followed by a link drop, was the link's doing. */
+        private const val RECLASSIFY_MS = 5_000L
+        /** Starting paces, from the first scan on the car (2026-12-22): about 0.10 s a question finding modules, 0.18 s reading them. */
+        private const val SWEEP_PACE_MS = 100.0
+        private const val READ_PACE_MS = 180.0
+        /** D46's estimate for the long sweep: about 55 ms a question. */
+        private const val LONG_PACE_MS = 55.0
+        private const val PACE_WEIGHT = 0.05
     }
 }

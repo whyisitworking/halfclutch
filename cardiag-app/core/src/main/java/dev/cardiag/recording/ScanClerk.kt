@@ -3,7 +3,10 @@ package dev.cardiag.recording
 import dev.cardiag.asking.Answer
 import dev.cardiag.asking.DriveQuestions
 import dev.cardiag.asking.Outcome
+import dev.cardiag.asking.Request
 import dev.cardiag.asking.ScanPlan
+import dev.cardiag.asking.VinMask
+import dev.cardiag.scan.engineIdOf
 import dev.cardiag.scan.FirstCheck
 import dev.cardiag.scan.PauseWhy
 import dev.cardiag.scan.ScanEngine
@@ -20,8 +23,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Owns the scans on storage: the only thread that touches [ScanStore] or a [ScanWriter]. Like the [DriveClerk], it takes
- * all its work, in order, from one queue, and asking it for something never waits. It decides which scan a press of Scan
- * goes on with (a new one, or the car's newest if it never finished) and builds its plan; the reader runs the plan.
+ * all its work, in order, from one queue, and asking it for something never waits. A new scan session is always a new
+ * scan; Continue and the long sweep go on with the scan the user chose, only on the same car (D54). It builds the plan;
+ * the reader runs it.
  */
 internal open class ScanClerk(
     private val store: ScanStore,
@@ -38,10 +42,20 @@ internal open class ScanClerk(
         val boardVersion: Int,
         /** The engine computer's request id for a car the app knows; null sends the first check to every module. */
         val engineId: Int?,
+        /** The stopped scan to go on with; null for a new scan (D54). */
+        val scan: String? = null,
+        /** Go on into the scan's optional long sweep (D54). */
+        val longSweep: Boolean = false,
     )
 
-    /** A scan whose files are ready, handed to the reader. [heard] are reply ids its earlier answers came from. */
-    class Ready(val plan: ScanPlan, val engine: ScanEngine, val answers: Int, val firstCheck: FirstCheck?, val heard: Set<Int>)
+    /**
+     * A scan whose files are ready, handed to the reader. [heard] are reply ids its earlier answers came from. With [vin],
+     * the car must first give the same VIN when asked [vinAsk] again, the question that gave it before (D54).
+     */
+    class Ready(
+        val plan: ScanPlan, val engine: ScanEngine, val answers: Int, val firstCheck: FirstCheck?, val heard: Set<Int>,
+        val id: String, val vin: ByteArray? = null, val vinAsk: Request? = null,
+    )
 
     /**
      * What a drive may ask the car ([token] names the drive's request): its questions, or null when there is nothing to
@@ -57,6 +71,7 @@ internal open class ScanClerk(
         class Checked(val result: FirstCheck, val asked: Int, val modules: List<Int>) : Job
         class Pause(val why: PauseWhy, val asked: Int, val modules: List<Int>) : Job
         class Done(val firstCheck: FirstCheck.Failed?, val asked: Int, val modules: List<Int>) : Job
+        class Repause(val id: String, val why: PauseWhy) : Job
         class DriveQuestionsFor(val token: Int, val ids: Set<Int>) : Job
         class DriveAsked(val car: String, val offByFault: Boolean) : Job
         class Settle(val done: CountDownLatch) : Job
@@ -103,6 +118,9 @@ internal open class ScanClerk(
     fun pause(why: PauseWhy, asked: Int, modules: List<Int>) = jobs.put(Job.Pause(why, asked, modules))
     /** The scan is over, or stopped for good by a failed first check. Open so a test can stand in a clerk that answers at once, as this one's thread may. */
     open fun done(failed: FirstCheck.Failed?, asked: Int, modules: List<Int>) = jobs.put(Job.Done(failed, asked, modules))
+
+    /** A scan already paused learns its real reason ([ScanRun.detached]); its status on storage changes, nothing else. */
+    fun repause(id: String, why: PauseWhy) = jobs.put(Job.Repause(id, why))
 
     /** A drive of the car broadcasting [ids] would like to ask: its questions are built here and handed to the reader. */
     fun driveQuestions(token: Int, ids: Set<Int>) = jobs.put(Job.DriveQuestionsFor(token, ids))
@@ -155,12 +173,9 @@ internal open class ScanClerk(
             is Job.DriveQuestionsFor -> toDriveReader(drivesOnly { driveReady(job) } ?: DriveReady(job.token, null, null, false))
             is Job.DriveAsked -> drivesOnly { store.driveAsked(job.car, job.offByFault) }
             is Job.Pause -> end(ScanStatus.Paused(job.why), null, job.asked, job.modules)
-            is Job.Done -> {
-                end(ScanStatus.Done, job.firstCheck, job.asked, job.modules)
-                val passed = job.firstCheck == null
-                // a scan with the engine running exists, unless its first check failed and it asked nothing
-                val idleScan = car?.let { c -> store.list(c).any { it.engine == ScanEngine.RUNNING && it.firstCheck !is FirstCheck.Failed } } ?: true
-                state.update { it.copy(next = if (passed && !idleScan) NextStep.START_ENGINE_AND_SCAN_AGAIN else null) }
+            is Job.Done -> end(ScanStatus.Done, job.firstCheck, job.asked, job.modules)
+            is Job.Repause -> if (scanId == null) store.reopen(job.id).use { w ->
+                w.info { if (it.status is ScanStatus.Paused) it.copy(status = ScanStatus.Paused(job.why)) else it }
             }
             is Job.Settle, Job.Quit -> Unit
         }
@@ -186,19 +201,21 @@ internal open class ScanClerk(
         return DriveReady(job.token, car, questions, false)
     }
 
-    /** The car's newest scan goes on if it never finished; otherwise a new one starts. */
+    /** A new scan, or (D54) the stopped scan the user chose, only on the same car. */
     private fun open(s: Start) {
         closeQuietly()
         val car = store.carFor(s.ids)
         this.car = car
         val scans = store.list(car)
-        val newest = scans.firstOrNull()
         val askingOff = store.askingOff(car)
-        // asking off for the car is turned on again only by a first check that passes: a paused scan that skipped it is
-        // not continued then, a new one is started with it
-        val skipsCheck = newest?.firstCheck == FirstCheck.NotNeeded && askingOff
+        val chosen = s.scan?.let { id -> scans.firstOrNull { it.id == id } }
+        if (s.scan != null && chosen == null) {
+            // not among this car's scans: another car is plugged in (its car key differs), or the scan is gone
+            state.update { it.copy(running = false, why = ScanRefusal.OTHER_CAR) }
+            return
+        }
         val ready = try {
-            if (newest != null && newest.status != ScanStatus.Done && !skipsCheck) resume(newest, s)
+            if (chosen != null) resume(chosen, s)
             else create(car, s, needed = askingOff || scans.none { it.firstCheck == FirstCheck.Passed })
         } catch (_: ScanInUseException) {
             // being shared: it stays as it was on storage, and goes on when Continue is pressed again
@@ -219,6 +236,7 @@ internal open class ScanClerk(
         val info = ScanInfo(
             id = "", car = car, startedAtMs = startedAt, engine = s.engine, rpm = s.rpm, coolant = s.coolant,
             boardVersion = s.boardVersion, firstCheck = if (needed) null else FirstCheck.NotNeeded,
+            engineId = s.engineId?.let { "%03X".format(it) },
         )
         val w = store.create(info)
         writer = w
@@ -226,20 +244,24 @@ internal open class ScanClerk(
         state.update { it.copy(open = w.id) }
         zero = now()
         lost.set(0)
-        return Ready(ScanPlan(needed, s.engineId), s.engine, 0, info.firstCheck, emptySet())
+        return Ready(ScanPlan(needed, s.engineId), s.engine, 0, info.firstCheck, emptySet(), w.id)
     }
 
     private fun resume(info: ScanInfo, s: Start): Ready {
         val notes = mutableListOf<String>()
         var answers = store.answers(info.id)
+        // the same car (D54): the question that gave the scan its VIN is asked again; without one, the car key alone decides
+        val vinAnswer = answers.firstOrNull { VinMask.vinOf(it) != null }
         val withCheck = info.firstCheck != FirstCheck.NotNeeded
+        val engineId = engineIdOf(info, answers)
         if (info.firstCheck == null && answers.isNotEmpty()) {
             // stopped before the first check had its verdict: it is asked again, from the start
             val moved = store.setAside(info.id, 0)
             notes += "first check asked again: it stopped before its verdict; $moved rows set aside"
             answers = emptyList()
         }
-        val plan = ScanPlan.resume(withCheck, s.engineId, answers)
+        val longSweep = info.longSweep || s.longSweep
+        val plan = ScanPlan.resume(withCheck, engineId, answers, longSweep)
         if (plan.resumedAnswers < answers.size) {
             val moved = store.setAside(info.id, plan.resumedAnswers)
             notes += "$moved rows after answer ${plan.resumedAnswers} did not fit the plan: set aside in results-set-aside.csv, asked again"
@@ -252,10 +274,14 @@ internal open class ScanClerk(
         zero = now() - (wallClock() - info.startedAtMs)
         lost.set(0)
         val engineNow = if (s.rpm != null) "${s.engine.stored} (${s.rpm.toInt()} rpm)" else s.engine.stored
-        notes += "resumed after answer ${kept.size}, engine $engineNow, board ${s.boardVersion}"
-        w.info { it.copy(status = ScanStatus.Running, notes = it.notes + notes) }
+        notes += if (s.longSweep && !info.longSweep) "long sweep started after answer ${kept.size}, engine $engineNow, board ${s.boardVersion}"
+        else "resumed after answer ${kept.size}, engine $engineNow, board ${s.boardVersion}"
+        w.info { it.copy(status = ScanStatus.Running, notes = it.notes + notes, longSweep = longSweep) }
         val heard = kept.mapNotNull { a -> a.from.takeIf { it >= 0 } }.toSet() + plan.modules.map { it + 8 }
-        return Ready(plan, info.engine, kept.count { it.outcome == Outcome.ANSWERED }, info.firstCheck, heard)
+        return Ready(
+            plan, info.engine, kept.count { it.outcome == Outcome.ANSWERED }, info.firstCheck, heard, info.id,
+            vinAnswer?.let(VinMask::vinOf), vinAnswer?.request,
+        )
     }
 
     /** Saves the scan's status and closes it. Works on a writer that failed too, by opening the scan again. */

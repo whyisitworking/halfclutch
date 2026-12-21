@@ -9,4 +9,7 @@ interface BoardPort : Closeable {
 
     /** Throws IOException when the board is gone. */
     fun write(bytes: ByteArray)
+
+    /** True once the phone's own system said the board was pulled out (D54), as opposed to a read or write that failed. */
+    val unplugged: Boolean get() = false
 }

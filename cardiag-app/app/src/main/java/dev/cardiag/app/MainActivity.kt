@@ -171,7 +171,10 @@ class MainActivity : ComponentActivity(), ScreenActions {
         app.scans.refresh()
     }
 
-    override fun startScan(parked: Boolean?, engineRunning: Boolean?) = app.recorder.startScan(parked, engineRunning)
+    override fun openScanSession(scan: String?, start: Boolean) = app.navigation.showSession(scan, start)
+
+    override fun startScan(parked: Boolean?, engineRunning: Boolean?, scan: String?, longSweep: Boolean) =
+        app.recorder.startScan(parked, engineRunning, scan, longSweep)
 
     override fun pauseScan() = app.recorder.pauseScan()
 

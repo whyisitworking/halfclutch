@@ -19,6 +19,10 @@ data class ScanInfo(
     val status: ScanStatus = ScanStatus.Running,
     /** Things worth knowing about how the scan went: resumes, answers set aside, messages lost. */
     val notes: List<String> = emptyList(),
+    /** The optional long sweep was started on this scan (D54): its rows follow the modules' in results.csv. */
+    val longSweep: Boolean = false,
+    /** The engine computer's request id the first check was sent to ("7E0"), or null for the broadcast; null in scans before D54. */
+    val engineId: String? = null,
 )
 
 /**

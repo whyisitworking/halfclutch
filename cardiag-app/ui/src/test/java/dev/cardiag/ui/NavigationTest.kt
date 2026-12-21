@@ -115,4 +115,19 @@ class NavigationTest {
         navigation.exampleEnded(board = false)
         assertEquals("and the example is forgotten", Place.Live, navigation.place.value)
     }
+
+    /** D54: a scan session sits one step below the list of scans, and Back leads to the list. */
+    @Test fun aSessionIsOneStepBelowTheScans() {
+        val navigation = Navigation<String> { }
+        navigation.showSession("s1")
+        assertEquals("only from the list", Place.Live, navigation.place.value)
+        navigation.showScan()
+        navigation.showSession(null, start = true)
+        assertEquals(Place.Session(null, start = true), navigation.place.value)
+        assertEquals(2, navigation.place.value.depth)
+        assertTrue(navigation.back())
+        assertEquals(Place.Scan, navigation.place.value)
+        assertTrue(navigation.back())
+        assertEquals(Place.Live, navigation.place.value)
+    }
 }

@@ -909,9 +909,16 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 - **A scan that stopped part-way can be continued**, in the same record, only when the same car is plugged in, checked against a car id kept privately on the phone.
 - **When the link to the board drops, the app records and shows which failure it was**, then waits for the user to tap Continue. It does not reconnect by itself.
 
-**Proposed, to be confirmed by the user:**
-- The same-car check compares the VIN (read in the first check, kept in the scan's `vin.txt`, never shared). The existing car key (`ScanStore.carFor`, a hash of the broadcast ids) cannot tell two cars of the same model apart.
-- The four link failures the app can tell apart today, all shown so far as "The adapter came out": Android reported the board unplugged; a read from the board failed; a write to the board timed out (500 ms); the board sent a status line (it restarted).
+**Confirmed by the user before the build (2026-12-22):**
+- **Same car:** before Continue, the engine is asked one read-only question, `09 02` (the VIN), and the answer is compared with the VIN kept privately for that scan. If that scan never got a VIN, the app falls back to the car key (`ScanStore.carFor`, from the broadcast ids), which cannot tell two cars of the same model apart.
+- **Link drops**, as the code can tell them apart, each followed by "The answers so far are kept. Check the cable, then press play.":
+  1. "The phone lost the adapter": Android said it was unplugged.
+  2. "The phone could not read from the adapter".
+  3. "The phone could not send to the adapter".
+  4. "The adapter stopped answering": no reply to the phone's status checks for about 3 s.
+  The drawing's "The adapter restarted" was wrong: nothing in the code can tell a restart apart.
+- **The long sweep needs the engine running.** Start long sweep stays disabled until it is (read from a known car, or answered for an unknown one), and the sweep pauses if the engine stops.
+- **Old scans can be continued.** A scan made under the old plan, such as the 22 December one, is continued under the new plan. Rows that no longer fit (its 1,191 rows of 7C6's Mode 22 sweep) move to `results-set-aside.csv` in the same folder: kept, not deleted. It then reads 7D1 and 7D2.
 
 **Why:** on the first scan the user could not tell where the scan stood or how much was left. The "about an hour" was the Mode 22 sweep of module 7C6, which had refused every one of its 1,433 questions with the same reply, so the hour would have gathered nothing. Pausing a scan in place and resuming it into the same record after starting the engine mixed two visits into one record. The link dropped 11 s after the engine started while the car's messages were still arriving at full rate (about 1,113 a second) and the board still showed it was on the bus. The app could not say which failure it was.
 
@@ -922,7 +929,22 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 - A disabled button is a flat grey slab with no border and faint words, so it never looks like an outlined button (the user's, 2026-12-22).
 - Time left uses the first scan's pace: about 0.10 s a question finding modules, 0.18 s reading them. The question counts of 7D1 and 7D2 are guesses (the first scan never reached them).
 
-**Status:** decided; drawn on the website for the user's review. Not built.
+**Built (2026-12-22, branch `scans-steps`):**
+- **The plan:** stops after the modules. The long sweep is `LongSweep`, asked only by a plan made for it.
+- **New sessions and Continue:** New scan session always makes a new scan. Continue (the play icon) and Start long sweep go on with the chosen scan, after the car-key and VIN checks.
+- **Link drops:** `BoardSession.run` returns how the link ended (`LinkEnd`), and the scan stores it. A silent pause followed within 5 s by a link drop takes the link's reason: a board that stops altogether also silences the car's messages a second before the link is given up.
+- **Time left:** from the pace measured during the scan, starting from the first scan's 0.10 s and 0.18 s a question.
+- **Past scans:** their progress comes from replaying their answers.
+- **Removed:** the recorder paper and its strips.
+- **Builder's calls, open to the user:**
+  - A scan's title is its day and time as History names a drive ("Today, 1:36 am"), not always the date.
+  - A module's name shows only for the engine ("Engine"). Names like "ABS" would need its identity text decoded.
+  - A stopped scan's next module says "next".
+  - "The app let go of the adapter" names a fifth end: the app itself letting the board go.
+  - A scan made before this build that dropped its link says "The link to the adapter dropped", with "This scan was made before the app could tell how".
+- **Checks:** 600 tests pass. Checked on a Small Phone emulator with the 22 December scan copied in: the list and the session as drawn (`docs/design/scans-2026-12-22-app-*.png`). The running states were not seen on the emulator (no board); the tests drive them through a pretend board. Not installed on the phone, not tried on the car.
+
+**Status:** built on branch `scans-steps`; not merged, not on the phone.
 
 ## D55. Other cars: standard values for every car first; per-car tables after; friends use the user's adapter (2026-12-22)
 

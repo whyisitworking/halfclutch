@@ -1,8 +1,6 @@
 package dev.cardiag.recording
 
-import dev.cardiag.live.AskedStrip
 import dev.cardiag.live.Instruments
-import dev.cardiag.live.RecorderStrip
 import kotlinx.coroutines.flow.StateFlow
 
 /** What the app has to do with a board right now. */
@@ -49,11 +47,7 @@ interface LiveSource : Instruments {
     val state: StateFlow<RecorderState>
 }
 
-/** All the Scan screen needs to know about scanning the car, now. The paper's rows are read once a frame, as the engine is. */
+/** All the Scan screens need to know about scanning the car, now. */
 interface ScanSource {
     val scan: StateFlow<ScanState>
-    /** The car's own messages, a row for each type. */
-    val broadcast: RecorderStrip
-    /** What is asked and answered, a row for each module. */
-    val asked: AskedStrip
 }

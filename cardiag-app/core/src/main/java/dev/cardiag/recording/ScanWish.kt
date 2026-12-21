@@ -1,14 +1,11 @@
 package dev.cardiag.recording
 
 /**
- * A press of Scan, Continue or Scan again, kept until the car allows a scan (D49, ruling W). Only the short wait to
- * know the car keeps it; anything that needs the user (stop the car, plug in, park) drops it, and then nothing is sent
- * without another tap. A scan paused or done in this run of the app is shown as it is: opening the screen sends nothing.
+ * A press of New scan session, Continue or Start long sweep, kept until the car allows a scan (D49 ruling W, D54). Only
+ * the short wait to know the car keeps it; anything that needs the user (stop the car, plug in, park) drops it, and then
+ * nothing is sent without another tap. Opening the Scans list or a scan never sends anything by itself.
  */
 object ScanWish {
-    /** Opening the Scan screen is a press of Scan only when this run of the app has no scan to show. */
-    fun onOpen(s: ScanState): Boolean = s.status == null && !s.running
-
     /** What a wish becomes in state [s]: whether it is still [Step.wanted], and whether to [Step.start] the scan now. */
     fun step(s: ScanState, wanted: Boolean): Step = when {
         s.running || !wanted -> Step(wanted = false, start = false)
