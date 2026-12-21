@@ -114,7 +114,6 @@ class AskerTest {
     }
 
     @Test fun skipsAreBoundedPerTick() {
-        var asked = 0
         val q = object : Questions {
             var n = 0
             override val waitMs = 150
@@ -158,13 +157,27 @@ class AskerTest {
         assertTrue(sent.isEmpty() && !asker.busy)
     }
 
-    @Test fun theReplyIdBeingHeardAlsoSkips() {
-        // a module's request id is "x + 8" of its reply id: the car using 0x7DA means it speaks for 0x7D2 itself
-        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1)))
+    @Test fun aReplyIdHeardFromTheCarIsSkippedLater() {
+        val q = Qs(mutableListOf(req(0x7D2, 0x21, 1), req(0x7DA, 0x21, 1)))
         asker.questions = q
-        asker.heard(0x7D2)
         asker.tick()
-        assertTrue(sent.isEmpty())
-        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+        asker.heard(0x7D2)                 // our echo
+        t = 10; asker.heard(0x7DA); frame(0x7DA, 3, 0x61, 1, 5)   // the module's reply is car traffic
+        t = 100; asker.tick()
+        assertEquals(1, sent.size)
+        assertEquals(Outcome.NO_REPLY, q.answers[1].outcome)
+        assertEquals(0x7DA, q.answers[1].request.to)
+    }
+
+    @Test fun aBroadcastReplyIsNotDroppedAfterAskingTheEcuDirectly() {
+        val q = Qs(mutableListOf(req(0x7E0, 0x01, 0), req(0x7DF, 0x01, 0)))
+        asker.questions = q
+        asker.tick()
+        t = 10; frame(0x7E8, 6, 0x41, 0, 0xBE, 0x3F, 0xA8, 0x13)
+        t = 100; asker.tick()
+        assertEquals(0x7DF, sent[1].to)
+        t = 110; frame(0x7E8, 6, 0x41, 0, 0xBE, 0x3F, 0xA8, 0x13)
+        assertEquals(Outcome.ANSWERED, q.answers[1].outcome)
+        assertEquals(0x7DF, q.answers[1].request.to)
     }
 }

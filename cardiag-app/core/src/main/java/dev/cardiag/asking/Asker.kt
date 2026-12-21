@@ -41,7 +41,7 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
         val q = questions ?: return
         // a late reply to an id we asked earlier (the sweep sends the same bytes to every id) is not for the request in flight
         val cur = current
-        if (cur != null && id - 8 != cur.to && (id - 8) in askedIds) return
+        if (cur != null && cur.to != BROADCAST && id - 8 != cur.to && (id - 8) in askedIds) return
         replies.feed(now(), id, data, length)?.let { q.answered(it) }
     }
 
