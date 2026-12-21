@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,11 +81,15 @@ private fun CoachSheet(state: CoachState, habits: List<String>, actions: ScreenA
     val text = coachSheet(state, habits)
     ModalBottomSheet(
         onDismissRequest = close,
+        // open all the way, so the foot line shows without dragging
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         containerColor = c.paper,
         contentColor = c.ink,
         tonalElevation = 0.dp,
         scrimColor = Color(0x52141819),
+        // the words stand clear of the status and navigation bars
+        contentWindowInsets = { BottomSheetDefaults.windowInsets },
         dragHandle = { Spacer(Modifier.padding(top = 10.dp, bottom = 14.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).drawBehind { drawRect(c.rule) }) },
     ) {
         Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 22.dp)) {
@@ -91,7 +97,7 @@ private fun CoachSheet(state: CoachState, habits: List<String>, actions: ScreenA
                 Words("Coach", Title, Modifier.weight(1f)) { c.ink }
                 if (text.settings) Switch(
                     state.on, { actions.coach(it, state.level) },
-                    Modifier.semantics { contentDescription = "Coach" },
+                    Modifier.semantics { contentDescription = "Coach on" },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = c.paper, checkedTrackColor = c.ink, checkedBorderColor = c.ink,
                         uncheckedThumbColor = c.soft, uncheckedTrackColor = c.paper, uncheckedBorderColor = c.soft,
