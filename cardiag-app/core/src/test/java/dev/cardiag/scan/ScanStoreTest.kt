@@ -117,6 +117,14 @@ class ScanStoreTest {
         assertTrue(names["raw.log"]!!.contains("5 t1238AABBCCDDEEFF00"))
     }
 
+    @Test fun knownVinsAreTheOnesFoundInEachScanWithoutRepeats() {
+        val vin = "ABCDEFGH123456789".toByteArray()
+        val vinAnswer = Answer(Request.of(0x7E0, 9, 2)!!, Outcome.ANSWERED, null, 20, byteArrayOf(0x49, 2, 1) + vin, 100L, 0x7E8)
+        for (car in listOf("a", "b")) store.create(info(car = car)).apply { answer(vinAnswer); close() }
+        store.create(info(car = "c")).apply { answer(answer(1)); close() }
+        assertEquals(listOf("ABCDEFGH123456789"), store.knownVins().map { String(it) })
+    }
+
     private val verna = (1..17).map { 0x100 + it * 8 }.toSet()
 
     @Test fun theSameCarWithOneIdMissingOrExtraIsTheSameKey() {

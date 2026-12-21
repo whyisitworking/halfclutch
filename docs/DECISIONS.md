@@ -574,7 +574,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Past drives can be used and shared when nothing is connected.
 
 **Decided while fixing the second strict review (2026-12-20):**
-- A shared drive holds only the message types the car broadcasts by itself (the ids in `verna.json`). Answers to another tester could hold the car's identity, so they stay on the phone, and `raw.log` says they were left out.
+- A shared drive holds only the message types the car broadcasts by itself (the ids in `verna.json`). Answers to another tester could hold the car's identity, so they stay on the phone, and `raw.log` says they were left out. *Widened by D46: a shared drive also holds the diagnostic ids 0x700..0x7FF (what the drive asked and the car answered), with every VIN known on the phone, and any found in the drive's own replies, blanked as `X`s.*
 - The real adapter takes the place of a running sample, unless the sample is being recorded.
 - A drive that ends in silence is as long as its last message.
 - The release build is shrunk by R8.
@@ -618,7 +618,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Any other car is called "Connected". The engine stands still; the numbers show messages, types and errors; the sentence says "This car is new to Cardiag. Its messages can be recorded, but not read yet." Nothing is guessed from the Verna's meanings.
 - After two seconds of silence the car is checked again, because the adapter can be moved to another car while the phone stays plugged in.
 - The recorder page shows the 17 most frequent types of a car it does not know.
-- A share of an unknown car holds everything it broadcast (ids below 0x700, and 29-bit ids other than 18DAxxxx and 18DBxxxx), and no `signals.json`. **Some makes broadcast the car's identity number (VIN) in ordinary messages, so such a share may contain it.** This widens the rule of D37, which holds for the Verna as before.
+- A share of an unknown car holds everything it broadcast (ids below 0x700, and 29-bit ids other than 18DAxxxx and 18DBxxxx), and no `signals.json`. **Some makes broadcast the car's identity number (VIN) in ordinary messages, so such a share may contain it.** This widens the rule of D37, which holds for the Verna as before. *D46 widens this too: asked replies (0x700..0x7FF) are shared, VIN blanked; 29-bit diagnostic ids still stay home.*
 - Known limit: the adapter listens only at 500 kbit/s.
 
 **Spacing, after a review the user asked for:** 8 dp more between the top bar and what is below it, and one left and right edge of 22 dp for words, charts and buttons. The room comes from smaller gaps lower down, so the engine keeps its size.

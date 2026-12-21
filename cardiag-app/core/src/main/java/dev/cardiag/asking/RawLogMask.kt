@@ -93,7 +93,7 @@ internal class Plan {
  * Pass one over a raw log. With no VIN it looks for one in the replies (and stops at the first); with one it
  * plans which data bytes to blank. Memory is that of the replies open at once, each capped at what its first frame declared.
  */
-internal class RawScan(private val vin: ByteArray?) : LineSink() {
+internal class RawScan(private val vins: List<ByteArray>?) : LineSink() {
     val plan = Plan()
     private val frame = LogFrame()
     private val convs = HashMap<Long, Conv>()
@@ -114,9 +114,9 @@ internal class RawScan(private val vin: ByteArray?) : LineSink() {
     override fun line(n: Int, buf: ByteArray, len: Int, terminated: Boolean) {
         if (!frame.parse(buf, len)) return
         val l = frame.length
-        if (vin != null && l >= VinMask.MIN_RUN) {
+        if (vins != null && l >= VinMask.MIN_RUN) {
             java.util.Arrays.fill(hit, false)
-            VinMask.runs(frame.data, l, vin, hit)
+            for (vin in vins) VinMask.runs(frame.data, l, vin, hit)
             for (k in 0 until l) if (hit[k]) plan.add(n, frame.dataAt + 2 * k)
         }
         if (l < 1) return
@@ -144,10 +144,10 @@ internal class RawScan(private val vin: ByteArray?) : LineSink() {
     private fun flush(key: Long) {
         val c = convs[key] ?: return
         if (c.size > 0) {
-            if (vin == null) VinMask.vinIn(c.bytes, c.size)?.let { throw Found(it) }
+            if (vins == null) VinMask.vinIn(c.bytes, c.size)?.let { throw Found(it) }
             else {
                 val h = BooleanArray(c.size)
-                VinMask.runs(c.bytes, c.size, vin, h)
+                for (vin in vins) VinMask.runs(c.bytes, c.size, vin, h)
                 for (i in 0 until c.size) if (h[i]) plan.add(c.lines[i], c.offs[i])
             }
         }
@@ -176,8 +176,8 @@ internal object RawLogMask {
         return try { source(scan); scan.end(); null } catch (f: RawScan.Found) { f.vin }
     }
 
-    fun mask(source: (OutputStream) -> Unit, vin: ByteArray, to: OutputStream) {
-        val scan = RawScan(vin)
+    fun mask(source: (OutputStream) -> Unit, vins: List<ByteArray>, to: OutputStream) {
+        val scan = RawScan(vins)
         source(scan)
         scan.end()
         val out = RawRewrite(scan.plan, to)

@@ -126,6 +126,10 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         }
     }
 
+    /** The VIN found in each stored scan, of every car (found in its answers, else in its raw log), without repeats. */
+    fun knownVins(): List<ByteArray> =
+        list().mapNotNull { info -> folder(info.id).let { f -> f.findVin() ?: VinMask.findInRawLog { f.copyRaw(it) } } }.distinctBy { it.toList() }
+
     private fun folder(id: String) = ScanFolder(File(root, id))
     private fun carFile(car: String) = File(root, "car-$car.json")
 

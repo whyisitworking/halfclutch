@@ -98,15 +98,15 @@ class AnotherCarTest {
 
     @Test fun itsLineStaysFlat() = assertTrue(DriveShapes(store, verna).of(drive()).rpm.all { it == 0f })
 
-    @Test fun sharedItHoldsWhatTheCarBroadcastAndNoFalseMeanings() {
+    @Test fun sharedItHoldsWhatTheCarBroadcastTheAskedRepliesAndNoFalseMeanings() {
         val out = ByteArrayOutputStream()
         store.share(drive().id, verna, out)
         val zip = ZipInputStream(ByteArrayInputStream(out.toByteArray()))
         val files = generateSequence { zip.nextEntry }.associate { it.name to zip.readBytes().decodeToString() }
         assertTrue("signals.json" !in files)
         val log = files.getValue("raw.log").lines().filter { it.isNotEmpty() && it[0] != '#' }
-        assertEquals("long ids too", lines.size + 1, log.size)
-        assertTrue("answers to a tester stay on the phone", log.none { " t7E8" in it || " T18DA" in it })
+        assertEquals("long ids too, and the asked reply", lines.size + 2, log.size)
+        assertTrue("asked replies are shared (D46); long diagnostic ids stay", log.any { " t7E8" in it } && log.none { " T18DA" in it })
     }
 
     @Test fun theKnownCarIsSharedWithWhatItsBytesMean() {

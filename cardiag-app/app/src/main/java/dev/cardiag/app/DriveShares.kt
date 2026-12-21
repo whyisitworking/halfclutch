@@ -91,7 +91,7 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         val started = Instant.ofEpochMilli(drive.startedAtMs).atZone(ZoneId.systemDefault())
         val file = File(folder, "Cardiag ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.zip")
         try {
-            file.outputStream().use { store.share(drive.id, profile, it) }
+            file.outputStream().use { store.share(drive.id, profile, it, scans?.knownVins().orEmpty()) }
         } catch (e: Throwable) {
             file.delete()
             throw e
