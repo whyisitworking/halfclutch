@@ -37,7 +37,8 @@ private data class RuleFile(val voice: String, val voiceFile: String, val rules:
 /** The rules and the voice, read from `coach-rules.json`, and which of the rules a car can run. */
 class RuleBook(val voice: String, val voiceFile: String, val rules: List<Rule>) {
     /** A rule is on when every signal it needs is trusted (likely or better). Lesson-only rules are left out. */
-    fun active(profile: CarProfile): List<Rule> = forLesson(profile, rules.filter { !it.lessonOnly }.map { it.id })
+    fun active(profile: CarProfile): List<Rule> =
+        rules.filter { !it.lessonOnly && it.needs.all(profile::trusted) }
 
     /** The rules with these [ids] whose signals are trusted, lesson-only or not. */
     fun forLesson(profile: CarProfile, ids: List<String>): List<Rule> =

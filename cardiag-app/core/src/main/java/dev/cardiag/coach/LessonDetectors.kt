@@ -61,7 +61,8 @@ class SuddenLift(rule: Rule) : Detector(rule) {
 
 /**
  * Lesson rule: road speed falls `dropKmh` or more over `overS` with the pedal above `pedalPct`
- * throughout, the brake off and the clutch up. A chance is each such slowing; at most one finding
+ * throughout, the brake off and the clutch up. A chance is each such slowing with the brake off and
+ * the clutch up for all of it; at most one finding
  * per slowing.
  */
 class SlowingOnPower(rule: Rule) : Detector(rule) {
@@ -70,6 +71,7 @@ class SlowingOnPower(rule: Rule) : Detector(rule) {
     private val pedalPct = limit("pedalPct")
     private val slowing = Edge()
     private val onPower = Hold()
+    private val coasting = Hold()
 
     override fun step(m: Moment, recent: Recent): Finding? {
         val kmh = m.kmh
@@ -77,9 +79,12 @@ class SlowingOnPower(rule: Rule) : Detector(rule) {
         val brake = m.brake
         val clutch = m.clutch
         if (kmh == null || pedal == null || brake == null || clutch == null) { forget(); return null }
-        val powered = onPower.track(m.tMs, pedal > pedalPct && !brake && !clutch)
+        val free = !brake && !clutch
+        val powered = onPower.track(m.tMs, pedal > pedalPct && free)
+        val unbraked = coasting.track(m.tMs, free)
         val before = recent.at(m.tMs - overMs)?.kmh
         if (slowing.update(before != null && before - kmh >= dropKmh) != true) return null
+        if (unbraked == null || unbraked < overMs) return null
         chances++
         return if (powered != null && powered >= overMs) finding(m) else null
     }
@@ -87,6 +92,7 @@ class SlowingOnPower(rule: Rule) : Detector(rule) {
     override fun forget() {
         slowing.clear()
         onPower.clear()
+        coasting.clear()
     }
 }
 

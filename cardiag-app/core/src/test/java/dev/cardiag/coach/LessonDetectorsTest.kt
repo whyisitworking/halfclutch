@@ -76,8 +76,11 @@ class LessonDetectorsTest {
 
     @Test fun slowingWithBrakeOrClutchIsClean() {
         val slowing = moments(0, 8_000) { copy(kmh = 40f - 3f * (tMs / 1_000f).coerceAtMost(4f), pedal = 10f) }
-        assertTrue(play(detector("slowing-on-power"), slowing.map { it.copy(brake = true) }).isEmpty())
-        assertTrue(play(detector("slowing-on-power"), slowing.map { it.copy(clutch = true) }).isEmpty())
+        for (shape in listOf<(Moment) -> Moment>({ it.copy(brake = true) }, { it.copy(clutch = true) })) {
+            val d = detector("slowing-on-power")
+            assertTrue(play(d, slowing.map(shape)).isEmpty())
+            assertEquals(0, d.chances)
+        }
     }
 
     @Test fun coldEffort() {
