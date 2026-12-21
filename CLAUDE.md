@@ -12,7 +12,7 @@ Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) ove
 
 ## Standing rules
 
-- **Read-only.** Nothing we build may open diagnostic sessions, use security access, write, run routines or clear codes. Allowed services: 01, 02, 03, 07, 09, 1A, 21, 22 (see D2). Change this only on an explicit user decision, recorded in DECISIONS.md.
+- **Read-only.** Nothing we build may open diagnostic sessions, use security access, write, run routines or clear codes. Allowed services: 01, 02, 03, 06, 07, 09, 0A, 18, 19, 1A, 21, 22 (see D2, widened by D52). Change this only on an explicit user decision, recorded in DECISIONS.md.
 - **Keep the docs current.** When something is decided, add a D-entry to DECISIONS.md. When something happens (a test result, a purchase, a delivery, a build), add it to TIMELINE.md and update its "Now" and "Next" sections. Use absolute dates.
 
 ## Layout
