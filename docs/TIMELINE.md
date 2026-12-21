@@ -21,8 +21,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 - **Next adapter decided (2026-12-19; D23, D24, D25):** wireless, on a Waveshare ESP32-S3-Zero, with a perfboard prototype first and a PCB after it works. Recommended prototype transceiver board: Adafruit CAN Pal (TJA1051T/3), not yet confirmed by the user. Nothing is bought and no ESP32 firmware exists yet. The RP2350 adapter stays as built, with its faulty transceiver.
 - **Mac logger (D19):** `tools/canlog.py` is written and its 17 tests pass, including a capture over a fake serial port. It has never run against the real adapter.
 - **Cardiag, the Android app (D27, D36, D37, D46):** the first of five parts is built ([roadmap](superpowers/plans/2026-12-19-cardiag-roadmap.md), [how to build and run it](../cardiag-app/README.md)). An earlier build recorded three real drives in the car without a loss. The single-screen version that replaced it recorded three more, up to 40 minutes, also without a loss (2026-12-20). Past drives can be played on the same screen (D39). Since D41 there are no pages: one live screen, past drives behind a clock icon, and no car name at the top. The second part has begun: a long press records the driver's words. Since 2026-12-21 it also asks, read-only (D46): a full scan of every module, and drives that keep asking for what the scan found.
-- **Scan and drive asking built (D46), not flashed, installed or tried on the car (2026-12-21):** firmware `V1012` (guard and flow control for unheard ids 0x700..0x7F7), `canlog.py` that asks any module, and in the app the scan, scans on storage, asking during drives with back-off, and shares with the VIN masked. All tested against pretend cars. The car checklist is under "Next".
-- **Scan screen built in the app (D49), not yet on the phone or the car:** the Scan icon beside the clock, the recorder paper (broadcast rows, a row per module asked), the two questions for another car, Pause / Continue / Scan again, earlier scans with Share. While a scan runs the board stays open and the app in the foreground. Walked through on an emulator with a pretend car; not installed on the user's phone.
+- **Scan and drive asking built (D46), not flashed, installed or tried on the car (2026-12-21):** firmware `V1012` (guard and flow control for unheard ids 0x700..0x7F7), `canlog.py` that asks any module, and in the app the scan, scans on storage, asking during drives with back-off, and shares with the VIN masked. The Scan screen (D49) has the Scan icon beside the clock, the recorder paper, Pause / Continue / Scan again and earlier scans with Share, and was walked through on an emulator. All tested against pretend cars. The car checklist is under "Next".
 - **Driving coach built (D47) and merged into `cardiag-app` (2026-12-21); not yet tried on a drive.** Lessons (D48) are designed, not built. The user dropped the confirmation gate and other safety rails to keep the build simple; the clutch and brake bits stay "likely" until the parked pedal test.
 - **The Vgate was never ordered.** The Vgate iCar Pro BT3.0 was never ordered (the user corrected this on 2026-12-12; D6 had recorded it as ordered).
 - **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board on the bench runs `V1011` and passes the loopback test (2026-12-21). `V1012` is built, not flashed. Nothing has been sent to the car yet. The ESP32-S3 plan (D9) is shelved.
@@ -30,7 +29,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 ## Next
 
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
-   - (a) The user's go-ahead, then flash `V1012` and run the bench loopback `D` once more: it must still read `echoed=5/5`. Plug the board into the phone with no car: Scan must be disabled, with "No car" as the reason.
+   - (a) The user's go-ahead, then flash `V1012` and run the bench loopback `D` once more: it must still read `echoed=5/5`. Plug the board into the phone with no car: the screen should say "Listening to the car…" and then "The car is silent" with "Tap Scan again once the car talks"; nothing is sent. With no board at all it says "Not connected" with "Plug in the adapter to scan".
    - (b) Install the build on the phone.
    - (c) At the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan.
    - (d) Start the engine: the idle scan.
@@ -43,15 +42,15 @@ The latest state is at the top. Each dated block lists what happened, linking to
    - steady holds at higher engine speeds, with marks;
    - a cold start, to pin down the temperature scaling over a wide range.
 3. Still unmatched: engine speed, rail pressure, air flow and load. They may sit in the bytes the clone cannot read (beyond byte 34), or need better data.
-4. For whole Mode 21 blocks: capture with `canlog.py` while Watch runs on the phone (the tap and receive side work as of 2026-12-18). Background: tap the clone's OBD pins 6, 14 and 5 with soldered wires, so the clone asks and the RP2350 listens (listen-only, existing firmware). Route chosen 2026-12-18; the user will not buy another adapter or a Y-splitter.
+4. For whole Mode 21 blocks: capture with `canlog.py` while Watch runs on the phone (the tap and receive side work as of 2026-12-18). Background: tap the clone's OBD pins 6, 14 and 5 with soldered wires, so the clone asks and the RP2350 listens (superseded by D46: the RP2350 can now ask for itself, item 1). Route chosen 2026-12-18; the user will not buy another adapter or a Y-splitter.
 5. Optional: BLE support in ELM Check (needed for the Vgate 2S or an ESP32-S3).
 6. DIY adapter (D10):
    - buy an SN65HVD230 module (plus a spare) and an OBD plug or extension cable;
    - wire the circuit ([CIRCUIT.md](CIRCUIT.md)) including the R3 pull-up, confirm GP0 and GP1 are labelled on the board's header, check CTX sits at 3.3 V in the bootloader, then build and flash ([firmware/README.md](../firmware/README.md));
-   - first run on the car, listen-only, and capture a log;
+   - first run on the car (the Scan checklist in item 1 covers it);
    - check the LCD status screen on the real board (colours, offset, orientation) and adjust;
    - frame timestamps;
-   - sending read requests: guard and flow control wired in on 2026-12-18 (D22); first transmit is on the car, no bench test.
+   - sending read requests: guard and flow control wired in on 2026-12-18 (D22); the bench loopback passed on 2026-12-21; the first request on the car is in item 1.
 7. A software-stack discussion (deferred by the user at the start).
 8. Waveshare module on the RP2350 adapter (D44):
    - take off its 120 Ω resistor (R2) and confirm CAN-H to CAN-L reads tens of kΩ;
@@ -59,7 +58,6 @@ The latest state is at the top. Each dated block lists what happened, linking to
    - build the 9 × 14 board: two 9-way sockets, R3 in column 9, the module and its two legs underneath, the runs (one diagonal on the underside) and the three OBD wires in row 14;
    - run the meter checks in CIRCUIT.md, then check GP1 reads about 3.3 V in the bootloader and after boot;
    - ~~repeat the loopback transmit test on a bare bus~~ passed 2026-12-21 (365 of 365);
-   - first guarded request on the car (`canlog.py ask`).
 9. ESP32-S3-Zero prototype (D23, D24), put off by D26:
    - the user confirms the parts (Adafruit CAN Pal, the LISTEN/TALK switch, the OBD plug, USB power) and buys them;
    - measure the ESP32-S3-Zero's hole diameter and thickness, and the OBD plug's pins, when they arrive;
