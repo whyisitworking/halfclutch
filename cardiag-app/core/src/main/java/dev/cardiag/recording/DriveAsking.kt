@@ -79,6 +79,9 @@ internal class DriveAsking(
     private var engineWasBelow = false
     private var engineRoseAt = Long.MIN_VALUE / 2
     private var checkAt = 0L
+    /** The drive, and its car, that was still asking when the board left; how it ended is told once it is seen to end. */
+    private var leftDrive: String? = null
+    private var leftCar: String? = null
 
     fun attached(session: BoardSession) {
         synchronized(lock) {
@@ -96,7 +99,12 @@ internal class DriveAsking(
             attached = false
             ready.clear()
         }
-        if (phase == Phase.ASKING) { quiet(); report() }
+        if (phase == Phase.ASKING) {
+            quiet()
+            report()
+            leftDrive = forDrive
+            leftCar = car
+        }
         phase = Phase.IDLE
         session = null
     }
@@ -121,6 +129,12 @@ internal class DriveAsking(
         while (true) onReady(ready.poll() ?: break)
         val s = session ?: return
         val d = drive()
+        leftDrive?.let { left ->
+            // ended while the board was away (its cable never came back in time), still asking: it breaks a run of faults.
+            // Carried on instead, its asking is told about when it ends.
+            if (d != left) leftCar?.let { scans?.driveAsked(it, offByFault = false) }
+            leftDrive = null
+        }
         if (phase != Phase.IDLE && (d != forDrive || scanning())) {
             if (phase == Phase.ASKING) {
                 quiet()
@@ -154,12 +168,16 @@ internal class DriveAsking(
             if (r.offForCar) report(Tally(d), on = false, why = OFF_FOR_CAR)
             return
         }
-        val s = session ?: return
-        val k = asker() ?: return
+        val s = session
+        val k = asker()
+        if (s == null || k == null || scanning()) { phase = Phase.IDLE; return }
         try {
             s.startAsking()
         } catch (_: IOException) {
+            // not tried again in this drive: the board would only be asked to open again and again
             phase = Phase.IDLE
+            doneFor = d
+            report(tally?.takeIf { it.drive == d } ?: Tally(d), on = false, why = BOARD_ERROR)
             return
         }
         questions = q
@@ -272,6 +290,7 @@ internal class DriveAsking(
 
     private companion object {
         const val OFF_FOR_CAR = "off for this car"
+        const val BOARD_ERROR = "board error"
         /** A car message this recent means the bus is alive. */
         const val QUIET_MS = 500L
         /** A fault is judged this long after it: a bus gone quiet in it is key-off or cranking. */

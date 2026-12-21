@@ -54,6 +54,9 @@ class DriveAskingTest {
             answer("2101", 0x61, 0x01, *IntArray(20) { it })
             answer("0105", 0x41, 0x05, 0x7B)
             answer("1A90", 0x5A, 0x90, *vin)
+            // long replies that take their time: frames spread over 850 ms, and over 2 s (bytes from 0x80: no piece of the VIN)
+            slow("2102", 850, 0x61, 0x02, *IntArray(LONG) { 0x80 + it })
+            slow("2103", 2_000, 0x61, 0x03, *IntArray(LONG) { 0x80 + it })
             refuseTheRest(0x12)
         }
     }
@@ -102,7 +105,7 @@ class DriveAskingTest {
     private fun newestDrive(): DriveInfo = drives.list().first()
 
     /** The car scanned with the engine off and at idle, both done. */
-    private fun scanned() {
+    private fun scanned(slow: Boolean = false) {
         val store = scans
         val key = store.carFor(verna.ids.toSet())
         for ((i, engine) in listOf("off", "running").withIndex()) {
@@ -114,6 +117,7 @@ class DriveAskingTest {
             row(0x7E0, intArrayOf(0x01, 0x05), intArrayOf(0x41, 0x05, 0x7B + i))
             row(0x7E0, intArrayOf(0x1A, 0x90), intArrayOf(0x5A, 0x90, *vin))
             row(0x7E0, intArrayOf(0x21, 0x01), intArrayOf(0x61, 0x01, *IntArray(20) { it }))
+            if (slow) for (block in listOf(0x02, 0x03)) row(0x7E0, intArrayOf(0x21, block), intArrayOf(0x61, block, *IntArray(LONG) { 0x80 + it + i }))
             w.close()
         }
     }
@@ -233,6 +237,58 @@ class DriveAskingTest {
         assertNull(asking.stoppedWhy)
     }
 
+    @Test fun slowLongRepliesAreAnsweredNotMissed() {
+        scanned(slow = true)
+        val b = board()
+        attach(b)
+        record()
+        until("asking") { "O" in b.written }
+        steps(20_000)
+        stop()
+        val sent = requests(b)
+        assertTrue("the slow ones were asked", sent.count { it.startsWith("t7E0802210300") } >= 2)
+        val raw = drives.lines(newestDrive().id).map { it.second }
+        // 60 bytes: a first frame and eight consecutive frames, the last numbered 8
+        assertTrue("the slowest reply came whole", raw.any { it.startsWith("t7E8828") })
+        val asking = newestDrive().asking!!
+        assertEquals("$asking", 0, asking.missed)
+        assertTrue("$asking", asking.on)
+        assertTrue("$asking", asking.answered >= asking.sent - 1)
+    }
+
+    /** A drive whose cable came out and never came back still ends the run of faulted drives if it was still asking. */
+    @Test fun aGoodDriveEndingByUnplugBreaksTheRunOfFaults() {
+        scanned()
+        val key = scans.carFor(verna.ids.toSet())
+        var b = board()
+        attach(b)
+        fun faultedDrive() {
+            val earlier = requests(b).size
+            record()
+            until("asking") { requests(b).size > earlier }
+            b.status = 0x80
+            steps(5_000)
+            stop()
+            assertEquals("board fault", newestDrive().asking!!.stoppedWhy)
+            steps(61_000)
+        }
+        faultedDrive()
+        // a good drive, ended by the cable coming out for good
+        val earlier = requests(b).size
+        record()
+        until("asking") { requests(b).size > earlier }
+        steps(2_000)
+        b.unplug()
+        eventually("unplugged") { recorder.state.value.link == Link.NONE }
+        clock.ms += 61_000; limit = clock.ms
+        eventually("the drive ended") { !recorder.state.value.recording }
+        assertTrue(newestDrive().asking!!.on)
+        b = board()
+        attach(b)
+        faultedDrive()
+        assertFalse("one faulted drive since the good one", scans.askingOff(key))
+    }
+
     @Test fun aScanStopsTheDrivesAsking() {
         scanned()
         val b = board()
@@ -246,5 +302,9 @@ class DriveAskingTest {
         until("paused") { !recorder.scan.value.running }
     }
 
-    private companion object { const val ENGINE_SPEED_ID = 0x316 }
+    private companion object {
+        const val ENGINE_SPEED_ID = 0x316
+        /** Bytes after the service and block of a slow reply: 60 in all, a first frame and eight more. */
+        const val LONG = 58
+    }
 }

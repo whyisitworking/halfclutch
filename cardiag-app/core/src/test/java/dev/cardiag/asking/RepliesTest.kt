@@ -87,6 +87,23 @@ class RepliesTest {
         assertArrayEquals(hex("61 01 FF FF FF FF"), a.bytes)
     }
 
+    @Test fun aLongReplyStillArrivingIsNotCutShort() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        r.send(900, 0x7D9, "10 14 61 01 00 01 02 03")
+        r.send(1_400, 0x7D9, "21 04 05 06 07 08 09 0A")
+        // the wait has run out, but the last frame came 200 ms ago
+        assertNull(r.expire(1_600, 1_500))
+        assertNull(r.expire(1_699, 1_500))
+        assertEquals(Outcome.ANSWERED, r.send(1_690, 0x7D9, "22 0B 0C 0D 0E 0F 10 11")!!.outcome)
+    }
+
+    @Test fun aLongReplyThatStoppedIsCutShortAfterItsLastFrame() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        r.send(1_400, 0x7D9, "10 14 61 01 00 01 02 03")
+        assertNull(r.expire(1_500, 1_500))
+        assertEquals(Outcome.CUT_SHORT, r.expire(1_700, 1_500)!!.outcome)
+    }
+
     @Test fun anotherIdIsOtherId() {
         val r = ask(0x7D1, 0x21, 0x01)
         val a = r.send(5, 0x7DA, "03 61 01 05 00 00 00 00")!!

@@ -7,8 +7,8 @@ import java.util.IdentityHashMap
  * and 22 block that answered, except the identification blocks (22 F180–F19F) and any block whose reply held the VIN
  * (or [VinMask.MIN_RUN]+ characters of it); and every Mode 01 PID that answered, except the support lists. Never
  * 02, 03, 07, 09 or 1A. Round-robin, one request at a time: a block whose bytes were identical in every scan that had it
- * (two at least) is probably fixed and is asked one round in ten; Mode 01 PIDs every round. A request that has not
- * answered once in this drive is dropped after [DROP_AFTER] misses. Not thread-safe: the reader thread's alone.
+ * (two at least) is probably fixed and is asked one round in ten; Mode 01 PIDs every round. A request that has had no
+ * reply at all (not even one cut short) in this drive is dropped after [DROP_AFTER] misses. Not thread-safe: the reader thread's alone.
  */
 class DriveQuestions(scans: List<List<Answer>>) : Questions {
     private class Entry(val request: Request, val rare: Boolean) {
@@ -67,8 +67,9 @@ class DriveQuestions(scans: List<List<Answer>>) : Questions {
     override fun answered(answer: Answer) {
         val e = byRequest[answer.request] ?: return
         when (answer.outcome) {
-            Outcome.ANSWERED, Outcome.REFUSED, Outcome.OTHER_ID -> { e.answeredOnce = true; e.misses = 0 }
-            Outcome.NO_REPLY, Outcome.CUT_SHORT, Outcome.GAP -> if (!e.answeredOnce && ++e.misses >= DROP_AFTER) drop(answer.request)
+            // a reply that stopped part-way still came: the module answers that request
+            Outcome.ANSWERED, Outcome.REFUSED, Outcome.OTHER_ID, Outcome.CUT_SHORT, Outcome.GAP -> { e.answeredOnce = true; e.misses = 0 }
+            Outcome.NO_REPLY -> if (!e.answeredOnce && ++e.misses >= DROP_AFTER) drop(answer.request)
         }
     }
 
@@ -89,8 +90,8 @@ class DriveQuestions(scans: List<List<Answer>>) : Questions {
         const val RARE_EVERY = 10
         /** Misses after which a request that never answered in this drive is dropped. */
         const val DROP_AFTER = 3
-        /** How long a reply may take; a "please wait" extends it (Replies). To be tuned on the car. */
-        const val WAIT_MS = 500
+        /** How long a reply may take, as in a scan; a "please wait", or a long reply still arriving, extends it (Replies). */
+        const val WAIT_MS = 1_500
 
         /** Whether a request may be asked during a drive at all (design §3). */
         fun mayAsk(r: Request): Boolean {

@@ -187,7 +187,10 @@ internal open class ScanClerk(
         val car = store.carFor(s.ids)
         this.car = car
         val newest = store.list(car).firstOrNull()
-        val ready = if (newest != null && newest.status != DONE) resume(newest, s) else create(car, s)
+        // asking off for the car is turned on again only by a first check that passes: a paused scan that skipped it is
+        // not continued then, a new one is started with it
+        val skipsCheck = newest?.firstCheck == NOT_NEEDED && store.askingOff(car)
+        val ready = if (newest != null && newest.status != DONE && !skipsCheck) resume(newest, s) else create(car, s)
         if (!toReader(ready)) {
             end("paused: unplugged", null, ready.plan.asked, ready.plan.modules)
             state.update { it.copy(running = false, status = "paused: unplugged") }
@@ -195,7 +198,7 @@ internal open class ScanClerk(
     }
 
     private fun create(car: String, s: Start): Ready {
-        val needed = !store.firstCheckPassed(car)
+        val needed = !store.firstCheckPassed(car) || store.askingOff(car)
         val startedAt = wallClock()
         val info = ScanInfo(
             id = "", car = car, startedAtMs = startedAt, engine = s.engine, rpm = s.rpm, coolant = s.coolant,

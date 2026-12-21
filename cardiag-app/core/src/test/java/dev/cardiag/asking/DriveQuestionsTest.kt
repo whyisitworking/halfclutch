@@ -84,6 +84,13 @@ class DriveQuestionsTest {
         assertNull(q.next())
     }
 
+    @Test fun aReplyCutShortIsNotNeverAnswering() {
+        val a = req(0x7E0, 0x21, 0x01)
+        val q = DriveQuestions(listOf(listOf(answered(a, 0x61, 1, 5))))
+        repeat(5) { assertEquals(a, q.next()); q.answered(Answer(a, Outcome.CUT_SHORT, null, 40, byteArrayOf(0x61, 1), 0, 0x7E8)) }
+        assertEquals(a, q.next())
+    }
+
     @Test fun nothingToAsk() {
         assertNull(DriveQuestions(emptyList()).next())
         assertTrue(DriveQuestions(listOf(listOf(noReply(req(0x7E0, 0x21, 1))))).isEmpty)

@@ -409,6 +409,43 @@ class ScanRunTest {
         assertTrue("the sweep starts after the first check", scans.answers(w.id)[1].request.to == 0x700)
     }
 
+    /** Asking during drives was turned off by faults: the next scan asks the first check again, whose pass turns it back on. */
+    @Test fun aCarWithAskingOffIsCheckedAgain() {
+        val store = scans
+        val car = store.carFor(verna.ids.toSet())
+        store.create(dev.cardiag.scan.ScanInfo("", car, wall - 10_000, "off", firstCheck = "passed", status = "done")).close()
+        store.driveAsked(car, offByFault = true); store.driveAsked(car, offByFault = true)
+        assertTrue(store.askingOff(car))
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        until("first check passed") { recorder.scan.value.firstCheck == "passed" }
+        recorder.pauseScan()
+        until("paused") { !recorder.scan.value.running }
+        assertEquals("the first check, though the car passed it before", "t7E080201000000000000", requests(b).first())
+        assertFalse(store.askingOff(car))
+        store.driveAsked(car, offByFault = true)
+        assertFalse("the count of faulted drives started again", store.askingOff(car))
+    }
+
+    /** The same when the car's newest scan, paused, had skipped the first check: a new scan starts, with it. */
+    @Test fun aPausedScanWithoutTheCheckIsNotResumedWhileAskingIsOff() {
+        val store = scans
+        val car = store.carFor(verna.ids.toSet())
+        store.create(dev.cardiag.scan.ScanInfo("", car, wall - 20_000, "off", firstCheck = "passed", status = "done")).close()
+        store.create(dev.cardiag.scan.ScanInfo("", car, wall - 10_000, "off", firstCheck = "not needed", status = "paused: paused")).close()
+        store.setAskingOff(car, true)
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        until("first check passed") { recorder.scan.value.firstCheck == "passed" }
+        recorder.pauseScan()
+        until("paused") { !recorder.scan.value.running }
+        assertEquals(3, store.list(car).size)
+        assertEquals("t7E080201000000000000", requests(b).first())
+        assertFalse(store.askingOff(car))
+    }
+
     @Test fun theFirstCheckVerdict() {
         assertEquals("failed: board fault", ScanRun.verdict(fault = true, baseline = 300, windowFrames = 600, windowMs = 2_000))
         assertEquals("failed: bus disturbed", ScanRun.verdict(false, 300, 200, 2_000))
