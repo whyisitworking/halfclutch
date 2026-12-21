@@ -731,7 +731,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Details:** [2026-12-21-car-scan-design.md](superpowers/specs/2026-12-21-car-scan-design.md).
 
-**Status:** Designed and approved. Not built.
+**Status:** Built (2026-12-21) on branch cardiag-app; not yet flashed or tried on the car.
 
 ## D47. A live driving coach that speaks, with Phonon 31M on the phone (2026-12-21)
 

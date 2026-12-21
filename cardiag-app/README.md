@@ -2,13 +2,15 @@
 
 An Android app that shows a car's engine live and records every message the car sends. It connects by USB to the RP2350 adapter in [`firmware/`](../firmware). Part 1 of five ([roadmap](../docs/superpowers/plans/2026-12-19-cardiag-roadmap.md)).
 
-**It only listens.** The app can send the adapter five commands (`C N V L F`), none of which puts anything on the car's bus. It has no internet and no location permission.
+**It listens, and it asks, read-only (D46).** Listening is the default: the app sends the adapter `C N V L F`, none of which puts anything on the car's bus. Asking starts only when a scan runs or a drive repeats what a scan found. Then the app sends `O` (enable transmit) and `t` requests, and the board's guard is the last word. Only services 01, 02, 03, 07, 09, 1A, 21 and 22 can be asked, only to 0x7DF or to a module id in 0x700..0x7F7 that the board has not heard (see [`firmware/README.md`](../firmware/README.md)). Nothing opens a session, uses security access, writes, runs a routine or clears a code. The app has no internet and no location permission.
 
 ## The screen
 
 One screen, grey and still until the adapter is connected, then alive: the engine, its speed line, three numbers and a sentence. Past drives are a list one step deeper, opened by the clock at the top (D41). How it looks and moves is defined by [`website/page.html`](../website/page.html); the drawing code follows it formula by formula. Past drives can be shared and played whether or not the adapter is connected.
 
 The **Scan** icon beside the clock opens the Scan screen (D46, D49), also one step deeper than the car. Opening it asks for a scan, which starts as soon as the car allows it; a car the app does not know is asked "parked?" and "engine running?" first. Its paper is the recorder brought back: the car's own messages above (`RecorderStrip`), and below a row per module with a tick per 60 ms of paper (`AskedStrip`), both read once a frame. `ScanText` alone decides the words. Earlier scans of the car are listed under it with Share, never the scan being written.
+
+**A scan** starts on the first press of the button in the Scan screen, not on opening it. Paused and done scans open on their result. The scan asks every module it finds everything D2 allows: all of 1A and 21, the lists in 01 and 09, and Mode 22 ids where a probe shows that 22 exists. It is read-only, one question at a time, and it can be paused and continued. See [the design](../docs/superpowers/specs/2026-12-21-car-scan-design.md).
 
 Pressing a past drive plays it on the same screen as the live car, one step deeper than the list. The sample drive is also one step deeper than the car, with "← Sample drive" in place of the status. `Navigation` alone knows where the user is (the car, the list, or a drive being played) and moves one step at a time, so Back can never land anywhere else. `CarScreen` holds everything the live car and a past drive have in common, `LiveScreen` and `ReplayScreen` add what stands above and below it, and `Bars.kt` holds the margins, the top bar and its icons that every screen shares. With the adapter connected the phone does not dim.
 
@@ -34,8 +36,9 @@ In `:core`:
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
 | `live` | The newest values (`LiveStats`), the engine line and its flags: together the `Instruments` the screen is drawn from |
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
-| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one; `ScanRun` asks, `ScanClerk` writes scans, `ScanLibrary` lists them |
-| `scan` | Scans on storage (`ScanStore`), in `scans/` beside the drives |
+| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one; `ScanRun` asks and `ScanClerk` writes scans, with `ScanState` for what the screen shows and `ScanLibrary` to list them; `DriveAsking` asks during a drive |
+| `asking` | Read-only questions: `Request`, `Replies` (answers from any module), `Asker`, `ScanPlan` and `ModuleQuestions` (what a scan asks, in order), `DriveQuestions` and `Backoff` (what a drive keeps asking), `VinMask` and `RawLogMask` (the VIN blanked in shares) |
+| `scan` | Scans on storage in `scans/` beside the drives: `ScanStore`, `ScanFolder`, `ScanWriter`, `ScanInfo` |
 
 In `:app`, the coach's voice is `dev.cardiag.voice`: `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Imogen), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK.
 
@@ -58,6 +61,16 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 **Playing a past drive.** `DrivePlayer` reads the raw log once, on a thread of its own, through the same `LiveStats` and `LineHistory` as live messages. Live, these remember a few seconds; for a past drive they forget nothing, so any moment can be shown at once. It plays from the start while the rest is still being read. Time passes only as frames are drawn, so it never runs on unseen.
 
 `EnginePainter` draws on a plain Android canvas and reuses its paints, paths and arrays. Dots go out in batches, and the cylinder walls and their hatching are drawn once and reused.
+
+## Asking
+
+`Request` is one read-only question and can only be made for the allowed services. `Asker` sends one at a time and settles it on its reply (`Replies` puts multi-frame answers together from any module). `ScanPlan` decides the order of a scan: the first check, the sweep for modules, then each module's questions (`ModuleQuestions`). `DriveQuestions` is what a drive keeps asking for: the blocks that answered in the car's scans, with `Backoff` slowing down any question the car stops answering. `DriveAsking` runs it during a drive, beside the recording.
+
+## Scans on storage
+
+One folder per scan under `scans/<id>/`: `scan.json`, `results.csv` (every answer), `results-set-aside.csv` (answers that could not be matched to a question), `raw-N.log.gz` (everything on the bus during the scan, in `canlog.py`'s format) and `vin.txt` (the car's number, on the phone only). A car's file is `car-<key>.json`. A car is matched by its broadcast ids: the same car if the sets overlap by a Jaccard score of 0.8 or more, so the scans of one car are listed together. `ScanWriter` writes the scan being recorded, `ScanStore` lists and opens them, and `ScanFolder` holds the format.
+
+**Sharing** works on a scan or a drive and packs it into one zip. The VIN is masked everywhere it can appear (`VinMask`, `RawLogMask`, which also stream through the raw log and catch a VIN split over several frames); `vin.txt` is never shared. A scan that is still being written is never shared. A drive's share carries the asked replies too.
 
 ## Drives on storage
 
@@ -92,6 +105,6 @@ Use the `benchmark` build for timing; a debug build is several times slower.
 - Only engine speed is confirmed. Speed, effort, pedal, temperature and voltage are likely; `verna.json` says why.
 - The car's name is never shown: an adapter that only listens cannot ask for it (D41).
 - A car the app does not recognise is drawn with the Verna's profile: its four cylinders and red line. Harmless while its engine stands still (D40), but it will matter once a second car can be read.
-- The adapter listens only at 500 kbit/s. Some cars send little or nothing at the OBD port unless asked.
+- The adapter works only at 500 kbit/s. Some cars send little or nothing at the OBD port unless asked; a scan is how the app finds out. Scans and asking are built and tested against a pretend car only: not yet flashed, installed or tried on a real car (2026-12-21).
 - Timed on one phone (CPH2649, OnePlus) on 2026-12-20. The app can draw 120 frames a second there, but the phone only allows that for about 2.5 seconds after a touch. Then its own idle rule (`OTI: handleIdle` in the system log) holds the app to 60, although the app still asks for 120. The panel itself often stays at 120, so Android's "Show refresh rate" overlay reads 120 while the app draws 60; count the app's frames (`dumpsys gfxinfo`) instead. In 12 alternating 8-second runs, the Engine and Recorder pages (before D41) drew about 60 a second untouched and 120 a second touched, with no late frame. Charging makes no difference. When timing, keep touches the same between runs: a run that mixes the two gives a number in between. No run was longer than about 45 seconds.
 - With a font size above 125 %, the words inside the drawing stop growing.
