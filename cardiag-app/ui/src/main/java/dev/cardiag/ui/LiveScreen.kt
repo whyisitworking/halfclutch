@@ -54,8 +54,11 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
     var summaryOpen by rememberSaveable { mutableStateOf(false) }
     CarScreen(
         engine, readout,
-        top = { inks -> TopBar(text, inks, actions) { awake -> CoachButton(coach, habits, awake, inks, actions) } },
-        bottom = { inks -> Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions) },
+        top = { inks -> TopBar(text, inks, actions) },
+        bottom = { inks ->
+            Actions(text, inks, coach, habits, actions)
+            Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions)
+        },
         message = { inks -> DriveDoneOrMessage(text, readout, inks) { summaryOpen = true } },
     )
     // closed for good once the summary is gone, so it never opens by itself on a later drive
@@ -85,11 +88,11 @@ private fun savedBriefly(state: RecorderState): RecorderState {
 }
 
 /**
- * Whether there is a car and whether it is being recorded; on the right the way to past drives.
+ * Whether there is a car and whether it is being recorded, and nothing else: every action is at the bottom (D53).
  * The sample is one step deeper than the car, so it has a way back instead, which also ends it.
  */
 @Composable
-private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions, coach: @Composable (awake: Boolean) -> Unit) {
+private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
     val status by text.part { it.status }
     val mark by text.part { it.mark }
     val awake by text.part { it.readout.awake }
@@ -106,14 +109,15 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions, co
         Words(status, Type.medium, Modifier.weight(1f).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
             when { mark == StatusMark.RED -> inks.red; awake -> inks.ink; else -> inks.soft }
         }
-        coach(awake)
-        // as quiet as the status without an adapter, though the scan and past drives can be opened either way
-        val tint = if (awake) inks.range.awake.ink else inks.range.asleep.soft
-        BarIcon(R.drawable.ic_scan, "Scan the car", tint, atEnd = true, actions::openScan)
-        // the page's 48 dp buttons 8 apart, with the clock's on the margin
-        Spacer(Modifier.width(20.dp))
-        BarIcon(R.drawable.ic_history, "Your drives", tint, atEnd = true, actions::openDrives)
     }
+}
+
+/** The row of actions above the big button (D53); the sample has none, as it had none in its bar. */
+@Composable
+private fun Actions(text: State<LiveText>, inks: Inks, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
+    val sample by text.part { it.sample }
+    val awake by text.part { it.readout.awake }
+    if (!sample) ActionRow(awake, inks, coach, habits, actions)
 }
 
 @Composable

@@ -37,7 +37,7 @@ internal fun DrivesScreen(drives: List<PastDrive>, sharing: Sharing, actions: Sc
     val inks = remember(range) { Inks.awake(range) }
     val today = remember(drives) { LocalDate.now() }
     Screen(inks) {
-        BackBar("Drives", "Back to the car", inks, actions::back)
+        BackBar("History", "Back to the car", inks, actions::back)
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {
             item(contentType = "line") { Line(inks.range.awake.ink) }
             if (drives.isEmpty()) item {

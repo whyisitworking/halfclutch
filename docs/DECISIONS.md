@@ -772,7 +772,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Details:** [2026-12-21-driving-lessons-design.md](superpowers/specs/2026-12-21-driving-lessons-design.md).
 
-**Status:** Designed and approved; screens approved from drawings. Not built. Built after the coach.
+**Status:** Designed and approved; screens approved from drawings. Not built. Built after the coach. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.*
 
 ## D49. The Scan screen's look: the recorder paper again, broadcast above, asking below (2026-12-21)
 
@@ -871,3 +871,21 @@ The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 8
 **Cost:** about 45 s more per scan pass on the Verna (estimate), nearly all of it the third sweep question. Per module, at worst: a module silent to the 8 fixed questions waits out each one, about 12 s; one that lists 32 codes adds 64 follow-ups, up to about 96 s more if each waits its full 1.5 s. The board needs new firmware (`V1014`); the app asks only of a `V1014` board.
 
 **Status:** Built and flashed (2026-12-22); the app installed on the phone; not yet tried on the car. Firmware `V1014`, the app (asks only of `V1014`), `canlog.py` and their tests, on branch `cardiag-app`. Reply formats assumed: 06 echoes the MID (`46 <mid>`), 0A and 18 echo nothing (`4A`, `58` then a count), 19 echoes its sub-function (`59 <sub>`); a 19 02 reply is `59 02 <availability mask>` then 4-byte records (3-byte code, status).
+
+## D53. Every action of the live screen at the bottom, with words under the icons; Lessons among them (2026-12-22)
+
+**The user's:** the live screen's actions should all be at the bottom, as icons with text, instead of some at the top and Record at the bottom. **The designers' calls (the look is left to them):** drawn on the website, `website/page.html`.
+
+- The top bar keeps only the status: whether there is a car and whether it is being recorded (D41). Coach, Scan and the clock leave it.
+- A row of four sits between the sentence and the big button, in the user's order: **Scan**, **History**, **Lessons**, **Coach**. Each is its 24 dp icon with its name under it (14 sp, medium), at least 64 × 56 dp to press.
+- **"Drives" is renamed "History"** wherever the user sees it (the user's, 2026-12-22): the row's clock, the title of the list of past drives, and "Back to history" on a past drive. Each item in it is still a drive. Names in the code (`DrivesScreen`, `openDrives`) stay.
+- Lessons is D48's way in, in place of D48's book icon in the top bar, with the same icon and now its name. It is still the only way into the lessons. (The user's, 2026-12-22: lessons should be launched from the home screen.)
+- The first sits on the left margin, the last on the right margin, the four evenly spaced, so the row's edges line up with the numbers above it.
+- The big Record / Mark moment button (with Stop beside it while recording) stays the lowest thing on the screen, 12 dp under the row. It is the one a driver reaches for without looking, so it keeps the bottom edge, and the small buttons sit above it, not below where a reaching thumb would land first.
+- The row stays while recording. Without an adapter it is grey, as the status is. Coach shows its setting as before: waves when it may speak, crossed out when off, grey then. In the app, Coach still opens its sheet (D47); on the website it only switches on and off.
+
+**Why:** one place for every action, in reach of a thumb, with names a new driver can read instead of guessing from icons; the big button keeps its blind-reach spot (PRODUCT.md principle 1).
+
+The website also draws the lessons page Lessons opens (D48's second drawing: the line on what a lesson is and the six lessons, Warm-up dimmed while the engine is warm). Its rows open nothing there yet; a lesson's own page is not drawn on the website.
+
+**Status:** drawn on the website and built in the app on branch `home-actions` (2026-12-22): `ActionRow.kt`, with Scan, History and Coach. Lessons shows in the row once D48's lessons are built and pass their way in (`ActionRow`'s `lessons`); D48 is being built in another session, to be merged. Checked on a Small Phone emulator: not connected, connected, recording, and each of the three opening its screen or sheet.

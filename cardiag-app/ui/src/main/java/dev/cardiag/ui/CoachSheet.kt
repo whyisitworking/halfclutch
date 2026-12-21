@@ -42,21 +42,6 @@ import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Level
 import kotlinx.coroutines.flow.StateFlow
 
-/**
- * The coach's speaker in the live screen's top bar, left of the clock, and the sheet it raises.
- * [habits] are the names of the habits it may speak about.
- */
-@Composable
-internal fun CoachButton(coach: StateFlow<CoachState>, habits: List<String>, connected: Boolean, inks: Inks, actions: ScreenActions) {
-    val state by coach.collectAsStateWithLifecycle()
-    var open by rememberSaveable { mutableStateOf(false) }
-    // the box is placed so that its centre is 50 dp from the clock's, as on the drawing
-    Box(Modifier.width(46.dp).height(38.dp).requiredSize(48.dp).pressable { open = true }.semantics { contentDescription = "Coach" }, contentAlignment = Alignment.Center) {
-        Speaker(state, connected, inks)
-    }
-    if (open) CoachSheet(state, habits, actions) { open = false }
-}
-
 /** The coach's speaker as [speakerIcon] says, its waves red while it speaks. */
 @Composable
 internal fun Speaker(state: CoachState, connected: Boolean, inks: Inks, size: Dp = 24.dp) {
@@ -79,7 +64,7 @@ internal fun Speaker(state: CoachState, connected: Boolean, inks: Inks, size: Dp
 }
 
 @Composable
-private fun CoachSheet(state: CoachState, habits: List<String>, actions: ScreenActions, close: () -> Unit) {
+internal fun CoachSheet(state: CoachState, habits: List<String>, actions: ScreenActions, close: () -> Unit) {
     val text = coachSheet(state, habits)
     PaperSheet(close) { c ->
         Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 22.dp)) {
