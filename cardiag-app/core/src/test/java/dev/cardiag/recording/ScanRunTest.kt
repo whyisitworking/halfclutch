@@ -37,10 +37,12 @@ class ScanRunTest {
     private class Broadcast(private val ids: List<Int>, private val extra: Int? = null) : AbstractList<TimedLine>() {
         @Volatile var speed = 0
         @Volatile var rpm = 0
+        /** The message with the speed stops coming; another of the car's own takes its place. */
+        @Volatile var noSpeed = false
         private val all = ids + listOfNotNull(extra)
         override val size = all.size * 20
         override fun get(index: Int): TimedLine {
-            val id = all[index % all.size]
+            val id = all[index % all.size].let { if (noSpeed && it == ENGINE_SPEED_ID) all.first() else it }
             val data = IntArray(8)
             if (id == ENGINE_SPEED_ID) { data[2] = (rpm * 4) and 0xFF; data[3] = (rpm * 4) shr 8; data[6] = speed }
             return TimedLine(index / all.size * 50L, "t%03X8".format(id) + data.joinToString("") { "%02X".format(it) })
@@ -367,6 +369,47 @@ class ScanRunTest {
         until("hint") { recorder.scan.value.next == "Start the engine: the next part takes about an hour" }
         assertTrue(recorder.scan.value.running)
         assertTrue(recorder.scan.value.total > 65_000)
+    }
+
+    @Test fun aKnownCarWhoseSpeedIsNoLongerHeardPauses() {
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(10_000)
+        broadcast.noSpeed = true
+        until("paused") { recorder.scan.value.status == "paused: speed unknown" }
+        assertTrue(listeningAgain(b))
+    }
+
+    /** Rows the resumed plan cannot place are moved aside, byte for byte, never deleted. */
+    @Test fun aResumeSetsAsideWhatDoesNotFit() {
+        val store = scans
+        val car = store.carFor(verna.ids.toSet())
+        val w = store.create(dev.cardiag.scan.ScanInfo("", car, wall, "off", firstCheck = "passed", status = "paused: paused"))
+        val check = dev.cardiag.asking.Request.of(0x7E0, 0x01, 0x00)!!
+        w.answer(dev.cardiag.asking.Answer(check, Outcome.ANSWERED, null, 6, byteArrayOf(0x41, 0, 0x80.toByte(), 0, 0, 0), 5, 0x7E8))
+        for (i in 1..3) w.answer(dev.cardiag.asking.Answer(dev.cardiag.asking.Request.of(0x7A0, 0x21, i)!!, Outcome.ANSWERED, null, 3, byteArrayOf(0x61, i.toByte(), 9), 10L + i, 0x7A8))
+        w.close()
+        val csv = File(folder.root, "scans/${w.id}/results.csv")
+        val rows = csv.readLines()
+        val stray = rows.drop(2).joinToString("") { it + "\n" }
+        attach(board())
+        recorder.startScan()
+        pass(3_000)
+        assertEquals(w.id, theScan().id)
+        val aside = File(folder.root, "scans/${w.id}/results-set-aside.csv").readText()
+        assertEquals(rows[0] + "\n" + stray, aside)
+        assertTrue(csv.readLines()[1] == rows[1])
+        assertTrue(theScan().notes.toString(), theScan().notes.any { it.startsWith("3 rows after answer 1") })
+        assertTrue("the sweep starts after the first check", scans.answers(w.id)[1].request.to == 0x700)
+    }
+
+    @Test fun theFirstCheckVerdict() {
+        assertEquals("failed: board fault", ScanRun.verdict(fault = true, baseline = 300, windowFrames = 600, windowMs = 2_000))
+        assertEquals("failed: bus disturbed", ScanRun.verdict(false, 300, 200, 2_000))
+        assertNull(ScanRun.verdict(false, 300, 300, 2_000))
+        assertNull("no rate before, frames after", ScanRun.verdict(false, 0, 5, 2_000))
+        assertEquals("nothing before or after", "failed: bus disturbed", ScanRun.verdict(false, 0, 0, 2_000))
     }
 
     private companion object { const val ENGINE_SPEED_ID = 0x316 }

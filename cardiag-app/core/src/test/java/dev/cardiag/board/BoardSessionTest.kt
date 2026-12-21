@@ -227,4 +227,25 @@ class BoardSessionStopTest {
         assertEquals(OpenResult.Gone, session.open())
         assertTrue(clock.ms <= 100)
     }
+
+    /** Stopped from another thread while a read was under way: nothing more may go out, not even from the tick after it. */
+    @Test fun nothingIsSentOnceStopped() {
+        val clock = FakeClock()
+        val board = SimBoard(listOf(TimedLine(0, "t2C080100000000000000")), clock, version = "V1012", wait = { clock.ms += it })
+        lateinit var session: BoardSession
+        val port = object : BoardPort by board {
+            @Volatile var armed = false
+            override fun read(buffer: ByteArray, timeoutMs: Int): Int {
+                val n = board.read(buffer, timeoutMs)
+                if (armed) session.stop()
+                return n
+            }
+        }
+        session = BoardSession(port, clock)
+        assertEquals(OpenResult.Ready(1012), session.open())
+        session.startAsking()
+        port.armed = true
+        session.run(Deaf, {}) { session.send(Request.of(0x7E0, 0x21, 0x01)!!) }
+        assertTrue(board.written.toString(), board.written.none { line -> line.startsWith("t") })
+    }
 }

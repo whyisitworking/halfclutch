@@ -69,6 +69,8 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
                 val n = port.read(buffer, READ_MS)
                 if (n < 0) return
                 parser.feed(buffer, n)
+                // stopped from another thread during the read: nothing more goes out, not even from the tick
+                if (stopped) break
                 onTick()
                 if (now() >= askAt) {
                     if (unanswered++ == PATIENCE) return
@@ -103,6 +105,9 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
     fun stop() {
         stopped = true
     }
+
+    /** [stop] was called: [run] is ending, and nothing more should be sent. */
+    val stopping: Boolean get() = stopped
 
     private fun read(): Int {
         val n = port.read(buffer, READ_MS)

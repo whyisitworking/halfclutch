@@ -43,6 +43,8 @@ internal class ScanRun(
     private val commands = ConcurrentLinkedQueue<Command>()
     @Volatile private var session: BoardSession? = null
     @Volatile private var boardVersion = 0
+    /** The scan being started is of the car the app knows, so it pauses when that car moves or its speed is not heard. */
+    @Volatile private var startedKnown = false
     /** A refused "parked?" is shown until the next press. */
     @Volatile private var parkRefused = false
 
@@ -82,6 +84,7 @@ internal class ScanRun(
                 if (engineRunning) RUNNING else OFF
             }
             parkRefused = false
+            startedKnown = known
             stopDrive()
             state.update {
                 ScanState(running = true, engine = engine, status = it.status, firstCheck = null)
@@ -185,11 +188,21 @@ internal class ScanRun(
         if (t >= checkAt) {
             checkAt = t + CHECK_MS
             val snap = stats.snapshot()
-            if (snap.known == true && (snap.speed ?: 0f) > 0f) { pause("moving"); return }
+            if (a.knownCar) {
+                // a car known at the start must keep showing that it stands still
+                val speed = if (snap.known == true) snap.speed else null
+                // unknown while the rest of the bus talks; a bus gone quiet is "silent" (or, in the first check's window, its verdict)
+                if (speed == null) {
+                    if (a.holdUntil < 0 && t - stats.lastFrameAt < BUS_ALIVE_MS) { pause("speed unknown"); return }
+                }
+                else if (speed > 0f) { pause("moving"); return }
+            }
             // during the first check's window a quiet bus is the check's own verdict
             if (a.holdUntil < 0 && t - stats.lastFrameAt > SILENT_AFTER_MS) { pause("silent"); return }
         }
         val k = asker ?: return
+        // let go of, or going: nothing more is sent; detached() pauses the scan
+        if (session?.stopping != false) return
         k.tick()
         if (active !== a) return
         a.ending?.let { finish(it); return }
@@ -211,7 +224,7 @@ internal class ScanRun(
         }
         // reply ids this scan heard before, on a board that may not have heard them yet: never asked
         ready.heard.forEach(k::heard)
-        val a = Active(ready.plan, ready.engine == OFF, ready.answers)
+        val a = Active(ready.plan, ready.engine == OFF, ready.answers, startedKnown)
         active = a
         s.startAsking()
         k.questions = a
@@ -223,15 +236,13 @@ internal class ScanRun(
 
     /** The first check had its answer; 2 s later: was there a board fault, and did the car keep talking as before? */
     private fun verdict(a: Active) {
-        val perSecond = a.windowFrames * 1_000 / WINDOW_MS
-        when {
-            a.windowFault -> finish("failed: board fault")
-            perSecond * 2 < a.baseline -> finish("failed: bus disturbed")
-            else -> {
+        when (val failed = verdict(a.windowFault, a.baseline, a.windowFrames, WINDOW_MS)) {
+            null -> {
                 a.holdUntil = -1
                 clerk?.firstCheck(PASSED, a.plan.asked, a.plan.modules)
                 state.update { it.copy(firstCheck = PASSED) }
             }
+            else -> finish(failed)
         }
     }
 
@@ -247,13 +258,14 @@ internal class ScanRun(
     private fun finish(firstCheck: String?) {
         val a = active ?: return
         quiet()
-        clerk?.done(firstCheck, a.plan.asked, a.plan.modules)
+        // the state first: the clerk sets the next hint after it, from storage, and must not be overwritten
         state.update {
             it.copy(
                 running = false, status = DONE, asked = a.plan.asked, total = a.plan.asked, modules = a.plan.modules.size,
                 answers = a.answers, firstCheck = firstCheck ?: it.firstCheck, next = null,
             )
         }
+        clerk?.done(firstCheck, a.plan.asked, a.plan.modules)
     }
 
     private fun quiet() {
@@ -282,7 +294,7 @@ internal class ScanRun(
     }
 
     /** The scan in hand: the plan, and what the asker is given. */
-    private inner class Active(val plan: ScanPlan, val engineOff: Boolean, var answers: Int) : Questions {
+    private inner class Active(val plan: ScanPlan, val engineOff: Boolean, var answers: Int, val knownCar: Boolean) : Questions {
         /** Until when the first check's verdict waits; -1 when it is not waiting. */
         var holdUntil = -1L
         var baseline = 0
@@ -325,6 +337,21 @@ internal class ScanRun(
     }
 
     companion object {
+        /**
+         * The first check's verdict, or null when it passed: a board fault fails it; so does the car's broadcast rate in the
+         * window falling below half the rate before the request. With no rate measured before (0), it passes if anything
+         * at all came in the window, and fails only if nothing did.
+         */
+        internal fun verdict(fault: Boolean, baseline: Int, windowFrames: Int, windowMs: Int): String? {
+            val perSecond = windowFrames * 1_000 / windowMs
+            return when {
+                fault -> "failed: board fault"
+                baseline == 0 && windowFrames == 0 -> "failed: bus disturbed"
+                perSecond * 2 < baseline -> "failed: bus disturbed"
+                else -> null
+            }
+        }
+
         const val OFF = "off"
         const val RUNNING = "running"
         const val DONE = "done"
@@ -336,5 +363,7 @@ internal class ScanRun(
         private const val CHECK_MS = 100L
         private const val WINDOW_MS = 2_000
         private const val SILENT_AFTER_MS = 2_000L
+        /** A message this recent means the bus is talking. */
+        private const val BUS_ALIVE_MS = 500L
     }
 }

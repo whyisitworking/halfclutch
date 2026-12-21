@@ -23,6 +23,8 @@ import java.util.zip.GZIPOutputStream
 internal class ScanFolder(val path: File) {
     val infoFile = File(path, "scan.json")
     val resultsFile = File(path, "results.csv")
+    /** Rows a resumed scan could not place, kept byte for byte (see [setAside]). */
+    val asideFile = File(path, "results-set-aside.csv")
 
     fun readInfo(): ScanInfo? = try {
         json.decodeFromString<ScanInfo>(infoFile.readText())
@@ -59,11 +61,34 @@ internal class ScanFolder(val path: File) {
         return out
     }
 
-    /** Keeps only the first [count] rows of results.csv, as one atomic change. */
-    fun keepAnswers(count: Int) {
-        if (!resultsFile.exists()) return
-        val rows = String(resultsFile.readBytes(), Charsets.US_ASCII).split('\n')
-        writeAtomic(resultsFile, (rows.take(1 + count).joinToString("\n") + "\n").toByteArray(Charsets.US_ASCII))
+    /**
+     * Keeps the first [keep] rows of results.csv and moves every byte after them, a half row included, to the end of
+     * results-set-aside.csv (header first when it is new). The cut is found by parsing: it falls after the last of the
+     * first [keep] rows that rebuild, never inside one. The side file is written and synced before results.csv is cut,
+     * so a crash between the two can repeat rows there but never lose one. Returns the rows moved, a half row counted.
+     */
+    fun setAside(keep: Int): Int {
+        if (!resultsFile.exists()) return 0
+        val bytes = resultsFile.readBytes()
+        var at = bytes.indexOfByte('\n'.code.toByte()) + 1 // after the header
+        if (at == 0) return 0
+        var kept = 0
+        while (kept < keep) {
+            val end = bytes.indexOfByte('\n'.code.toByte(), at)
+            if (end < 0 || answerOf(String(bytes, at, end - at, Charsets.US_ASCII)) == null) break
+            at = end + 1
+            kept++
+        }
+        if (at == bytes.size) return 0
+        val rest = bytes.copyOfRange(at, bytes.size)
+        FileOutputStream(asideFile, true).use { out ->
+            if (asideFile.length() == 0L) out.write((HEADER + "\n").toByteArray())
+            out.write(rest)
+            if (rest.last() != '\n'.code.toByte()) out.write('\n'.code)
+            out.fd.sync()
+        }
+        FileOutputStream(resultsFile, true).use { it.channel.truncate(at.toLong()); it.fd.sync() }
+        return rest.count { it == '\n'.code.toByte() } + if (rest.last() != '\n'.code.toByte()) 1 else 0
     }
 
     /** The whole rows that rebuild into answers, in the order written, up to the first one that does not. */
@@ -142,4 +167,9 @@ internal class ScanFolder(val path: File) {
             null // also NumberFormatException
         }
     }
+}
+
+private fun ByteArray.indexOfByte(b: Byte, from: Int = 0): Int {
+    for (i in from until size) if (this[i] == b) return i
+    return -1
 }

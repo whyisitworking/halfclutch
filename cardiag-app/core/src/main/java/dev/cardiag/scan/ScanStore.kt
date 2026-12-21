@@ -43,10 +43,11 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     fun answers(id: String): List<Answer> = folder(id).readAnswers()
 
     /**
-     * Keeps only the first [count] answers of scan [id]: those a resumed plan accepted, so that the rows after them
-     * are asked again rather than left in the way. Call before [reopen], never while a writer of the scan is open.
+     * Keeps the first [keep] answers of scan [id] in results.csv (those a resumed plan accepted, so the rest are asked
+     * again rather than left in the way) and moves the rest, byte for byte, to results-set-aside.csv in the same folder.
+     * Returns how many rows were moved. Call before [reopen], never while a writer of the scan is open.
      */
-    fun keepAnswers(id: String, count: Int) = folder(id).keepAnswers(count)
+    fun setAside(id: String, keep: Int): Int = folder(id).setAside(keep)
 
     /** True if some scan of [car] passed its first check. */
     fun firstCheckPassed(car: String): Boolean = list(car).any { it.firstCheck == "passed" }
@@ -91,11 +92,11 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     private fun cars(): List<Pair<String, CarFile>> = root.listFiles { f -> f.isFile && f.name.startsWith("car-") && f.name.endsWith(".json") }.orEmpty()
         .map { it.name.removePrefix("car-").removeSuffix(".json").let { key -> key to readCar(key) } }
 
-    /** One zip: scan.json, results.csv and raw.log (its pieces joined). */
+    /** One zip: scan.json, results.csv, results-set-aside.csv if there is one, and raw.log (its pieces joined). */
     fun export(id: String, to: OutputStream) {
         val folder = folder(id)
         ZipOutputStream(to).use { zip ->
-            for (file in listOf(folder.infoFile, folder.resultsFile)) if (file.exists()) {
+            for (file in listOf(folder.infoFile, folder.resultsFile, folder.asideFile)) if (file.exists()) {
                 zip.putNextEntry(ZipEntry(file.name))
                 file.inputStream().use { it.copyTo(zip) }
             }

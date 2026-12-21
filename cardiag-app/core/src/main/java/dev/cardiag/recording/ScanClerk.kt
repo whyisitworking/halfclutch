@@ -169,14 +169,14 @@ internal class ScanClerk(
         val withCheck = info.firstCheck != NOT_NEEDED
         if (info.firstCheck == null && answers.isNotEmpty()) {
             // stopped before the first check had its verdict: it is asked again, from the start
-            store.keepAnswers(info.id, 0)
-            notes += "first check asked again: it stopped before its verdict"
+            val moved = store.setAside(info.id, 0)
+            notes += "first check asked again: it stopped before its verdict; $moved rows set aside"
             answers = emptyList()
         }
         val plan = ScanPlan.resume(withCheck, s.engineId, answers)
         if (plan.resumedAnswers < answers.size) {
-            store.keepAnswers(info.id, plan.resumedAnswers)
-            notes += "${answers.size - plan.resumedAnswers} answers after answer ${plan.resumedAnswers} did not fit the plan; asked again"
+            val moved = store.setAside(info.id, plan.resumedAnswers)
+            notes += "$moved rows after answer ${plan.resumedAnswers} did not fit the plan: set aside in results-set-aside.csv, asked again"
         }
         val kept = answers.take(plan.resumedAnswers)
         val w = store.reopen(info.id)

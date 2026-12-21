@@ -155,4 +155,51 @@ class ScanStoreTest {
         val again = s.reopen(w.id); again.answer(answer(2)); again.close()
         assertEquals(listOf(1, 2), s.answers(w.id).map { it.request.payload[2].toInt() * 0 + it.bytes[2].toInt() })
     }
+
+    @Test fun rowsSetAsideAreKeptByteForByte() {
+        val w = store.create(info())
+        for (i in 0 until 5) w.answer(answer(i))
+        w.close()
+        val csv = File(tmp.root, "scans/${w.id}/results.csv")
+        csv.appendText("not,a,row\n123,7A0,2201")
+        val before = csv.readBytes()
+        val header = before.indexOf('\n'.code.toByte()) + 1
+        val rows = String(before, Charsets.US_ASCII).split('\n')
+        assertEquals(4, store.setAside(w.id, 3))
+        val kept = rows.take(4).joinToString("\n") + "\n"
+        assertEquals(kept, csv.readText())
+        val aside = File(tmp.root, "scans/${w.id}/results-set-aside.csv").readText()
+        assertEquals(rows[0] + "\n" + String(before, kept.length, before.size - kept.length, Charsets.US_ASCII) + "\n", aside)
+        assertTrue(header > 0)
+        assertEquals(3, store.answers(w.id).size)
+        // a second time appends, under the one header
+        val again = store.reopen(w.id); again.answer(answer(9)); again.close()
+        assertEquals(1, store.setAside(w.id, 3))
+        val lines = File(tmp.root, "scans/${w.id}/results-set-aside.csv").readLines()
+        assertEquals(1, lines.count { it == ScanFolder.HEADER })
+        assertEquals(6, lines.size)
+    }
+
+    @Test fun theCutNeverFallsInsideABadRow() {
+        val w = store.create(info())
+        for (i in 0 until 2) w.answer(answer(i))
+        w.close()
+        val csv = File(tmp.root, "scans/${w.id}/results.csv")
+        csv.appendText("bad row\n")
+        val more = store.reopen(w.id); more.answer(answer(2)); more.close()
+        assertEquals("keeps only the two that rebuild", 2, store.setAside(w.id, 5))
+        assertEquals(2, store.answers(w.id).size)
+        assertEquals(3, csv.readLines().size)
+    }
+
+    @Test fun anExportHasTheRowsSetAside() {
+        val w = store.create(info())
+        for (i in 0 until 3) w.answer(answer(i))
+        w.close()
+        store.setAside(w.id, 1)
+        val names = ZipInputStream(ByteArrayOutputStream().also { store.export(w.id, it) }.toByteArray().inputStream()).use { z ->
+            generateSequence { z.nextEntry }.map { it.name }.toList()
+        }
+        assertTrue(names.toString(), "results-set-aside.csv" in names)
+    }
 }
