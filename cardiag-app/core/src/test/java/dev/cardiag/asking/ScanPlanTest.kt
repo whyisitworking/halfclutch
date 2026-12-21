@@ -247,4 +247,59 @@ class ScanPlanTest {
         val asked = run(ScanPlan(true, ENGINE), car).filter { it.to == 0x7E1 && it.service == 0x22 }
         assertEquals(65_536, asked.size)
     }
+
+    @Test fun resumeOfAnUnknownCarScanSkipsTheFoundModuleInTheSweep() {
+        val car = Car()
+        car.module(ENGINE)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        car.module(0x7E1)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        val whole = ScanPlan(true, null)
+        val answers = mutableListOf<Answer>()
+        val asked = mutableListOf<Request>()
+        while (true) {
+            val r = whole.next() ?: break
+            asked += r
+            val a = if (r.to == 0x7DF) Answer(r, Outcome.ANSWERED, null, 6, byteArrayOf(0x41, 0, 0, 0, 0, 0), 0, 0x7E8) else car.answer(r)
+            answers += a; whole.answered(a)
+        }
+        val resumed = ScanPlan.resume(true, null, answers.take(100))
+        assertEquals(100, resumed.resumedAnswers)
+        assertEquals(listOf(ENGINE), resumed.modules)
+        val rest = mutableListOf<Request>()
+        while (true) { val r = resumed.next() ?: break; rest += r; resumed.answered(car.answer(r)) }
+        assertEquals(asked.drop(100).map(::key), rest.map(::key))
+        val sweepSize = ((0x700..0x7F7).count() - 2) * 2
+        assertTrue(asked.subList(1, 1 + sweepSize).none { it.to == ENGINE || it.to == 0x7DF })
+        assertEquals(ENGINE, asked[1 + sweepSize].to)
+    }
+
+    @Test fun resumeStopsAtTheFirstAnswerThePlanWouldNotAsk() {
+        val car = engineOnly()
+        val whole = ScanPlan(true, ENGINE)
+        val answers = mutableListOf<Answer>()
+        while (true) { val r = whole.next() ?: break; val a = car.answer(r); answers += a; whole.answered(a) }
+        val foreign = Answer(Request.of(0x7E3, 0x03)!!, Outcome.NO_REPLY, null, 0, ByteArray(0), 0)
+        val done = answers.take(500) + foreign + answers.drop(501)
+        val resumed = ScanPlan.resume(true, ENGINE, done)
+        assertEquals(500, resumed.resumedAnswers)
+        assertEquals(500, resumed.asked)
+        assertEquals(key(answers[500].request), key(resumed.next()!!))
+    }
+
+    @Test fun mode09ChainsLikeMode01() {
+        val car = Car()
+        car.module(ENGINE).also {
+            it["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+            it["0900"] = listOf(0x49, 0x00, 0x80, 0x00, 0x00, 0x01) // type 01 and 20
+            it["0920"] = listOf(0x49, 0x20, 0x80, 0x00, 0x00, 0x01) // type 21 and 40
+            it["0940"] = listOf(0x49, 0x40, 0, 0, 0, 0)
+        }
+        val m = run(ScanPlan(true, ENGINE), car).filter { it.to == ENGINE && it.service == 0x09 }.map { key(it).drop(4) }
+        assertEquals(listOf("0900", "0920", "0940", "0901", "0921"), m)
+    }
+
+    @Test fun anEngineIdOutsideTheModuleRangeIsRefused() {
+        assertTrue(runCatching { ScanPlan(true, 0x123) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { ScanPlan(true, 0x7F8) }.exceptionOrNull() is IllegalArgumentException)
+        ScanPlan(true, 0x7F7)
+    }
 }

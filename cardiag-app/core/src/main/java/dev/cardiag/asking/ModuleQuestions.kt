@@ -96,8 +96,8 @@ internal class ModuleQuestions(private val id: Int) {
             val on = (a.bytes[2 + i / 8].toInt() shr (7 - i % 8)) and 1 == 1
             if (on && base + i + 1 <= 0xFF) supported[base + i + 1] = true
         }
-        // PID 20 supported: its list is next (01 only goes on to E0; 09 has just the first list)
-        if (service == 0x01 && base < 0xE0 && supported[base + 0x20]) queue.add(req(0x01, base + 0x20))
+        // PID 20 supported: its list is next, on to E0
+        if (base < 0xE0 && supported[base + 0x20]) queue.add(req(service, base + 0x20))
     }
 
     /** What is still planned for this module, not counting the request in flight. */

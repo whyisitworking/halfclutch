@@ -8,6 +8,8 @@ package dev.cardiag.asking
  * Confined to the one thread that drives the asker. The car's own ids are never named here: [engineId] comes in.
  */
 class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Questions {
+    init { require(engineId == null || engineId in MODULE_IDS) { "engine id $engineId is not a module request id" } }
+
     enum class Phase { FIRST_CHECK, SWEEP, MODULES, DONE }
 
     var phase: Phase = if (firstCheck) Phase.FIRST_CHECK else Phase.SWEEP
@@ -18,6 +20,10 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
 
     /** How many answers have been taken so far. */
     var asked: Int = 0
+        private set
+
+    /** How many of the answers given to [resume] were accepted; 0 for a plan that was not resumed. */
+    var resumedAnswers: Int = 0
         private set
 
     /** null until the first check is answered; false stops the scan. */
@@ -123,14 +129,18 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?) : Qu
         /**
          * The plan as it was after [done] (answers in the order they were taken). The answers are replayed through
          * the same logic without being handed out again, so the later questions come in the same order as in a scan
-         * that never stopped. Each step is constant time. Throws if [done] is not what this plan would have asked.
+         * that never stopped. Each step is constant time. Replay stops at the first answer the plan would not have
+         * asked (or when the plan has nothing more to ask): the plan is then positioned there and [resumedAnswers]
+         * says how many of [done] were accepted. It never throws for a bad list: a long scan keeps what it can.
+         * An unknown car (engineId null) needs [Answer.from] on the first-check answer.
          */
         fun resume(firstCheck: Boolean, engineId: Int?, done: List<Answer>): ScanPlan {
             val plan = ScanPlan(firstCheck, engineId)
             for (a in done) {
-                val r = plan.next() ?: throw IllegalArgumentException("more answers than the plan asks")
-                require(r.to == a.request.to && r.payload.contentEquals(a.request.payload)) { "answer ${a.request} is not what the plan asks (${r})" }
+                val r = plan.next() ?: break
+                if (r.to != a.request.to || !r.payload.contentEquals(a.request.payload)) break
                 plan.answered(a)
+                plan.resumedAnswers++
             }
             return plan
         }
