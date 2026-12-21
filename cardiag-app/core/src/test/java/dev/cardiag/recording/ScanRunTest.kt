@@ -8,6 +8,7 @@ import dev.cardiag.board.TimedLine
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.scan.ScanStore
+import kotlinx.coroutines.flow.update
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -410,6 +411,26 @@ class ScanRunTest {
         assertNull(ScanRun.verdict(false, 300, 300, 2_000))
         assertNull("no rate before, frames after", ScanRun.verdict(false, 0, 5, 2_000))
         assertEquals("nothing before or after", "failed: bus disturbed", ScanRun.verdict(false, 0, 0, 2_000))
+    }
+
+    /**
+     * The clerk may set the next hint the very moment it is told the scan is done (here: inline, on the reader thread,
+     * the worst case of the real clerk's own thread winning the race). Finishing must not overwrite it afterwards.
+     */
+    @Test fun theDoneHintSurvivesFinishing() {
+        engine.silent("0100") // the first check fails quickly: the scan is done after one request
+        val hint = "set by the clerk when told done"
+        current = Recorder(drives, verna, clock, { wall + clock.ms }, scans) { store, state ->
+            object : ScanClerk(store, clock, { wall + clock.ms }, state) {
+                override fun done(firstCheck: String?, asked: Int, modules: List<Int>) {
+                    state.update { it.copy(next = hint) }
+                }
+            }
+        }
+        attach(board())
+        recorder.startScan()
+        until("done") { recorder.scan.value.status == "done" }
+        assertEquals(hint, recorder.scan.value.next)
     }
 
     private companion object { const val ENGINE_SPEED_ID = 0x316 }

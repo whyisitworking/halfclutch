@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * all its work, in order, from one queue, and asking it for something never waits. It decides which scan a press of Scan
  * goes on with (a new one, or the car's newest if it never finished) and builds its plan; the reader runs the plan.
  */
-internal class ScanClerk(
+internal open class ScanClerk(
     private val store: ScanStore,
     private val now: () -> Long,
     private val wallClock: () -> Long,
@@ -83,7 +83,8 @@ internal class ScanClerk(
     fun answered(a: Answer) = jobs.put(Job.Answered(a))
     fun firstCheck(result: String, asked: Int, modules: List<Int>) = jobs.put(Job.FirstCheck(result, asked, modules))
     fun pause(why: String, asked: Int, modules: List<Int>) = jobs.put(Job.Pause(why, asked, modules))
-    fun done(firstCheck: String?, asked: Int, modules: List<Int>) = jobs.put(Job.Done(firstCheck, asked, modules))
+    /** The scan is over. Open so a test can stand in a clerk that answers at once, as this one's thread may. */
+    open fun done(firstCheck: String?, asked: Int, modules: List<Int>) = jobs.put(Job.Done(firstCheck, asked, modules))
 
     val backlog: Int get() = framesWaiting.get()
 

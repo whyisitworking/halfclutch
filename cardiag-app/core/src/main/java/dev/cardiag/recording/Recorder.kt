@@ -24,14 +24,19 @@ import kotlin.concurrent.thread
  * numbers, and hands everything about the drive to the [DriveClerk]. It also runs a scan of the car: the asking on the
  * reading thread ([ScanRun]), the files on the [ScanClerk]'s. The reading thread never touches storage.
  */
-class Recorder(
+class Recorder internal constructor(
     store: DriveStore,
     profile: CarProfile,
     private val now: () -> Long,
     wallClock: () -> Long,
     /** Where scans are kept; without it the car is never asked anything. */
-    scans: ScanStore? = null,
+    scans: ScanStore?,
+    /** Makes the scan clerk; tests may stand in their own. */
+    scanClerkFor: (ScanStore, MutableStateFlow<ScanState>) -> ScanClerk,
 ) : LiveSource, BoardUser {
+    constructor(store: DriveStore, profile: CarProfile, now: () -> Long, wallClock: () -> Long, scans: ScanStore? = null) :
+        this(store, profile, now, wallClock, scans, { s, state -> ScanClerk(s, now, wallClock, state) })
+
     override val redLineRpm = profile.redLineRpm
     override val firingOrder = profile.firingOrder
     override val history = LineHistory()
@@ -41,7 +46,7 @@ class Recorder(
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
     private val scanState = MutableStateFlow(ScanState(why = "No board"))
     val scan: StateFlow<ScanState> = scanState.asStateFlow()
-    private val scanClerk = scans?.let { ScanClerk(it, now, wallClock, scanState) }
+    private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
     private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState)
 
     private class Reader {
