@@ -1,7 +1,6 @@
 package dev.cardiag.car
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -45,25 +44,20 @@ class CarCheckTest {
         hear(verna.ids, 9_000, 9_010); assertEquals(true, check.known)
     }
 
-    @Test fun fingerprintNeedsAKnownCar() {
-        hear(verna.ids.dropLast(1), 0, 500)
-        assertNull(check.fingerprint())
+    @Test fun idsAreNullBeforeTenSecondsThenLatched() {
+        hear(verna.ids, 0, 9_000)
+        assertEquals(true, check.known); assertNull(check.broadcastIds())
+        hear(verna.ids, 9_000, 10_100)
+        val ids = check.broadcastIds()!!
+        assertEquals(verna.ids.toSet(), ids)
+        check.hear(0x18FEF100, 11_000) // a late stranger: the car is another, but the set stays
+        assertEquals(false, check.known)
+        assertEquals(ids, check.broadcastIds())
     }
 
-    @Test fun fingerprintIsTheSameInAnyOrderAndDiffersForAnotherSet() {
-        hear(verna.ids, 0, 1_000)
-        val other = CarCheck(verna)
-        for (id in verna.ids.reversed()) other.hear(id, 0)
-        assertEquals(12, check.fingerprint()!!.length)
-        assertEquals(check.fingerprint(), other.fingerprint())
-        val fewer = CarCheck(verna)
-        for (t in 0 until 3_000 step 10) for (id in verna.ids.dropLast(1)) fewer.hear(id, t.toLong())
-        assertEquals(false, fewer.known)
-        assertNotEquals(check.fingerprint(), fewer.fingerprint())
-        val extra = CarCheck(verna)
-        for (id in verna.ids) extra.hear(id, 0)
-        extra.hear(0x18FEF100, 5)
-        assertNotEquals(check.fingerprint(), extra.fingerprint()) // a 29-bit id counts too
+    @Test fun longIdsAreIncludedAndResetForgets() {
+        hear(verna.ids + 0x18FEF100, 0, 100); check.hear(0x18FEF100, 10_500)
+        assertEquals(true, 0x18FEF100 in check.broadcastIds()!!)
+        check.reset(); assertNull(check.broadcastIds())
     }
-
 }

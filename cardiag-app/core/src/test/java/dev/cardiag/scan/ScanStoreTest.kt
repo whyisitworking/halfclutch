@@ -58,9 +58,9 @@ class ScanStoreTest {
         back.forEachIndexed { i, a -> same(answer(i), a) }
     }
 
-    @Test fun aRowThatDoesNotRebuildIsSkipped() {
+    @Test fun aRowThatDoesNotRebuildEndsTheList() {
         val w = store.create(info()); w.answer(answer(1)); w.close()
-        File(tmp.root, "scans/${w.id}/results.csv").appendText("1,7A0,22,BOGUS,,0,,\n1,7FF,22,ANSWERED,,0,,\n")
+        File(tmp.root, "scans/${w.id}/results.csv").appendText("1,7A0,22,BOGUS,,0,,\n" + String(ScanFolder.rowOf(answer(2))))
         assertEquals(1, store.answers(w.id).size)
     }
 
@@ -100,5 +100,59 @@ class ScanStoreTest {
         ZipInputStream(out.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.forEach { names[it.name] = String(z.readBytes()) } }
         assertEquals(setOf("scan.json", "results.csv", "raw.log"), names.keys)
         assertTrue(names["raw.log"]!!.contains("5 t1238AABBCCDDEEFF00"))
+    }
+
+    private val verna = (1..17).map { 0x100 + it * 8 }.toSet()
+
+    @Test fun theSameCarWithOneIdMissingOrExtraIsTheSameKey() {
+        val key = store.carFor(verna)
+        assertEquals(key, store.carFor(verna - 0x108))
+        assertEquals(key, store.carFor(verna + 0x18FEF100))
+        assertEquals(key, ScanStore(File(tmp.root, "scans")).carFor(verna))
+    }
+
+    @Test fun aDifferentSetIsAnotherCarAndKeepsItsOwnFlag() {
+        val a = store.carFor(verna)
+        val b = store.carFor((1..12).map { 0x400 + it }.toSet())
+        assertTrue(a != b)
+        store.setAskingOff(a, true)
+        assertTrue(store.askingOff(a)); assertFalse(store.askingOff(b))
+        assertEquals(a, store.carFor(verna)) // the flag did not lose the ids
+    }
+
+    @Test fun flushesByTheWallClockWhateverTheMessageTimes() {
+        var wall = 0L
+        val s = ScanStore(File(tmp.root, "scans"), { wall })
+        val w = s.create(info())
+        w.frame(99_999_999, "AAA".toByteArray())
+        fun raw(): String = ByteArrayOutputStream().also { s.export(w.id, it) }.toByteArray().let { z ->
+            ZipInputStream(z.inputStream()).use { zip -> generateSequence { zip.nextEntry }.first { it.name == "raw.log" }.let { String(zip.readBytes()) } }
+        }
+        assertFalse(raw().contains("AAA"))
+        wall = 5_000
+        w.frame(3, "BBB".toByteArray())
+        assertTrue(raw().contains("AAA") && raw().contains("BBB"))
+    }
+
+    @Test fun aFailedWriterStopsAndReopenCutsTheFragment() {
+        val dir = File(tmp.root, "scans")
+        var fail = false
+        val w = ScanStore(dir).create(info()).id.let { id ->
+            ScanWriter(ScanFolder(File(dir, id)), ScanStore(dir).list().single(), { 0 }) {
+                object : java.io.FileOutputStream(File(dir, "$id/results.csv"), true) {
+                    override fun write(b: ByteArray) { if (fail) { super.write(b, 0, b.size / 2); throw java.io.IOException("full") } else super.write(b) }
+                }
+            }
+        }
+        w.answer(answer(1))
+        fail = true
+        try { w.answer(answer(2)); org.junit.Assert.fail() } catch (_: java.io.IOException) {}
+        fail = false
+        try { w.answer(answer(3)); org.junit.Assert.fail() } catch (e: java.io.IOException) { assertTrue(e.message!!.contains("failed")) }
+        w.close()
+        val s = ScanStore(dir)
+        assertEquals(1, s.answers(w.id).size)
+        val again = s.reopen(w.id); again.answer(answer(2)); again.close()
+        assertEquals(listOf(1, 2), s.answers(w.id).map { it.request.payload[2].toInt() * 0 + it.bytes[2].toInt() })
     }
 }

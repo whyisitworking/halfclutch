@@ -39,10 +39,10 @@ class LiveStatsTest {
         assertNull("not read from the bus", s.egr)
     }
 
-    @Test fun fingerprintComesFromTheCheck() {
-        assertNull(stats.fingerprint())
+    @Test fun idsComeFromTheCheckAfterTenSeconds() {
+        assertNull(stats.broadcastIds())
         play("/engine-off.log")
-        assertEquals(12, stats.fingerprint()!!.length)
+        assertEquals(verna.ids.toSet(), stats.broadcastIds())
     }
 
     /** Fifteen seconds around the hardest pull of the first real drive. */

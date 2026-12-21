@@ -21,6 +21,6 @@ data class ScanInfo(
     val status: String = "running",
 )
 
-/** Kept beside the scans of a car, not in any of them. */
+/** Kept beside the scans of a car: the ids that name it, and whether asking is off. */
 @Serializable
-internal data class CarFlags(val askingOff: Boolean = false)
+internal data class CarFile(val ids: List<Int> = emptyList(), val askingOff: Boolean = false)

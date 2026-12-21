@@ -59,28 +59,42 @@ internal class ScanFolder(val path: File) {
         return out
     }
 
-    /** Every whole row that rebuilds into an answer, in the order written. */
+    /** The whole rows that rebuild into answers, in the order written, up to the first one that does not. */
     fun readAnswers(): List<Answer> {
         if (!resultsFile.exists()) return emptyList()
         val bytes = resultsFile.readBytes()
         val whole = bytes.lastIndexOf('\n'.code.toByte()) + 1 // a row without its newline was cut short
-        return String(bytes, 0, whole, Charsets.US_ASCII).lineSequence().drop(1).mapNotNull { answerOf(it) }.toList()
-    }
-
-    /** Raw lines as "<t> <text>", pieces joined; a piece cut off by a crash ends where it was cut. */
-    fun copyRaw(to: java.io.OutputStream) {
-        val chunk = ByteArray(BUFFER)
-        for (part in parts()) try {
-            GZIPInputStream(part.inputStream(), BUFFER).use { input ->
-                while (true) { val n = input.read(chunk); if (n < 0) break; to.write(chunk, 0, n) }
+        // stops at the first row that does not rebuild, so that a resume never goes past a hole and asks again
+        return buildList {
+            for (row in String(bytes, 0, whole, Charsets.US_ASCII).lineSequence().drop(1)) {
+                if (row.isEmpty()) break
+                add(answerOf(row) ?: break)
             }
-        } catch (_: IOException) {
-            // cut off by a crash
         }
     }
 
-    private fun writeAtomic(file: File, bytes: ByteArray) {
-        val fresh = File(path, "${file.name}.new")
+    /**
+     * Raw lines as "<t> <text>", pieces joined, with a newline between pieces if one ended without it.
+     * A piece cut off by a crash ends where it was cut. Every piece has the header of the scan's start;
+     * the times in a later piece go on from the same clock.
+     */
+    fun copyRaw(to: java.io.OutputStream) {
+        val chunk = ByteArray(BUFFER)
+        var last = '\n'.code.toByte()
+        for (part in parts()) {
+            if (last != '\n'.code.toByte()) { to.write('\n'.code); last = '\n'.code.toByte() }
+            try {
+                GZIPInputStream(part.inputStream(), BUFFER).use { input ->
+                    while (true) { val n = input.read(chunk); if (n < 0) break; to.write(chunk, 0, n); last = chunk[n - 1] }
+                }
+            } catch (_: IOException) {
+                // cut off by a crash
+            }
+        }
+    }
+
+    fun writeAtomic(file: File, bytes: ByteArray) {
+        val fresh = File(file.parentFile, "${file.name}.new")
         FileOutputStream(fresh).use { it.write(bytes); it.fd.sync() }
         Files.move(fresh.toPath(), file.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
     }

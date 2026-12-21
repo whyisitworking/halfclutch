@@ -8,12 +8,13 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** All scans on storage, one folder each, plus a small file per car. Beside the drives' root, not inside it. */
-class ScanStore(private val root: File) {
+class ScanStore(private val root: File, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     fun create(info: ScanInfo): ScanWriter {
         var id = info.startedAtMs.toString()
         var n = 1
@@ -23,7 +24,7 @@ class ScanStore(private val root: File) {
             id = "${info.startedAtMs}-${++n}"
         }
         try {
-            return ScanWriter(folder(id), info.copy(id = id))
+            return ScanWriter(folder(id), info.copy(id = id), now)
         } catch (e: IOException) {
             File(root, id).deleteRecursively()
             throw e
@@ -31,7 +32,7 @@ class ScanStore(private val root: File) {
     }
 
     /** Opens a scan again to add to it, as after the app was killed. */
-    fun reopen(id: String): ScanWriter = ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" })
+    fun reopen(id: String): ScanWriter = ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now)
 
     /** Newest first; only [car]'s when given. */
     fun list(car: String? = null): List<ScanInfo> =
@@ -44,18 +45,45 @@ class ScanStore(private val root: File) {
     /** True if some scan of [car] passed its first check. */
     fun firstCheckPassed(car: String): Boolean = list(car).any { it.firstCheck == "passed" }
 
-    fun askingOff(car: String): Boolean = try {
-        json.decodeFromString<CarFlags>(carFile(car).readText()).askingOff
-    } catch (_: IOException) {
-        false
-    } catch (_: IllegalArgumentException) {
-        false
+    /**
+     * The key of the car whose broadcast ids are [ids]: the stored car that is most like them (Jaccard
+     * similarity of at least 0.8, so a message heard late or missed does not make another car), else a
+     * new one, named by the first 12 hex digits of the SHA-256 of the sorted ids joined by '-'.
+     */
+    fun carFor(ids: Set<Int>): String {
+        var best: String? = null
+        var bestScore = 0.0
+        for ((key, car) in cars().sortedBy { it.first }) {
+            val both = car.ids.count { it in ids }
+            val score = both.toDouble() / (car.ids.size + ids.size - both).coerceAtLeast(1)
+            if (score >= SAME_CAR && score > bestScore) { best = key; bestScore = score }
+        }
+        if (best != null) return best
+        val text = ids.sorted().joinToString("-") { Integer.toHexString(it) }
+        val key = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        writeCar(key, CarFile(ids.sorted(), false))
+        return key
     }
 
-    fun setAskingOff(car: String, off: Boolean) {
-        root.mkdirs()
-        carFile(car).writeText(json.encodeToString(CarFlags(off)))
+    fun askingOff(car: String): Boolean = readCar(car).askingOff
+
+    fun setAskingOff(car: String, off: Boolean) = writeCar(car, readCar(car).copy(askingOff = off))
+
+    private fun readCar(key: String): CarFile = try {
+        json.decodeFromString<CarFile>(carFile(key).readText())
+    } catch (_: IOException) {
+        CarFile()
+    } catch (_: IllegalArgumentException) {
+        CarFile()
     }
+
+    private fun writeCar(key: String, car: CarFile) {
+        root.mkdirs()
+        ScanFolder(root).writeAtomic(carFile(key), json.encodeToString(car).toByteArray())
+    }
+
+    private fun cars(): List<Pair<String, CarFile>> = root.listFiles { f -> f.isFile && f.name.startsWith("car-") && f.name.endsWith(".json") }.orEmpty()
+        .map { it.name.removePrefix("car-").removeSuffix(".json").let { key -> key to readCar(key) } }
 
     /** One zip: scan.json, results.csv and raw.log (its pieces joined). */
     fun export(id: String, to: OutputStream) {
@@ -75,57 +103,80 @@ class ScanStore(private val root: File) {
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        const val SAME_CAR = 0.8
     }
 }
 
 /**
  * Writes one scan. Not thread-safe: used by one clerk thread only, so it takes no locks. Answers go
  * to the file as they come, so that killing the app loses none; the raw log and a fsync wait for
- * the five-second flush, which is driven by the times given to [frame] and [answer]. May throw IOException.
+ * the five-second flush, which is driven by [now] (a clock that never jumps), not by the times of
+ * the messages. After any IOException the writer has failed: every later write throws at once, and
+ * the caller must [ScanStore.reopen] the scan, which cuts away a row that was left half written.
  */
-class ScanWriter internal constructor(private val folder: ScanFolder, private var info: ScanInfo) : Closeable {
+class ScanWriter internal constructor(
+    private val folder: ScanFolder,
+    private var info: ScanInfo,
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    openResults: () -> FileOutputStream = folder::openResults,
+) : Closeable {
     val id: String get() = info.id
 
-    private val results = folder.openResults()
+    private val results = openResults()
     private var raw: Pair<BufferedOutputStream, FileOutputStream>? = null
-    private var nextFlush = 0L
+    private var nextFlush = now() + FLUSH_MS
     private var closed = false
+    private var failed = false
 
     init {
         try { folder.writeInfo(info) } catch (e: Throwable) { results.close(); throw e }
     }
 
     /** [line] is the board's own text, without its CR. */
-    fun frame(tMs: Long, line: ByteArray) {
+    fun frame(tMs: Long, line: ByteArray) = guarded {
         val (out) = raw ?: folder.newRaw(info).also { raw = it }
         out.write(tMs.toString().toByteArray(Charsets.US_ASCII))
         out.write(' '.code)
         out.write(line)
         out.write('\n'.code)
-        tick(tMs)
+        tick()
     }
 
-    fun answer(a: Answer) {
+    fun answer(a: Answer) = guarded {
         results.write(ScanFolder.rowOf(a))
-        tick(a.atMs)
+        tick()
     }
 
+    /** Changes the notes. Each call writes the file and fsyncs it, so it is not for every answer. */
     fun info(update: (ScanInfo) -> ScanInfo) {
         info = update(info).copy(id = info.id)
         folder.writeInfo(info)
     }
 
-    private fun tick(tMs: Long) {
-        if (tMs < nextFlush) return
-        nextFlush = tMs - tMs % FLUSH_MS + FLUSH_MS
+    private fun tick() {
+        if (now() < nextFlush) return
+        nextFlush = now() + FLUSH_MS
+        flush()
+    }
+
+    private fun flush() {
         raw?.let { (out, file) -> out.flush(); file.fd.sync() }
         results.fd.sync()
+    }
+
+    private inline fun guarded(block: () -> Unit) {
+        if (failed) throw IOException("this scan writer failed earlier; reopen the scan")
+        try { block() } catch (e: IOException) { failed = true; throw e }
     }
 
     override fun close() {
         if (closed) return
         closed = true
-        try { raw?.first?.close() } finally { results.use { } }
+        try {
+            if (!failed) flush()
+        } finally {
+            try { raw?.first?.close() } finally { results.close() }
+        }
     }
 
     private companion object {

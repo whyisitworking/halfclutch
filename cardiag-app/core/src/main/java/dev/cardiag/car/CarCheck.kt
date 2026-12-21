@@ -1,7 +1,5 @@
 package dev.cardiag.car
 
-import java.security.MessageDigest
-
 /**
  * Tells from the types of message alone whether they come from the car in [profile], so that no
  * other car's bytes are ever read as if they did: every type must have come, and no other. Written
@@ -13,9 +11,11 @@ internal class CarCheck(private val profile: CarProfile) {
     private var strangers = false
     private var firstAt = -1L
 
-    // 29-bit broadcast ids do not fit in [heard]; a car sends few of them, so a short array is enough
-    private val longIds = IntArray(MAX_LONG_IDS)
+    // Ids from 0x700 up (29-bit ones too) do not fit in [heard]: an open-addressing table, 0 meaning empty.
+    // It holds at most MAX_LONG_IDS, a bound that protects memory on a bus that is not a car's.
+    private val longIds = IntArray(TABLE)
     private var longCount = 0
+    private var latched: Set<Int>? = null
 
     /** Null until it is clear, which takes about a second. */
     @Volatile var known: Boolean? = null
@@ -31,6 +31,7 @@ internal class CarCheck(private val profile: CarProfile) {
             !strangers && missing.isEmpty() -> known = true
             known != false -> if (known == true || tMs - firstAt >= PATIENCE_MS) known = false
         }
+        if (latched == null && known != null && tMs - firstAt >= LATCH_MS) latched = snapshot()
     }
 
     fun reset() {
@@ -39,26 +40,30 @@ internal class CarCheck(private val profile: CarProfile) {
         strangers = false
         firstAt = -1
         known = null
+        longIds.fill(0)
         longCount = 0
+        latched = null
     }
 
     private fun noteLong(id: Int) {
-        if (longCount == MAX_LONG_IDS) return // a bus with more than this is not one we can tell apart by its ids
-        for (i in 0 until longCount) if (longIds[i] == id) return
-        longIds[longCount++] = id
+        var i = (id * -1640531527) ushr (32 - TABLE_BITS)
+        while (longIds[i] != 0) { if (longIds[i] == id) return; i = (i + 1) and (TABLE - 1) }
+        if (longCount == MAX_LONG_IDS) return
+        longIds[i] = id
+        longCount++
+    }
+
+    private fun snapshot(): Set<Int> = buildSet {
+        for (i in heard.indices) if (heard[i]) add(i)
+        for (id in longIds) if (id != 0) add(id)
     }
 
     /**
-     * Names the car by the broadcast ids heard so far (sorted, in hex, joined by '-', SHA-256, first
-     * 12 hex digits), so that scans of one car are kept together. Null until [known] is not null.
-     * Limit: at most 64 distinct 29-bit ids are counted.
+     * The broadcast ids of the car, 11-bit and 29-bit: null until [known] is not null and [LATCH_MS] have
+     * passed since the first broadcast message; then the same set until [reset], however many more ids come.
+     * At most 4,096 ids above 0x6FF are kept.
      */
-    fun fingerprint(): String? {
-        if (known == null) return null
-        val ids = buildList { for (i in heard.indices) if (heard[i]) add(i); for (i in 0 until longCount) add(longIds[i]) }
-        val text = ids.sorted().joinToString("-") { Integer.toHexString(it) }
-        return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
-    }
+    fun broadcastIds(): Set<Int>? = latched
 
     companion object {
         private const val FIRST_DIAGNOSTIC = 0x700
@@ -68,7 +73,10 @@ internal class CarCheck(private val profile: CarProfile) {
         /** Sent by the car itself, and not in a conversation with a tester, which may hold the car's identity. */
         fun isBroadcast(id: Int) = id !in DIAGNOSTIC && id !in DIAGNOSTIC_LONG
 
-        private const val MAX_LONG_IDS = 64
+        private const val MAX_LONG_IDS = 4_096
+        private const val TABLE_BITS = 13
+        private const val TABLE = 1 shl TABLE_BITS
+        private const val LATCH_MS = 10_000L
         private const val PATIENCE_MS = 2_000L
     }
 }
