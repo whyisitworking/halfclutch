@@ -77,6 +77,7 @@ class LessonReviewTest {
 
     @Test fun tooShortKeepsNothing() {
         val (r, p) = throttleReview(jabs = 3, lifts = 0, runningMs = 2 * 60_000L)
+        assertEquals("Too few chances to judge throttle control on this drive.", r.change)
         assertFalse(r.counted)
         assertNull(p)
     }
@@ -105,5 +106,18 @@ class LessonReviewTest {
         val spoken = throttleReview(jabs = 3, lifts = 0, last = practice(0.25f, 0f)).first.spoken()
         assertTrue(spoken.startsWith("Throttle control. Jabs on the accelerator: 3 of 40, last time 10 of 40."))
         assertTrue(spoken.contains(" Next time, "))
+    }
+
+    @Test fun spokenLeavesOutMissingLastTime() {
+        val spoken = throttleReview(jabs = 3, lifts = 0).first.spoken()
+        assertTrue(spoken.startsWith("Throttle control. Jabs on the accelerator: 3 of 40. Sudden lifts: 0 of 40."))
+        assertFalse(spoken.contains("last time"))
+    }
+
+    @Test fun everyEvidenceMeasureHasItsEasyBand() {
+        for (m in book.lessons.flatMap { it.measures }.filter { it.evidence != null }) {
+            val limits = rules.single { it.id == m.ruleId }.limits
+            assertTrue(m.ruleId, "easyLowRpm" in limits && "easyHighRpm" in limits)
+        }
     }
 }

@@ -38,7 +38,7 @@ data class LessonReview(
     /** The review read aloud while parked, so it may use numbers. */
     fun spoken() = buildList {
         add("$title.")
-        rows.forEach { add("${it.label}: ${it.thisDrive}, last time ${it.lastTime}.") }
+        rows.forEach { add("${it.label}: ${it.thisDrive}${if (it.lastTime == "—") "" else ", last time ${it.lastTime}"}.") }
         add(change)
         add("Next time, $next")
     }.joinToString(" ")
