@@ -60,7 +60,6 @@ class MainActivity : ComponentActivity(), ScreenActions {
         super.onCreate(savedInstanceState)
         spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
         app.coach.settings(coachSettings.getBoolean(ON, false), Level.valueOf(coachSettings.getString(LEVEL, null) ?: Level.RARE.name))
-        coachSettings.getString(LESSON, null)?.let(app.coach::lesson)
         inWindow = isInPictureInPictureMode
         setContent { if (inWindow) PipScreen(app.engine, app.coach.state) else Screen() }
         // from Android 12 the window opens by itself on leaving, so it is told beforehand whether it may
@@ -225,7 +224,6 @@ class MainActivity : ComponentActivity(), ScreenActions {
         const val SPOKEN_MARK = "spoken_mark"
         const val ON = "on"
         const val LEVEL = "level"
-        const val LESSON = "lesson"
     }
 }
 

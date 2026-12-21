@@ -108,9 +108,10 @@ class CardiagApp : Application() {
         scope.launch {
             // The chosen lesson is kept for the next start, until the coach lets go of it at the end of a drive.
             // Nothing is forgotten before it is first chosen or restored, which is why null alone does not remove it.
+            val prefs = getSharedPreferences("coach", Context.MODE_PRIVATE)
+            prefs.getString(LESSON, null)?.let(coach::lesson)
             var kept = false
             coach.state.map { it.lessonId }.distinctUntilChanged().collect { id ->
-                val prefs = getSharedPreferences("coach", Context.MODE_PRIVATE)
                 if (id != null) prefs.edit { putString(LESSON, id) } else if (kept) prefs.edit { remove(LESSON) }
                 kept = id != null
             }
