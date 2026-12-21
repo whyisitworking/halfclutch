@@ -73,8 +73,7 @@ class LessonTextTest {
     }
 
     @Test fun theFootStopsTheLessonChosenOrPractised() {
-        assertEquals("Stop the lesson", lessonFoot("throttle", "throttle"))
-        assertEquals("Practise on the next drive", lessonFoot("throttle", "brakes"))
-        assertEquals("Practise on the next drive", lessonFoot("throttle", null))
+        assertEquals("Stop the lesson", lessonFoot(true))
+        assertEquals("Practise on the next drive", lessonFoot(false))
     }
 }

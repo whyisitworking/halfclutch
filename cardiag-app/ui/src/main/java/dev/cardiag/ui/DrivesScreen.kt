@@ -63,8 +63,8 @@ private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks:
                 Image(painterResource(R.drawable.ic_share), "Share the drive of $title", colorFilter = ColorFilter.tint(if (free) inks.ink else inks.soft))
             }
         }
-        Spacer(Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(346f / 52f).driveLine(drive.shape, inks))
         went?.let { Words(it, Type.body, Modifier.padding(bottom = 10.dp)) { inks.soft } }
+        Spacer(Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(346f / 52f).driveLine(drive.shape, inks))
         Line(inks.range.awake.rule)
     }
 }

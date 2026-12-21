@@ -952,15 +952,15 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **The user's (2026-12-22):** fix the weak spots found when the whole app was mapped and shown to them the same day. The map found five; this entry covers four. The fifth, opening Scan starts a scan, belongs to D54 and is built there. The look is left to the designers (house rule): drawn on the website, `website/page.html`.
 
-- **History shows how a drive went.** Each recorded drive keeps its coach summary and its lesson review in `coach.json` in its folder (written once, when the coach's drive ends, off the board's thread; a damaged file reads as none; drives from before have none and show no line). A History row shows one grey line: the summary's headline without "Drive done: " ("Two things went well, one to improve."), or the review's headline when there is a review ("Lesson done: throttle control."). Opening the drive replays it with the same line, which opens the same sheet as at engine off. The file goes into a shared drive's zip; it holds no VIN.
+- **History shows how a drive went.** Each recorded drive keeps its coach summary and its lesson review in `coach.json` in its folder (written once per coach drive, when it ends, off the board's thread; a damaged file reads as none; drives from before have none and show no line). A History row shows one grey line, under the drive's title and above its shape: the summary's headline without "Drive done: " ("Two things went well, one to improve."), or the review's headline when there is a review ("Lesson done: throttle control."). Opening the drive replays it with the same line, which opens the same sheet as at engine off. The replay's engine-off line takes the replay's sentence place for the whole replay, and its summary sheet has no "Here until your next drive." foot, which is true only of the live car. The file goes into a shared drive's zip; it holds no VIN.
 - **One sheet after a lesson.** The review sheet carries the coach's own sections under "The rest of the drive", in place of a separate third step.
-- **An example returns to its lesson.** Back from an example played from a lesson's page goes back to that lesson. A sample started from the big button still returns to the car. The Mark moment button says what holding it does: "Hold to say what happened", under the label.
+- **An example returns to its lesson.** An example played from a lesson's page returns to that lesson however it ends, by Back or by leaving the app, and stays on the car when a real board takes over. A sample started from the big button still returns to the car. The Mark moment button says what holding it does: "Hold to say what happened", under the label.
 - **Start and stop of a lesson are in one place.** A chosen or practised lesson's page offers "Stop the lesson", outlined, doing exactly what Stop in the coach sheet does (D48). The coach sheet says "The lesson speaks on this drive even with the coach off or silent."
 
 **Why:** the app map showed a drive's coaching vanishing at engine off, a review that took three steps, an example that stranded the driver at the car, and a lesson that could be started in one place and stopped in another.
 
 **Rulings:**
-- A recording that spans two coach drives keeps the later one's summary; the earlier is lost. Rare.
+- `coach.json` is written once per coach drive. A recording that spans two coach drives keeps the later one's; the earlier is lost. Rare.
 - A real board taking over during an example keeps the car in front; it does not return to the lesson.
 - The recording the summary goes to is the first one open while the coach was driving, so a recording begun mid-drive or stopped before engine off still gets it. A drive with the coach off writes nothing.
 

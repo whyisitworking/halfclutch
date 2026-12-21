@@ -57,14 +57,13 @@ internal fun LessonScreen(lesson: Lesson, chosen: String?, car: RecorderState, r
             Words("On the drive, the coach listens for", Type.strong, Modifier.padding(top = 18.dp)) { inks.ink }
             Bullets(lesson.listensFor) { inks.ink }
         }
-        val foot = lessonFoot(lesson.id, chosen)
         val stops = chosen == lesson.id
         Box(
             Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp).fillMaxWidth().height(72.dp)
                 .pressable { if (stops) actions.stopLesson() else actions.practise(lesson.id) }.buttonFace(!stops) { inks.ink },
             contentAlignment = Alignment.Center,
         ) {
-            Words(foot, Type.button.copy(textAlign = TextAlign.Center)) { if (stops) inks.ink else inks.paper }
+            Words(lessonFoot(stops), Type.button.copy(textAlign = TextAlign.Center)) { if (stops) inks.ink else inks.paper }
         }
     }
 }

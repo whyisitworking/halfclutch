@@ -69,7 +69,7 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
 private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, coach: CoachState, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
     val line by text.part { it.driveDone }
     val done = line
-    if (done != null) DriveDone(done, coach.review, coach.summary, reading, actions, inks) else Message(readout, inks)
+    if (done != null) DriveDone(done, coach.review, coach.summary, SUMMARY_FOOT, reading, actions, inks) else Message(readout, inks)
 }
 
 /** "Saved" shows for four seconds after a drive ends, and not again when the screen is reopened. */
@@ -150,7 +150,7 @@ private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: Scre
                 Words(words.label, Type.button.copy(textAlign = TextAlign.Center), Modifier.semantics { if (told != null) liveRegion = LiveRegionMode.Polite }) {
                     if (awake) inks.paper else inks.soft
                 }
-                words.hint?.let { Words(it, HINT) { inks.paper } }
+                words.hint?.let { Words(it, HINT) { if (awake) inks.paper else inks.soft } }
             }
         }
         AnimatedVisibility(marking, enter = expandHorizontally(settle()), exit = shrinkHorizontally(settle())) {

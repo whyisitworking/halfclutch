@@ -31,16 +31,17 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The engine-off [line] in the sentence's place, on the live car and on a past drive, and the sheet it opens: the
- * lesson's [review] with the rest of the drive under it, or else the [summary]. Nothing opens by itself, and the sheet
+ * lesson's [review] with the rest of the drive under it, or else the [summary], which ends in the [foot] when there
+ * is one. Nothing opens by itself, and the sheet
  * is closed for good once the line is gone.
  */
 @Composable
-internal fun DriveDone(line: String, review: LessonReview?, summary: CoachSummary?, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
+internal fun DriveDone(line: String, review: LessonReview?, summary: CoachSummary?, foot: String?, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
     var open by rememberSaveable { mutableStateOf(false) }
     DriveDoneLine(line, inks, if (review != null) "review" else "summary") { open = true }
     if (open) {
         val close = { open = false }
-        if (review != null) ReviewSheet(review, summary, reading, actions, close) else summary?.let { SummarySheet(it, close) }
+        if (review != null) ReviewSheet(review, summary, reading, actions, close) else summary?.let { SummarySheet(it, foot, close) }
     }
 }
 
@@ -63,9 +64,9 @@ private fun DriveDoneLine(line: String, inks: Inks, opens: String, open: () -> U
     }
 }
 
-/** A drive's summary, raised over the screen by its engine-off line. */
+/** A drive's summary, raised over the screen by its engine-off line, with the [foot] under it if any. */
 @Composable
-private fun SummarySheet(summary: CoachSummary, close: () -> Unit) {
+private fun SummarySheet(summary: CoachSummary, foot: String?, close: () -> Unit) {
     val text = summarySheet(summary)
     PaperSheet(close) { c ->
         // four long items may not fit a small phone
@@ -73,7 +74,7 @@ private fun SummarySheet(summary: CoachSummary, close: () -> Unit) {
             Words(SUMMARY_TITLE, Title) { c.ink }
             Words(text.description, Type.body, Modifier.padding(top = 4.dp)) { c.soft }
             for (section in text.sections) Section(section, c)
-            Words(SUMMARY_FOOT, Type.body, Modifier.padding(top = 14.dp)) { c.soft }
+            foot?.let { Words(it, Type.body, Modifier.padding(top = 14.dp)) { c.soft } }
         }
     }
 }

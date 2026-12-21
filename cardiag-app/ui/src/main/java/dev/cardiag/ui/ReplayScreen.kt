@@ -60,7 +60,7 @@ internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?
             }
         },
         bottom = { inks -> Transport(replay, shape, inks) },
-        message = { inks -> if (done != null) DriveDone(done, coach?.review, coach?.summary, reading, actions, inks) else Message(readout, inks) },
+        message = { inks -> if (done != null) DriveDone(done, coach?.review, coach?.summary, null, reading, actions, inks) else Message(readout, inks) },
     )
 }
 
