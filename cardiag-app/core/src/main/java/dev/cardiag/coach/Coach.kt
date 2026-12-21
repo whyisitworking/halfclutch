@@ -51,7 +51,7 @@ class Coach(
     private val detectors = rules.map(::detectorFor)
     private val phone = Motion()
     private val maker = MomentMaker(profile, phone, ::hear, now) // decodes once settings say on
-    private val speaker = Speaker(rules, ::voiceLevel) { it.random() }
+    private val speaker = Speaker(rules, ::voiceLevel, pick = { it.random() })
     private var recent = Recent()
 
     private var on = false
