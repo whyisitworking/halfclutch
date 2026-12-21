@@ -169,24 +169,24 @@ function lists(){DR.forEach(d=>{d.v.width=692;d.v.height=104;const g=d.v.getCont
 // a question every tenth of a second, so its ticks stand 6 px apart, never closer than the recorder's 60 ms (D36); red only while the phone is asking
 const SH=520,QDT=.1,TICK=.06,X0=78,SC=(()=>{const v=$('c2');v.width=W*DPR;v.height=SH*DPR;const x=v.getContext('2d');x.scale(DPR,DPR);return x})();
 const BC=[['0A0',10],['0A1',10],['18F',10],['260',10],['2A0',10],['2C0',10],['316',10],['329',10],['545',10],['350',20],['4F0',20],['580',20],['5E4',100],['690',100],['5A0',1000],['5A1',1005],['5A2',1000]];
-// what each question got: 0 no reply, 1 refused, 2 answered, as tall as the reply is long; 52 of the engine's 600 answer
+// what each question got: 0 no reply, 1 refused, 2 answered, as tall as the reply is long; 52 of the engine's 608 answer
 const tallOf=bytes=>.45+.55*Math.min(1,(bytes-1)/63),got=j=>j%23==4||j%23==15?{k:2,h:tallOf(2+((j*2654435761)>>>0)%90)}:j%41==7?{k:0}:{k:1};
-// the sweep: Mode 01 PID 00, then 1A 80, to every id 700..7F7 not heard on the bus; 7E0 answers the first and is asked no more
-const SW=[];for(let id=0x700;id<=0x7F7;id++){if(id==0x7E8)continue;SW.push(id==0x7E0?{k:2,h:.5}:{k:0});if(id!=0x7E0)SW.push({k:0})}const FOUND=SW.findIndex(e=>e.k);
-const SVC=[[0,'Mode 01'],[62,'Mode 02'],[72,'Mode 03'],[73,'Mode 07'],[74,'Mode 09'],[84,'Mode 1A'],[340,'Mode 21'],[596,'Mode 22']],svc=j=>SVC.filter(s=>s[0]<=j).pop()[1];
+// the sweep: Mode 01 PID 00, then 1A 80, then 22 F190 (D52), to every id 700..7F7 not heard on the bus; 7E0 answers the first and is asked no more
+const SW=[];for(let id=0x700;id<=0x7F7;id++){if(id==0x7E8)continue;SW.push(id==0x7E0?{k:2,h:.5}:{k:0});if(id!=0x7E0)SW.push({k:0},{k:0})}const FOUND=SW.findIndex(e=>e.k);
+const SVC=[[0,'Mode 01'],[62,'Mode 02'],[72,'Mode 03'],[73,'Mode 07'],[74,'Mode 09'],[84,'Mode 1A'],[340,'Mode 21'],[596,'Mode 22'],[600,'Mode 06'],[601,'Mode 0A'],[602,'Mode 18'],[604,'Mode 19']],svc=j=>SVC.filter(s=>s[0]<=j).pop()[1];
 const PH={check:{n:1,rows:()=>[[sc.newCar?'7DF':'7E0','Check']]},sweep:{n:SW.length,ev:j=>SW[j],rows:q=>[['7xx','Sweep'],...q>FOUND?[['7E0','Found']]:[]]},
- mods:{n:600,ev:got,rows:q=>[['7E0',q>=600?'Done':svc(Math.floor(q))]]},long:{n:65536+600,dt:.055,ev:j=>({...got(j+11),row:1}),rows:()=>[['7E0','Done'],['7D0','Mode 22']]}};
-const WHY={off:['Not connected','Plug in the adapter to scan'],old:['Board too old to ask','Update the board to V1012 to scan','This board only listens'],
+ mods:{n:608,ev:got,rows:q=>[['7E0',q>=608?'Done':svc(Math.floor(q))]]},long:{n:65536+608,dt:.055,ev:j=>({...got(j+11),row:1}),rows:()=>[['7E0','Done'],['7D0','Mode 22']]}};
+const WHY={off:['Not connected','Plug in the adapter to scan'],old:['Board too old to ask','Update the board to V1014 to scan','This board only listens'],
  listen:['Listening to the car…','The scan starts once the car is known','Nothing asked yet'],moving:['Park the car first','Stop the car, then tap Scan again','Nothing is asked while the car moves'],
  ask:['New car · nothing sent yet','Two questions first'],noPark:['Park the car first','The scan goes no further without a yes']};
 let ST=60,sc={};const num=n=>Math.floor(n).toLocaleString('en-IN');
 function scanGo(k,q=0){sc={k,ph:PH[k]?k:k=='paused'||k=='done'?'mods':null,q0:q,qn:q,t0:ST,run:!!PH[k],done:k=='done',stop:k=='paused'?ST-1.2:k=='done'?ST-2:0,eng:sc.eng||'Engine off'};
- if(k=='done')sc.qn=600;if(k=='ask'){sc.eng=null;[...$('qp').children,...$('qe').children].forEach(b=>b.setAttribute('aria-pressed',false));$('sstart').disabled=true}scanUI()}
+ if(k=='done')sc.qn=608;if(k=='ask'){sc.eng=null;[...$('qp').children,...$('qe').children].forEach(b=>b.setAttribute('aria-pressed',false));$('sstart').disabled=true}scanUI()}
 function scanTick(dt){ST+=dt;if(!sc.run)return;if(sc.ph=='check'){if(ST-sc.t0>3)scanGo('sweep');else sc.qn=ST-sc.t0>.5?1:0;return}
  sc.qn=sc.q0+(ST-sc.t0)/(PH[sc.ph].dt||QDT);if(sc.qn>=PH[sc.ph].n){if(sc.ph=='sweep')scanGo('mods');else if(sc.ph=='mods')scanGo('done')}}
 function scanText(){const n=Math.floor(sc.qn),e=sc.eng||'Engine off';if(!sc.ph){const w=sc.k=='ask'&&$('qp').children[1].getAttribute('aria-pressed')=='true'?WHY.noPark:WHY[sc.k];return w}
  if(sc.done)return['Scan done · 1 module · 52 answers',sc.eng=='Engine running'?'':'Start the engine and scan again'];
- const part={check:'first check',sweep:`finding modules · ${num(n)} of ${num(SW.length)}`,mods:`${num(n)} of 600 · 1 module`,long:`${num(600+n)} of 66,736 · 2 modules`}[sc.ph];
+ const part={check:'first check',sweep:`finding modules · ${num(n)} of ${num(SW.length)}`,mods:`${num(n)} of 608 · 1 module`,long:`${num(608+n)} of 66,752 · 2 modules`}[sc.ph];
  if(!sc.run)return[`Paused · ${part}`,`Continue picks up at question ${num(n+1)}`];
  return[`${e} · ${part}`,sc.ph=='long'?'Start the engine: the next part takes about an hour':sc.ph=='check'?'One question to the engine, then a short wait':sc.ph=='sweep'?(n>FOUND?'Found so far: 7E0':'None found yet'):'Less than a minute left']}
 function scanUI(){const [a,b]=scanText();$('sst').textContent=a;$('shint').textContent=b;const g=$('sgo');g.hidden=!sc.ph&&sc.k!='moving';g.textContent=sc.done||sc.k=='moving'?'Scan again':sc.run?'Pause':'Continue';
