@@ -64,6 +64,7 @@ class CoachTextTest {
     @Test fun pipNumbers() {
         val s = LiveSnapshot.Empty.copy(known = true, engine = 1240f, effort = .18f)
         assertEquals(listOf("1,240 rpm", "18 % effort"), pipReadout(s, connected = true, Locale.UK).map { (n, unit) -> "$n $unit" })
+        assertEquals("rounded to tens, as on the main screen", "1,240", pipReadout(s.copy(engine = 1244f), connected = true, Locale.UK)[0].first)
         val none = pipReadout(s, connected = false, Locale.UK)
         assertEquals(listOf("rpm", "% effort"), none.map { it.second })
         assertEquals("no numbers without the car", false, none.any { (n, _) -> n.any(Char::isDigit) })

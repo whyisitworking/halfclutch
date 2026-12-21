@@ -23,6 +23,7 @@ import dev.cardiag.ui.engine.GasDots.Companion.CYLINDER_X
 import dev.cardiag.ui.engine.GasDots.Companion.EGR_X
 import dev.cardiag.ui.engine.GasDots.Companion.EXHAUST_Y
 import dev.cardiag.ui.engine.GasDots.Companion.INTAKE_Y
+import dev.cardiag.ui.engine.PaperFeed.COMPACT_UNITS_PER_SECOND
 import dev.cardiag.ui.engine.PaperFeed.UNITS_PER_SECOND
 import dev.cardiag.ui.mix
 import kotlin.math.PI
@@ -111,6 +112,8 @@ internal class EnginePainter(
     private val gasX = Array(CYLINDER_X.size) { FloatArray(GAS) }
     private val gasY = Array(CYLINDER_X.size) { FloatArray(GAS) }
     private var left = Float.NaN
+    /** How fast the paper runs: slower in the small window. */
+    private var unitsPerSecond = UNITS_PER_SECOND
     private var effortPercent = -1
     private var effortText = ""
 
@@ -389,11 +392,12 @@ internal class EnginePainter(
     /**
      * Engine speed under the engine: height is speed, redness and thickness are effort. The paper runs
      * from the screen's left edge, where it fades out, to the pen on the right margin. [compact] is for
-     * the small window: no words, and the edge and pen are the window's, from [prepare].
+     * the small window: no words, and the edge and pen are the window's, from [prepare], and the paper runs slower.
      */
     fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean, compact: Boolean = false) {
         // what was is gone with the connection; the line starts anew with the next one
         var y = 495f
+        unitsPerSecond = if (compact) COMPACT_UNITS_PER_SECOND else UNITS_PER_SECOND
         if (connected) {
             canvas.saveLayer(edge, LAYER_TOP, pen, 500f, null)
             y = trace(canvas, history, nowMs, 382f, 495f)
@@ -411,7 +415,7 @@ internal class EnginePainter(
         canvas.drawText(effortText, pen, 364f, effortLabel)
     }
 
-    private fun x(tMs: Long, nowMs: Long) = PaperFeed.x(tMs, nowMs, scale, pen)
+    private fun x(tMs: Long, nowMs: Long) = PaperFeed.x(tMs, nowMs, scale, pen, unitsPerSecond)
 
     /**
      * Draws the line and returns the height of its newest point. The redness lingers along the line
@@ -419,7 +423,7 @@ internal class EnginePainter(
      */
     private fun trace(canvas: Canvas, history: LineHistory, nowMs: Long, top: Float, bottom: Float): Float {
         // starts a little before the edge, so the lingering redness is right from the start
-        history.read(nowMs - ((pen - edge) / UNITS_PER_SECOND * 1000).toLong() - LEAD_IN_MS, window, untilMs = nowMs)
+        history.read(nowMs - ((pen - edge) / unitsPerSecond * 1000).toLong() - LEAD_IN_MS, window, untilMs = nowMs)
         if (window.count == 0) return bottom
         fun y(rpm: Float) = bottom - rpm / fullRpm * (bottom - top)
         var glow = 0f
