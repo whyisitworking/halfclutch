@@ -753,7 +753,9 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Details:** [2026-12-21-driving-coach-design.md](superpowers/specs/2026-12-21-driving-coach-design.md).
 
-**Status:** Designed and approved; screens approved from drawings. Being built on branch `driving-coach`. The parked pedal test confirms the bits when convenient; it blocks nothing.
+**Built with:** the rules are in `coach-rules.json`. The voice is Imogen, through Phonon 31M; `tools/phonon.sh` builds the engine and copies the model into the app (neither is in git). Picture-in-picture shows about 30 seconds of line.
+
+**Status:** Built on branch `driving-coach`; not yet tried on a drive. The parked pedal test confirms the clutch and brake bits when convenient; it blocks nothing.
 
 ## D48. Driving lessons: learn, practise, review (2026-12-21)
 

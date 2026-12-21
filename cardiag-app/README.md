@@ -34,6 +34,8 @@ In `:core`:
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
 | `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and their lines, `DrivePlayer` plays one |
 
+In `:app`, the coach's voice is `dev.cardiag.voice`: `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Imogen), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK.
+
 ## How a message travels
 
 ```
@@ -44,6 +46,7 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 
 - **The reader thread** owns the adapter. It never touches storage or the screen.
 - **The coach** hears every real message on the reader thread, whether or not a drive is being recorded, and never the sample drive's. It turns them into moments, runs its rules on them, and decides when to speak. The voice is called outside its lock and answers on its own thread. One coach drive runs from the engine turning to the messages stopping for over 2 seconds; then its summary is kept in one small file until the next drive starts.
+- **Picture-in-picture.** When another app comes to the front, the live screen shrinks to a small window with about 30 seconds of the engine-speed line, the rpm and effort, and the speaker icon, so the coach carries on.
 - **The clerk thread** owns the drive. Everything that decides about a drive reaches it, in order, through one queue, so it needs no locks. It rests 50 ms between handfuls of messages instead of waking for each. If storage falls about 20 seconds behind, messages are given up and the gap is written into the drive.
 - **The words thread** lives only while the driver is being listened to. It owns the microphone, and hands the finished sound to the clerk. If that cannot be saved, the drive goes on.
 - **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.
