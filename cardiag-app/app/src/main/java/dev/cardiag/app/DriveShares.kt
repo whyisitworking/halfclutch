@@ -86,6 +86,7 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return folder
     }
 
+    // a drive still being recorded may be packed: DriveStore.export reads a snapshot of the raw parts, so every pass sees the same bytes
     private fun pack(drive: DriveInfo): File {
         val folder = sharedFolder()
         val started = Instant.ofEpochMilli(drive.startedAtMs).atZone(ZoneId.systemDefault())

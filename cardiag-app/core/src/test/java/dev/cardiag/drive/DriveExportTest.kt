@@ -113,4 +113,35 @@ class DriveExportTest {
         assertTrue("7E8" !in body(log).joinToString())
         assertTrue("says so", "# what the car broadcasts by itself" in log)
     }
+
+    /** Two cars' VINs in one drive (the adapter was moved), none known from scans: both are blanked. */
+    @Test fun everyVinInTheDrivesOwnRepliesIsBlanked() {
+        val other = "ZYXWVUTS987654321"
+        fun reply(v: String, id: String) = listOf("t$id" + "8" + "1014490201" + hex(v.substring(0, 3)), "t$id" + "8" + "21" + hex(v.substring(3, 10)), "t$id" + "8" + "22" + hex(v.substring(10, 17)))
+        val drive = store.create(1, 1011, demo = false)
+        for ((i, f) in (reply(vin, "7E8") + reply(other, "7E9")).withIndex()) drive.frame(i.toLong(), f.toByteArray(), f.length)
+        drive.close()
+        val log = unzip(drive.id, asked).getValue("raw.log")
+        assertTrue(log, vin !in log && other !in log && hex(vin.substring(3, 10)) !in log && hex(other.substring(3, 10)) !in log)
+        assertEquals(6, body(log).size)
+    }
+
+    /** Whatever is recorded after the export began is not in it, so that every pass reads the same bytes. */
+    @Test fun bytesAppendedWhileExportingAreNotExported() {
+        val drive = store.create(1, 1011, demo = false)
+        drive.frame(0, line, line.size); drive.tick(5_000)
+        var appended = false
+        val later = "t2C080100000000000001".toByteArray()
+        val out = ByteArrayOutputStream()
+        store.export(drive.id, wanted = { if (!appended) { appended = true; drive.frame(9, later, later.size); drive.tick(99_000) }; true }, extra = emptyMap(), to = out)
+        val log = ZipInputStream(ByteArrayInputStream(out.toByteArray())).let { z -> generateSequence { z.nextEntry }.first { it.name == "raw.log" }.let { z.readBytes().decodeToString() } }
+        assertEquals(listOf("0 t2C080100000000000000"), body(log))
+    }
+
+    @Test fun theHeaderClaimsBlankingOnlyWhenSomethingWasBlanked() {
+        val drive = store.create(1, 1011, demo = false)
+        drive.frame(0, line, line.size); drive.close()
+        assertTrue("identity" !in unzip(drive.id, asked).getValue("raw.log"))
+        assertTrue("identity number is blanked" in unzip(drive.id, asked, listOf(vin.toByteArray())).getValue("raw.log"))
+    }
 }

@@ -26,6 +26,8 @@ internal class ScanFolder(val path: File) {
     val resultsFile = File(path, "results.csv")
     /** Rows a resumed scan could not place, kept byte for byte (see [setAside]). */
     val asideFile = File(path, "results-set-aside.csv")
+    /** The VIN found in the scan, or "none"; never shared. Written once the scan is done or paused (see [ScanStore.knownVins]). */
+    val vinFile = File(path, "vin.txt")
 
     fun readInfo(): ScanInfo? = try {
         json.decodeFromString<ScanInfo>(infoFile.readText())

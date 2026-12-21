@@ -125,6 +125,19 @@ class ScanStoreTest {
         assertEquals(listOf("ABCDEFGH123456789"), store.knownVins().map { String(it) })
     }
 
+    @Test fun aScansVinIsKeptOnceDoneAndNotInTheShare() {
+        val vin = "ABCDEFGH123456789".toByteArray()
+        val w = store.create(info())
+        w.answer(Answer(Request.of(0x7E0, 9, 2)!!, Outcome.ANSWERED, null, 20, byteArrayOf(0x49, 2, 1) + vin, 100L, 0x7E8))
+        w.info { it.copy(status = "done") }; w.close()
+        assertEquals(listOf("ABCDEFGH123456789"), store.knownVins().map { String(it) })
+        val cache = File(tmp.root, "scans").walkTopDown().single { it.name == "vin.txt" }
+        assertEquals("ABCDEFGH123456789", cache.readText().trim())
+        assertTrue("never shared", ZipInputStream(ByteArrayOutputStream().also { store.export(w.id, it) }.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.none { it.name == "vin.txt" } })
+        cache.writeText("none\n") // what is kept is believed while the scan stays done
+        assertTrue(store.knownVins().isEmpty())
+    }
+
     private val verna = (1..17).map { 0x100 + it * 8 }.toSet()
 
     @Test fun theSameCarWithOneIdMissingOrExtraIsTheSameKey() {

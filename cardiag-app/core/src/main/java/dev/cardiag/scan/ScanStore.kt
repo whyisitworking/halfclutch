@@ -33,7 +33,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
     }
 
     /** Opens a scan again to add to it, as after the app was killed. */
-    fun reopen(id: String): ScanWriter = ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now)
+    fun reopen(id: String): ScanWriter = folder(id).vinFile.delete().let { ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now) }
 
     /** Newest first; only [car]'s when given. */
     fun list(car: String? = null): List<ScanInfo> =
@@ -126,9 +126,23 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         }
     }
 
-    /** The VIN found in each stored scan, of every car (found in its answers, else in its raw log), without repeats. */
-    fun knownVins(): List<ByteArray> =
-        list().mapNotNull { info -> folder(info.id).let { f -> f.findVin() ?: VinMask.findInRawLog { f.copyRaw(it) } } }.distinctBy { it.toList() }
+    /**
+     * The VIN found in each stored scan, of every car, without repeats. A scan that is done or paused keeps what was found
+     * in vin.txt (VIN or "none", dropped when the scan is reopened); an older scan is read once and then kept the same way.
+     */
+    fun knownVins(): List<ByteArray> = list().mapNotNull { vinOf(it) }.distinctBy { it.toList() }
+
+    private fun vinOf(info: ScanInfo): ByteArray? {
+        val f = folder(info.id)
+        val settled = info.status == "done" || info.status.startsWith("paused")
+        if (settled) try {
+            val kept = f.vinFile.takeIf { it.exists() }?.readText()?.trim()
+            if (kept != null) return if (kept == "none") null else kept.toByteArray(Charsets.US_ASCII)
+        } catch (_: IOException) { }
+        val vin = f.findVin() ?: VinMask.findInRawLog { f.copyRaw(it) }
+        if (settled) try { f.writeAtomic(f.vinFile, (vin?.let { String(it, Charsets.US_ASCII) } ?: "none").toByteArray()) } catch (_: IOException) { }
+        return vin
+    }
 
     private fun folder(id: String) = ScanFolder(File(root, id))
     private fun carFile(car: String) = File(root, "car-$car.json")

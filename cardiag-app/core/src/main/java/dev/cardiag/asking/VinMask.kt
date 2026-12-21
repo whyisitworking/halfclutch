@@ -123,6 +123,9 @@ object VinMask {
      */
     fun findInRawLog(source: (OutputStream) -> Unit): ByteArray? = RawLogMask.find(source)
 
+    /** Every different VIN (at most 16) in the replies of a raw log, in one streaming pass. */
+    fun findAllInRawLog(source: (OutputStream) -> Unit): List<ByteArray> = RawLogMask.findAll(source)
+
     /**
      * Copies the raw log from [source] to [to] with the VIN blanked, in two streaming passes ([source] is called
      * twice). Replies are put back together per id, whatever the id, so a VIN spread over a first frame and

@@ -93,7 +93,9 @@ internal class Plan {
  * Pass one over a raw log. With no VIN it looks for one in the replies (and stops at the first); with one it
  * plans which data bytes to blank. Memory is that of the replies open at once, each capped at what its first frame declared.
  */
-internal class RawScan(private val vins: List<ByteArray>?) : LineSink() {
+internal class RawScan(private val vins: List<ByteArray>?, private val all: Boolean = false) : LineSink() {
+    /** With [all], every different VIN found, at most [MAX_VINS]. */
+    val found = ArrayList<ByteArray>()
     val plan = Plan()
     private val frame = LogFrame()
     private val convs = HashMap<Long, Conv>()
@@ -144,7 +146,7 @@ internal class RawScan(private val vins: List<ByteArray>?) : LineSink() {
     private fun flush(key: Long) {
         val c = convs[key] ?: return
         if (c.size > 0) {
-            if (vins == null) VinMask.vinIn(c.bytes, c.size)?.let { throw Found(it) }
+            if (vins == null) VinMask.vinIn(c.bytes, c.size)?.let { v -> if (!all) throw Found(v) else if (found.size < MAX_VINS && found.none { it.contentEquals(v) }) found.add(v) }
             else {
                 val h = BooleanArray(c.size)
                 for (vin in vins) VinMask.runs(c.bytes, c.size, vin, h)
@@ -158,7 +160,7 @@ internal class RawScan(private val vins: List<ByteArray>?) : LineSink() {
     /** Settles the replies still open when the log ends. */
     fun end() { finish(); for (key in convs.keys.toList()) flush(key) }
 
-    private companion object { const val MAX_REPLY = 4095 }
+    private companion object { const val MAX_REPLY = 4095; const val MAX_VINS = 16 }
 }
 
 /** Pass two: copies the log, writing 'X' (58) over the planned data bytes. */
@@ -175,6 +177,8 @@ internal object RawLogMask {
         val scan = RawScan(null)
         return try { source(scan); scan.end(); null } catch (f: RawScan.Found) { f.vin }
     }
+
+    fun findAll(source: (OutputStream) -> Unit): List<ByteArray> = RawScan(null, all = true).also { source(it); it.end() }.found
 
     fun mask(source: (OutputStream) -> Unit, vins: List<ByteArray>, to: OutputStream) {
         val scan = RawScan(vins)
