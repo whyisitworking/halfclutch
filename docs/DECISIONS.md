@@ -772,7 +772,16 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Details:** [2026-12-21-driving-lessons-design.md](superpowers/specs/2026-12-21-driving-lessons-design.md).
 
-**Status:** Designed and approved; screens approved from drawings. Not built. Built after the coach. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.*
+**Built with:**
+- Four lesson-only rules, which the coach never speaks outside a lesson: pedal-jab, sudden-lift, slowing-on-power and cold-effort. Sudden-lift's `liftPct` was tuned from 20 to 40 on the samples, where 20 found more than half of the lifts. On the samples pedal-jab found nothing and cold-effort had no chances; tune them on the first lesson drives.
+- A fading speaking schedule: once a minute. After three clean chances in a row, praise stops and a mistake may be said at most every five minutes, until a mistake is spoken.
+- One record per lesson, in `lessons.json` in the app's files.
+- Five example clips, cut by `tools/clips.py`; warm-up has none.
+- Rulings: a lesson's schedule replaces the coach's level, Silent included. Turning the coach off during a lesson drive doesn't end it; "Stop the lesson" in the coach's sheet does. A lesson chosen mid-drive applies from the next drive. An example plays only with no adapter connected. The chosen lesson survives the app being closed. A review compares upshift revs by their distance from the easy band.
+- Departures from the drawings: a static example thumbnail; a "Lesson: …" row with "Stop the lesson" in the coach's sheet; no chevrons on the list rows.
+- The engine line fades at its top and bottom, in the app and on the website.
+
+**Status:** Built on branch `lessons` (2026-12-22); not yet merged; not yet tried on a drive. The Learn texts wait for the user's read as an expert. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.*
 
 ## D49. The Scan screen's look: the recorder paper again, broadcast above, asking below (2026-12-21)
 
@@ -888,4 +897,4 @@ The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 8
 
 The website also draws the lessons page Lessons opens (D48's second drawing: the line on what a lesson is and the six lessons, Warm-up dimmed while the engine is warm). Its rows open nothing there yet; a lesson's own page is not drawn on the website.
 
-**Status:** drawn on the website and built in the app on branch `home-actions` (2026-12-22): `ActionRow.kt`, with Scan, History and Coach. Lessons shows in the row once D48's lessons are built and pass their way in (`ActionRow`'s `lessons`); D48 is being built in another session, to be merged. Checked on a Small Phone emulator: not connected, connected, recording, and each of the three opening its screen or sheet.
+**Status:** drawn on the website and built in the app on branch `home-actions` (2026-12-22): `ActionRow.kt`, with Scan, History and Coach. Lessons shows in the row once D48's lessons are built and pass their way in (`ActionRow`'s `lessons`); D48 is built on branch `lessons`, which waits to be merged, and Lessons is now wired into the row there. Checked on a Small Phone emulator: not connected, connected, recording, and each of the three opening its screen or sheet.
