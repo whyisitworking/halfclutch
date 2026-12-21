@@ -6,7 +6,7 @@ import java.util.IdentityHashMap
  * What a drive asks the car (design §3), made from the newest scans of the car, one per engine state: every Mode 21
  * and 22 block that answered, except the identification blocks (22 F180–F19F) and any block whose reply held the VIN
  * (or [VinMask.MIN_RUN]+ characters of it); and every Mode 01 PID that answered, except the support lists. Never
- * 02, 03, 07, 09 or 1A. Round-robin, one request at a time: a block whose bytes were identical in every scan that had it
+ * 02, 03, 06, 07, 09, 0A, 18, 19 or 1A (D52). Round-robin, one request at a time: a block whose bytes were identical in every scan that had it
  * (two at least) is probably fixed and is asked one round in ten; Mode 01 PIDs every round. A request that has had no
  * reply at all (not even one cut short) in this drive is dropped after [DROP_AFTER] misses. Not thread-safe: the reader thread's alone.
  */

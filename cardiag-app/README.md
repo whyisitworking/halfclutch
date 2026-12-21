@@ -2,7 +2,7 @@
 
 An Android app that shows a car's engine live and records every message the car sends. It connects by USB to the RP2350 adapter in [`firmware/`](../firmware). Part 1 of five ([roadmap](../docs/superpowers/plans/2026-12-19-cardiag-roadmap.md)).
 
-**It listens, and it asks, read-only (D46).** Listening is the default: the app sends the adapter `C N V L F`, none of which puts anything on the car's bus. Asking starts only when a scan runs or a drive repeats what a scan found. Then the app sends `O` (enable transmit) and `t` requests, and the board's guard is the last word. Only services 01, 02, 03, 07, 09, 1A, 21 and 22 can be asked, only to 0x7DF or to a module id in 0x700..0x7F7 that the board has not heard (see [`firmware/README.md`](../firmware/README.md)). Nothing opens a session, uses security access, writes, runs a routine or clears a code. The app has no internet and no location permission.
+**It listens, and it asks, read-only (D46).** Listening is the default: the app sends the adapter `C N V L F`, none of which puts anything on the car's bus. Asking starts only when a scan runs or a drive repeats what a scan found. Then the app sends `O` (enable transmit) and `t` requests, and the board's guard is the last word. Only services 01, 02, 03, 07, 09, 1A, 21 and 22 (D2) and 06, 0A, 18 and 19 (D52) can be asked, and only of a board at `V1014` or newer (an older one is only listened to), only to 0x7DF or to a module id in 0x700..0x7F7 that the board has not heard (see [`firmware/README.md`](../firmware/README.md)). Nothing opens a session, uses security access, writes, runs a routine or clears a code. The app has no internet and no location permission.
 
 ## The screen
 
@@ -65,7 +65,7 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 
 ## Asking
 
-`Request` is one read-only question and can only be made for the allowed services. `Asker` sends one at a time and settles it on its reply (`Replies` puts multi-frame answers together from any module). `ScanPlan` decides the order of a scan: the first check, the sweep for modules, then each module's questions (`ModuleQuestions`). `DriveQuestions` is what a drive keeps asking for: the blocks that answered in the car's scans, with `Backoff` slowing down any question the car stops answering. `DriveAsking` runs it during a drive, beside the recording.
+`Request` is one read-only question and can only be made for the allowed services. `Asker` sends one at a time and settles it on its reply (`Replies` puts multi-frame answers together from any module). `ScanPlan` decides the order of a scan: the first check, the sweep for modules (`01 00`, `1A 80` and `22 F190` at each unheard id), then each module's questions (`ModuleQuestions`; since D52 they end with 06, 0A, 18 and 19, and 19 04 / 19 06 for each code of the 19 02 reply, at most 32). Drives never ask 02, 03, 06, 07, 09, 0A, 18, 19 or 1A. `DriveQuestions` is what a drive keeps asking for: the blocks that answered in the car's scans, with `Backoff` slowing down any question the car stops answering. `DriveAsking` runs it during a drive, beside the recording.
 
 ## Scans on storage
 

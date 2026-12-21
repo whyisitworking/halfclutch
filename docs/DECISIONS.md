@@ -870,4 +870,4 @@ The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 8
 
 **Cost:** about 45 s more per scan pass on the Verna (estimate), nearly all of it the third sweep question. The board needs new firmware (`V1014`); the app asks only of a `V1014` board.
 
-**Status:** decided. Not built.
+**Status:** Built (2026-12-22), not flashed. Firmware `V1014`, the app (asks only of `V1014`), `canlog.py` and their tests, on branch `cardiag-app`. Reply formats assumed: 06 echoes the MID (`46 <mid>`), 0A and 18 echo nothing (`4A`, `58` then a count), 19 echoes its sub-function (`59 <sub>`); a 19 02 reply is `59 02 <availability mask>` then 4-byte records (3-byte code, status).
