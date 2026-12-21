@@ -44,6 +44,9 @@ size_t slcan_format_frame(const can_frame_t *frame, char out[SLCAN_MAX_LINE]);
 // status: SLCAN_STATUS_* bits to report for 'F'.
 // Writes the reply into out and returns its length; *req says what the
 // caller must do. If a transmit then fails, the caller replies BEL instead.
+// A 't' line is pre-checked here against the heard table without a lock, so the
+// caller must run heard_expire (interrupts off) before every call; the real,
+// locked check is the caller's send_guarded.
 size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
                             uint8_t status, char out[SLCAN_MAX_LINE], slcan_request_t *req);
 

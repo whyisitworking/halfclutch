@@ -18,14 +18,14 @@ bool guard_service_allowed(uint8_t service) {
     }
 }
 
-static bool is_physical_request_id(const heard_t *heard, uint32_t can_id) {
-    if (can_id < 0x700 || can_id > 0x7F7 || can_id == 0x7DF)
+static bool physical_id_allowed(const heard_t *heard, uint32_t can_id) {
+    if (!is_physical_request_id(can_id))
         return false;
     return heard != NULL && !heard_refuses(heard, can_id); // no heard set: refuse (fail closed)
 }
 
 bool guard_request_id_allowed(const heard_t *heard, uint32_t can_id) {
-    return can_id == 0x7DF || is_physical_request_id(heard, can_id);
+    return can_id == 0x7DF || physical_id_allowed(heard, can_id);
 }
 
 bool guard_tx_frame_allowed(const heard_t *heard, uint32_t can_id, const uint8_t *data, uint8_t dlc) {
@@ -40,7 +40,7 @@ bool guard_tx_frame_allowed(const heard_t *heard, uint32_t can_id, const uint8_t
         return guard_service_allowed(data[1]);
     }
     if (pci == 0x30) // flow control, continue to send
-        return dlc >= 3 && is_physical_request_id(heard, can_id);
+        return dlc >= 3 && physical_id_allowed(heard, can_id);
 
     return false;
 }

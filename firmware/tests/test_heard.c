@@ -120,16 +120,51 @@ static void a_reply_id_the_car_used_stays_refused(void) {
     CHECK(!guard_request_id_allowed(&h, 0x7E8));
 }
 
-static void a_later_request_takes_over_the_pending_id(void) {
+static void a_later_request_does_not_release_an_earlier_reply_id(void) {
     heard_t h;
     heard_init(&h);
-    can_frame_t f = {.id = 0x7D0, .dlc = 8, .data = {0x02, 0x21, 0x01}};
+    uint8_t d[8] = {0x02, 0x21, 0x01};
+    can_frame_t f = {.id = 0x7D1, .dlc = 8, .data = {0x02, 0x21, 0x01}};
+    heard_on_sent(&h, &f, 0); // X
+    CHECK(guard_tx_frame_allowed(&h, 0x7A0, d, 8)); // Y is allowed while X is pending
+    f.id = 0x7A0;
+    heard_on_sent(&h, &f, 100); // Y
+    CHECK(heard_refuses(&h, 0x7D9)); // X+8 still refused
+    CHECK(heard_refuses(&h, 0x7A8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7D9, d, 8));
+    CHECK(!guard_tx_frame_allowed(&h, 0x7A8, d, 8));
+    heard_reply_over(&h, 0x7A8); // Y's reply is over: only Y+8 is free
+    CHECK(!heard_refuses(&h, 0x7A8));
+    CHECK(heard_refuses(&h, 0x7D9));
+    heard_reply_over(&h, 0x7D9);
+    CHECK(guard_tx_frame_allowed(&h, 0x7D9, d, 8));
+}
+
+static void each_reply_id_expires_at_its_own_deadline(void) {
+    heard_t h;
+    heard_init(&h);
+    can_frame_t f = {.id = 0x7D1, .dlc = 8, .data = {0x02, 0x21, 0x01}};
     heard_on_sent(&h, &f, 0);
+    f.id = 0x7A0;
+    heard_on_sent(&h, &f, 3000);
+    heard_expire(&h, TESTER_PENDING_WINDOW_MS + 1); // X's deadline passed, Y's not
+    CHECK(!heard_refuses(&h, 0x7D9));
+    CHECK(heard_refuses(&h, 0x7A8));
+    heard_hold(&h, 0x7A8, 20000); // "please wait" for Y only
     f.id = 0x7D1;
-    heard_on_sent(&h, &f, 100);
-    CHECK(heard_refuses(&h, 0x7D9));
-    heard_reply_over(&h, 0x7D8); // the earlier one's tester is long gone
-    CHECK(heard_refuses(&h, 0x7D9));
+    heard_on_sent(&h, &f, 6000);
+    heard_hold(&h, 0x7A8, 30000);
+    heard_expire(&h, 6000 + TESTER_PENDING_WINDOW_MS + 1);
+    CHECK(!heard_refuses(&h, 0x7D9)); // not extended by Y's hold
+    CHECK(heard_refuses(&h, 0x7A8));
+}
+
+static void a_short_request_frame_still_makes_its_reply_id_pending(void) {
+    heard_t h;
+    heard_init(&h);
+    can_frame_t f = {.id = 0x7E0, .dlc = 1, .data = {0x02}};
+    heard_on_sent(&h, &f, 0); // the guard never lets dlc 1 through; if it did, fail closed
+    CHECK(heard_refuses(&h, 0x7E8));
 }
 
 static void flow_control_does_not_make_an_id_pending(void) {
@@ -161,6 +196,18 @@ static void only_physical_requests_mark_a_reply_id(void) {
     for (uint32_t id = 0; id < 0x800; id++) CHECK(!heard_refuses(&h, id));
 }
 
+static void an_expired_reply_id_stays_free_however_long_after(void) {
+    heard_t h;
+    heard_init(&h);
+    can_frame_t f = {.id = 0x7E0, .dlc = 8, .data = {0x02, 0x21, 0x01}};
+    heard_on_sent(&h, &f, 1000);
+    heard_expire(&h, 1000 + TESTER_PENDING_WINDOW_MS + 1);
+    CHECK(!heard_refuses(&h, 0x7E8));
+    // more than 2^31 ms later the signed difference turns over; the entry must already be gone
+    heard_expire(&h, 1000 + 0x80000000u + 100);
+    CHECK(!heard_refuses(&h, 0x7E8));
+}
+
 int main(void) {
     RUN(word_boundaries_set_only_their_own_id);
     RUN(a_request_makes_its_reply_id_pending_not_heard);
@@ -169,7 +216,10 @@ int main(void) {
     RUN(the_reply_id_is_free_again_at_the_deadline);
     RUN(please_wait_holds_the_reply_id_longer);
     RUN(a_reply_id_the_car_used_stays_refused);
-    RUN(a_later_request_takes_over_the_pending_id);
+    RUN(a_later_request_does_not_release_an_earlier_reply_id);
+    RUN(each_reply_id_expires_at_its_own_deadline);
+    RUN(an_expired_reply_id_stays_free_however_long_after);
+    RUN(a_short_request_frame_still_makes_its_reply_id_pending);
     RUN(flow_control_does_not_make_an_id_pending);
     RUN(only_physical_requests_mark_a_reply_id);
     RUN(a_fresh_set_has_nothing);

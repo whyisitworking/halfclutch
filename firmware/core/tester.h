@@ -8,10 +8,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "can_frame.h"
+#include "can_ids.h"
 #include "heard.h"
-
-#define TESTER_REPLY_WINDOW_MS 1500   // wait this long for the reply to start
-#define TESTER_PENDING_WINDOW_MS 5500 // extended by each "please wait" (7F xx 78)
 
 typedef struct {
     bool armed;

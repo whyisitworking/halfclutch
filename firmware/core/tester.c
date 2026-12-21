@@ -9,10 +9,9 @@ void tester_init(tester_t *t) {
 }
 
 void tester_on_sent(tester_t *t, const can_frame_t *f, uint32_t now_ms) {
-    if (f->extended || f->remote || f->id < 0x700 || f->id > 0x7F7 || f->id == 0x7DF || f->dlc < 2)
-        return;
-    if ((f->data[0] & 0xF0) != 0x00 || (f->data[0] & 0x0F) == 0)
+    if (!is_physical_single_frame_request(f))
         return; // only a single-frame request arms us; our own flow control does not
+    // a frame too short for its length never gets here: the guard refused it first
     t->armed = true;
     t->request_id = f->id;
     t->deadline_ms = now_ms + TESTER_REPLY_WINDOW_MS;
@@ -25,7 +24,7 @@ bool tester_on_received(tester_t *t, const can_frame_t *f, uint32_t now_ms, can_
         t->armed = false;
         return false;
     }
-    if (f->extended || f->remote || f->id != t->request_id + 8 || f->dlc == 0)
+    if (f->extended || f->remote || f->id != t->request_id + ISOTP_REPLY_OFFSET || f->dlc == 0)
         return false;
 
     switch (f->data[0] & 0xF0) {
@@ -54,7 +53,7 @@ void heard_follow_tester(heard_t *h, const tester_t *t, bool was_armed) {
     if (!was_armed)
         return;
     if (t->armed)
-        heard_hold(h, t->request_id + 8, t->deadline_ms);
+        heard_hold(h, t->request_id + ISOTP_REPLY_OFFSET, t->deadline_ms);
     else
-        heard_reply_over(h, t->request_id + 8);
+        heard_reply_over(h, t->request_id + ISOTP_REPLY_OFFSET);
 }

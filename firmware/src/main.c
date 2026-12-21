@@ -52,9 +52,11 @@ static volatile bool tx_enabled;        // can2040 owns the transmit pin
 // heard_follow_tester after the tester sees it) and send_guarded (heard_expire
 // and heard_on_sent when a request is queued), which runs in the main loop and
 // in the interrupt. Main-loop writes and the guard check that precedes them
-// run with interrupts off, so a read-modify-write is never torn and "once a
-// request to X is accepted, X+8 is refused until its reply is over" holds even
-// for requests pipelined in one USB read. Heard bits are only ever set.
+// run with interrupts off, so a read-modify-write is never torn. The invariant:
+// every reply id has its own pending entry. Once a request to X is accepted,
+// X+8 is refused until X's reply is over or X's own deadline passes, whatever
+// other requests follow, even ones pipelined in one USB read. Heard bits are
+// only ever set.
 static heard_t heard;
 static tester_t tester;                 // touched only in the interrupt
 static uint32_t tx_started_main;        // frames queued from the main loop

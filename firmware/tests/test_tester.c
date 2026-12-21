@@ -146,7 +146,7 @@ static void the_pending_reply_id_follows_the_tester(void) {
     was = t.armed;
     CHECK(rx(0x7E8, 0x10, 0x28, 0x61, 0x01, 4000)); // first frame: the tester disarms
     heard_follow_tester(&h, &t, was);
-    CHECK(!h.pending);
+    CHECK(!heard_refuses(&h, 0x7E8));
 }
 
 static void a_silent_module_lets_its_reply_id_go_after_the_window(void) {

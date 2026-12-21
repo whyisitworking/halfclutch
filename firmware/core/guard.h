@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "can_ids.h"
 #include "heard.h"
 
 // Diagnostic services that only read: 01, 02, 03, 07, 09, 1A, 21, 22.

@@ -1,9 +1,11 @@
 // Ids the adapter must not transmit on (D46).
 // Heard: 11-bit CAN ids the car has been heard sending, kept until power-off.
-// Pending: the reply id (X + 8) of our latest request to a physical id X,
-// refused from the moment the request is queued until its reply is over or
-// its deadline passes (Ruling Y). The guard refuses a request to either, so
-// the adapter never speaks on an id a module of the car uses or is about to use.
+// Pending: the reply id (X + 8) of each request of ours to a physical id X,
+// refused from the moment the request is queued until its reply is over or its
+// own deadline passes (Ruling Y). Every reply id has its own entry, so a later
+// request to another id never releases an earlier one. The guard refuses a
+// request to a heard or pending id, so the adapter never speaks on an id a
+// module of the car uses or is about to use.
 #ifndef CARDIAG_HEARD_H
 #define CARDIAG_HEARD_H
 
@@ -12,11 +14,13 @@
 
 #include "can_frame.h"
 
+#define HEARD_PENDING_IDS 256 // reply ids 0x700-0x7FF, indexed by id - 0x700
+
 typedef struct {
     uint32_t bits[64]; // 2048 ids
-    bool pending;
-    uint32_t pending_id;
-    uint32_t pending_until_ms;
+    uint32_t pending_bits[HEARD_PENDING_IDS / 32]; // reply ids 0x700..0x7FF
+    uint32_t pending_until_ms[HEARD_PENDING_IDS];
+    uint32_t now_ms; // the latest time given to heard_on_sent / heard_expire
 } heard_t;
 
 void heard_init(heard_t *h);
@@ -30,20 +34,22 @@ bool heard_refuses(const heard_t *h, uint32_t can_id);
 // Call when one of our own frames is queued for transmit (not after it is
 // sent: the id must be refused from the moment the request is accepted).
 // A single-frame request to a physical id X (0x700-0x7F7, not 0x7DF) makes
-// X + 8 the pending reply id until now_ms + TESTER_PENDING_WINDOW_MS,
-// replacing any earlier one. Flow control and other frames do nothing.
+// X + 8 pending until now_ms + TESTER_PENDING_WINDOW_MS. Other pending ids are
+// left as they are. Flow control and other frames do nothing.
 // X itself is never marked (only received frames do that).
 void heard_on_sent(heard_t *h, const can_frame_t *frame, uint32_t now_ms);
 
 // The reply on reply_id is over (the tester disarmed: reply started or its
-// window is over). Clears the pending id if it is reply_id.
+// window is over). Clears the pending entry of reply_id.
 void heard_reply_over(heard_t *h, uint32_t reply_id);
 
-// The tester waits for reply_id until until_ms ("please wait"): keep the
-// pending id at least that long.
+// The tester waits for reply_id until until_ms ("please wait"): keep that id's
+// pending entry at least that long. Other entries are not touched.
 void heard_hold(heard_t *h, uint32_t reply_id, uint32_t until_ms);
 
-// Clears the pending id once its deadline has passed.
+// Gives the clock: a pending entry is refused until its deadline is before now_ms,
+// and is dropped here once it is.
+// O(1); entries are checked when asked about.
 void heard_expire(heard_t *h, uint32_t now_ms);
 
 #endif

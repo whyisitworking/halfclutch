@@ -108,7 +108,7 @@ size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
     case 'S': // bit rate: the bus runs at 500 kbit/s (S6) and nothing else
         return reply(out, (len == 2 && line[1] == '6') ? "\r" : "\a");
     case 'V':
-        return reply(out, "V1012\r");
+        return reply(out, "V1013\r");
     case 'N':
         return reply(out, "NCDG1\r");
     case 'F': // status flags

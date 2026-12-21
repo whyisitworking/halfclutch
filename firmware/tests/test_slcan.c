@@ -83,7 +83,7 @@ static void other_bit_rates_are_refused(void) {
 
 static void identity_and_status(void) {
     init();
-    CHECK(line_is(cmd("V", false), "V1012\r"));
+    CHECK(line_is(cmd("V", false), "V1013\r"));
     CHECK(line_is(cmd("N", false), "NCDG1\r"));
     CHECK(line_is(cmd("F", false), "F00\r"));
     CHECK(line_is(cmd("F", true), "F01\r")); // bit 0: receive queue overflowed
