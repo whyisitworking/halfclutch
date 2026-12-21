@@ -687,3 +687,48 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Not verified:** the module's size and where its CAN-H/CAN-L holes fall (about 27 × 12 mm and 7 holes from the pin row, estimated from Waveshare's photo; Waveshare publishes no drawing). The build starts by laying the module on the board to check.
 
 **Status:** Drawn and chosen. Not built.
+
+## D45. Drives on storage: add a decoded file and a summary beside the raw log (proposed, 2026-12-21)
+
+**Proposal (Claude's, asked for by the user):** Keep the raw log as the one source of truth, unchanged. Add two files per drive that can always be made again from it, the way `shape.bin` already is. Add a database only if a later need calls for one.
+
+**How drives are stored now (D36, plan 1):** one folder per drive holding `raw-N.log.gz` (every message, in canlog.py's text format), `drive.json`, `marks.jsonl`, `motion.csv`, `words-<t>.wav` and the cached `shape.bin`. Measured on the 2026-12-20 samples: about 1,070 messages a second at about 5 bytes each compressed. That is roughly 20 MB per hour on the phone (19 MB raw, 1.75 MB motion), or 110 MB and 3.8 million lines per hour once unpacked.
+
+**What stays, and why:**
+- The raw log, compressed and appended. At about 1,000 messages a second a database would mean that many inserts a second, more space, and more ways to lose data in a crash. The log survives a crash up to its last 5-second sync, `repair()` can rebuild the notes from it, and sharing is cheap because it already is canlog.py's format.
+- `drive.json`, `marks.jsonl`, `motion.csv` and the words, as they are.
+
+**What is missing:** gzip cannot jump to a point, and decoded values are not kept. So every question about a drive (playing it, its line, which car it was, and in plan 3 its phases and statistics, or a trend across drives) unpacks and parses the whole raw log again. Nothing removes old drives yet: the only guard is that recording stops when less than 500 MB is free.
+
+**Proposed additions:**
+1. **`values.bin`, the decoded drive.** Each value the profile can read (engine speed, road speed, coolant temperature, effort, and later ones) at 10 points a second, one column per value, plus the motion readings at the same pace. An unknown value is NaN. A header holds a format version and the drive's message count and length, as `shape.bin` does, so it is made again when stale. A few hundred KB per hour, read in one go, and any moment can be found by arithmetic. It is made on a worker thread after a drive ends, never while recording. A drive of another car gets no values (D40).
+2. **`summary.json`, one small file per drive:** time spent standing, moving and in each phase, top and average speed, highest coolant temperature, time at high effort, the number of marks. Made from `values.bin`. The drive list and plan 3's statistics read only this.
+3. **Afterwards, from these two:** the drive line (`shape.bin`) and playing a past drive. Playing would no longer need the whole raw log in memory. Plan 3's phases, statistics and the AI file come from them too, and so does a coach summary for a past drive, if that is ever wanted (the driving-coach design of 2026-12-21 keeps the coach off past drives for now).
+4. **Old drives:** a setting for how much space drives may take, with the oldest removed first, but never a drive with marks. Built with deleting in plan 3.
+5. **A database (SQLite or Room) only when needed:** when drives number in the hundreds, or when comparing drives becomes a feature. Even then it holds only what the summaries hold, and it can be rebuilt from them at any time. Before that, one small file per drive is simpler.
+
+**Measure first:** before building, time on the user's phone how long a one-hour drive takes to (a) play from the raw log and (b) draw its line. If both are a few seconds, items 1 and 3 can wait for plan 3. Item 2 is wanted in plan 3 either way.
+
+**What does not change:** the read-only rule (D2), sharing (D37: only what the car broadcasts by itself, no sound), the crash rules, and `DriveClerk` as the only writer while recording (D36).
+
+**Status:** Proposed, waiting for the user's decision. Not built.
+
+## D46. Asking the car: a full scan of every reachable module, then asking all through each drive (2026-12-21)
+
+**Decisions (the user's):**
+- The phone decides what to ask and the board guards it (approach A of the design). The firmware changes only its guard and flow control.
+- Scanning is a flow of its own: a Scan icon in the live screen's top bar opens a Scan screen, which starts the scan. The recorder view that D41 removed may be its main content; its look is left to the design step.
+- Every module the port can reach, not only the engine ECU. **This widens D22's guard.** D2's services (01, 02, 03, 07, 09, 1A, 21, 22) do not change.
+- Any car, not only the Verna. On a car the app does not recognise, the user confirms that it is parked and whether the engine is running.
+- On a module that accepts Mode 22, every id 0000–FFFF is asked.
+- Once a car has a scan, its drives keep asking for every block that answered, so the bytes' meanings can be worked out from recordings without another trip.
+
+**The widened guard (Claude's call, approved with the design):** besides 7DF, a physical request id is allowed if it lies in 0x700–0x7F7 and the board has not heard a frame with that id since power-up. The board keeps that set itself. The address sweep asks each such id Mode 01 PID 00, then 1A 80. Flow control is sent only for a first frame from the request id + 8, as before. Firmware version `V1012`.
+
+**Why:** visits to the car are hard to arrange; one visit should gather everything the car will say.
+
+**Risk accepted:** the first request from the RP2350 to the car is part of the first scan (step 0, engine off). D22's risk statement still applies. Some of the ids swept may belong to modules that take a Mode 01 request in an unexpected way; any reply, including a refusal, ends that id's part of the sweep.
+
+**Details:** [2026-12-21-car-scan-design.md](superpowers/specs/2026-12-21-car-scan-design.md).
+
+**Status:** Designed and approved. Not built.
