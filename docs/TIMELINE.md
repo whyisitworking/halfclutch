@@ -28,13 +28,15 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Next
 
+0a. **D54: the Scans page and the stepped scan.** Drawn on the website and revised with the user (2026-12-22); build it in the app.
+0b. **D55: the standard values as a generic driver for every car**, with fast and slow lanes, faster asking tested at the car, and road speed from 0D for unknown cars. Then scan and record the Baleno and the Honda City (friends use the user's adapter).
 0. **Merge `home-actions` (D53) with the lessons work (D48)**, wire Lessons into `ActionRow`, then install on the phone.
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
    - (a0) ~~Flash `V1013` (D51), run the bench loopback, install the new build~~ done 2026-12-22.
    - (a1) ~~Flash `V1014` (D52), run the bench loopback, install the new build~~ done 2026-12-22 (20 runs, all `echoed=5/5`; app installed over the old one).
    - (a) ~~Flash `V1012` and run the bench loopback~~ done 2026-12-21 (20 runs, all `echoed=5/5`). Still to try: plug the board into the phone with no car: the screen should say "Listening to the car…" and then "The car is silent" with "Tap Scan again once the car talks"; nothing is sent. With no board at all it says "Not connected" with "Plug in the adapter to scan".
    - (b) ~~Install the build on the phone~~ done 2026-12-21 (release build, installed over the old one; drives kept).
-   - (c) At the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan. Before driving, check on the Scan screen that the engine module's row has well over 40 answers; a handful means the asking stopped early, so bring the scan back instead of driving on it.
+   - (c) ~~At the car: plug in, engine off, scan~~ first run 2026-12-22, four modules, stopped by a link drop; see that entry and D54. Old wording: at the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan. Before driving, check on the Scan screen that the engine module's row has well over 40 answers; a handful means the asking stopped early, so bring the scan back instead of driving on it.
    - (d) Start the engine: the idle scan.
    - (e) A short drive with asking.
    - (f) A long drive.
@@ -73,6 +75,19 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-22
 
+- **First scan on the car (01:36–01:47).** Shared as `Cardiag scan 2026-12-22 01.36.01.zip` (in the user's Downloads; not in `samples/`). `V1014`, the known-car path, engine off (coolant 18.75 °C), first check passed. 3,109 questions in 11 min 21 s; four modules found:
+  - **7E0**, the engine: 125 answered, 471 refused, 60 no reply. 37 Mode 21 ids answer, as on 2026-12-12.
+    - **Whole Mode 21 blocks, at last:** all 37 came back complete through the RP2350, up to 114 bytes (21 08), 88 (21 9F) and 75 (21 03). The ₹200 clone stopped at 34. 17 ids (21 89 to 21 9E) are refused with 0x79, not yet understood.
+    - **Mode 01:** 60 standard PIDs listed and answered, including 0C (engine speed), 10 (air flow), 23 (rail pressure), 04 (load), 2C/2D (EGR) and 70 onwards (boost, exhaust and DPF ids). These are the values the 2026-12-12 Mode 21 work could not find.
+    - **Mode 1A:** 14 identity records (1A 80 is 395 bytes). Mode 09: VIN (kept private), calibration id, CVN, and the name "ECM-EngineControl".
+    - **The engine answers fast:** a Mode 01 reply starts 6 ms after the question (median of 627; at most 37 ms); a whole Mode 21 block is in by 9–67 ms (21 9F, 88 bytes, the slowest). The app's own 50 ms spacing between questions (`Asker.SPACING_MS`) and its 1.5 s wait for questions that get no reply set the pace, not the engine.
+    - **No trouble codes:** 03 and 07 answered empty, 18 00 FF 00 answered with a count of 0, and the 02 freeze frame is empty. 06 is not answered. All read with the engine off, so the values are a parked baseline.
+  - **7D1**, the ABS module: `1A 80` answered, identity text "RBK ABS 1.1 H62AAD1D13-2-0908". It refuses 01 and 22 with 0x11 (service not supported).
+  - **7C6**: refused every question of every service with 0x22 (conditions not correct), 1,433 in all, except `1A 88`, answered `FF FF`. Because 0x22 is not 0x11, the app took it as a Mode 22 module and planned the full 0000–FFFF sweep: the "about an hour".
+  - **7D2**: refused `1A 80` (0x80) and `22 F190` (0x11).
+  - The scan stopped at 680 s for the engine start, as designed. The user started the engine (857 rpm); it resumed into the same record at 697 s and paused as "unplugged" at 708 s (01:47:49). The car's messages were arriving at a steady 1,113 a second until the cut, and the board still showed "In Bus". Which of the four link failures it was is not known: the phone's detailed log had rolled over by the time it was read.
+- **D55, after a discussion of other cars:** standard values for every car straight after the Scans build; friends record with the user's adapter (no ELM327 support). Per-car tables, the matcher and sharing are discussed, not decided.
+- **The user's feedback and decisions (D54):** a Scans history page with a + for a new session; a scan shown as steps, no recorder paper; the long Mode 22 sweep a separate optional step; Continue only on the same car; a link drop named, then Continue by hand. Being drawn on the website for review.
 - **D53: every live-screen action at the bottom, drawn and built (branch `home-actions`).** The top bar keeps only the status. A labelled row above the big button holds, in the user's order, Scan, History, Lessons and Coach; "Drives" is renamed "History" wherever it shows. The website draws all four and the lessons list. The app has Scan, History and Coach; Lessons joins when D48's lessons, built in another session, are merged. Tests: `./gradlew test :app:assembleDebug` in `cardiag-app`: 625 tests, 0 failed. Checked on a Small Phone emulator (not connected, connected, recording; History, Coach and Scan each open). Not installed on the phone.
 - **`V1014` flashed and the app installed.** The board answers `V1014`; the loopback test passed 20 runs of 5 pulses, 100 of 100. The release build went over the app on the phone with `adb install -r`, drives kept; it starts without a crash. Not yet tried on the car.
 - **D52 built: four more read-only services and a third sweep question, on branch `cardiag-app`.** Not flashed, not installed, not tried on the car.
