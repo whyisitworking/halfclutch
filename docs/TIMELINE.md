@@ -2,7 +2,7 @@
 
 The latest state is at the top. Each dated block lists what happened, linking to [DECISIONS.md](DECISIONS.md) entries by number. Update "Now" and "Next" whenever something changes.
 
-## Now (as of 2026-12-21)
+## Now (as of 2026-12-22)
 
 - **ELM Check** (`elm-check/`) is built, unit-tested (31 tests pass) and installed on the user's phone. It has been run four times on the car with the ₹200 clone (2026-12-12). Neither its six retry settings nor manual flow control (D15) gets a full Mode 21 block through. It now also has a **Scan** (D16), run on the car once (2026-12-12), and a **Watch** (D17), run on the car once (2026-12-12).
 - **The car, as measured (D13):** ISO 15765-4 CAN, 11-bit, 500 kbit/s; only the engine ECU (7E8) answers. It speaks KWP2000 on CAN: Mode 21 local IDs 01–05 and service 1A 90 reply; Mode 22 is refused as "service not supported".
@@ -24,11 +24,12 @@ The latest state is at the top. Each dated block lists what happened, linking to
 - **Scan and drive asking built (D46); flashed and installed, not yet tried on the car (2026-12-21):** firmware `V1012` (guard and flow control for unheard ids 0x700..0x7F7), `canlog.py` that asks any module, and in the app the scan, scans on storage, asking during drives with back-off, and shares with the VIN masked. The Scan screen (D49) has the Scan icon beside the clock, the recorder paper, Pause / Continue / Scan again and earlier scans with Share, and was walked through on an emulator. All tested against pretend cars. The car checklist is under "Next".
 - **Driving coach built (D47) and merged into `cardiag-app` (2026-12-21); not yet tried on a drive.** Lessons (D48) are designed, not built. The user dropped the confirmation gate and other safety rails to keep the build simple; the clutch and brake bits stay "likely" until the parked pedal test.
 - **The Vgate was never ordered.** The Vgate iCar Pro BT3.0 was never ordered (the user corrected this on 2026-12-12; D6 had recorded it as ordered).
-- **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board runs `V1012` (flashed 2026-12-21) and passes the loopback test, 100 of 100 pulses. Nothing has been sent to the car yet. The ESP32-S3 plan (D9) is shelved.
+- **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board runs `V1012` (flashed 2026-12-21) and passes the loopback test, 100 of 100 pulses. `V1013` (D51, per-id pending reply ids) is built, not flashed. Nothing has been sent to the car yet. The ESP32-S3 plan (D9) is shelved.
 
 ## Next
 
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
+   - (a0) Flash `V1013` (D51) and run the bench loopback again; install the new app build.
    - (a) ~~Flash `V1012` and run the bench loopback~~ done 2026-12-21 (20 runs, all `echoed=5/5`). Still to try: plug the board into the phone with no car: the screen should say "Listening to the car…" and then "The car is silent" with "Tap Scan again once the car talks"; nothing is sent. With no board at all it says "Not connected" with "Plug in the adapter to scan".
    - (b) ~~Install the build on the phone~~ done 2026-12-21 (release build, installed over the old one; drives kept).
    - (c) At the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan. Before driving, check on the Scan screen that the engine module's row has well over 40 answers; a handful means the asking stopped early, so bring the scan back instead of driving on it.
@@ -68,8 +69,34 @@ The latest state is at the top. Each dated block lists what happened, linking to
 11. Driving coach (D47): install the release build and take a first drive with Maps in front (Rare level). Watch: does it speak at a busy moment; are the summary items true; how does Imogen sound through the car's speakers; is the phone hot after 30 minutes. The user's notes tune `coach-rules.json`. The parked pedal test when convenient; lessons (D48) after it.
 12. Cardiag Android app (D27): compare speed and temperature with the dashboard, and pull and replug the cable a few times. On the same drive, long-press the button and speak a few times, at different speeds and with music, to collect the voice samples that decide the voice to text. Then the rest of plan 2 (voice to text, automatic marks) and plan 3 (a drive's details and the file for an LLM). Taps are dropped (D38).
 
+## 2026-12-22
+
+- **Duplication cleanup and four small fixes, on branch `cardiag-app`.** Behaviour kept, except where a fix says otherwise. Not flashed, not installed, not tried on the car.
+  - Storage: one place (`files` package) for the JSON settings, atomic writes, raw-log parts, new folder names and the flush interval, used by drives and scans alike. On-disk formats are unchanged.
+  - Coach: the detectors share `Hold` and `Edge` instead of repeating their timing and pedal-edge code. Their fixed numbers moved into `coach-rules.json` with the same values. The unread `stopWithinS` is gone. The summary no longer re-pairs rules with detectors.
+  - Screens: one button face, one bottom sheet (`PaperSheet`), one rule line, and one place for the engine-speed numbers. The small window reuses the main drawing setup. Nothing on screen changes.
+  - `canlog.py` gives each frame only to the reply it belongs to, and the physical-request id rule is written once. In `pedals.py` the cross-window checks are written once.
+  - Fixes:
+    - A newly heard message type no longer jumps to the top of the recorder strip.
+    - The coach stays silent when the phone will not share the speaker (a call).
+    - The voice model is copied again when the shipped one changes, not only when its size does.
+    - `tools/phonon.sh` pins the model's revisions and says what is missing instead of stopping without a word.
+    - The board (`V1013`) drops pending reply ids once they expire, so none can come back when the clock wraps after about 25 days.
+  - `ScanRunTest.aResumeSetsAsideWhatDoesNotFit` failed about 3 runs in 4 on its own, at the last commit too: it read results.csv before the clerk had written the sweep's first answer. It now waits for that answer.
+  - Shared zips are now named to the second, so two drives started in the same minute no longer overwrite each other's file.
+  - Tests, run 2026-12-22: `./gradlew test :app:assembleDebug` in `cardiag-app` passed; `make test` in `firmware`: all seven suites 0 failed, and the RP2350 build links; `python3 -m unittest test_canlog test_pedals` in `tools`: 33 tests OK.
+
 ## 2026-12-21
 
+- **Code review of the day's work, and its high findings fixed (D51), on branch `cardiag-app`.** Not flashed, not installed, not tried on the car.
+  - Firmware `V1013`: every reply id has its own pending deadline, so a request to another id no longer releases X+8 early. `can_ids.h` holds the id rules once, and `heard` and `tester` no longer include each other.
+  - Sharing a drive: two passes over the raw log instead of three, and every zip entry goes through one buffer. A failed write to the share is no longer taken for a log cut by a crash.
+  - Scans: results.csv is streamed, not read whole, when the list counts answers and when a drive starts. A question builds its board line only when it is sent. The scan list no longer reloads at every stop.
+  - Scan status, first check, engine, phase and refusals are types; `:ui` no longer matches core's words to decide whether to scan (D51).
+  - The coach: switched off, it checks the car but decodes nothing. The quiet check runs only when a habit could be said. The coach and the live numbers now share one decoder (`live/Signal.kt`).
+  - The wash under the speed line builds a new gradient only when its colours change, not every frame.
+  - Tests, run 2026-12-21: `./gradlew test :app:assembleDebug` in `cardiag-app` passed; `make test` in `firmware`: all seven suites 0 failed, and the RP2350 build links; `python3 -m unittest test_canlog test_pedals` in `tools` OK.
+  - Medium and low findings were left for later; most were done on 2026-12-22 (see that day).
 - **`V1012` flashed and the app installed (the user's go-ahead).** The board was put into its bootloader and `cardiag.uf2` copied on. It answers `V1012`, and the loopback test passed 20 runs of 5 pulses, 100 of 100, as with `V1011`. The release build (debug-signed, as before) was installed over the app on the phone with `adb install -r`, so the recorded drives were kept; it starts without a crash. Not yet tried: the board on the phone with no car, and anything on the car.
 - **Final review fixes for scan and asking (D46, Ruling Y), on branch `cardiag-app`.** Not flashed, not installed, not tried on the car.
   - The app took the board's own flow-control echo (`30 00 00…` on the engine's request id) for the car using that id, so the first long reply ended all asking of the module: Mode 21 and drive asking would have done nothing. The echo is now ignored, and the pretend board sends it as the real one does.

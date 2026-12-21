@@ -731,7 +731,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Details:** [2026-12-21-car-scan-design.md](superpowers/specs/2026-12-21-car-scan-design.md).
 
-**Reply ids (Ruling Y, 2026-12-21, final review):** the board no longer marks X+8 as heard for good when it queues a request to X; that skipped every other block of eight ids in the sweep. Instead X+8 is the "pending reply id" of the request still in flight: a request to it is refused from the moment the request to X is queued until the reply has started, the reply window is over, or 5.5 s pass (held longer by "please wait"). Ids heard from the car stay refused for good. So the sweep covers every unheard id 0x700–0x7F7 except 0x7DF. A request the board refuses is kept as "no reply" with code -1 (not sent) and is not counted as an error.
+**Reply ids (Ruling Y, 2026-12-21, final review; refined by D51: one pending deadline per reply id):** the board no longer marks X+8 as heard for good when it queues a request to X; that skipped every other block of eight ids in the sweep. Instead X+8 is the "pending reply id" of the request still in flight: a request to it is refused from the moment the request to X is queued until the reply has started, the reply window is over, or 5.5 s pass (held longer by "please wait"). Ids heard from the car stay refused for good. So the sweep covers every unheard id 0x700–0x7F7 except 0x7DF. A request the board refuses is kept as "no reply" with code -1 (not sent) and is not counted as an error.
 
 **Status:** Built (2026-12-21) on branch cardiag-app. `V1012` flashed and the app installed on the phone (2026-12-21); not yet tried on the car.
 
@@ -836,3 +836,18 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Not verified:** which wire carries pin 16, if any.
 
 **Status:** Drawn. Not built.
+
+## D51. Each reply id is pending on its own deadline; scan status is typed (2026-12-21)
+
+**Decision (from the user's "fix everything high" after a code review):**
+- **Firmware `V1013`:** the board keeps a pending deadline for every reply id 0x700–0x7FF, not one slot. A single-frame request to a physical id X (0x700–0x7F7, not 0x7DF) makes X+8 pending for 5.5 s. "Please wait" extends only that id's deadline. The entry ends when X's reply is over or its own deadline passes. A later request to another id, or to X again, never releases or shortens it. Ids heard from the car stay refused for good. There is no limit on requests in flight, so the sweep's 150 ms pace is unchanged.
+- **Scan status as types:** in the app, a scan's status, first check, engine, phase, refusal and next step are types in `:core` (`ScanStatus`, `FirstCheck`, `ScanEngine`, `ScanRefusal`, `NextStep`). The decision to start a wanted scan (`ScanWish`) moved from `:ui` to `:core`. scan.json keeps the same strings, written and read in `scan/ScanStatus.kt` alone. `ScanText` still decides every word shown.
+
+**Why:**
+- With one pending slot, a request to X then one to Y released X+8 before X's reply came, so the board would have transmitted on an id a module may be about to answer on. The app's one-at-a-time asking hid this; the board is the last word (D12), so the board must hold the rule itself.
+- A one-request-in-flight rule was tried first and dropped: it would refuse most of the 150 ms sweep, and its 1.5 s window races the app's own.
+- `:ui` decided whether to start asking the car by matching words that `:core` wrote for the screen. Rewording a message would have silently changed behaviour, with no compiler or test to catch it.
+
+**Cost:** 1.1 KB more RAM on the board.
+
+**Status:** built and tested on the host (`make test`, all seven suites) and the RP2350 image links. Not flashed: the board still runs `V1012`.
