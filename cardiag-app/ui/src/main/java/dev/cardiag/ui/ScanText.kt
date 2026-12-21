@@ -1,6 +1,7 @@
 package dev.cardiag.ui
 
 import dev.cardiag.asking.ScanPlan
+import dev.cardiag.board.BoardSession
 import dev.cardiag.recording.NextStep
 import dev.cardiag.recording.ScanRefusal
 import dev.cardiag.recording.ScanState
@@ -124,7 +125,7 @@ private fun pausedHint(why: PauseWhy?, nextQuestion: Int) = when (why) {
 private fun continueHint(why: ScanRefusal) = when (why) {
     ScanRefusal.NO_BOARD -> "Plug in the adapter to continue"
     ScanRefusal.MOVING, ScanRefusal.NOT_PARKED -> "Park the car to continue"
-    ScanRefusal.BOARD_TOO_OLD -> "Update the board to V1012 to continue"
+    ScanRefusal.BOARD_TOO_OLD -> "Update the board to V${BoardSession.ASKING_VERSION} to continue"
     else -> refusalWords(why)
 }
 
@@ -150,7 +151,7 @@ private fun refusalWords(why: ScanRefusal) = when (why) {
 /** A scan that cannot start: what stops it, what would let it, and what the Asked part says meanwhile. */
 private fun refused(why: ScanRefusal, wanted: Boolean): ScanText = when (why) {
     ScanRefusal.NO_BOARD -> ScanText("Not connected", "Plug in the adapter to scan")
-    ScanRefusal.BOARD_TOO_OLD -> ScanText(refusalWords(why), "Update the board to V1012 to scan", reason = "This board only listens")
+    ScanRefusal.BOARD_TOO_OLD -> ScanText(refusalWords(why), "Update the board to V${BoardSession.ASKING_VERSION} to scan", reason = "This board only listens")
     ScanRefusal.LISTENING, ScanRefusal.READING_SPEED ->
         ScanText(refusalWords(why), if (wanted) "The scan starts once the car is known" else "Tap Scan again to scan it", reason = NOTHING_YET)
     ScanRefusal.MOVING -> ScanText(PARK_FIRST, "Stop the car, then tap Scan again", reason = "Nothing is asked while the car moves")

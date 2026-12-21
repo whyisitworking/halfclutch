@@ -27,7 +27,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.rules.Timeout
 import java.io.File
 
-/** Drives that keep asking for what a scan found (design §3): the recorder, a pretend board at V1012 and a pretend car. */
+/** Drives that keep asking for what a scan found (design §3): the recorder, a pretend board at V1014 and a pretend car. */
 class DriveAskingTest {
     @get:Rule val folder = TemporaryFolder()
     @get:Rule val noHanging: Timeout = Timeout.seconds(180)
@@ -65,7 +65,7 @@ class DriveAskingTest {
     }
 
     private fun board() = SimBoard(
-        broadcast, clock, version = "V1012", car = car.asBoardCar,
+        broadcast, clock, version = "V1014", car = car.asBoardCar,
         wait = { if (clock.ms < limit && recorder.backlog < 10_000) clock.ms += it else Thread.sleep(1) },
     )
 

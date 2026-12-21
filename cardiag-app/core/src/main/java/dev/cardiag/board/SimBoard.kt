@@ -21,7 +21,8 @@ class SimBoard(
     private val lines: List<TimedLine>,
     private val now: () -> Long,
     private val speed: Float = 1f,
-    private val version: String = "V1011",
+    /** The answer to `V`: by default V1013, which listens but is too old to ask (D52). */
+    private val version: String = "V1013",
     private val loop: Boolean = true,
     private val wait: (Long) -> Unit = { Thread.sleep(it) },
     /** What the car answers to a request, as lines offset from the moment it was sent. */

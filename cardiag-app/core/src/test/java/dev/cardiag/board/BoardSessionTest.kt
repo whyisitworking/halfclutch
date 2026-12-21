@@ -42,6 +42,15 @@ class BoardSessionTest {
         assertEquals(listOf("C", "N", "V", "L"), board.written)
     }
 
+    @Test fun aV1013BoardListensButDoesNotAsk() {
+        // V1013's guard refuses D52's services, so the app asks only of V1014 or newer
+        val board = sim("V1013")
+        val session = BoardSession(board, clock)
+        assertEquals(OpenResult.Ready(1013), session.open())
+        assertFalse(session.asks)
+        assertEquals(1014, BoardSession.ASKING_VERSION)
+    }
+
     @Test fun anOlderBoardListensButDoesNotAsk() {
         val board = sim("V1011")
         val session = BoardSession(board, clock)
@@ -54,9 +63,9 @@ class BoardSessionTest {
     }
 
     @Test fun aNewBoardIsOpenedToAskAndThenAsked() {
-        val board = sim("V1012")
+        val board = sim("V1014")
         val session = BoardSession(board, clock)
-        assertEquals(OpenResult.Ready(1012), session.open())
+        assertEquals(OpenResult.Ready(1014), session.open())
         assertTrue(session.asks)
         session.startAsking()
         session.send(Request.of(0x7E0, 0x21, 0x01)!!)
@@ -66,7 +75,7 @@ class BoardSessionTest {
     }
 
     @Test fun theBoardRefusesToTransmitUnlessOpenedToAsk() {
-        val board = sim("V1012")
+        val board = sim("V1014")
         board.write("L\r".toByteArray())
         board.write("t7E080221010000000000\r".toByteArray())
         val buffer = ByteArray(64)
@@ -76,7 +85,7 @@ class BoardSessionTest {
 
     @Test fun anAskedRequestIsEchoedAndAnswered() {
         val car = SimCar().apply { module(0x7E0).answer("2101", 0x61, 0x01, 0x02) }
-        val board = SimBoard(traffic, clock, version = "V1012", wait = { clock.ms += it }, car = car.asBoardCar)
+        val board = SimBoard(traffic, clock, version = "V1014", wait = { clock.ms += it }, car = car.asBoardCar)
         val session = BoardSession(board, clock)
         session.open()
         session.startAsking()
@@ -97,7 +106,7 @@ class BoardSessionTest {
     }
 
     @Test fun onlyTheReaderThreadMaySend() {
-        val board = sim("V1012")
+        val board = sim("V1014")
         val session = BoardSession(board, clock)
         session.open()
         val request = Request.of(0x7E0, 0x21, 0x01)!!
@@ -231,7 +240,7 @@ class BoardSessionStopTest {
     /** Stopped from another thread while a read was under way: nothing more may go out, not even from the tick after it. */
     @Test fun nothingIsSentOnceStopped() {
         val clock = FakeClock()
-        val board = SimBoard(listOf(TimedLine(0, "t2C080100000000000000")), clock, version = "V1012", wait = { clock.ms += it })
+        val board = SimBoard(listOf(TimedLine(0, "t2C080100000000000000")), clock, version = "V1014", wait = { clock.ms += it })
         lateinit var session: BoardSession
         val port = object : BoardPort by board {
             @Volatile var armed = false
@@ -242,7 +251,7 @@ class BoardSessionStopTest {
             }
         }
         session = BoardSession(port, clock)
-        assertEquals(OpenResult.Ready(1012), session.open())
+        assertEquals(OpenResult.Ready(1014), session.open())
         session.startAsking()
         port.armed = true
         session.run(Deaf, {}) { session.send(Request.of(0x7E0, 0x21, 0x01)!!) }

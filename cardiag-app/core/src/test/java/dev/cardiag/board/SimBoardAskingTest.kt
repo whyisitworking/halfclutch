@@ -9,7 +9,7 @@ class SimBoardAskingTest {
     private val buffer = ByteArray(8192)
 
     private fun board(lines: List<TimedLine>, car: SimCar = SimCar()) =
-        SimBoard(lines, clock, version = "V1012", wait = { clock.ms += it }, car = car.asBoardCar)
+        SimBoard(lines, clock, version = "V1014", wait = { clock.ms += it }, car = car.asBoardCar)
 
     private fun SimBoard.say(text: String): String {
         write((text + "\r").toByteArray())

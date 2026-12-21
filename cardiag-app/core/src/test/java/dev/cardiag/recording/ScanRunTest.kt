@@ -1,6 +1,7 @@
 package dev.cardiag.recording
 
 import dev.cardiag.asking.Outcome
+import dev.cardiag.asking.Request
 import dev.cardiag.asking.ScanPlan
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SimBoard
@@ -28,7 +29,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.rules.Timeout
 import java.io.File
 
-/** A scan run end to end: the recorder, a pretend board at V1012 and a pretend car. */
+/** A scan run end to end: the recorder, a pretend board at V1014 and a pretend car. */
 class ScanRunTest {
     @get:Rule val folder = TemporaryFolder()
     @get:Rule val noHanging: Timeout = Timeout.seconds(180)
@@ -71,7 +72,7 @@ class ScanRunTest {
         refuseTheRest(0x12)
     }
 
-    private fun board(version: String = "V1012", lines: List<TimedLine> = broadcast) = SimBoard(
+    private fun board(version: String = "V1014", lines: List<TimedLine> = broadcast) = SimBoard(
         lines, clock, version = version, car = car.asBoardCar,
         wait = { if (clock.ms < limit && recorder.backlog < 10_000 && recorder.scanBacklog < 10_000) clock.ms += it else Thread.sleep(1) },
     )
@@ -159,6 +160,29 @@ class ScanRunTest {
             generateSequence { z.nextEntry }.first { it.name == "raw.log" }; z.readBytes().toString(Charsets.US_ASCII)
         }
         assertTrue(log.contains(" t3168") && log.contains(" t7E08") && log.contains(" t7E88"))
+    }
+
+    /** D52: a module's trouble codes and on-board tests, through the board, follow-ups and all. */
+    @Test fun aScanAsksForTroubleCodesAndOnBoardTests() {
+        engine.onBoardTests()
+        engine.troubleCodes(0x123456, 0xABCDEF)
+        engine.answer("0A", 0x4A, 0x00)
+        engine.answer("1802FF00", 0x58, 0x01, 0x12, 0x34, 0xE0)
+        engine.answer("1904123456FF", 0x59, 0x04, 0x12, 0x34, 0x56, 0x08, 0x01, 0x02, 0x41, 0x42, 0x43)
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        until("done") { recorder.scan.value.status == ScanStatus.Done }
+        val rows = scans.answers(theScan().id).filter { it.request.to == 0x7E0 }
+        fun hex(r: Request) = r.payload.joinToString("") { "%02X".format(it) }
+        fun row(payload: String) = rows.single { hex(it.request) == payload }
+        for (p in listOf("0600", "0601", "0602", "0A", "1802FF00", "1902FF", "1904123456FF")) assertEquals(p, Outcome.ANSWERED, row(p).outcome)
+        assertEquals(Outcome.REFUSED, row("1800FF00").outcome)
+        val tail = rows.map { hex(it.request) }.dropWhile { it != "0600" }
+        assertEquals(listOf("0600", "0601", "0602", "0A", "1800FF00", "1802FF00", "1901FF", "1902FF", "190A", "1903",
+            "1904123456FF", "1906123456FF", "1904ABCDEFFF", "1906ABCDEFFF"), tail)
+        assertTrue("t7E08061904ABCDEFFF00" in requests(b))
+        assertEquals(0, recorder.snapshot().errors)
     }
 
     /**
@@ -354,8 +378,13 @@ class ScanRunTest {
         assertTrue(listeningAgain(b))
     }
 
-    @Test fun anOldBoardCannotAsk() {
-        val b = board(version = "V1011")
+    @Test fun anOldBoardCannotAsk() = anOldBoardCannotAsk("V1011")
+
+    @Test fun aV1013BoardCannotAsk() = anOldBoardCannotAsk("V1013")
+
+    /** V1013 listens and guards, but only V1014 lets 06, 0A, 18 and 19 through (D52), so it may not ask. */
+    private fun anOldBoardCannotAsk(version: String) {
+        val b = board(version = version)
         attach(b)
         val s = recorder.scan.value
         assertFalse(s.canStart)

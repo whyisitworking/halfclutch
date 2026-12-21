@@ -84,7 +84,7 @@ class RecorderTest {
         assertTrue(info.ended)
         assertTrue("${info.lengthMs}", info.lengthMs in 9_900..10_000)
         assertEquals(wall, info.startedAtMs)
-        assertEquals(1011, info.boardVersion)
+        assertEquals(1013, info.boardVersion)
         assertTrue("${recorder.state.value.savedMs}", recorder.state.value.savedMs!! in 9_900..10_100)
     }
 

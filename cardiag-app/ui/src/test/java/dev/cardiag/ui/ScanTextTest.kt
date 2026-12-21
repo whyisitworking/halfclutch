@@ -95,7 +95,7 @@ class ScanTextTest {
         // while a press of Scan waits for the car
         fun why(w: ScanRefusal) = text(ScanState(why = w), wantsAnswers = true).let { Triple(it.status, it.hint, it.reason) }
         assertEquals(Triple("Not connected", "Plug in the adapter to scan", null), why(ScanRefusal.NO_BOARD))
-        assertEquals(Triple("Board too old to ask", "Update the board to V1012 to scan", "This board only listens"), why(ScanRefusal.BOARD_TOO_OLD))
+        assertEquals(Triple("Board too old to ask", "Update the board to V1014 to scan", "This board only listens"), why(ScanRefusal.BOARD_TOO_OLD))
         assertEquals(Triple("Listening to the car…", "The scan starts once the car is known", "Nothing asked yet"), why(ScanRefusal.LISTENING))
         assertEquals(Triple("Park the car first", "Stop the car, then tap Scan again", "Nothing is asked while the car moves"), why(ScanRefusal.MOVING))
         assertEquals(Triple("Reading the car's speed…", "The scan starts once the car is known", "Nothing asked yet"), why(ScanRefusal.READING_SPEED))

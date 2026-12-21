@@ -49,7 +49,7 @@ class SimBoardTest {
     @Test fun answersLikeTheFirmware() {
         val board = SimBoard(emptyList(), clock, wait = { clock.ms += it })
         assertEquals("NCDG1\r", board.ask("N"))
-        assertEquals("V1011\r", board.ask("V"))
+        assertEquals("V1013\r", board.ask("V")) // the board the car has now: it listens, it does not ask this app's questions
         assertEquals("F00\r", board.ask("F"))
         assertEquals("\u0007", board.ask("X"))
         assertEquals("\u0007", board.ask("t7E080221010000000000"))

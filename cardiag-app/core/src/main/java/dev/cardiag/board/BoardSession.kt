@@ -11,8 +11,8 @@ sealed interface OpenResult {
 }
 
 /**
- * Talks to one board. It listens, and from firmware 1012 it can also ask: [send] writes a [Request],
- * which cannot be made unless it is read-only (D2), and the board's own guard checks it again. Only
+ * Talks to one board. It listens, and from firmware [ASKING_VERSION] it can also ask: [send] writes a [Request],
+ * which cannot be made unless it is read-only (D2, D52), and the board's own guard checks it again. Only
  * [startAsking] lets the board transmit at all; [stopAsking] returns it to listening.
  */
 class BoardSession(private val port: BoardPort, private val now: () -> Long) {
@@ -142,7 +142,8 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
 
         private const val NAME = "NCDG1"
         private const val OLDEST_VERSION = 1011
-        private const val ASKING_VERSION = 1012
+        /** The first firmware whose guard lets D52's services (06, 0A, 18, 19) through: an older board only listens. */
+        const val ASKING_VERSION = 1014
         private const val SETTLE_MS = 100
         private const val ANSWER_MS = 1_000
         private const val READ_MS = 100
