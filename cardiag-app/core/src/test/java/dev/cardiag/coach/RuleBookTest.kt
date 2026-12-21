@@ -12,16 +12,32 @@ class RuleBookTest {
         "clutch-waiting", "riding-clutch", "slipping-clutch", "straining", "cold-revs",
         "early-clutch", "accel-then-brake", "hard-braking", "rough-shift", "long-idle",
     )
+    private val lessonIds = listOf("pedal-jab", "sudden-lift", "slowing-on-power", "cold-effort")
+    private val coachRules = book.rules.filter { !it.lessonOnly }
     private val numberWords = (
         "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen " +
             "sixteen seventeen eighteen nineteen twenty hundred thousand"
         ).split(" ").toSet()
 
-    @Test fun tenRulesInOrder() = assertEquals(ids, book.rules.map { it.id })
+    @Test fun tenRulesInOrder() = assertEquals(ids, coachRules.map { it.id })
 
     @Test fun fiveSpoken() {
-        assertEquals(ids.take(5), book.rules.filter { it.kind == Kind.SPOKEN }.map { it.id })
-        assertEquals(ids.drop(5), book.rules.filter { it.kind == Kind.AFTER }.map { it.id })
+        assertEquals(ids.take(5), coachRules.filter { it.kind == Kind.SPOKEN }.map { it.id })
+        assertEquals(ids.drop(5), coachRules.filter { it.kind == Kind.AFTER }.map { it.id })
+    }
+
+    @Test fun lessonOnlyRulesAreOutOfTheCoach() {
+        assertEquals(lessonIds, book.rules.filter { it.lessonOnly }.map { it.id })
+        assertTrue(book.active(CarProfile.verna()).none { it.lessonOnly })
+    }
+
+    @Test fun forLessonTakesLessonOnlyAndCoachRules() {
+        val got = book.forLesson(CarProfile.verna(), listOf("pedal-jab", "hard-braking"))
+        assertEquals(listOf("pedal-jab", "hard-braking").toSet(), got.map { it.id }.toSet())
+    }
+
+    @Test fun lessonOnlyRulesHavePhrasesAndPraise() {
+        for (r in book.rules.filter { it.lessonOnly }) assertTrue(r.id, r.phrases.isNotEmpty() && r.praise.isNotEmpty())
     }
 
     @Test fun voiceIsImogen() {
@@ -50,7 +66,7 @@ class RuleBookTest {
             "wear on the gearbox and mounts",
             "fuel",
         )
-        assertEquals(expected, book.rules.map { it.reason })
+        assertEquals(expected, coachRules.map { it.reason })
     }
 
     @Test fun noNumbersInSpokenPhrases() {

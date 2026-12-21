@@ -32,6 +32,11 @@ class DetectorsOnSamplesTest {
         println("rough-shift evidence: $rough")
 
         fun of(ruleId: String) = drives.map { results.getValue(it).single { d -> d.rule.id == ruleId } }
+        for (id in listOf("pedal-jab", "sudden-lift", "slowing-on-power", "cold-effort")) {
+            val d = of(id)
+            println("$id found ${d.sumOf { it.found }} of ${d.sumOf { it.chances }} chances")
+            for (x in d) assertTrue("$id found ${x.found} of ${x.chances}", x.found * 2 <= x.chances)
+        }
         for (d in of("straining")) assertTrue("straining found ${d.found}", d.found <= 3)
         assertTrue(of("accel-then-brake").sumOf { it.chances } >= 10)
         // a chance is a stop with the engine running for holdS; these drives have four

@@ -196,6 +196,98 @@
       "improve": "Engine left idling at {n} of {chances} long stops",
       "well": "No long idling at {chances} long stops",
       "minChances": 3
+    },
+    {
+      "id": "pedal-jab",
+      "name": "Jabbing the accelerator",
+      "reason": "jerky for the car and for the people in it",
+      "kind": "SPOKEN",
+      "lessonOnly": true,
+      "needs": ["pedal", "road_speed"],
+      "limits": { "restPct": 5, "jabPct": 45, "withinS": 0.3 },
+      "phrases": [
+        "Press the pedal gently, like a feather.",
+        "Ease onto the accelerator.",
+        "Smooth and slow on the pedal."
+      ],
+      "praise": [
+        "Lovely, a smooth press.",
+        "Nice and gentle on the pedal."
+      ],
+      "title": "Sudden pedal presses",
+      "wellTitle": "Smooth on the pedal",
+      "improve": "Pedal jabbed {n} of {chances} times",
+      "well": "Smooth pedal, all {chances} times",
+      "minChances": 5
+    },
+    {
+      "id": "sudden-lift",
+      "name": "Dropping off the accelerator",
+      "reason": "jerky, and the car pitches forward",
+      "kind": "SPOKEN",
+      "lessonOnly": true,
+      "needs": ["pedal", "road_speed"],
+      "limits": { "restPct": 5, "liftPct": 40, "withinS": 0.3, "movingKmh": 10 },
+      "phrases": [
+        "Let the pedal up slowly.",
+        "Ease off the accelerator, don't drop it.",
+        "Lift gently."
+      ],
+      "praise": [
+        "Nice, a gentle lift.",
+        "Smooth, easing off like that."
+      ],
+      "title": "Sudden lifts off the pedal",
+      "wellTitle": "Gentle lifts",
+      "improve": "Pedal dropped {n} of {chances} times",
+      "well": "Gentle lifts, all {chances} times",
+      "minChances": 5
+    },
+    {
+      "id": "slowing-on-power",
+      "name": "Slowing down with the pedal pressed",
+      "reason": "wastes fuel; lifting off and coasting slows the car for free",
+      "kind": "SPOKEN",
+      "lessonOnly": true,
+      "needs": ["road_speed", "pedal", "clutch_down", "brake_on"],
+      "limits": { "dropKmh": 5, "overS": 3, "pedalPct": 3 },
+      "phrases": [
+        "Slowing down? Lift off the pedal.",
+        "Foot off the pedal when you want to slow.",
+        "Let the engine slow you, not the pedal."
+      ],
+      "praise": [
+        "Good, you lifted off to slow.",
+        "Nice, foot off as you slow."
+      ],
+      "title": "Slowing with the pedal pressed",
+      "wellTitle": "Foot off to slow",
+      "improve": "Pedal pressed while slowing {n} of {chances} times",
+      "well": "Foot off the pedal while slowing, all {chances} times",
+      "minChances": 5
+    },
+    {
+      "id": "cold-effort",
+      "name": "Working a cold engine hard",
+      "reason": "the oil is not warm yet",
+      "kind": "SPOKEN",
+      "lessonOnly": true,
+      "needs": ["engine_torque", "coolant"],
+      "limits": { "effort": 0.7, "holdS": 1, "belowC": 70, "chanceEveryS": 30 },
+      "phrases": [
+        "Take it easy until the engine warms up.",
+        "A cold engine likes gentle driving.",
+        "Go gently while it warms."
+      ],
+      "praise": [
+        "Good, gentle while it warms.",
+        "Nice, easy on a cold engine."
+      ],
+      "title": "Hard work while cold",
+      "wellTitle": "Gentle while cold",
+      "improve": "Engine worked hard while cold {n} of {chances} times",
+      "well": "Gentle on the cold engine, all {chances} times",
+      "minChances": 5
     }
   ]
 }

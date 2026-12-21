@@ -81,6 +81,10 @@ fun detectorFor(rule: Rule): Detector = when (rule.id) {
     "accel-then-brake" -> AccelThenBrake(rule)
     "hard-braking" -> HardBraking(rule)
     "rough-shift" -> RoughShift(rule)
+    "pedal-jab" -> PedalJab(rule)
+    "sudden-lift" -> SuddenLift(rule)
+    "slowing-on-power" -> SlowingOnPower(rule)
+    "cold-effort" -> ColdEffort(rule)
     else -> throw IllegalArgumentException("no detector for rule ${rule.id}")
 }
 

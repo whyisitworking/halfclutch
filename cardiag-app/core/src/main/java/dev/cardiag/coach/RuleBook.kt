@@ -27,6 +27,8 @@ data class Rule(
     val improve: String,
     val well: String,
     val minChances: Int,
+    /** Only a lesson uses this rule: the coach leaves it out. */
+    val lessonOnly: Boolean = false,
 )
 
 @Serializable
@@ -34,8 +36,12 @@ private data class RuleFile(val voice: String, val voiceFile: String, val rules:
 
 /** The rules and the voice, read from `coach-rules.json`, and which of the rules a car can run. */
 class RuleBook(val voice: String, val voiceFile: String, val rules: List<Rule>) {
-    /** A rule is on when every signal it needs is trusted (likely or better). */
-    fun active(profile: CarProfile): List<Rule> = rules.filter { rule -> rule.needs.all(profile::trusted) }
+    /** A rule is on when every signal it needs is trusted (likely or better). Lesson-only rules are left out. */
+    fun active(profile: CarProfile): List<Rule> = forLesson(profile, rules.filter { !it.lessonOnly }.map { it.id })
+
+    /** The rules with these [ids] whose signals are trusted, lesson-only or not. */
+    fun forLesson(profile: CarProfile, ids: List<String>): List<Rule> =
+        rules.filter { it.id in ids && it.needs.all(profile::trusted) }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
