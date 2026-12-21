@@ -3,6 +3,7 @@ package dev.cardiag.app
 import dev.cardiag.R
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
+import dev.cardiag.recording.ScanState
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -20,11 +21,14 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Keeps the app alive while a drive is being recorded, and shows that it is. The recorder does the work. */
+/**
+ * Keeps the app alive while a drive is being recorded or the car is being scanned, and shows that it is. A scan of
+ * every Mode 22 id takes about an hour, so it must go on with the phone in a pocket. The recorder does the work.
+ */
 class RecordingService : Service() {
     private val scope = MainScope()
     private val recorder get() = (application as CardiagApp).recorder
@@ -36,6 +40,7 @@ class RecordingService : Service() {
         when (intent?.action) {
             MARK -> recorder.mark()
             STOP -> recorder.stop()
+            PAUSE -> recorder.pauseScan()
             else -> begin()
         }
         return START_NOT_STICKY
@@ -43,7 +48,7 @@ class RecordingService : Service() {
 
     private fun begin() {
         try {
-            ServiceCompat.startForeground(this, ID, notification(recorder.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            ServiceCompat.startForeground(this, ID, notification(recorder.state.value, recorder.scan.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } catch (e: RuntimeException) {
             // Android refused, for instance because the board was pulled out that very moment. The drive
             // goes on without this protection rather than the app coming down.
@@ -53,16 +58,18 @@ class RecordingService : Service() {
         if (awake != null) return
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cardiag:recording").apply { acquire() }
         scope.launch {
-            recorder.state.map { listOf(it.recording, it.paused, it.storageLow, it.link == Link.NEEDS_PERMISSION) }.distinctUntilChanged().collect { (recording) ->
-                if (recording) getSystemService(NotificationManager::class.java).notify(ID, notification(recorder.state.value)) else stopSelf()
-            }
+            combine(recorder.state, recorder.scan) { r, s -> listOf(r.recording, s.running, r.paused, r.storageLow, r.link == Link.NEEDS_PERMISSION) }
+                .distinctUntilChanged().collect { (recording, scanning) ->
+                    if (recording || scanning) getSystemService(NotificationManager::class.java).notify(ID, notification(recorder.state.value, recorder.scan.value))
+                    else stopSelf()
+                }
         }
     }
 
-    private fun notification(state: RecorderState): Notification {
-        getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_recording), NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private fun notification(state: RecorderState, scan: ScanState): Notification {
+        if (!state.recording && scan.running) return scanning()
+        channel()
+        val open = open()
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(if (state.paused) R.string.recording_paused else R.string.recording))
@@ -84,6 +91,24 @@ class RecordingService : Service() {
             .build()
     }
 
+    /** A scan, not a drive: it says so, and can be paused from here; Scan again continues it. */
+    private fun scanning(): Notification {
+        channel()
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.scanning))
+            .setContentText(getString(R.string.scanning_detail))
+            .setOngoing(true)
+            .setContentIntent(open())
+            .addAction(0, getString(R.string.pause), press(PAUSE))
+            .build()
+    }
+
+    private fun channel() = getSystemService(NotificationManager::class.java)
+        .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_recording), NotificationManager.IMPORTANCE_LOW))
+
+    private fun open() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
     private fun press(action: String): PendingIntent =
         PendingIntent.getService(this, 0, Intent(this, RecordingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
@@ -98,6 +123,7 @@ class RecordingService : Service() {
         private const val CHANNEL = "recording"
         private const val MARK = "dev.cardiag.MARK"
         private const val STOP = "dev.cardiag.STOP"
+        private const val PAUSE = "dev.cardiag.PAUSE_SCAN"
 
         private const val TAG = "RecordingService"
 

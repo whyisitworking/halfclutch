@@ -6,6 +6,8 @@ import dev.cardiag.board.SimBoard
 import dev.cardiag.board.SimCar
 import dev.cardiag.board.TimedLine
 import dev.cardiag.car.CarProfile
+import dev.cardiag.live.AskedStrip
+import dev.cardiag.live.RecorderStrip
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.scan.ScanStore
 import kotlinx.coroutines.flow.update
@@ -149,6 +151,35 @@ class ScanRunTest {
             generateSequence { z.nextEntry }.first { it.name == "raw.log" }; z.readBytes().toString(Charsets.US_ASCII)
         }
         assertTrue(log.contains(" t3168") && log.contains(" t7E08") && log.contains(" t7E88"))
+    }
+
+    /** D49's paper: the first check's row, then the sweep's beside the modules found, then a row per module saying what it is asked. */
+    @Test fun thePaperFollowsTheScan() {
+        attach(board())
+        assertEquals(verna.ids.sorted().take(RecorderStrip.MOST_ROWS), recorder.broadcast.ids.sorted())
+        recorder.startScan()
+        until("first check asked") { recorder.asked.rows.isNotEmpty() }
+        assertEquals(listOf(AskedStrip.Row(AskedStrip.CHECK, "7E0", "Check")), recorder.asked.rows)
+        assertEquals(AskedStrip.CHECK, recorder.asked.asking)
+        assertEquals("first check", recorder.scan.value.phase)
+        until("sweeping") { recorder.scan.value.phase == "sweep" && recorder.scan.value.part > 10 }
+        val sweep = recorder.scan.value
+        assertEquals(listOf(AskedStrip.Row(AskedStrip.SWEEP, "7xx", "Sweep"), AskedStrip.Row(0x7E0, "7E0", "Found")), recorder.asked.rows)
+        assertEquals(AskedStrip.SWEEP, recorder.asked.asking)
+        assertEquals(listOf(0x7E0), sweep.found)
+        assertTrue("$sweep", sweep.partTotal > 400 && sweep.part < sweep.partTotal)
+        assertEquals("the scan's files are open, so it cannot be shared yet", theScan().id, sweep.open)
+        until("asking the engine") { recorder.scan.value.phase == "modules" && recorder.asked.rows.single().line == "Mode 21" }
+        assertEquals(0x7E0, recorder.asked.asking)
+        until("done") { recorder.scan.value.status == "done" }
+        assertEquals(listOf(AskedStrip.Row(0x7E0, "7E0", "Done")), recorder.asked.rows)
+        assertNull("the pen is grey once nothing is asked", recorder.asked.asking)
+        assertNull(recorder.scan.value.open)
+        val ticks = AskedStrip.Ticks()
+        recorder.asked.read(0x7E0, 0, ticks)
+        val kinds = (0 until ticks.count).map { ticks.kind[it] }.toSet()
+        assertEquals(setOf(AskedStrip.ANSWERED, AskedStrip.REFUSED), kinds - AskedStrip.NO_REPLY)
+        assertTrue((0 until ticks.count).zipWithNext().all { (a, b) -> ticks.tMs[b] - ticks.tMs[a] >= AskedStrip.BUCKET_MS })
     }
 
     @Test fun movingPausesAndListensOnly() {

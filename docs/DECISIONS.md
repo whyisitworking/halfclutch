@@ -798,4 +798,4 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Why:** the user asked for the recorder view as the main content if it fits. It does: the scan is a stream of questions and answers in time, which is what the recorder paper draws, and keeping the car's own messages beside it shows the car carries on while it is asked, which is what step 0 checks.
 
-**Status:** drawn on the website; not built in the app.
+**Status:** drawn on the website; built in the app on 2026-12-21 (`ScanScreen`, `ScanPaper`, `ScanText`). Where this entry and the page's code differ, the app follows the page: the grid and the pen run to the page's foot (520 − 30), and the grid starts at the first broadcast row (24). Not on the user's phone yet.

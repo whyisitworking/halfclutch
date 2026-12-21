@@ -8,10 +8,13 @@ import dev.cardiag.app.CardiagApp
 import dev.cardiag.app.MainActivity
 import dev.cardiag.board.SimBoard
 import dev.cardiag.board.TimedLine
+import dev.cardiag.car.CarProfile
 
 /**
  * Opens the real app on a pretend adapter, for screenshots and timing. Options:
- * `--ez stranger true` pretends to be another car; `--ef speed 2` plays the messages faster; `--el from 10000 --el to 10050` repeats one moment.
+ * `--ez stranger true` pretends to be another car; `--ef speed 2` plays the messages faster; `--el from 10000 --el to 10050` repeats one moment;
+ * `--ez answers true` pretends to be a board that can ask (V1012) on a parked car whose engine and one more module answer
+ * a scan (with `stranger`, the Scan screen's two questions come first).
  */
 class StageActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,7 +25,17 @@ class StageActivity : Activity() {
         (application as CardiagApp).recorder.attach {
             val lines = (application as CardiagApp).sampleDrive()
             val stranger = intent.getBooleanExtra("stranger", false)
-            SimBoard(lines.filter { it.tMs in from until to }.map { TimedLine(it.tMs - from, if (stranger) it.text.replace("t2C0", "t17C") else it.text) }, SystemClock::elapsedRealtime, speed)
+            val played = lines.filter { it.tMs in from until to }.map { TimedLine(it.tMs - from, if (stranger) it.text.replace("t2C0", "t17C") else it.text) }
+            if (intent.getBooleanExtra("answers", false)) {
+                val profile = CarProfile.verna()
+                val engine = checkNotNull(profile.engineRequestId)
+                val speedLine = "t%03X8".format(checkNotNull(profile.roadSpeed).id)
+                // the road speed's byte, as verna.json reads it; the sample is a drive, a scan needs the car to stand still
+                val stopped = played.map { l -> if (!l.text.startsWith(speedLine)) l else TimedLine(l.tMs, l.text.replaceRange(5 + 2 * 6, 5 + 2 * 7, "00")) }
+                SimBoard(stopped, SystemClock::elapsedRealtime, speed, version = "V1012", car = PretendCar(engine, engine - 0x10))
+            } else {
+                SimBoard(played, SystemClock::elapsedRealtime, speed)
+            }
         }
         startActivity(Intent(this, MainActivity::class.java))
         finish()

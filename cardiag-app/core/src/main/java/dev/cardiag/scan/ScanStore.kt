@@ -59,6 +59,15 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
      * new one, named by the first 12 hex digits of the SHA-256 of the sorted ids joined by '-'.
      */
     fun carFor(ids: Set<Int>): String {
+        knownCar(ids)?.let { return it }
+        val text = ids.sorted().joinToString("-") { Integer.toHexString(it) }
+        val key = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        writeCar(key, CarFile(ids.sorted(), false))
+        return key
+    }
+
+    /** Like [carFor], but only a car already stored, and nothing is written: for reading from any thread. */
+    fun knownCar(ids: Set<Int>): String? {
         var best: String? = null
         var bestScore = 0.0
         for ((key, car) in cars().sortedBy { it.first }) {
@@ -66,11 +75,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
             val score = both.toDouble() / (car.ids.size + ids.size - both).coerceAtLeast(1)
             if (score >= SAME_CAR && score > bestScore) { best = key; bestScore = score }
         }
-        if (best != null) return best
-        val text = ids.sorted().joinToString("-") { Integer.toHexString(it) }
-        val key = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
-        writeCar(key, CarFile(ids.sorted(), false))
-        return key
+        return best
     }
 
     fun askingOff(car: String): Boolean = readCar(car).askingOff

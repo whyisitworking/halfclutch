@@ -207,6 +207,7 @@ internal open class ScanClerk(
         val w = store.create(info)
         writer = w
         scanId = w.id
+        state.update { it.copy(open = w.id) }
         zero = now()
         lost.set(0)
         return Ready(ScanPlan(needed, s.engineId), s.engine, 0, info.firstCheck, emptySet())
@@ -231,6 +232,7 @@ internal open class ScanClerk(
         val w = store.reopen(info.id)
         writer = w
         scanId = info.id
+        state.update { it.copy(open = info.id) }
         zero = now() - (wallClock() - info.startedAtMs)
         lost.set(0)
         val engineNow = if (s.rpm != null) "${s.engine} (${s.rpm.toInt()} rpm)" else s.engine
@@ -256,6 +258,7 @@ internal open class ScanClerk(
             }
         } finally {
             w?.close()
+            state.update { it.copy(open = null) }
         }
         scanId = null
     }
@@ -270,6 +273,7 @@ internal open class ScanClerk(
     private fun closeQuietly() {
         try { writer?.close() } catch (_: Exception) { /* already failing */ }
         writer = null
+        state.update { it.copy(open = null) }
     }
 
     private fun hex(modules: List<Int>) = modules.map { "%03X".format(it) }

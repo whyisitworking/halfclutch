@@ -4,13 +4,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Where the user is: the live car, one step deeper the list of past drives, one deeper still a drive being played (D41). */
+/**
+ * Where the user is: the live car; one step deeper the list of past drives (D41) or the Scan screen (D46); one deeper
+ * than the list, a drive being played.
+ */
 sealed interface Place<out T> {
     val depth: Int
 
     data object Live : Place<Nothing> { override val depth = 0 }
 
     data object Drives : Place<Nothing> { override val depth = 1 }
+
+    data object Scan : Place<Nothing> { override val depth = 1 }
 
     data class Playing<T>(val drive: T) : Place<T> { override val depth = 2 }
 }
@@ -31,6 +36,10 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         if (place.value == Place.Live) mutablePlace.value = Place.Drives
     }
 
+    fun showScan() {
+        if (place.value == Place.Live) mutablePlace.value = Place.Scan
+    }
+
     /** Plays [drive], from the list or in place of the one being played. */
     fun play(drive: T) {
         playing?.let(leave)
@@ -41,7 +50,7 @@ class Navigation<T>(private val leave: (T) -> Unit) {
     fun back(): Boolean {
         when (val now = place.value) {
             Place.Live -> return false
-            Place.Drives -> mutablePlace.value = Place.Live
+            Place.Drives, Place.Scan -> mutablePlace.value = Place.Live
             is Place.Playing -> { leave(now.drive); mutablePlace.value = Place.Drives }
         }
         return true

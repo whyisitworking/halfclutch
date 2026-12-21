@@ -6,7 +6,9 @@ import dev.cardiag.board.BoardSession
 import dev.cardiag.board.OpenResult
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.live.AskedStrip
 import dev.cardiag.live.LiveSnapshot
+import dev.cardiag.live.RecorderStrip
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.Flag
 import dev.cardiag.live.WarmthFlag
@@ -34,21 +36,23 @@ class Recorder internal constructor(
     scans: ScanStore?,
     /** Makes the scan clerk; tests may stand in their own. */
     scanClerkFor: (ScanStore, MutableStateFlow<ScanState>) -> ScanClerk,
-) : LiveSource, BoardUser {
+) : LiveSource, BoardUser, ScanSource {
     constructor(store: DriveStore, profile: CarProfile, now: () -> Long, wallClock: () -> Long, scans: ScanStore? = null) :
         this(store, profile, now, wallClock, scans, { s, state -> ScanClerk(s, now, wallClock, state) })
 
     override val redLineRpm = profile.redLineRpm
     override val firingOrder = profile.firingOrder
     override val history = LineHistory()
-    private val stats = LiveStats(profile, history, now)
+    override val broadcast = RecorderStrip()
+    override val asked = AskedStrip()
+    private val stats = LiveStats(profile, history, now, strip = broadcast)
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
     private val scanState = MutableStateFlow(ScanState(why = "No board"))
-    val scan: StateFlow<ScanState> = scanState.asStateFlow()
+    override val scan: StateFlow<ScanState> = scanState.asStateFlow()
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
-    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState)
+    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState, asked)
     private val driveAsking = DriveAsking(
         stats, scanClerk, clerk, { state.value.driveId?.takeIf { clerk.wantsFrames } }, { scanState.value.running }, { scanRun.asker }, now,
     )
@@ -69,6 +73,9 @@ class Recorder internal constructor(
     }
 
     override fun snapshot(): LiveSnapshot = stats.snapshot()
+
+    /** The ids the car broadcasts, once they are settled, which name it among the scans ([ScanStore.carFor]); null before. */
+    fun broadcastIds(): Set<Int>? = stats.broadcastIds()
 
     private val warmth = WarmthFlag()
     override fun flags(): List<Flag> = warmth.beside(clerk.flags, stats.warmAtMs)

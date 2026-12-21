@@ -24,4 +24,13 @@ data class ScanState(
     val status: String? = null,
     /** "passed", "failed: <why>", "not needed"; null until known. */
     val firstCheck: String? = null,
+    /** What the scan is doing: "first check", "sweep" (finding modules) or "modules"; null before it began. */
+    val phase: String? = null,
+    /** In the sweep: questions taken of the sweep's own [partTotal]. */
+    val part: Int = 0,
+    val partTotal: Int = 0,
+    /** The request ids of the modules found so far, in the order found. */
+    val found: List<Int> = emptyList(),
+    /** The scan whose files are open for writing, which must not be shared yet; null when none is. */
+    val open: String? = null,
 )

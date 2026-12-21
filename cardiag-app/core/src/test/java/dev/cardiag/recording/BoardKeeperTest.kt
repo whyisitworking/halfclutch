@@ -28,7 +28,8 @@ class BoardKeeperTest {
     private val usb = Usb()
     private val user = User()
     private val waiting = mutableListOf<Pair<Long, () -> Unit>>()
-    private val keeper = BoardKeeper(usb, user) { ms, then -> waiting += ms to then }
+    @Volatile private var scanning = false
+    private val keeper = BoardKeeper(usb, user, { ms, then -> waiting += ms to then }, scanning = { scanning })
 
     private fun become(change: (RecorderState) -> RecorderState) { user.state.value = change(user.state.value); keeper.check() }
     private fun passTime() { val now = waiting.toList(); waiting.clear(); now.forEach { it.second() } }
@@ -52,6 +53,15 @@ class BoardKeeperTest {
         assertEquals(listOf("open"), user.log)
         // the drive ends from the notification, or by silence
         become { it.copy(recording = false) }
+        assertEquals(listOf("open", "close"), user.log)
+    }
+
+    /** A scan of an hour goes on while the phone is in a pocket: its board stays open until it pauses or ends. */
+    @Test fun staysOpenInTheBackgroundWhileScanning() {
+        listening(); scanning = true
+        keeper.inFront(false)
+        assertEquals(listOf("open"), user.log)
+        scanning = false; keeper.check()
         assertEquals(listOf("open", "close"), user.log)
     }
 
