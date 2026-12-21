@@ -203,7 +203,10 @@ class MainActivity : ComponentActivity(), ScreenActions {
         app.startSample(asset)
     }
 
-    override fun stopLesson() = app.coach.lesson(null)
+    override fun stopLesson() {
+        app.reader.stop()
+        app.coach.stopLesson()
+    }
 
     /** Back, step by step, to the live car. */
     private fun toCar() {

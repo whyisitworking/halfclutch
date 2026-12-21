@@ -120,8 +120,8 @@ class CardiagApp : Application() {
         // a scan keeps the board open in the background, as a drive does
         scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
         scope.launch {
-            // the coach watches the phone while it is on and the car is there; rows are saved only while recording
-            combine(recorder.state, coach.state) { r, c -> r.recording || (c.on && r.connected && !r.demo) }
+            // the coach watches the phone while it is on, or a lesson is chosen, and the car is there; rows are saved only while recording
+            combine(recorder.state, coach.state) { r, c -> r.recording || ((c.on || c.lessonId != null) && r.connected && !r.demo) }
                 .distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
         scope.launch {

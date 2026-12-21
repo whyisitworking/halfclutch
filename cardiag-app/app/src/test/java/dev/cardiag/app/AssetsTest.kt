@@ -32,7 +32,7 @@ class AssetsTest {
         for (example in examples) {
             val lines = GZIPInputStream(File(assets, example.asset).inputStream()).use { readCanlog(it) }
             assertTrue(example.asset, lines.size > 1_000 && lines.first().tMs < 100 && lines.last().tMs in 14_000L..16_000L)
-            assertTrue(example.asset, lines.none { it.text.startsWith("t7E8") || it.text.startsWith("t7DF") })
+            assertTrue(example.asset, lines.none { it.text.startsWith("t7") })
         }
     }
 
