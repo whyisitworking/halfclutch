@@ -3,7 +3,7 @@
 
 capture is listen-only: the only bytes it writes to the adapter are the SLCAN
 commands in ALLOWED_COMMANDS, none of which puts a frame on the bus (D2, D12).
-ask also sends read requests to the engine ECU (D22): single frames for the
+ask also sends read requests to the engine ECU, or any module with --to (D22, D46): single frames for the
 services in READ_SERVICES, each checked by request_frame() before it is written.
 The adapter checks them again and sends the flow control itself.
 
@@ -36,7 +36,8 @@ DEFAULT_REQUESTS = ("010C 2101 2102 2103 2104 2105 2106 2107 2108 210C 210E 2126
                     "1A80 1A8C 1A90").split()
 REPLY_TIMEOUT_S = 3.0
 
-CSV_HEADER = "epoch_ms,t_ms,request,status,declared_bytes,got_bytes,data"
+CSV_HEADER = "epoch_ms,t_ms,module,request,status,declared,read,data"
+FUNCTIONAL_ID = 0x7DF  # asks every module at once
 
 
 def check_command(cmd):
@@ -46,8 +47,13 @@ def check_command(cmd):
     return cmd
 
 
-def request_frame(request):
-    """'2101' -> 't7E080221010000000000'. Refuses anything that is not a read."""
+def request_frame(request, to=REQUEST_ID):
+    """'2101' -> 't7E080221010000000000'. Refuses anything that is not a read.
+
+    to is 0x7DF or a 0x700..0x7F7 id (D46); the adapter checks it again.
+    """
+    if not (to == FUNCTIONAL_ID or 0x700 <= to <= 0x7F7):
+        raise ValueError(f"refused id {to:#x}: not 0x7DF or 0x700..0x7F7")
     try:
         payload = bytes.fromhex(request.replace(" ", ""))
     except ValueError:
@@ -55,7 +61,7 @@ def request_frame(request):
     if not 1 <= len(payload) <= 7 or payload[0] not in READ_SERVICES:
         raise ValueError(f"refused {request!r}: not a read-only request")
     data = bytes([len(payload)]) + payload + bytes(7 - len(payload))
-    return f"t{REQUEST_ID:03X}8{data.hex().upper()}"
+    return f"t{to:03X}8{data.hex().upper()}"
 
 
 def parse_slcan(line):
@@ -77,13 +83,13 @@ def parse_slcan(line):
 
 
 class Block:
-    def __init__(self, t_ms, request, status, declared, data):
+    def __init__(self, t_ms, request, status, declared, data, module="7E0"):
         self.t_ms, self.request, self.status = t_ms, request, status
-        self.declared, self.data = declared, data
+        self.declared, self.data, self.module = declared, data, module
 
     def csv(self, epoch0_ms=0):
         hexdata = " ".join(f"{b:02X}" for b in self.data)
-        return (f"{epoch0_ms + self.t_ms},{self.t_ms},{self.request},{self.status},"
+        return (f"{epoch0_ms + self.t_ms},{self.t_ms},{self.module},{self.request},{self.status},"
                 f"{self.declared},{len(self.data)},{hexdata}")
 
 
@@ -101,6 +107,7 @@ class Reassembler:
     def __init__(self, request_id=REQUEST_ID, response_id=RESPONSE_ID):
         self.request_id, self.response_id = request_id, response_id
         self.request = ""
+        self.module = f"{request_id:03X}"
         self._reset()
 
     def _reset(self):
@@ -109,16 +116,16 @@ class Reassembler:
     def _flush(self, out):
         if self.buf is not None:
             status = "gap" if self.bad else "short"
-            out.append(Block(self.start, self.request, status, self.declared, bytes(self.buf)))
+            out.append(Block(self.start, self.request, status, self.declared, bytes(self.buf), self.module))
         self._reset()
 
     def _done(self, out, t_ms, data, declared):
         if len(data) >= 3 and data[0] == 0x7F:
             if data[2] == 0x78:  # response pending
                 return
-            out.append(Block(t_ms, self.request, "refused", declared, data))
+            out.append(Block(t_ms, self.request, "refused", declared, data, self.module))
         else:
-            out.append(Block(t_ms, self.request, "ok", declared, data))
+            out.append(Block(t_ms, self.request, "ok", declared, data, self.module))
 
     def feed(self, t_ms, can_id, data):
         """Takes one frame; returns the blocks it completed (usually none)."""
@@ -152,7 +159,7 @@ class Reassembler:
                 block, declared, start, bad = bytes(self.buf[:self.declared]), self.declared, self.start, self.bad
                 self._reset()
                 if bad:
-                    out.append(Block(start, self.request, "gap", declared, block))
+                    out.append(Block(start, self.request, "gap", declared, block, self.module))
                 else:
                     self._done(out, start, block, declared)
         return out
@@ -163,11 +170,38 @@ class Reassembler:
         return out
 
 
+class MultiReassembler:
+    """One Reassembler per request id; the reply id is the request id + 8.
+
+    A pair is created when a single-frame read request is seen on a
+    0x700..0x7F7 id. Replies on any other id are ignored.
+    """
+
+    def __init__(self):
+        self.pairs = {}
+
+    def feed(self, t_ms, can_id, data):
+        if (0x700 <= can_id <= 0x7F7 and data and data[0] >> 4 == 0
+                and 1 <= (data[0] & 0x0F) <= len(data) - 1 and data[1] in READ_SERVICES
+                and can_id not in self.pairs):
+            self.pairs[can_id] = Reassembler(can_id, can_id + 8)
+        out = []
+        for re_ in self.pairs.values():
+            out += re_.feed(t_ms, can_id, data)
+        return out
+
+    def finish(self):
+        out = []
+        for re_ in self.pairs.values():
+            out += re_.finish()
+        return out
+
+
 class Session:
     """Shared by capture and replay: counts frames and collects blocks."""
 
     def __init__(self, block_file, epoch0_ms=0, echo=True):
-        self.re, self.block_file, self.epoch0_ms, self.echo = Reassembler(), block_file, epoch0_ms, echo
+        self.re, self.block_file, self.epoch0_ms, self.echo = MultiReassembler(), block_file, epoch0_ms, echo
         self.ids, self.frames, self.status, self.replies = Counter(), 0, Counter(), 0
         if block_file:
             block_file.write(CSV_HEADER + "\n")
@@ -180,7 +214,7 @@ class Session:
                 self.block_file.write(b.csv(self.epoch0_ms) + "\n")
                 self.block_file.flush()
             if self.echo and (len(b.data) > 7 or b.status != "ok"):
-                print(f"\r{b.t_ms / 1000:9.3f}s  {b.request:<6} {b.status:<7} "
+                print(f"\r{b.t_ms / 1000:9.3f}s  {b.module} {b.request:<6} {b.status:<7} "
                       f"{len(b.data)}/{b.declared} bytes" + " " * 20)
 
     def line(self, t_ms, text):
@@ -228,7 +262,8 @@ def capture(args):
         os.write(fd, (check_command(cmd) + "\r").encode())
 
     asking = getattr(args, "requests", None)
-    queue = [(r.replace(" ", "").upper(), request_frame(r)) for r in asking] if asking else []
+    to = getattr(args, "to", REQUEST_ID)
+    queue = [(r.replace(" ", "").upper(), request_frame(r, to)) for r in asking] if asking else []
     send("C"); send("S6")
     if queue:
         os.write(fd, b"O\r")  # may transmit: only the frames built by request_frame()
@@ -314,7 +349,7 @@ def capture(args):
     if queue:
         print(f"{passes} complete passes over {len(queue)} requests")
     if refused:
-        print("The adapter refused a command. Is it running the firmware with requests (V1011)?")
+        print("The adapter refused a command. Is it running the firmware with requests to any module (V1012)?")
     if tx_fault:
         print("The adapter could not send a frame, went silent and reported a transmit fault.")
 
@@ -346,9 +381,11 @@ def main(argv=None):
     c.add_argument("--out", default="captures", help="folder for the log files (default: captures)")
     c.add_argument("--seconds", type=float, help="stop by itself after this long")
     c.set_defaults(fn=capture)
-    a = sub.add_parser("ask", help="ask the engine ECU for data and log the replies")
+    a = sub.add_parser("ask", help="ask a module (default the engine ECU) for data and log the replies")
     a.add_argument("requests", nargs="*", default=DEFAULT_REQUESTS,
                    help="requests as hex, e.g. 2101 21F1 010C (default: the known blocks)")
+    a.add_argument("--to", type=lambda x: int(x, 16), default=REQUEST_ID,
+                   help="request id in hex, 7DF or 700..7F7 (default 7E0)")
     a.add_argument("--passes", type=int, default=1, help="times through the list; 0 = until Ctrl-C (default 1)")
     a.add_argument("--port", help="serial port (default: the only /dev/cu.usbmodem*)")
     a.add_argument("--out", default="captures", help="folder for the log files (default: captures)")

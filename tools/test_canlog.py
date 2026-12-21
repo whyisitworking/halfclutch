@@ -133,6 +133,36 @@ class RequestGuardTest(unittest.TestCase):
             self.assertIn(f[7:9], ("01", "21", "1A"))
 
 
+class MultiModuleTest(unittest.TestCase):
+    def test_request_frame_other_module(self):
+        self.assertEqual(canlog.request_frame("2101", to=0x7D1), "t7D180221010000000000")
+        self.assertEqual(canlog.request_frame("2101", to=0x7DF), "t7DF80221010000000000")
+
+    def test_request_frame_refuses_ids(self):
+        for to in (0x6FF, 0x7F8, 0x7FF, 0x000, 0x18DAF110):
+            with self.assertRaises(ValueError, msg=hex(to)):
+                canlog.request_frame("2101", to=to)
+
+    def test_replay_two_modules(self):
+        from canlog import MultiReassembler
+        frames = [(0x7E0, "02 21 01 00 00 00 00 00"), (0x7D1, "02 21 01 00 00 00 00 00"),
+                  (0x7E8, "10 0A 61 01 01 02 03 04"), (0x7D9, "03 61 01 AA 00 00 00 00"),
+                  (0x7E0, "30 00 00 00 00 00 00 00"), (0x7E8, "21 05 06 07 08 09 00 00")]
+        r, out = MultiReassembler(), []
+        for i, (cid, hx) in enumerate(frames):
+            out += r.feed(i * 10, cid, bytes.fromhex(hx))
+        out += r.finish()
+        self.assertEqual(sorted((b.module, b.request, b.status) for b in out),
+                         [("7D1", "2101", "ok"), ("7E0", "2101", "ok")])
+
+    def test_reply_on_other_id_ignored(self):
+        from canlog import MultiReassembler
+        r = MultiReassembler()
+        out = r.feed(0, 0x7D1, bytes.fromhex("0221010000000000"))
+        out += r.feed(10, 0x7E8, bytes.fromhex("0361010000000000"))
+        self.assertEqual(out + r.finish(), [])
+
+
 class EndToEndTest(unittest.TestCase):
     def test_ask_over_a_fake_adapter(self):
         """A fake adapter that answers like the firmware: z, echo, then the ECU's reply."""
@@ -180,8 +210,9 @@ class EndToEndTest(unittest.TestCase):
         sent = [w for w in written if w.startswith("t")]
         self.assertEqual(sent, ["t7E0802010C0000000000", "t7E080221010000000000", "t7E080221990000000000"])
         self.assertTrue(all(w in ("C", "S6", "O", "L", "F") or w in sent for w in written))
-        self.assertEqual([r.split(",")[2:6] for r in rows[1:]],
-                         [["010C", "ok", "4", "4"], ["2101", "ok", "8", "8"], ["2199", "refused", "3", "3"]])
+        self.assertEqual([r.split(",")[2:7] for r in rows[1:]],
+                         [["7E0", "010C", "ok", "4", "4"], ["7E0", "2101", "ok", "8", "8"],
+                          ["7E0", "2199", "refused", "3", "3"]])
         self.assertIn("1 complete passes over 3 requests", out.getvalue())
 
     def test_replay_writes_blocks(self):
@@ -194,8 +225,8 @@ class EndToEndTest(unittest.TestCase):
             canlog.main(["replay", log, "--csv", csv, "--quiet"])
             rows = open(csv).read().splitlines()
             self.assertEqual(rows[0], canlog.CSV_HEADER)
-            self.assertTrue(rows[1].startswith("1000010,10,0902,ok,20,20,49 02 01 4D"))
-            self.assertTrue(rows[2].startswith("1000060,60,2101,short,40,34,61 01 FF"))
+            self.assertTrue(rows[1].startswith("1000010,10,7E0,0902,ok,20,20,49 02 01 4D"))
+            self.assertTrue(rows[2].startswith("1000060,60,7E0,2101,short,40,34,61 01 FF"))
 
     def test_capture_over_a_fake_serial_port(self):
         master, slave = pty.openpty()
@@ -221,7 +252,7 @@ class EndToEndTest(unittest.TestCase):
             raw = open(os.path.join(d, files[1])).read().splitlines()
         self.assertEqual(sent, [b"C", b"S6", b"L"])
         self.assertEqual(len(raw), 1 + 6)
-        self.assertIn(",0902,ok,20,20,", blocks[1])
+        self.assertIn(",7E0,0902,ok,20,20,", blocks[1])
         self.assertIn("6 frames, 3 distinct ids", out.getvalue())
 
 
