@@ -93,7 +93,11 @@ internal class ScanRun(
             stopDrive()
             state.update {
                 // a scan just paused may still be being closed: it stays unshareable until it is
-                ScanState(running = true, engine = engine, status = it.status, firstCheck = null, open = it.open)
+                // the progress shown stays until the clerk has the scan ready, so a refused Continue still says where it was
+                ScanState(
+                    running = true, engine = engine, status = it.status, firstCheck = null, open = it.open, asked = it.asked, total = it.total,
+                    modules = it.modules, answers = it.answers, phase = it.phase, part = it.part, partTotal = it.partTotal, found = it.found,
+                )
             }
             clerk.begin(
                 ScanClerk.Start(

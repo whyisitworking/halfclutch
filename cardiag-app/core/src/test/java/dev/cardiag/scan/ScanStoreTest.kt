@@ -161,13 +161,52 @@ class ScanStoreTest {
         val s = ScanStore(File(tmp.root, "scans"), { wall })
         val w = s.create(info())
         w.frame(99_999_999, "AAA".toByteArray())
-        fun raw(): String = ByteArrayOutputStream().also { s.export(w.id, it) }.toByteArray().let { z ->
-            ZipInputStream(z.inputStream()).use { zip -> generateSequence { zip.nextEntry }.first { it.name == "raw.log" }.let { String(zip.readBytes()) } }
-        }
+        // what is on storage so far: a scan being written cannot be exported
+        fun raw(): String = String(ByteArrayOutputStream().also { ScanFolder(File(tmp.root, "scans/${w.id}")).copyRaw(it) }.toByteArray())
         assertFalse(raw().contains("AAA"))
         wall = 5_000
         w.frame(3, "BBB".toByteArray())
         assertTrue(raw().contains("AAA") && raw().contains("BBB"))
+    }
+
+    /** A scan being written is never shared: what it holds may change, and a VIN may come after the mask was decided. */
+    @Test fun aScanBeingWrittenIsNotExported() {
+        val w = store.create(info())
+        w.answer(answer(1))
+        try { store.export(w.id, ByteArrayOutputStream()); org.junit.Assert.fail() } catch (_: ScanInUseException) {}
+        w.close()
+        assertTrue(ByteArrayOutputStream().also { store.export(w.id, it) }.size() > 0)
+        val again = ScanStore(File(tmp.root, "scans")).reopen(w.id)
+        try { store.export(w.id, ByteArrayOutputStream()); org.junit.Assert.fail("another store on the same folder knows") } catch (_: ScanInUseException) {}
+        again.close()
+    }
+
+    /** Continue pressed while the scan is being shared: the reopen is refused until the copy is whole, so nothing is appended to it. */
+    @Test fun exportAndReopenAtOnce() {
+        val w = store.create(info())
+        for (i in 0 until 50) w.answer(answer(i))
+        w.close()
+        val writing = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val slow = object : ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                if (writing.count > 0) { writing.countDown(); goOn.await() }
+                super.write(b, off, len)
+            }
+        }
+        val export = Thread { store.export(w.id, slow) }.apply { start() }
+        writing.await()
+        try { store.reopen(w.id); org.junit.Assert.fail() } catch (_: ScanInUseException) {}
+        try { store.setAside(w.id, 10); org.junit.Assert.fail() } catch (_: ScanInUseException) {}
+        goOn.countDown()
+        export.join()
+        val rows = ZipInputStream(slow.toByteArray().inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.first { it.name == "results.csv" }; String(zip.readBytes()).lines().count { it.isNotBlank() }
+        }
+        assertEquals(File(tmp.root, "scans/${w.id}/results.csv").readLines().count { it.isNotBlank() }, rows)
+        // once the copy is whole, the scan goes on
+        store.reopen(w.id).use { it.answer(answer(50)) }
+        assertEquals(51, store.answers(w.id).size)
     }
 
     @Test fun aFailedWriterStopsAndReopenCutsTheFragment() {

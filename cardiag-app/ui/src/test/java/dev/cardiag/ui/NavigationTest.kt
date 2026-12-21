@@ -46,6 +46,14 @@ class NavigationTest {
         assertEquals("drive 1", navigation.playing)
     }
 
+    @Test fun aDriveIsPlayedOnlyFromTheList() {
+        navigation.showScan(); navigation.play("drive 1")
+        assertEquals(Place.Scan, navigation.place.value)
+        navigation.back(); navigation.play("drive 1")
+        assertEquals(Place.Live, navigation.place.value)
+        assertEquals("a drive refused is let go at once", listOf("drive 1", "drive 1"), left)
+    }
+
     @Test fun theListDoesNotOpenFromTheScan() {
         navigation.showScan(); navigation.showDrives()
         assertEquals(Place.Scan, navigation.place.value)

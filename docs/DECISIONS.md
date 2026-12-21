@@ -802,4 +802,17 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Why:** the user asked for the recorder view as the main content if it fits. It does: the scan is a stream of questions and answers in time, which is what the recorder paper draws, and keeping the car's own messages beside it shows the car carries on while it is asked, which is what step 0 checks.
 
+**When a scan starts (designers' call, 2026-12-21, from the review of the build).** Pressing Scan is the intent, and only the short wait to get to know the car keeps it (`Listening to the car…`, `Reading the car's speed…`). Anything that needs the user drops it: a moving car, no board, a board too old, a car said not to be parked. The bar then shows `Scan again`, and nothing is sent until it is tapped. So the first check is never sent by itself at the next red light. Opening the Scan screen asks for a scan only when this run of the app has no scan to show. A paused or finished scan opens as it is, with `Continue` or `Scan again`, and a paused scan of the plugged-in car stays listed and shareable. The moving car's grey line is now `Stop the car, then tap Scan again`, on the page too.
+
+**Words the builder added (builder's calls, 2026-12-21; open to the designers):**
+- `Ready to scan` / `Nothing is sent to the car until you start`, shown only if no scan was asked for and one may start.
+- After an automatic pause, the grey line says why: `The car moved`, `The car's speed was no longer heard`, `The car went quiet`, `The board could not send`, `The adapter came out`, `The phone could not save the scan`, `It was being shared; Continue once that is done`. While it cannot go on, it says what would let it: `Park the car to continue`, `Plug in the adapter to continue`.
+- `Scan stopped · first check failed`, with `The engine did not answer; nothing more is asked`, `The car's messages slowed while it was asked` or `The board could not send; nothing more is asked`.
+- The time left: `Less than a minute left`, `About N minutes left` or `About N hours left`, at about 0.1 s a question.
+- `Reading the car's speed…`, `The car is silent`, `Nowhere to keep scans`.
+- `Tap Scan again to scan it` and `Tap Scan again once the car talks`.
+- An earlier scan's grey line gains `paused` or `first check failed`.
+- In place of Share: `Packing…`, `Scan in use` (a scan being written is never shared) or `No room to pack it`.
+- The pause from the notification says `Pause`.
+
 **Status:** drawn on the website; built in the app on 2026-12-21 (`ScanScreen`, `ScanPaper`, `ScanText`). Where this entry and the page's code differ, the app follows the page: the grid and the pen run to the page's foot (520 − 30), and the grid starts at the first broadcast row (24). Not on the user's phone yet.

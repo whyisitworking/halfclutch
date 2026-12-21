@@ -4,6 +4,7 @@ import dev.cardiag.asking.Answer
 import dev.cardiag.asking.DriveQuestions
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.ScanPlan
+import dev.cardiag.scan.ScanInUseException
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.scan.ScanWriter
@@ -190,7 +191,14 @@ internal open class ScanClerk(
         // asking off for the car is turned on again only by a first check that passes: a paused scan that skipped it is
         // not continued then, a new one is started with it
         val skipsCheck = newest?.firstCheck == NOT_NEEDED && store.askingOff(car)
-        val ready = if (newest != null && newest.status != DONE && !skipsCheck) resume(newest, s) else create(car, s)
+        val ready = try {
+            if (newest != null && newest.status != DONE && !skipsCheck) resume(newest, s) else create(car, s)
+        } catch (_: ScanInUseException) {
+            // being shared: it stays as it was on storage, and goes on when Continue is pressed again
+            scanId = null
+            state.update { it.copy(running = false, status = "paused: $SHARING") }
+            return
+        }
         if (!toReader(ready)) {
             end("paused: unplugged", null, ready.plan.asked, ready.plan.modules)
             state.update { it.copy(running = false, status = "paused: unplugged") }
@@ -284,6 +292,7 @@ internal open class ScanClerk(
         const val RUNNING = "running"
         const val NOT_NEEDED = "not needed"
         const val STORAGE = "storage"
+        const val SHARING = "sharing"
         const val START_THE_ENGINE = "Start the engine and scan again"
 
         /** About a minute of a busy bus. */

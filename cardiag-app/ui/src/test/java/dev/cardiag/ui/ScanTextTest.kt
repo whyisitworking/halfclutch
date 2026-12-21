@@ -84,16 +84,83 @@ class ScanTextTest {
         )
 
     @Test fun refusals() {
-        fun why(w: String) = text(ScanState(why = w)).let { Triple(it.status, it.hint, it.reason) }
+        // while a press of Scan waits for the car
+        fun why(w: String) = text(ScanState(why = w), wantsAnswers = true).let { Triple(it.status, it.hint, it.reason) }
         assertEquals(Triple("Not connected", "Plug in the adapter to scan", null), why("No board"))
         assertEquals(Triple("Board too old to ask", "Update the board to V1012 to scan", "This board only listens"), why("Board too old to ask"))
         assertEquals(Triple("Listening to the car…", "The scan starts once the car is known", "Nothing asked yet"), why("Listening to the car…"))
-        assertEquals(Triple("Park the car first", "The scan starts when the car stands still", "Nothing is asked while the car moves"), why("Stop the car first"))
+        assertEquals(Triple("Park the car first", "Stop the car, then tap Scan again", "Nothing is asked while the car moves"), why("Stop the car first"))
         assertEquals(Triple("Reading the car's speed…", "The scan starts once the car is known", "Nothing asked yet"), why("Reading the car's speed…"))
-        assertEquals(Triple("The car is silent", "The scan starts once the car talks", "Nothing asked yet"), why("The car is silent"))
+        assertEquals(Triple("The car is silent", "Tap Scan again once the car talks", "Nothing asked yet"), why("The car is silent"))
         assertEquals(Triple("Nowhere to keep scans", "The phone's storage could not be opened", null), why("Nowhere to keep scans"))
-        assertNull(text(ScanState(why = "No board")).action)
+        assertNull("nothing to press while it waits", text(ScanState(why = "Listening to the car…"), wantsAnswers = true).action)
     }
+
+    /** Ruling W: a press dropped by the car's state leaves Scan again to press, unless no press could help. */
+    @Test fun aDroppedWishLeavesScanAgain() {
+        assertEquals(ScanAction.AGAIN, text(ScanState(why = "Stop the car first")).action)
+        assertEquals(ScanAction.AGAIN, text(ScanState(why = "The car is silent")).action)
+        assertEquals("Tap Scan again to scan it", text(ScanState(why = "Listening to the car…")).hint)
+        assertEquals(ScanAction.AGAIN, text(ScanState(why = "Listening to the car…")).action)
+        assertNull(text(ScanState(why = "No board")).action)
+        assertNull(text(ScanState(why = "Board too old to ask")).action)
+    }
+
+    /** Ruling W: opening the screen sends nothing for a scan paused or done in this run; only a tap goes on. */
+    @Test fun openingAPausedOrDoneScanStartsNothing() {
+        for (status in listOf("paused: paused", "paused: moving", "done")) {
+            val s = ScanState(status = status, canStart = true)
+            assertFalse(status, ScanWish.onOpen(s))
+            assertEquals(status, ScanWish.Step(wanted = false, start = false), ScanWish.step(s, ScanWish.onOpen(s)))
+            assertTrue("a tap on Continue or Scan again starts it", ScanWish.step(s, wanted = true).start)
+        }
+    }
+
+    @Test fun openingWithNothingToShowAsksForAScan() {
+        val s = ScanState(canStart = true)
+        assertTrue(ScanWish.onOpen(s))
+        assertEquals(ScanWish.Step(wanted = false, start = true), ScanWish.step(s, true))
+        assertFalse("a scan running is not asked for again", ScanWish.onOpen(ScanState(running = true)))
+    }
+
+    /** A press waits while the car is being got to know, and then starts the scan. */
+    @Test fun theWishOutlivesListening() {
+        var wanted = ScanWish.onOpen(ScanState(why = "Listening to the car…"))
+        for (why in listOf("Listening to the car…", "Reading the car's speed…", null)) {
+            val step = ScanWish.step(ScanState(why = why), wanted)
+            assertEquals(false, step.start); wanted = step.wanted
+        }
+        assertTrue(wanted)
+        assertTrue(ScanWish.step(ScanState(canStart = true), wanted).start)
+    }
+
+    /** Ruling W: "Stop the car first" drops the press, so the first check is not sent at the next red light. */
+    @Test fun aMovingCarDropsTheWish() {
+        for (why in listOf("Stop the car first", "No board", "Board too old to ask", "Park the car first", "The car is silent")) {
+            val step = ScanWish.step(ScanState(why = why), wanted = true)
+            assertEquals(why, ScanWish.Step(wanted = false, start = false), step)
+            assertFalse("the car stopped: nothing until a tap", ScanWish.step(ScanState(canStart = true), step.wanted).start)
+        }
+    }
+
+    @Test fun anotherCarsQuestionsKeepTheWish() =
+        assertEquals(ScanWish.Step(wanted = true, start = false), ScanWish.step(ScanState(canStart = true, needsAnswers = true), true))
+
+    @Test fun groupedAsThePage() {
+        assertEquals("999", number(999)); assertEquals("66,736", number(66_736)); assertEquals("1,31,072", number(131_072))
+        assertEquals("12,34,56,789", number(123_456_789))
+    }
+
+    @Test fun shareWords() {
+        assertEquals("Share", shareWord("a", Sharing()))
+        assertEquals("Packing…", shareWord("a", Sharing(packing = "a")))
+        assertEquals("Scan in use", shareWord("a", Sharing(inUse = "a")))
+        assertEquals("No room to pack it", shareWord("a", Sharing(failed = "a")))
+        assertEquals("Share", shareWord("b", Sharing(inUse = "a")))
+    }
+
+    @Test fun aRefusedContinueSaysWhy() =
+        assertEquals("It was being shared; Continue once that is done", text(modules.copy(running = false, status = "paused: sharing", canStart = true)).hint)
 
     @Test fun aNewCarIsAskedTwoQuestionsFirst() {
         val ready = ScanState(canStart = true, needsAnswers = true)

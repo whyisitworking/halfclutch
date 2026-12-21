@@ -14,6 +14,9 @@ import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+/** A scan being written cannot be shared, and one being shared cannot be written to; see [ScanStore.export]. */
+class ScanInUseException(id: String, why: String) : IOException("scan $id is $why")
+
 /** All scans on storage, one folder each, plus a small file per car. Beside the drives' root, not inside it. */
 class ScanStore(private val root: File, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     fun create(info: ScanInfo): ScanWriter {
@@ -24,16 +27,46 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
             if (!File(root, id).exists()) throw IOException("cannot create a folder for the scan")
             id = "${info.startedAtMs}-${++n}"
         }
+        val key = key(id)
+        claimWriting(id, key)
         try {
-            return ScanWriter(folder(id), info.copy(id = id), now)
+            return ScanWriter(folder(id), info.copy(id = id), now, onClose = { release(WRITING, key) })
         } catch (e: IOException) {
+            release(WRITING, key)
             File(root, id).deleteRecursively()
             throw e
         }
     }
 
-    /** Opens a scan again to add to it, as after the app was killed. */
-    fun reopen(id: String): ScanWriter = folder(id).vinFile.delete().let { ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now) }
+    /**
+     * Opens a scan again to add to it, as after the app was killed. Throws [ScanInUseException] while the scan is being
+     * exported, so nothing is appended to a copy being made.
+     */
+    fun reopen(id: String): ScanWriter {
+        val key = key(id)
+        claimWriting(id, key)
+        try {
+            folder(id).vinFile.delete()
+            return ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now, onClose = { release(WRITING, key) })
+        } catch (e: Throwable) {
+            release(WRITING, key)
+            throw e
+        }
+    }
+
+    private fun claimWriting(id: String, key: String) = synchronized(IN_USE) {
+        // a writer of this run that was never closed (a test standing in for a killed app) does not stop a new one
+        if (IN_USE[key].let { it != null && it >= EXPORTING }) throw ScanInUseException(id, "being shared")
+        IN_USE[key] = WRITING
+    }
+
+    private fun release(what: Int, key: String) = synchronized(IN_USE) {
+        if (what == WRITING) { if (IN_USE[key] == WRITING) IN_USE.remove(key) }
+        else IN_USE.compute(key) { _, n -> if (n == null || n <= EXPORTING) null else n - 1 }
+    }
+
+    /** Every store on the same folder sees the same claims: they are kept by the scan folder's own path. */
+    private fun key(id: String): String = File(root, id).canonicalPath
 
     /** Newest first; only [car]'s when given. */
     fun list(car: String? = null): List<ScanInfo> =
@@ -48,7 +81,10 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
      * again rather than left in the way) and moves the rest, byte for byte, to results-set-aside.csv in the same folder.
      * Returns how many rows were moved. Call before [reopen], never while a writer of the scan is open.
      */
-    fun setAside(id: String, keep: Int): Int = folder(id).setAside(keep)
+    fun setAside(id: String, keep: Int): Int {
+        if (synchronized(IN_USE) { IN_USE[key(id)].let { it != null && it >= EXPORTING } }) throw ScanInUseException(id, "being shared")
+        return folder(id).setAside(keep)
+    }
 
     /** True if some scan of [car] passed its first check. */
     fun firstCheckPassed(car: String): Boolean = list(car).any { it.firstCheck == "passed" }
@@ -117,6 +153,16 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
      * Never call it while a writer of scan [id] is open (as with [setAside]): it would read files being written.
      */
     fun export(id: String, to: OutputStream) {
+        val key = key(id)
+        synchronized(IN_USE) {
+            val now = IN_USE[key]
+            if (now == WRITING) throw ScanInUseException(id, "being written")
+            IN_USE[key] = (now ?: 0) + 1 // EXPORTING, or one more export of it at once
+        }
+        try { exportUnclaimed(id, to) } finally { release(EXPORTING, key) }
+    }
+
+    private fun exportUnclaimed(id: String, to: OutputStream) {
         val folder = folder(id)
         // the VIN is settled before anything is written, so that no file goes out unmasked
         val vin = folder.findVin() ?: VinMask.findInRawLog { folder.copyRaw(it) }
@@ -154,6 +200,11 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+        /** Scans open for writing ([WRITING]), or being exported (how many exports at once, at least [EXPORTING]), by path. */
+        private val IN_USE = HashMap<String, Int>()
+        private const val WRITING = -1
+        private const val EXPORTING = 1
         const val SAME_CAR = 0.8
         const val FAULT_DRIVES = 2
     }
@@ -170,6 +221,8 @@ class ScanWriter internal constructor(
     private val folder: ScanFolder,
     private var info: ScanInfo,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Lets the store know the scan may be shared again. */
+    private val onClose: () -> Unit = {},
     openResults: () -> FileOutputStream = folder::openResults,
 ) : Closeable {
     val id: String get() = info.id
@@ -227,7 +280,7 @@ class ScanWriter internal constructor(
         try {
             if (!failed) flush()
         } finally {
-            try { raw?.first?.close() } finally { results.close() }
+            try { raw?.first?.close() } finally { try { results.close() } finally { onClose() } }
         }
     }
 

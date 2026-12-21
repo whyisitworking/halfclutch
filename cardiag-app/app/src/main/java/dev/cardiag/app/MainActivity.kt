@@ -173,9 +173,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun pauseScan() = app.recorder.pauseScan()
 
-    /** Never a scan whose files are still being written (ScanStore.export). */
+    /** A scan whose files are being written is refused by ScanStore.export, and said to be in use. */
     override fun shareScan(scan: ScanInfo) {
-        if (scan.id == app.recorder.scan.value.open) return
         lifecycleScope.launch { app.shares.prepareScan(scan)?.let { startActivity(it) } }
     }
 
