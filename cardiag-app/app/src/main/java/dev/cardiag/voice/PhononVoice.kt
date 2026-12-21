@@ -78,6 +78,8 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice,
         audio.requestAudioFocus(focus)
         try {
             track.pause(); track.flush()
+            // Some phones keep counting the head across a flush, so measure from here
+            val start = track.playbackHeadPosition
             track.play()
             var written = 0
             tts.speak(text) { pcm ->
@@ -94,11 +96,11 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice,
             }
             // The last pieces are still in the speaker: wait for them, or for a stop
             val giveUpAt = SystemClock.elapsedRealtime() + written * 1_000L / RATE + 1_000
-            while (!stopped() && track.playbackHeadPosition < written && SystemClock.elapsedRealtime() < giveUpAt) Thread.sleep(20)
-            val whole = !stopped()
-            track.pause(); track.flush()
-            return whole
+            while (!stopped() && track.playbackHeadPosition - start < written && SystemClock.elapsedRealtime() < giveUpAt) Thread.sleep(20)
+            return !stopped()
         } finally {
+            // Also on a failure, so nothing goes on playing after done(false)
+            runCatching { track.pause(); track.flush() }
             audio.abandonAudioFocusRequest(focus)
         }
     }
