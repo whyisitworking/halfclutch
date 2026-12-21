@@ -767,3 +767,24 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Details:** [2026-12-21-driving-lessons-design.md](superpowers/specs/2026-12-21-driving-lessons-design.md).
 
 **Status:** Designed and approved; screens approved from drawings. Not built. Built after the coach.
+
+## D49. The Scan screen's look: the recorder paper again, broadcast above, asking below (2026-12-21)
+
+**The designers' calls (the user left the look to the designers, D46; the user may revise any of them).** Drawn on the website, `website/page.html`; pictures of every state in `docs/design/scan-2026-12-21-*.png`.
+
+- **Live screen:** a Scan icon left of the clock: four corner brackets with a line across, the usual "scan" sign, in the clock's stroke. It is grey without an adapter, as the clock is. Nothing else on the live screen changes.
+- **Bar:** `← Scan` on the left, as Drives has `← Drives`. On the right, a word, not an icon: `Pause` while asking, `Continue` when paused, `Scan again` when done, nothing when a scan cannot run. Words because three different actions sit in one place.
+- **Status:** one bold line in the spec's words (`Engine off · 412 of 600 · 1 module`, `Scan done · 1 module · 52 answers`), and one grey line under it for the next step or the reason (`Start the engine and scan again`, `Start the engine: the next part takes about an hour`). Other states: `Engine off · first check`, `Engine off · finding modules · 470 of 493`, `Paused · 412 of 600 · 1 module`, and the reasons `Board too old to ask`, `Listening to the car…`, `Park the car first`, `Not connected`. The grey lines are the designers' words.
+- **Main content: the recorder view fits, so it stays.** The same paper as the recorder D41 removed: second lines, the id on the left, time running right to left into a pen on the right margin.
+  - **Broadcast**, on top: a row per id, a tick per six messages, never closer than 60 ms, as `RecorderStrip` did. Drawn grey and smaller (12.5 px rows) so it is the quiet background.
+  - **Asked**, below: a row per module (`7E0`, under it what it is being asked, e.g. `Mode 21`), plus a `7xx` row during the sweep. A tick per question: tall and black when answered, as tall as the reply is long; short and black when refused; short and grey for no reply. One question a tenth of a second puts ticks 6 px apart, wider than the 60 ms minimum, so nothing flickers. Rows share 204 px: one module gets the full height, four get 51 px each.
+  - **The pen is red only while the phone is asking**, with a red dot on the row being asked; otherwise it is grey. Red therefore means "the phone is talking to the car".
+  - A key at the foot: answered, refused, no reply. A reply cut short is not drawn apart; it is in `results.csv`.
+  - When nothing can be asked, the Asked part says why in grey (`This board only listens`, `Nothing asked yet`, `Nothing is asked while the car moves`) and the broadcast rows keep running, or appear one by one while the car is being heard.
+- **A car the app does not know:** the paper is replaced by the two questions, `Is the car parked?` and `Is the engine running?`, each with Yes / No, the line "Nothing is sent to the car until you start", and a full-width `Start scan` button like Record, outlined and grey until parked is Yes and the engine is answered. A No to parked shows `Park the car first`. Its first check asks 7DF, so its row says `7DF`.
+- **Earlier scans** under the paper, only when there are any: `Earlier scans`, then for each a bold date (`21 Dec, 18:40`) with the rest grey under it (`engine off · 1 module · 52 answers`) and an underlined `Share` on the right. Two lines instead of the spec's one, because one line does not fit beside Share on a 390-wide phone.
+- **The website** gains a "Scan" group beside "Part of the drive" and "View" while the Scan screen is open, to show each state, and `#scan=<state>` in the address opens one directly (for the pictures).
+
+**Why:** the user asked for the recorder view as the main content if it fits. It does: the scan is a stream of questions and answers in time, which is what the recorder paper draws, and keeping the car's own messages beside it shows the car carries on while it is asked, which is what step 0 checks.
+
+**Status:** drawn on the website; not built in the app.
