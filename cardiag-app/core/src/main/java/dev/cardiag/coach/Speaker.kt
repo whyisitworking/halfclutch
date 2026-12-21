@@ -140,9 +140,10 @@ class Speaker(
         return ring.none { it.brake == true || it.clutch == true }
     }
 
+    /** Stopped for 2 s or more, brake off, and the clutch up unless fully still. */
     private fun standstill(m: Moment, recent: Recent): Boolean {
         val since = recent.standingSinceMs ?: return false
-        return m.tMs - since >= STOP_MS && (m.clutch != true || m.kmh == 0f)
+        return m.tMs - since >= STOP_MS && m.brake != true && (m.clutch != true || m.kmh == 0f)
     }
 
     private companion object {

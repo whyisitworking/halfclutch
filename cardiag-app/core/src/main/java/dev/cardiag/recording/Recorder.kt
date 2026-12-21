@@ -66,6 +66,9 @@ class Recorder internal constructor(
 
     override fun snapshot(): LiveSnapshot = stats.snapshot()
 
+    /** Hears every real message, whether or not a drive is being recorded; never the sample drive's. */
+    @Volatile var coach: BoardListener? = null
+
     private val warmth = WarmthFlag()
     override fun flags(): List<Flag> = warmth.beside(clerk.flags, stats.warmAtMs)
 
@@ -167,6 +170,7 @@ class Recorder internal constructor(
 
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
             stats.onFrame(id, data, length, line, lineLength)
+            if (!isDemo) coach?.onFrame(id, data, length, line, lineLength)
             scanRun.onFrame(id, data, length, line, lineLength)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return

@@ -43,6 +43,9 @@ class MomentMaker(
     private val values = listOf(engine, speed, torque, coolant, pedal, clutch, brake)
     private var lastAt = 0L
 
+    /** Whether the car is the one in the profile; null until it is clear. */
+    val known: Boolean? get() = check.known
+
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
         val t = now()
         // the adapter may have been moved to another car meanwhile

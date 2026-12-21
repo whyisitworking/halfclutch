@@ -1,0 +1,217 @@
+package dev.cardiag.coach
+
+import dev.cardiag.board.BoardListener
+import dev.cardiag.car.CarProfile
+import dev.cardiag.live.Flag
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Speaks a phrase. [done] is called once, on any thread, when the sound ends (true) or fails (false). */
+interface CoachVoice {
+    fun say(text: String, done: (ok: Boolean) -> Unit)
+    fun stop()
+}
+
+/**
+ * What the screens show of the coach. [speaking] holds the words while they are being said, and
+ * [lastSaid] the last words with when they were said. [flags] are this drive's, one per phrase.
+ * [summary] is the last drive's, until the next one starts.
+ */
+data class CoachState(
+    val on: Boolean = false,
+    val level: Level = Level.RARE,
+    val known: Boolean? = null,
+    val speaking: String? = null,
+    val lastSaid: Pair<String, Long>? = null,
+    val flags: List<Flag> = emptyList(),
+    val summary: CoachSummary? = null,
+    val driving: Boolean = false,
+)
+
+/**
+ * The coach: hears every real message from the car (the recorder passes them on), makes moments,
+ * runs the rules, decides when to speak, and sums up each drive.
+ *
+ * One drive starts at the first moment with the engine turning, and ends when no message has come
+ * for over 2 s, or on [unplugged]. A stall does not end it. Off, or not [inFront], it does not watch.
+ * Messages arrive on the board's thread and the rest from others, so everything here holds one lock,
+ * except the voice, which is always called outside it.
+ */
+class Coach(
+    profile: CarProfile,
+    book: RuleBook,
+    private val store: SummaryStore,
+    private val voice: CoachVoice?,
+    private val now: () -> Long,
+    private val clock: (Long) -> String,
+) : BoardListener {
+    private val rules = book.active(profile)
+    private val detectors = rules.map(::detectorFor)
+    private val phone = Motion()
+    private val maker = MomentMaker(profile, phone, ::hear, now)
+    private val speaker = Speaker(rules, ::voiceLevel) { it.random() }
+    private var recent = Recent()
+
+    private var on = false
+    private var level = Level.RARE
+    private var front = true
+    private var listen = false
+    private var known: Boolean? = null
+
+    private var driving = false
+    private var lastFrameAt = 0L
+    private var lastMomentAt: Long? = null
+    private var runningMs = 0L
+    private var speeds = FloatArray(1_024)
+    private var speedCount = 0
+    private var nextSpeedAt = 0L
+
+    private var inFlight: Utterance? = null
+    private var lastSaid: Pair<String, Long>? = null
+    private var flags: List<Flag> = emptyList()
+    private var summary: CoachSummary? = store.read()
+
+    /** Calls to the voice, made after the lock is let go. */
+    private val later = ArrayList<() -> Unit>()
+    private var changed = false
+    private val mutableState = MutableStateFlow(CoachState(summary = summary))
+    val state: StateFlow<CoachState> = mutableState.asStateFlow()
+
+    fun settings(on: Boolean, level: Level) = act {
+        this.on = on
+        this.level = level
+        changed = true
+        if (!on) end()
+        if (voiceLevel() == Level.SILENT) stopVoice()
+    }
+
+    /** False when the app is not in front, as when the picture-in-picture window is closed: it stops watching. */
+    fun inFront(yes: Boolean) = act {
+        front = yes
+        if (!yes) end()
+    }
+
+    /** True while the microphone listens after a long press on Mark moment. */
+    fun listening(yes: Boolean) = act { listen = yes }
+
+    /** One phone reading. [Motion] has its own lock, so this does not wait for messages. */
+    fun motion(tMs: Long, ax: Float, ay: Float, az: Float, gx: Float, gy: Float, gz: Float) = phone.hear(tMs, ax, ay, az, gx, gy, gz)
+
+    fun unplugged() = act { end() }
+
+    /** Called every 250 ms by the owner, to see the messages stop. */
+    fun tick() = act { if (driving && now() - lastFrameAt > END_MS) end() }
+
+    override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = act {
+        if (!front) return@act
+        val t = now()
+        if (driving && t - lastFrameAt > END_MS) end() // the ticks may have stopped
+        lastFrameAt = t
+        maker.onFrame(id, data, length, line, lineLength)
+        if (maker.known != known) { known = maker.known; changed = true }
+    }
+
+    override fun onReply(text: String) = Unit
+    override fun onRefused() = Unit
+    override fun onDamaged() = Unit
+
+    private fun voiceLevel() = if (on && front && voice != null) level else Level.SILENT
+
+    /** One moment, from [maker], under the lock. */
+    private fun hear(m: Moment) {
+        if (!on) return
+        val rpm = m.rpm ?: 0f
+        if (!driving) {
+            if (rpm < RUNNING_RPM) return
+            start()
+        }
+        lastMomentAt?.let { if (rpm >= RUNNING_RPM) runningMs += minOf(m.tMs - it, MAX_GAP_MS) }
+        lastMomentAt = m.tMs
+        val kmh = m.kmh
+        if (kmh != null && m.tMs >= nextSpeedAt) { keepSpeed(kmh); nextSpeedAt = m.tMs + 1_000 }
+
+        recent.add(m)
+        for (d in detectors) {
+            val before = d.chances
+            val f = d.step(m, recent)
+            if (d.chances > before) speaker.chance(d.rule.id, happened = f != null)
+            if (f != null) speaker.found(f)
+        }
+        val u = speaker.next(m, recent, listen) ?: return
+        if (inFlight == null) say(u, m.tMs)
+    }
+
+    private fun say(u: Utterance, atMs: Long) {
+        val v = voice ?: return
+        inFlight = u
+        lastSaid = u.text to atMs
+        flags = flags + Flag(atMs, u.text)
+        changed = true
+        later += { v.say(u.text) { _ -> done(u) } }
+    }
+
+    /** The phrase has ended, well or not; it counts as said either way. */
+    private fun done(u: Utterance) = act {
+        if (inFlight !== u) return@act // the drive ended meanwhile
+        inFlight = null
+        speaker.spoken(u, now())
+        changed = true
+    }
+
+    private fun stopVoice() {
+        if (inFlight == null) return
+        inFlight = null
+        changed = true
+        voice?.let { v -> later += v::stop }
+    }
+
+    private fun start() {
+        driving = true
+        store.clear()
+        summary = null
+        detectors.forEach(Detector::reset)
+        speaker.reset()
+        recent = Recent()
+        lastMomentAt = null
+        runningMs = 0L
+        speedCount = 0
+        nextSpeedAt = 0L
+        inFlight = null
+        lastSaid = null
+        flags = emptyList()
+        changed = true
+    }
+
+    private fun end() {
+        if (!driving) return
+        driving = false
+        stopVoice()
+        summary = summarise(rules, detectors, speaker.said, runningMs, speeds.copyOf(speedCount), lastFrameAt, clock)
+        summary?.let(store::write)
+        changed = true
+    }
+
+    private fun keepSpeed(kmh: Float) {
+        if (speedCount == speeds.size) speeds = speeds.copyOf(speeds.size * 2)
+        speeds[speedCount++] = kmh
+    }
+
+    /** Runs [block] under the lock, shows any change, then calls the voice. */
+    private inline fun act(block: () -> Unit) {
+        val calls = synchronized(this) {
+            block()
+            if (changed) {
+                changed = false
+                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving)
+            }
+            if (later.isEmpty()) emptyList() else later.toList().also { later.clear() }
+        }
+        for (c in calls) c()
+    }
+
+    private companion object {
+        const val END_MS = 2_000L
+        const val MAX_GAP_MS = 1_000L
+    }
+}

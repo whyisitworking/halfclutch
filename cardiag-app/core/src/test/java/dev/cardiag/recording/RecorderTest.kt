@@ -1,5 +1,6 @@
 package dev.cardiag.recording
 
+import dev.cardiag.board.BoardListener
 import dev.cardiag.board.BoardPort
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SimBoard
@@ -182,6 +183,20 @@ class RecorderTest {
         attach(sim(), demo = true); record(); pass(2_000); stop()
         assertEquals(listOf(false, true), store.list().sortedBy { it.id }.map { it.demo })
         assertTrue(store.list().all { it.gaps.isEmpty() })
+    }
+
+    @Test fun coachDoesNotHearTheSample() {
+        val heard = java.util.concurrent.atomic.AtomicInteger()
+        recorder.coach = object : BoardListener {
+            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) { heard.incrementAndGet() }
+            override fun onReply(text: String) = Unit
+            override fun onRefused() = Unit
+            override fun onDamaged() = Unit
+        }
+        attach(sim(), demo = true); pass(2_000)
+        assertEquals(0, heard.get())
+        attach(sim()); pass(2_000)
+        assertTrue(heard.get() > 1_000)
     }
 
     @Test fun replugWhileRecordingDoesNotStartASecondDrive() {

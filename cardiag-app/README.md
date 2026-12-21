@@ -27,6 +27,7 @@ In `:core`:
 | Package | Job |
 |---|---|
 | `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`), a pretend one (`SimBoard`) |
+| `coach` | Judges the driving: moments from the car and the phone, ten rules from [`coach-rules.json`](core/src/main/resources/coach-rules.json), when it may speak, the summary |
 | `car` | What the bytes of one car mean, and its engine's firing order, read from [`verna.json`](core/src/main/resources/verna.json) |
 | `drive` | When a drive starts and ends (`DriveLifecycle`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format) |
 | `live` | The newest values (`LiveStats`), the engine line and its flags: together the `Instruments` the screen is drawn from |
@@ -37,10 +38,12 @@ In `:core`:
 
 ```
 adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn frame)--> screen
+                                    |--> Coach --(a phrase now and then)--> voice
                                     \--> DriveClerk's queue --> clerk thread --> storage
 ```
 
 - **The reader thread** owns the adapter. It never touches storage or the screen.
+- **The coach** hears every real message on the reader thread, whether or not a drive is being recorded, and never the sample drive's. It turns them into moments, runs its rules on them, and decides when to speak. The voice is called outside its lock and answers on its own thread. One coach drive runs from the engine turning to the messages stopping for over 2 seconds; then its summary is kept in one small file until the next drive starts. That file is the one piece of storage the reader thread may touch: it is deleted when a drive starts, and written there if the end is first seen by a new message.
 - **The clerk thread** owns the drive. Everything that decides about a drive reaches it, in order, through one queue, so it needs no locks. It rests 50 ms between handfuls of messages instead of waking for each. If storage falls about 20 seconds behind, messages are given up and the gap is written into the drive.
 - **The words thread** lives only while the driver is being listened to. It owns the microphone, and hands the finished sound to the clerk. If that cannot be saved, the drive goes on.
 - **The main thread** runs `BoardKeeper`, which opens the adapter while the app is in front or a drive is being recorded, never twice, and again by itself if it stops answering.

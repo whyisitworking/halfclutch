@@ -1,0 +1,119 @@
+package dev.cardiag.coach
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class SummaryTest {
+    @get:org.junit.Rule val folder = TemporaryFolder()
+    private val rules = RuleBook.load().rules
+
+    /** A detector with its counts already set. */
+    private class Counted(rule: Rule, chances: Int, found: Int, override val evidence: Map<String, Float> = emptyMap()) : Detector(rule) {
+        init { this.chances = chances; this.found = found }
+        override fun step(m: Moment, recent: Recent): Finding? = null
+    }
+
+    private fun rule(id: String) = rules.single { it.id == id }
+
+    /** Every rule with no chances, except those given as id to (chances, found). */
+    private fun detectors(vararg counts: Pair<String, Pair<Int, Int>>, evidence: Map<String, Float> = emptyMap()): List<Detector> {
+        val given = counts.toMap()
+        return rules.map { r ->
+            val (c, f) = given[r.id] ?: (0 to 0)
+            Counted(r, c, f, if (r.id == "rough-shift") evidence else emptyMap())
+        }
+    }
+
+    private fun summarise(
+        detectors: List<Detector>,
+        said: List<Pair<Utterance, Long>> = emptyList(),
+        runningMs: Long = 10 * 60_000L,
+        kmh: FloatArray = FloatArray(600) { 40f },
+    ) = summarise(rules, detectors, said, runningMs, kmh, endedAtMs = 99L, clock = { "t$it" })
+
+    @Test fun underThreeMinutesNothing() {
+        assertNull(summarise(detectors(), runningMs = 3 * 60_000L - 1))
+        assertEquals(3, summarise(detectors(), runningMs = 3 * 60_000L)!!.minutes)
+        assertEquals(3, summarise(detectors(), runningMs = 4 * 60_000L - 1)!!.minutes)
+    }
+
+    @Test fun wellNeedsEnoughChances() {
+        val cw = rule("clutch-waiting") // minChances 5
+        val s = summarise(detectors("clutch-waiting" to (4 to 0), "riding-clutch" to (10 to 0), "straining" to (10 to 0)))!!
+        // clutch-waiting had too few chances; the next two in rule order are taken
+        assertEquals(listOf("riding-clutch", "straining"), s.well.map { it.ruleId })
+        assertEquals("Clutch up while moving, all 10 times", s.well[0].line)
+        assertEquals(rule("riding-clutch").title, s.well[0].title)
+
+        val enough = summarise(detectors("clutch-waiting" to (5 to 0), "slipping-clutch" to (12 to 1)))!!
+        assertEquals(listOf(cw.id), enough.well.map { it.ruleId })
+        assertEquals("Neutral at all 5 stops", enough.well[0].line)
+    }
+
+    @Test fun easyUpshiftsGoWell() {
+        val easy = mapOf("upshifts" to 12f, "medianUpshiftRpm" to 1_900f)
+        val s = summarise(detectors("rough-shift" to (12 to 2), evidence = easy))!!
+        assertEquals(listOf("Easy upshifts"), s.well.map { it.title })
+        assertEquals("rough-shift", s.well.single().ruleId)
+
+        val few = mapOf("upshifts" to 9f, "medianUpshiftRpm" to 1_900f)
+        assertEquals(emptyList<String>(), summarise(detectors("rough-shift" to (9 to 2), evidence = few))!!.well.map { it.title })
+        val high = mapOf("upshifts" to 12f, "medianUpshiftRpm" to 2_700f)
+        assertEquals(emptyList<String>(), summarise(detectors("rough-shift" to (12 to 2), evidence = high))!!.well.map { it.title })
+    }
+
+    @Test fun improveTopTwo() {
+        val said = listOf(Utterance("hard-braking", "x", Why.AFTER, 1L) to 5_000L)
+        val s = summarise(
+            detectors("clutch-waiting" to (6 to 2), "hard-braking" to (20 to 4), "long-idle" to (3 to 2), "straining" to (10 to 1)),
+            said = said,
+        )!!
+        // most found first; clutch-waiting and long-idle tie, and clutch-waiting comes first in the rules
+        assertEquals(listOf("hard-braking", "clutch-waiting"), s.improve.map { it.ruleId })
+        assertEquals("Hard braking 4 of 20 times", s.improve[0].line)
+        assertEquals(rule("hard-braking").reason, s.improve[0].reason)
+        assertEquals("t5000", s.improve[0].saidAt)
+        assertEquals("Not said aloud", s.improve[1].saidAt)
+    }
+
+    @Test fun headlineWords() {
+        fun item(id: String) = CoachSummary.Item(id, "T", "L")
+        fun headline(well: Int, improve: Int) =
+            CoachSummary(0, 10, "", List(well) { item("w$it") }, List(improve) { item("i$it") }).headline()
+        assertEquals("Drive done: two things went well, one to improve.", headline(2, 1))
+        assertEquals("Drive done: one thing went well.", headline(1, 0))
+        assertEquals("Drive done: two things to improve.", headline(0, 2))
+        assertEquals("Drive done: one thing went well, two to improve.", headline(1, 2))
+        assertEquals("Drive done: nothing to say this time.", headline(0, 0))
+    }
+
+    @Test fun descriptionBands() {
+        fun describe(vararg kmh: Float, minutes: Int = 40) =
+            summarise(detectors(), runningMs = minutes * 60_000L + 59_999, kmh = kmh)!!.description
+        // standing seconds are left out of the median
+        assertEquals("40 minutes, mostly slow traffic", describe(0f, 0f, 0f, 10f, 20f, 24f))
+        assertEquals("40 minutes, town and open road", describe(0f, 25f, 40f, 60f))
+        assertEquals("12 minutes, mostly open road", describe(61f, 80f, 90f, 0f, 0f, 0f, 0f, minutes = 12))
+        assertEquals("5 minutes, mostly slow traffic", describe(0f, 0f, minutes = 5))
+    }
+
+    @Test fun storeRoundTrip() {
+        val store = SummaryStore(folder.root.resolve("coach-summary.json"))
+        assertNull(store.read())
+        val s = summarise(detectors("clutch-waiting" to (6 to 2), "straining" to (10 to 0)))!!
+        store.write(s)
+        assertEquals(s, store.read())
+        store.clear()
+        assertNull(store.read())
+    }
+
+    @Test fun damagedFileIsNull() {
+        val file = folder.root.resolve("coach-summary.json")
+        file.writeText("{\"endedAtMs\": 3, \"minu")
+        assertNull(SummaryStore(file).read())
+        file.writeText("not json at all")
+        assertNull(SummaryStore(file).read())
+    }
+}

@@ -142,6 +142,16 @@ class SpeakerTest {
         assertEquals(1, r.said.size)
     }
 
+    @Test fun notAtAStandstillWhileBraking() {
+        val r = run(Level.OFTEN)
+        r.play(0, 5_000, shape = ::cruise)
+        r.s.found(Finding(after.id, 5_000))
+        r.play(5_000, 30_000) { stand(it).copy(brake = true) }
+        assertTrue(r.said.isEmpty())
+        r.play(30_000, 31_000, shape = ::stand)
+        assertEquals(1, r.said.size)
+    }
+
     @Test fun praiseAfterThreeCleanChances() {
         val r = run(Level.OFTEN)
         r.play(0, 5_000, shape = ::cruise)
