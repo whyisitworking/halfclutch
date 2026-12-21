@@ -16,7 +16,8 @@ data class Utterance(val ruleId: String, val text: String, val why: Why, val fin
  * While [lesson] returns a set of rule ids, the speaker teaches those rules: only their findings
  * are spoken, all like habits, a minute apart, and a clean chance earns praise. After three clean
  * chances in a row the lesson fades: no more praise, and a mistake is spoken only five minutes
- * after the last thing said. Speaking such a mistake ends the fade. [level] only matters as `SILENT`.
+ * after the last thing said. The fade lasts until such a mistake
+ * is spoken. [level] only matters as `SILENT`.
  */
 class Speaker(
     rules: List<Rule>,
@@ -32,7 +33,7 @@ class Speaker(
     private val afterSaid = mutableSetOf<String>()
     private val praised = mutableSetOf<String>()
     private val clean = mutableMapOf<String, Int>()
-    private val lessonPraise = LinkedHashSet<String>()
+    private val lessonPraise = LinkedHashMap<String, Long>()
     private var run = 0
     private var faded = false
     private val log = mutableListOf<Pair<Utterance, Long>>()
@@ -50,6 +51,7 @@ class Speaker(
             habits[f.ruleId] = f.tMs
             clean[f.ruleId] = 0
             run = 0
+            lessonPraise.clear()
         } else if (f.ruleId !in afterSaid) {
             afters.putIfAbsent(f.ruleId, f.tMs)
         }
@@ -61,14 +63,18 @@ class Speaker(
         val set = lesson() ?: return
         if (happened || ruleId !in set) return
         run++
-        if (run >= FADE_AFTER_CLEAN) faded = true
-        if (!faded && rules.getValue(ruleId).praise.isNotEmpty()) lessonPraise += ruleId
+        if (run >= FADE_AFTER_CLEAN) {
+            faded = true
+            lessonPraise.clear()
+        }
+        if (!faded && rules.getValue(ruleId).praise.isNotEmpty()) lessonPraise[ruleId] = ring.lastOrNull()?.tMs ?: 0L
     }
 
     fun next(m: Moment, recent: Recent, listening: Boolean): Utterance? {
         ring.addLast(m)
         while (ring.first().tMs < m.tMs - RING_MS) ring.removeFirst()
         if (habits.isNotEmpty()) habits.values.removeAll { m.tMs - it > HABIT_LIFE_MS }
+        if (lessonPraise.isNotEmpty()) lessonPraise.values.removeAll { m.tMs - it > HABIT_LIFE_MS }
 
         val now = m.tMs
         if (inFlight != null) {
@@ -86,8 +92,9 @@ class Speaker(
         }
         if (last != null && now - last < gap) return null
 
-        val u = (if (habits.isNotEmpty() && quiet(m)) habit(mode, now) else null)
-            ?: (if (set != null) lessonPraise(m, recent) else if (standstill(m, recent)) afterOrPraise(mode) else null)
+        val u = (if (habits.isNotEmpty() && quiet(m)) habit(mode, now, set != null) else null)
+            ?: (if (set != null) lessonPraise(m, recent) else null)
+            ?: (if (set == null && standstill(m, recent)) afterOrPraise(mode) else null)
             ?: return null
         inFlight = u
         inFlightMs = now
@@ -138,12 +145,12 @@ class Speaker(
         inFlight = null
     }
 
-    private fun habit(mode: Level, now: Long): Utterance? {
+    private fun habit(mode: Level, now: Long, teaching: Boolean): Utterance? {
         for ((id, at) in habits) {
             val rule = rules.getValue(id)
             if (rule.phrases.isEmpty()) continue
             val before = habitSaid[id]
-            if (before != null && (mode == Level.RARE || now - before < HABIT_REPEAT_MS)) continue
+            if (before != null && (mode == Level.RARE || !teaching && now - before < HABIT_REPEAT_MS)) continue
             return Utterance(id, pick(rule.phrases), Why.HABIT, at)
         }
         return null
@@ -166,7 +173,7 @@ class Speaker(
     /** Praise queued by clean chances in a lesson, said when quiet or at a standstill. */
     private fun lessonPraise(m: Moment, recent: Recent): Utterance? {
         if (lessonPraise.isEmpty() || !(quiet(m) || standstill(m, recent))) return null
-        val id = lessonPraise.first()
+        val id = lessonPraise.keys.first()
         return Utterance(id, pick(rules.getValue(id).praise), Why.PRAISE, m.tMs)
     }
 
