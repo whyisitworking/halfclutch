@@ -46,12 +46,15 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** The car as it is now: grey and still until the adapter is connected, then alive. Laid out as website/page.html. */
 @Composable
-internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
+internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, coach: StateFlow<CoachState>, habits: List<String>, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
     val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs(), coach.value) }
     val readout = text.part { it.readout }
-    var summaryOpen by rememberSaveable { mutableStateOf(false) }
+    val coaching by coach.collectAsStateWithLifecycle()
+    val review = coaching.review
+    val summary = coaching.summary
+    var open by rememberSaveable { mutableStateOf(Opened.NONE) }
     CarScreen(
         engine, readout,
         top = { inks -> TopBar(text, inks, actions) },
@@ -59,20 +62,29 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
             Actions(text, inks, coach, habits, actions)
             Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions)
         },
-        message = { inks -> DriveDoneOrMessage(text, readout, inks) { summaryOpen = true } },
+        message = { inks -> DriveDoneOrMessage(text, readout, inks, if (review != null) "review" else "summary") { open = if (review != null) Opened.REVIEW else Opened.SUMMARY } },
     )
-    // closed for good once the summary is gone, so it never opens by itself on a later drive
-    val summary = coach.collectAsStateWithLifecycle().value.summary
-    LaunchedEffect(summary) { if (summary == null) summaryOpen = false }
-    if (summaryOpen) summary?.let { SummarySheet(it) { summaryOpen = false } }
+    // each closed for good once it is gone, so that neither opens by itself on a later drive
+    LaunchedEffect(review) { if (review == null && open == Opened.REVIEW) open = Opened.NONE }
+    LaunchedEffect(summary) { if (summary == null && open == Opened.SUMMARY) open = Opened.NONE }
+    when (open) {
+        Opened.REVIEW -> review?.let {
+            ReviewSheet(it, reading, actions, rest = summary?.let { { open = Opened.SUMMARY } }) { actions.stopListening(); open = Opened.NONE }
+        }
+        Opened.SUMMARY -> summary?.let { SummarySheet(it) { open = Opened.NONE } }
+        Opened.NONE -> {}
+    }
 }
 
-/** After a drive the engine-off line stands in the sentence's place, and opens the summary. */
+/** The sheet raised over the live screen, if any. */
+private enum class Opened { NONE, REVIEW, SUMMARY }
+
+/** After a drive the engine-off line stands in the sentence's place, and opens what it [opens]. */
 @Composable
-private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, inks: Inks, open: () -> Unit) {
+private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, inks: Inks, opens: String, open: () -> Unit) {
     val line by text.part { it.driveDone }
     val done = line
-    if (done != null) DriveDoneLine(done, inks, open) else Message(readout, inks)
+    if (done != null) DriveDoneLine(done, inks, opens, open) else Message(readout, inks)
 }
 
 /** "Saved" shows for four seconds after a drive ends, and not again when the screen is reopened. */

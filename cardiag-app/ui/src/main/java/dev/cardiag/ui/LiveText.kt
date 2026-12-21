@@ -37,21 +37,21 @@ internal data class LiveText(
     val readout: Readout,
     val button: String,
     val action: MainAction,
-    /** The engine-off line, the last drive's summary in one line; it opens the summary. Null when there is none. */
+    /** The engine-off line: the last lesson's review, or else the last drive's summary, in one line; it opens it. Null when there is neither. */
     val driveDone: String? = null,
 )
 
 /**
  * Recording changes the status and the buttons, and nothing else (D31). [heat] is how red the engine
  * looks, so that the words say what the eye sees. For a while after the [coach] speaks, its words
- * stand in the instruction's place; [nowMs] is on the same clock as [CoachState.lastSaid].
+ * stand in the instruction's place, led by the lesson's name while one is chosen; [nowMs] is on the same clock as [CoachState.lastSaid].
  */
 internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs: Long, coach: CoachState, locale: Locale = Locale.getDefault()): LiveText {
     val number = NumberFormat.getIntegerInstance(locale)
     val awake = state.connected
     val (sentence, instruction) = words(state, s, heat)
     val said = coach.lastSaid?.takeIf { (_, atMs) -> nowMs - atMs in 0 until COACH_WORDS_MS }
-    val detail = said?.let { "Coach: “${it.first}”" } ?: instruction
+    val detail = said?.let { "${coach.lesson ?: "Coach"}: “${it.first}”" } ?: instruction
     val action = when {
         // before all else: the adapter is there, and only this stands in the way
         state.link == Link.NEEDS_PERMISSION -> MainAction.ALLOW
@@ -77,7 +77,7 @@ internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs:
         action = action,
         // only with the engine off, so it never hides the live sentence; a running drive has no summary.
         // Not while recording either, so that "The cable came out." is never hidden.
-        driveDone = coach.summary?.takeIf { !(awake && (s.engine ?: 0f) > RUNNING_RPM) && !state.recording && !state.demo }?.headline(),
+        driveDone = (coach.review?.headline() ?: coach.summary?.headline())?.takeIf { !(awake && (s.engine ?: 0f) > RUNNING_RPM) && !state.recording && !state.demo },
     )
 }
 

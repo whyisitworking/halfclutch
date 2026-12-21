@@ -92,7 +92,7 @@ fun CardiagScreen(
         label = "screen",
     ) { shown ->
         when (shown) {
-            Place.Live -> LiveScreen(car, hearing, engine, nowMs, coach, habits, actions)
+            Place.Live -> LiveScreen(car, hearing, engine, nowMs, coach, habits, reading, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
             Place.Scan -> ScanScreen(scanning, state, scans, sharing, actions)
             Place.Lessons -> {

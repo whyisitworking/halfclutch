@@ -69,7 +69,7 @@ internal fun LessonScreen(lesson: Lesson, car: RecorderState, reading: StateFlow
 
 /** An outlined row: a triangle and Listen, or a square and Stop while reading; how long it takes at its end. */
 @Composable
-private fun Listen(text: String, reading: StateFlow<Boolean>, inks: Inks, actions: ScreenActions) {
+internal fun Listen(text: String, reading: StateFlow<Boolean>, inks: Inks, actions: ScreenActions) {
     val now by reading.collectAsStateWithLifecycle()
     val length = remember(text) { spokenLength(text) }
     Row(

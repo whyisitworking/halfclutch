@@ -3,6 +3,7 @@ package dev.cardiag.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,14 +25,14 @@ import dev.cardiag.coach.CoachSummary
 
 /**
  * The engine-off line, in the sentence's place: in full ink even while the screen sleeps, between
- * two rules, with a chevron. Pressing it opens the summary.
+ * two rules, with a chevron. Pressing it opens what it [opens], the review or the summary.
  */
 @Composable
-internal fun DriveDoneLine(line: String, inks: Inks, open: () -> Unit) {
+internal fun DriveDoneLine(line: String, inks: Inks, opens: String, open: () -> Unit) {
     val ink = inks.range.awake.ink
     Row(
         Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 10.dp, bottom = 12.dp).heightIn(min = 58.dp)
-            .pressable(clickLabel = "open the summary", onClick = open)
+            .pressable(clickLabel = "open the $opens", onClick = open)
             .drawBehind {
                 val rule = 1.dp.toPx()
                 drawRect(inks.rule, size = size.copy(height = rule))
@@ -59,11 +60,19 @@ internal fun SummarySheet(summary: CoachSummary, close: () -> Unit) {
     }
 }
 
-/** A heading under a rule in full ink, then its items, each with a rule below. */
+/** A heading under a rule in full ink, then what is under it. */
+@Composable
+internal fun Ruled(heading: String, c: PaperColors, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(top = 16.dp).fillMaxWidth().drawBehind { drawRect(c.ink, size = size.copy(height = 1.dp.toPx())) }) {
+        Words(heading, Type.strong, Modifier.padding(top = 10.dp, bottom = 2.dp)) { c.ink }
+        content()
+    }
+}
+
+/** A [Ruled] heading, then its items, each with a rule below. */
 @Composable
 private fun Section(section: SummarySection, c: PaperColors) {
-    Column(Modifier.padding(top = 16.dp).fillMaxWidth().drawBehind { drawRect(c.ink, size = size.copy(height = 1.dp.toPx())) }) {
-        Words(section.name, Type.strong, Modifier.padding(top = 10.dp, bottom = 2.dp)) { c.ink }
+    Ruled(section.name, c) {
         for (row in section.rows) Row(
             Modifier.fillMaxWidth().drawBehind { drawRect(c.rule, Offset(0f, size.height - 1.dp.toPx()), size.copy(height = 1.dp.toPx())) }
                 .padding(top = 9.dp, bottom = 10.dp),

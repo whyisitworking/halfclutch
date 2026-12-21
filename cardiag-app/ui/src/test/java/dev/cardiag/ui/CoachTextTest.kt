@@ -35,6 +35,12 @@ class CoachTextTest {
         assertEquals("Five more habits wait for the summary, because traffic often explains them.", COACH_FOOT)
     }
 
+    @Test fun theSheetNamesTheChosenLesson() {
+        assertEquals(null, coachSheet(known, names).lesson)
+        assertEquals("Lesson: Throttle control", coachSheet(known.copy(lesson = "Throttle control", lessonId = "throttle"), names).lesson)
+        assertEquals("Stop the lesson", STOP_LESSON)
+    }
+
     @Test fun levelLines() {
         assertEquals("Silent: says nothing. Watches, and sums up after the drive.", levelLine(Level.SILENT))
         assertEquals("Rare: only habits that harm the car right then, each at most once a drive, and never while braking, turning or changing gear.", levelLine(Level.RARE))

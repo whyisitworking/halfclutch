@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.CoachSummary
+import dev.cardiag.coach.LessonReview
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
@@ -211,6 +212,24 @@ class LiveTextTest {
 
     /** A drive under 3 minutes has no summary, so no line. */
     @Test fun noLineWithoutSummary() = assertEquals(null, text(RecorderState(), coach = CoachState(on = true)).driveDone)
+
+    private val review = LessonReview("throttle", "Throttle control", "32 minutes, town and one open stretch", emptyList(), "About the same as last time.", "ease off over a second.", counted = true)
+
+    /** While a lesson is chosen, its name stands in the coach's place before the words. */
+    @Test fun lessonNameLeadsTheWords() {
+        val practising = said.copy(lesson = "Throttle control", lessonId = "throttle")
+        assertEquals("Throttle control: “Next long stop, try neutral.”", text(low, nowMs = 40_000, coach = practising).readout.detail)
+    }
+
+    @Test fun lessonDoneLineWinsOverDriveDone() {
+        assertEquals("Lesson done: throttle control.", text(RecorderState(), coach = CoachState(summary = summary, review = review)).driveDone)
+        assertEquals("also without a summary", "Lesson done: throttle control.", text(RecorderState(), coach = CoachState(review = review)).driveDone)
+    }
+
+    @Test fun noLessonLineWhileTheEngineRuns() = text(connected, car(rpm = 780f, speed = 0f), coach = CoachState(review = review)).let {
+        assertEquals(null, it.driveDone)
+        assertEquals("Idling, steady.", it.readout.sentence)
+    }
 
     @Test fun pipNumbers() {
         val uk = NumberFormat.getIntegerInstance(Locale.UK)

@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,7 +78,19 @@ internal fun CoachSheet(state: CoachState, habits: List<String>, actions: Screen
                     ),
                 )
             }
+            text.lesson?.let { Lesson(it, c, actions) }
             if (text.settings) Settings(state, text, c, actions) else Words(NEEDS_CAR, Type.body, Modifier.padding(top = 4.dp)) { c.soft }
+        }
+    }
+}
+
+/** The lesson chosen or being practised, and beside it the way to let go of it. */
+@Composable
+private fun Lesson(line: String, c: PaperColors, actions: ScreenActions) {
+    Row(Modifier.padding(top = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Words(line, Type.strong, Modifier.weight(1f)) { c.ink }
+        Box(Modifier.heightIn(min = 48.dp).pressable(onClick = actions::stopLesson).buttonFace(false) { c.ink }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Words(STOP_LESSON, Type.strong) { c.ink }
         }
     }
 }

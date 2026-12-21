@@ -31,11 +31,16 @@ internal const val SPEAKS_LABEL = "It may speak about"
 internal const val COACH_FOOT = "Five more habits wait for the summary, because traffic often explains them."
 internal const val NEEDS_CAR = "The coach needs a car Cardiag can read."
 
-/** The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line. */
-internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>)
+internal const val STOP_LESSON = "Stop the lesson"
+
+/**
+ * The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line.
+ * [lesson] names the lesson chosen or being practised, which can be stopped; null without one.
+ */
+internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>, val lesson: String?)
 
 /** [names] are the habits the coach may speak about. */
-internal fun coachSheet(s: CoachState, names: List<String>) = CoachSheetText(canCoach(s), levelLine(s.level), names)
+internal fun coachSheet(s: CoachState, names: List<String>) = CoachSheetText(canCoach(s), levelLine(s.level), names, s.lesson?.let { "Lesson: $it" })
 
 internal const val SUMMARY_TITLE = "How the drive went"
 internal const val SUMMARY_FOOT = "Here until your next drive."
