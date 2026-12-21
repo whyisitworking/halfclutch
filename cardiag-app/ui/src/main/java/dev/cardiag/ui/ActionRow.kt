@@ -31,18 +31,18 @@ import kotlinx.coroutines.flow.StateFlow
 private enum class Spot { FIRST, MIDDLE, LAST }
 
 /**
- * Scan, History, Lessons (when [lessons] is given) and Coach, each an icon with its name under it (the user's order).
+ * Scan, History, Lessons and Coach, each an icon with its name under it (the user's order).
  * History is the list of past drives.
  * The first and last stand on the margins, so the row's edges line up with the numbers above it.
  * Grey without an adapter, as the status is, though each can be opened either way.
  */
 @Composable
-internal fun ActionRow(awake: Boolean, inks: Inks, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions, lessons: (() -> Unit)? = null) {
+internal fun ActionRow(awake: Boolean, inks: Inks, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions, lessons: () -> Unit) {
     val tint = if (awake) inks.range.awake.ink else inks.range.asleep.soft
     Row(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         IconAction(R.drawable.ic_scan, "Scan", tint, Spot.FIRST, actions::openScan)
         IconAction(R.drawable.ic_history, "History", tint, Spot.MIDDLE, actions::openDrives)
-        if (lessons != null) IconAction(R.drawable.ic_book, "Lessons", tint, Spot.MIDDLE, lessons)
+        IconAction(R.drawable.ic_book, "Lessons", tint, Spot.MIDDLE, lessons)
         CoachAction(coach, habits, awake, inks, actions, Spot.LAST)
     }
 }

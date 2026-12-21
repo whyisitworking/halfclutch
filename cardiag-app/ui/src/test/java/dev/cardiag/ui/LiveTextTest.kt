@@ -213,11 +213,13 @@ class LiveTextTest {
     /** A drive under 3 minutes has no summary, so no line. */
     @Test fun noLineWithoutSummary() = assertEquals(null, text(RecorderState(), coach = CoachState(on = true)).driveDone)
 
-    private val review = LessonReview("throttle", "Throttle control", "32 minutes, town and one open stretch", emptyList(), "About the same as last time.", "ease off over a second.", counted = true)
+    private val review = LessonReview("throttle", "Throttle control", "32 minutes, town and one open stretch", emptyList(), "About the same as last time.", "ease off over a second.")
 
-    /** While a lesson is chosen, its name stands in the coach's place before the words. */
+    /** While a lesson is practised, its name stands in the coach's place before the words; only chosen, it does not. */
     @Test fun lessonNameLeadsTheWords() {
-        val practising = said.copy(lesson = "Throttle control", lessonId = "throttle")
+        val chosen = said.copy(lesson = "Throttle control", lessonId = "throttle")
+        assertEquals("Coach: “Next long stop, try neutral.”", text(low, nowMs = 40_000, coach = chosen).readout.detail)
+        val practising = chosen.copy(practising = true)
         assertEquals("Throttle control: “Next long stop, try neutral.”", text(low, nowMs = 40_000, coach = practising).readout.detail)
     }
 

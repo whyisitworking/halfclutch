@@ -17,11 +17,11 @@ class LessonTextTest {
     private val book = LessonBook.load()
     private val practised = mapOf("brakes" to Practice("brakes", 1_000L, 30, emptyMap(), emptyMap()))
 
-    private fun rows(coolantC: Float? = null, chosen: String? = null) =
-        lessonRows(book, practised::get, coolantC, chosen) { "18 December at 6:40 pm" }.associateBy { it.id }
+    private fun rows(coolantC: Float? = null, chosen: String? = null, practising: Boolean = false) =
+        lessonRows(book, practised::get, coolantC, chosen, practising) { "18 December at 6:40 pm" }.associateBy { it.id }
 
     @Test fun everyLessonInTheBooksOrder() {
-        val rows = lessonRows(book, { null }, null, null) { "" }
+        val rows = lessonRows(book, { null }, null, null, false) { "" }
         assertEquals(book.lessons.map { it.id }, rows.map { it.id })
         assertEquals("Throttle control", rows[0].title)
         assertEquals("Smooth on the accelerator.", rows[0].line)
@@ -35,6 +35,12 @@ class LessonTextTest {
         val row = rows(chosen = "brakes")["brakes"]!!
         assertEquals("Chosen for the next drive", row.`when`)
         assertFalse(row.dimmed)
+    }
+
+    @Test fun practisingOnThisDrive() {
+        val rows = rows(chosen = "brakes", practising = true)
+        assertEquals("Practising on this drive", rows["brakes"]!!.`when`)
+        assertEquals("Not practised yet", rows["throttle"]!!.`when`)
     }
 
     @Test fun warmUpIsDimmedWhenTheEngineIsWarm() {

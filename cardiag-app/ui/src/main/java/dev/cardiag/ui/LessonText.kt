@@ -15,14 +15,15 @@ internal data class LessonRow(val id: String, val title: String, val line: Strin
 private const val WARM_C = 70f
 
 /**
- * Every lesson of the [book], in its order. [chosen] is the lesson chosen for the next drive; a cold-only lesson is
+ * Every lesson of the [book], in its order. [chosen] is the lesson chosen for the next drive, or being practised on
+ * this one when [practising]; a cold-only lesson is
  * dimmed only when the coolant is known to be warm. [clock] says when a practice ended: "18 December at 6:40 pm".
  */
-internal fun lessonRows(book: LessonBook, last: (String) -> Practice?, coolantC: Float?, chosen: String?, clock: (Long) -> String): List<LessonRow> =
+internal fun lessonRows(book: LessonBook, last: (String) -> Practice?, coolantC: Float?, chosen: String?, practising: Boolean, clock: (Long) -> String): List<LessonRow> =
     book.lessons.map { l ->
         val warm = l.coldOnly && coolantC != null && coolantC >= WARM_C
         val `when` = when {
-            l.id == chosen -> "Chosen for the next drive"
+            l.id == chosen -> if (practising) "Practising on this drive" else "Chosen for the next drive"
             warm -> "Your engine is warm now"
             else -> last(l.id)?.let { "Practised ${clock(it.endedAtWallMs)}" } ?: "Not practised yet"
         }

@@ -21,17 +21,17 @@ private const val LEAD = "Each lesson explains one skill while you’re parked, 
 /**
  * The lessons, one step deeper than the car (D48, D53): the lead line, then a row for each, saying what the skill is
  * and when it was last practised, or why it cannot be now. A press opens the lesson. No score, no progress.
- * [chosen] is the lesson chosen for the next drive; [coolantC] is read again every second. Laid out as website/page.html.
+ * [chosen] is the lesson chosen for the next drive, or being practised on this one when [practising]; [coolantC] is read again every second. Laid out as website/page.html.
  */
 @Composable
-internal fun LessonsScreen(book: LessonBook, last: (String) -> Practice?, coolantC: () -> Float?, chosen: String?, actions: ScreenActions) {
+internal fun LessonsScreen(book: LessonBook, last: (String) -> Practice?, coolantC: () -> Float?, chosen: String?, practising: Boolean, actions: ScreenActions) {
     val range = paperRange()
     val inks = remember(range) { Inks.awake(range) }
     val coolant by ticking(1_000, book, coolantC)
     // a lesson chosen or let go of is what changes its last practice, so the file is read again then
     val practices = remember(book, chosen) { book.lessons.associate { it.id to last(it.id) } }
     val today = remember(practices) { LocalDate.now() }
-    val rows = remember(practices, coolant, chosen) { lessonRows(book, practices::get, coolant, chosen) { dayAndTime(it, today) } }
+    val rows = remember(practices, coolant, chosen, practising) { lessonRows(book, practices::get, coolant, chosen, practising) { dayAndTime(it, today) } }
     Screen(inks) {
         BackBar("Lessons", "Back to the car", inks, actions::back)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = MARGIN)) {
