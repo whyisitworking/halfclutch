@@ -30,8 +30,8 @@ RESPONSE_ID = 0x7E8  # engine ECU -> tester
 # close, 500 kbit/s, open listen-only, version, status flags
 ALLOWED_COMMANDS = ("C", "S6", "L", "V", "F")
 
-# Services that only read (D2). ask refuses anything else.
-READ_SERVICES = (0x01, 0x02, 0x03, 0x07, 0x09, 0x1A, 0x21, 0x22)
+# Services that only read (D2, D52). ask refuses anything else, 14 (clear codes) included.
+READ_SERVICES = (0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22)
 DEFAULT_REQUESTS = ("010C 2101 2102 2103 2104 2105 2106 2107 2108 210C 210E 2126 2127 219F 21F1 "
                     "1A80 1A8C 1A90").split()
 REPLY_TIMEOUT_S = 3.0

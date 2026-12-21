@@ -126,6 +126,28 @@ class RequestGuardTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 canlog.request_frame(bad)
 
+    def test_the_read_services_are_d2_and_d52(self):
+        self.assertEqual(sorted(canlog.READ_SERVICES),
+                         [0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22])
+
+    def test_d52_requests_are_built(self):
+        self.assertEqual(canlog.request_frame("0600"), "t7E080206000000000000")
+        self.assertEqual(canlog.request_frame("0A"), "t7E08010A000000000000")
+        self.assertEqual(canlog.request_frame("1802FF00", to=0x7D1), "t7D18041802FF00000000")
+        self.assertEqual(canlog.request_frame("1904123456FF", to=0x7DF), "t7DF8061904123456FF00")
+
+    def test_every_service_outside_the_twelve_is_refused(self):
+        for s in range(256):
+            req = f"{s:02X}00"
+            if s in canlog.READ_SERVICES:
+                canlog.request_frame(req)
+            else:
+                with self.assertRaises(ValueError, msg=req):
+                    canlog.request_frame(req)
+        for bad in ("14FFFFFF", "8502", "1003", "2701", "3101FF00", "2E0101AA", "1101", "3E00"):
+            with self.assertRaises(ValueError, msg=bad):
+                canlog.request_frame(bad)
+
     def test_defaults_are_reads_of_the_engine_ecu(self):
         for r in canlog.DEFAULT_REQUESTS:
             f = canlog.request_frame(r)
@@ -154,6 +176,23 @@ class MultiModuleTest(unittest.TestCase):
         out += r.finish()
         self.assertEqual(sorted((b.module, b.request, b.status) for b in out),
                          [("7D1", "2101", "ok"), ("7E0", "2101", "ok")])
+
+    def test_replay_rebuilds_d52_replies(self):
+        from canlog import MultiReassembler
+        frames = [(0x7D1, "03 19 02 FF 00 00 00 00"),
+                  (0x7D9, "10 0B 59 02 FF 12 34 56"), (0x7D1, "30 00 00 00 00 00 00 00"),
+                  (0x7D9, "21 2F AB CD EF 08 00 00"),
+                  (0x7D1, "02 06 00 00 00 00 00 00"), (0x7D9, "06 46 00 C0 00 00 01 00"),
+                  (0x7D1, "01 0A 00 00 00 00 00 00"), (0x7D9, "02 4A 00 00 00 00 00 00"),
+                  (0x7D1, "04 18 02 FF 00 00 00 00"), (0x7D9, "03 7F 18 11 00 00 00 00")]
+        r, out = MultiReassembler(), []
+        for i, (cid, hx) in enumerate(frames):
+            out += r.feed(i * 10, cid, bytes.fromhex(hx))
+        out += r.finish()
+        got = [(b.module, b.request, b.status, b.data.hex().upper()) for b in out]
+        self.assertEqual(got[0], ("7D1", "1902FF", "ok", "5902FF123456 2FABCDEF08".replace(" ", "")))
+        self.assertEqual([g[1] for g in got], ["1902FF", "0600", "0A", "1802FF00"])
+        self.assertEqual(got[3][2], "refused")
 
     def test_reply_on_other_id_ignored(self):
         from canlog import MultiReassembler
