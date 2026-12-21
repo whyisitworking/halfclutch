@@ -28,6 +28,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Next
 
+0. **Merge `home-actions` (D53) with the lessons work (D48)**, wire Lessons into `ActionRow`, then install on the phone.
 1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
    - (a0) ~~Flash `V1013` (D51), run the bench loopback, install the new build~~ done 2026-12-22.
    - (a1) ~~Flash `V1014` (D52), run the bench loopback, install the new build~~ done 2026-12-22 (20 runs, all `echoed=5/5`; app installed over the old one).
@@ -72,6 +73,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-22
 
+- **D53: every live-screen action at the bottom, drawn and built (branch `home-actions`).** The top bar keeps only the status. A labelled row above the big button holds, in the user's order, Scan, History, Lessons and Coach; "Drives" is renamed "History" wherever it shows. The website draws all four and the lessons list. The app has Scan, History and Coach; Lessons joins when D48's lessons, built in another session, are merged. Tests: `./gradlew test :app:assembleDebug` in `cardiag-app`: 625 tests, 0 failed. Checked on a Small Phone emulator (not connected, connected, recording; History, Coach and Scan each open). Not installed on the phone.
 - **`V1014` flashed and the app installed.** The board answers `V1014`; the loopback test passed 20 runs of 5 pulses, 100 of 100. The release build went over the app on the phone with `adb install -r`, drives kept; it starts without a crash. Not yet tried on the car.
 - **D52 built: four more read-only services and a third sweep question, on branch `cardiag-app`.** Not flashed, not installed, not tried on the car.
   - Firmware `V1014`: the guard also lets 06, 0A, 18 and 19 through; 14 (clear codes) and every other service stay refused, and the tests name them.

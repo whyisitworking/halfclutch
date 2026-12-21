@@ -49,7 +49,7 @@ internal fun ReplayScreen(replay: Replay, shape: DriveShape?, live: RecorderStat
     CarScreen(
         replay.engine, readout,
         top = { inks ->
-            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, "Back to your drives", inks, onBack) {
+            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, "Back to history", inks, onBack) {
                 Words(recording.value, Type.medium) { if (live.paused) inks.ink else inks.red }
             }
         },
