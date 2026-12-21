@@ -1,5 +1,8 @@
 package dev.cardiag.recording
 
+import dev.cardiag.live.Flag
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.BoardPort
 import dev.cardiag.board.FakeClock
@@ -212,6 +215,28 @@ class RecorderTest {
         assertEquals("you" to "button", mark.by to mark.kind)
         assertTrue("$mark", mark.tMs in 3_900..4_100)
         assertEquals(1, recorder.flags().count { it.byYou })
+    }
+
+    /** Asked for every frame: the same list until the marks or the coach's flags change. */
+    @Test fun coachFlagsAreJoinedWithoutANewListEachFrame() {
+        var coach = listOf(Flag(1_000, "Next long stop, try neutral"))
+        recorder.coachFlags = { coach }
+        attach(sim()); record()
+        val first = recorder.flags()
+        assertSame(first, recorder.flags())
+        assertEquals(listOf("Next long stop, try neutral"), first.map { it.label })
+
+        coach = coach + Flag(2_000, "Ease off")
+        val second = recorder.flags()
+        assertNotSame(first, second)
+        assertSame(second, recorder.flags())
+        assertEquals(listOf("Next long stop, try neutral", "Ease off"), second.map { it.label })
+
+        recorder.mark(); eventually("marked") { recorder.flags().any { it.byYou } }
+        val third = recorder.flags()
+        assertNotSame(second, third)
+        assertSame(third, recorder.flags())
+        assertEquals(listOf(null, "Next long stop, try neutral", "Ease off"), third.map { it.label })
     }
 
     @Test fun stateChangesAreRare() {

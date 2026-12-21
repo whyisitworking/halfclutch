@@ -40,9 +40,9 @@ internal fun DriveDoneLine(line: String, inks: Inks, open: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 10.dp, bottom = 12.dp).heightIn(min = 58.dp)
             .pressable(clickLabel = "open the summary", onClick = open)
             .drawBehind {
-                val line = 1.dp.toPx()
-                drawRect(inks.rule, size = size.copy(height = line))
-                drawRect(inks.rule, Offset(0f, size.height - line), size.copy(height = line))
+                val rule = 1.dp.toPx()
+                drawRect(inks.rule, size = size.copy(height = rule))
+                drawRect(inks.rule, Offset(0f, size.height - rule), size.copy(height = rule))
             },
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -59,9 +59,10 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
         bottom = { inks -> Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions) },
         message = { inks -> DriveDoneOrMessage(text, readout, inks) { summaryOpen = true } },
     )
-    // gone once the next drive starts
+    // closed for good once the summary is gone, so it never opens by itself on a later drive
     val summary = coach.collectAsStateWithLifecycle().value.summary
-    if (summaryOpen && summary != null) SummarySheet(summary) { summaryOpen = false }
+    LaunchedEffect(summary) { if (summary == null) summaryOpen = false }
+    if (summaryOpen) summary?.let { SummarySheet(it) { summaryOpen = false } }
 }
 
 /** After a drive the engine-off line stands in the sentence's place, and opens the summary. */

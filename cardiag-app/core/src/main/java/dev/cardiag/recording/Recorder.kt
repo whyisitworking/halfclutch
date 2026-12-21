@@ -84,10 +84,7 @@ class Recorder internal constructor(
         return j.all
     }
 
-    private class Joined(val own: List<Flag>, val coach: List<Flag>) {
-        // the flag shows the words without their full stop, as drawn
-        val all = own + coach.map { Flag(it.tMs, it.label?.removeSuffix(".")) }
-    }
+    private class Joined(val own: List<Flag>, val coach: List<Flag>) { val all = own + coach }
 
     /** Starts recording a drive; not while a scan runs, which is a session of its own. */
     fun record() { if (!scanState.value.running) clerk.record() }

@@ -22,6 +22,8 @@ data class Rule(
     val phrases: List<String> = emptyList(),
     val praise: List<String> = emptyList(),
     val title: String,
+    /** The title under "Went well": positive, e.g. "Neutral at stops". */
+    val wellTitle: String,
     val improve: String,
     val well: String,
     val minChances: Int,

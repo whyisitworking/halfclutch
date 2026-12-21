@@ -31,7 +31,7 @@ class RuleBookTest {
 
     @Test fun everyRuleHasWhatItNeeds() {
         for (r in book.rules) {
-            assertTrue(r.id, r.reason.isNotBlank() && r.title.isNotBlank() && r.improve.isNotBlank() && r.well.isNotBlank())
+            assertTrue(r.id, r.reason.isNotBlank() && r.title.isNotBlank() && r.wellTitle.isNotBlank() && r.improve.isNotBlank() && r.well.isNotBlank())
             assertTrue(r.id, r.needs.isNotEmpty() && r.limits.isNotEmpty() && r.minChances > 0 && r.phrases.isNotEmpty())
             if (r.kind == Kind.SPOKEN) assertEquals(r.id, 2, r.praise.size)
         }

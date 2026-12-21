@@ -53,7 +53,7 @@ fun summarise(
     val counted = rules.mapNotNull { r -> detectors.firstOrNull { it.rule.id == r.id } }
 
     val well = buildList {
-        for (d in counted) if (d.chances >= d.rule.minChances && d.found == 0) add(CoachSummary.Item(d.rule.id, d.rule.title, fill(d.rule.well, d)))
+        for (d in counted) if (d.chances >= d.rule.minChances && d.found == 0) add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
         val rough = counted.firstOrNull { it.rule.id == "rough-shift" }
         if (rough != null && none { it.ruleId == rough.rule.id }) easyUpshifts(rough)?.let(::add)
     }.take(2)

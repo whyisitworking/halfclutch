@@ -161,7 +161,8 @@ class Coach(
         val v = voice ?: return
         inFlight = u
         lastSaid = u.text to atMs
-        flags = flags + Flag(atMs, u.text)
+        // the flag shows the words without their full stop, as drawn
+        flags = flags + Flag(atMs, u.text.removeSuffix("."))
         changed = true
         later += { v.say(u.text) { _ -> done(u) } }
     }

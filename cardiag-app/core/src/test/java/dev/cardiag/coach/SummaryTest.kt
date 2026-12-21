@@ -45,7 +45,8 @@ class SummaryTest {
         // clutch-waiting had too few chances; the next two in rule order are taken
         assertEquals(listOf("riding-clutch", "straining"), s.well.map { it.ruleId })
         assertEquals("Clutch up while moving, all 10 times", s.well[0].line)
-        assertEquals(rule("riding-clutch").title, s.well[0].title)
+        assertEquals("a positive title under Went well", "Clutch up while moving", s.well[0].title)
+        assertEquals(rule("riding-clutch").wellTitle, s.well[0].title)
 
         val enough = summarise(detectors("clutch-waiting" to (5 to 0), "slipping-clutch" to (12 to 1)))!!
         assertEquals(listOf(cw.id), enough.well.map { it.ruleId })

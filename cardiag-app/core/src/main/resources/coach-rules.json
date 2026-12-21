@@ -19,6 +19,7 @@
         "Lovely, the clutch is getting a rest."
       ],
       "title": "Clutch down at stops",
+      "wellTitle": "Neutral at stops",
       "improve": "Clutch held down at {n} of {chances} stops",
       "well": "Neutral at all {chances} stops",
       "minChances": 5
@@ -40,6 +41,7 @@
         "Nice, the engine is doing the braking."
       ],
       "title": "Clutch held while moving",
+      "wellTitle": "Clutch up while moving",
       "improve": "Clutch held down for long spells {n} of {chances} times",
       "well": "Clutch up while moving, all {chances} times",
       "minChances": 10
@@ -61,6 +63,7 @@
         "Nice, clean clutch work."
       ],
       "title": "Power with a slipping clutch",
+      "wellTitle": "Clean clutch on pull-aways",
       "improve": "Power on a slipping clutch {n} of {chances} times",
       "well": "Clutch fully up before power, all {chances} times",
       "minChances": 10
@@ -82,6 +85,7 @@
         "Nice, the revs stayed comfortable."
       ],
       "title": "Straining at low revs",
+      "wellTitle": "No straining at low revs",
       "improve": "Engine strained at low revs {n} of {chances} times",
       "well": "No straining in {chances} pulls",
       "minChances": 10
@@ -103,6 +107,7 @@
         "Nice, the engine warmed up kindly."
       ],
       "title": "Revs while cold",
+      "wellTitle": "Gentle while warming up",
       "improve": "High revs on a cold engine {n} of {chances} times",
       "well": "Gentle revs while warming, all {chances} times",
       "minChances": 3
@@ -119,6 +124,7 @@
         "Next stop, let the engine slow the car first."
       ],
       "title": "Clutch in early",
+      "wellTitle": "Engine braking to a stop",
       "improve": "Clutch pressed early at {n} of {chances} stops",
       "well": "Clutch held up until the end at all {chances} stops",
       "minChances": 5
@@ -135,6 +141,7 @@
         "Lifting off sooner lets the car slow for free."
       ],
       "title": "Power, then brake",
+      "wellTitle": "Easing off before braking",
       "improve": "Brake straight after power {n} of {chances} times",
       "well": "Eased off before braking, all {chances} times",
       "minChances": 10
@@ -151,6 +158,7 @@
         "Braking a little sooner is gentler on the car."
       ],
       "title": "Hard braking",
+      "wellTitle": "Smooth braking",
       "improve": "Hard braking {n} of {chances} times",
       "well": "Smooth braking, all {chances} times",
       "minChances": 10
@@ -167,6 +175,7 @@
         "Let the clutch up gently on gear changes."
       ],
       "title": "Rough gear changes",
+      "wellTitle": "Smooth gear changes",
       "improve": "Rough gear change {n} of {chances} times",
       "well": "Smooth gear changes, all {chances} times",
       "minChances": 10
@@ -183,6 +192,7 @@
         "At a long wait, the engine can be switched off."
       ],
       "title": "Long idling",
+      "wellTitle": "No long idling",
       "improve": "Engine left idling at {n} of {chances} long stops",
       "well": "No long idling at {chances} long stops",
       "minChances": 3
