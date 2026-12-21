@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,24 +55,32 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun CoachButton(coach: StateFlow<CoachState>, habits: List<String>, connected: Boolean, inks: Inks, actions: ScreenActions) {
     val state by coach.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
+    // the box is placed so that its centre is 50 dp from the clock's, as on the drawing
+    Box(Modifier.width(46.dp).height(38.dp).requiredSize(48.dp).pressable { open = true }.semantics { contentDescription = "Coach" }, contentAlignment = Alignment.Center) {
+        Speaker(state, connected, inks)
+    }
+    if (open) CoachSheet(state, habits, actions) { open = false }
+}
+
+/** The coach's speaker as [speakerIcon] says, its waves red while it speaks. */
+@Composable
+internal fun Speaker(state: CoachState, connected: Boolean, inks: Inks, size: Dp = 24.dp) {
     val icon = speakerIcon(state, connected)
     val tint = when (icon) {
         SpeakerIcon.GREY -> inks.range.asleep.soft
         SpeakerIcon.OFF -> inks.range.awake.soft
         else -> inks.range.awake.ink
     }
-    // the box is placed so that its centre is 50 dp from the clock's, as on the drawing
-    Box(Modifier.width(46.dp).height(38.dp).requiredSize(48.dp).pressable { open = true }.semantics { contentDescription = "Coach" }, contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.ic_speaker), null, colorFilter = ColorFilter.tint(tint))
+    Box {
+        Image(painterResource(R.drawable.ic_speaker), null, Modifier.size(size), colorFilter = ColorFilter.tint(tint))
         // grey keeps the setting's shape: crossed out when off, waves when it may speak
         val over = when {
             !state.on -> R.drawable.ic_speaker_off
             state.level == Level.SILENT -> null
             else -> R.drawable.ic_speaker_waves
         }
-        if (over != null) Image(painterResource(over), null, colorFilter = ColorFilter.tint(if (icon == SpeakerIcon.SPEAKING) inks.range.awake.red else tint))
+        if (over != null) Image(painterResource(over), null, Modifier.size(size), colorFilter = ColorFilter.tint(if (icon == SpeakerIcon.SPEAKING) inks.range.awake.red else tint))
     }
-    if (open) CoachSheet(state, habits, actions) { open = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

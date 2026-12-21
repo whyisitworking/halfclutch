@@ -1,11 +1,19 @@
 package dev.cardiag.app
 
 import android.Manifest
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -13,16 +21,24 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import dev.cardiag.R
+import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Level
 import dev.cardiag.drive.DriveInfo
+import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.CardiagScreen
 import dev.cardiag.ui.MainAction
+import dev.cardiag.ui.PipScreen
 import dev.cardiag.ui.Place
 import dev.cardiag.ui.ScreenActions
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), ScreenActions {
@@ -35,12 +51,42 @@ class MainActivity : ComponentActivity(), ScreenActions {
     private var spokenMark = 0L
     private val askMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.words.listen(spokenMark) }
 
+    /** Showing the small window over another app. */
+    private var inWindow by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
         app.coach.settings(coachSettings.getBoolean(ON, false), Level.valueOf(coachSettings.getString(LEVEL, null) ?: Level.RARE.name))
-        setContent { Screen() }
+        inWindow = isInPictureInPictureMode
+        setContent { if (inWindow) PipScreen(app.engine, app.coach.state) else Screen() }
+        // from Android 12 the window opens by itself on leaving, so it is told beforehand whether it may
+        if (Build.VERSION.SDK_INT >= 31) lifecycleScope.launch {
+            combine(app.recorder.state, app.coach.state, ::knownCar).distinctUntilChanged().collect { setPictureInPictureParams(windowParams(it)) }
+        }
+    }
+
+    /** Only the known car, connected, keeps Cardiag going in a small window. */
+    private fun knownCar(r: RecorderState, c: CoachState) = r.connected && c.known == true
+
+    private fun windowParams(auto: Boolean): PictureInPictureParams {
+        val mark = PendingIntent.getBroadcast(this, 0, Intent(this, MarkReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val action = RemoteAction(Icon.createWithResource(this, R.drawable.ic_mark), "Mark moment", "Mark moment", mark)
+        return PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).setActions(listOf(action)).apply {
+            if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(auto)
+        }.build()
+    }
+
+    /** Before Android 12 the window is opened by hand, as the user leaves. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && knownCar(app.recorder.state.value, app.coach.state.value)) enterPictureInPictureMode(windowParams(true))
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inWindow = isInPictureInPictureMode
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -133,5 +179,12 @@ class MainActivity : ComponentActivity(), ScreenActions {
         const val SPOKEN_MARK = "spoken_mark"
         const val ON = "on"
         const val LEVEL = "level"
+    }
+}
+
+/** Mark moment in the small window: a short press's mark, with no words. */
+class MarkReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        (context.applicationContext as CardiagApp).recorder.mark()
     }
 }

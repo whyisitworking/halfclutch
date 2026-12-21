@@ -3,8 +3,10 @@ package dev.cardiag.ui
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.CoachSummary
 import dev.cardiag.coach.Level
+import dev.cardiag.live.LiveSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 class CoachTextTest {
     private val names = listOf(
@@ -57,5 +59,13 @@ class CoachTextTest {
         assertEquals(listOf("To improve"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), listOf(bad))).sections.map { it.name })
         assertEquals(listOf("Went well"), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", listOf(well), emptyList())).sections.map { it.name })
         assertEquals(emptyList<SummarySection>(), summarySheet(CoachSummary(0, 4, "4 minutes, town and open road", emptyList(), emptyList())).sections)
+    }
+
+    @Test fun pipNumbers() {
+        val s = LiveSnapshot.Empty.copy(known = true, engine = 1240f, effort = .18f)
+        assertEquals(listOf("1,240 rpm", "18 % effort"), pipReadout(s, connected = true, Locale.UK).map { (n, unit) -> "$n $unit" })
+        val none = pipReadout(s, connected = false, Locale.UK)
+        assertEquals(listOf("rpm", "% effort"), none.map { it.second })
+        assertEquals("no numbers without the car", false, none.any { (n, _) -> n.any(Char::isDigit) })
     }
 }

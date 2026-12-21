@@ -388,19 +388,21 @@ internal class EnginePainter(
 
     /**
      * Engine speed under the engine: height is speed, redness and thickness are effort. The paper runs
-     * from the screen's left edge, where it fades out, to the pen on the right margin.
+     * from the screen's left edge, where it fades out, to the pen on the right margin. [compact] is for
+     * the small window: no words, and the edge and pen are the window's, from [prepare].
      */
-    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean) {
+    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean, compact: Boolean = false) {
         // what was is gone with the connection; the line starts anew with the next one
         var y = 495f
         if (connected) {
             canvas.saveLayer(edge, LAYER_TOP, pen, 500f, null)
             y = trace(canvas, history, nowMs, 382f, 495f)
-            flags(canvas, flags, nowMs)
+            flags(canvas, flags, nowMs, words = !compact)
             canvas.drawRect(edge, LAYER_TOP, pen, 500f, fade)
             canvas.restore()
         }
         nib(canvas, y)
+        if (compact) return
         canvas.drawText("Engine speed", margin, 364f, lineLabel)
         val effort = s.effort ?: return
         val percent = (effort * 100).roundToInt()
@@ -489,9 +491,9 @@ internal class EnginePainter(
 
     /**
      * A pole for each flag, from the pennant at the top of the paper to its foot. The user's are solid
-     * and say nothing; the app's own are outlined and say what they mark.
+     * and say nothing; the app's own are outlined and say what they mark, unless there are no [words].
      */
-    private fun flags(canvas: Canvas, flags: List<Flag>, nowMs: Long) {
+    private fun flags(canvas: Canvas, flags: List<Flag>, nowMs: Long, words: Boolean) {
         for (i in flags.indices) {
             val flag = flags[i]
             val x = x(flag.tMs, nowMs)
@@ -510,7 +512,7 @@ internal class EnginePainter(
             stroke.color = ink
             canvas.drawPath(shape, stroke)
             // said only once there is room for it before the pen
-            if (x + PENNANT_WIDTH + 4 + flagText.measureText(label) > pen) continue
+            if (!words || x + PENNANT_WIDTH + 4 + flagText.measureText(label) > pen) continue
             flagText.color = ink
             canvas.drawText(label, x + PENNANT_WIDTH + 4, PENNANT_TOP + PENNANT_HEIGHT, flagText)
         }
@@ -535,7 +537,7 @@ internal class EnginePainter(
         private const val GAS = 22
         private const val PAPER_TOP = 376f
         /** Above the pennants and their words, below "Engine speed". */
-        private const val LAYER_TOP = 366f
+        const val LAYER_TOP = 366f
         private const val PENNANT_TOP = 372f
         private const val PENNANT_WIDTH = 12f
         private const val PENNANT_HEIGHT = 9f

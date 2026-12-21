@@ -23,7 +23,9 @@
             android:name=".app.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="userPortrait">
+            android:resizeableActivity="true"
+            android:screenOrientation="userPortrait"
+            android:supportsPictureInPicture="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -39,6 +41,10 @@
             android:name=".app.RecordingService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <!-- Mark moment, pressed in the small window. -->
+        <receiver
+            android:name=".app.MarkReceiver"
+            android:exported="false" />
         <!-- Lends a packed drive to the app the user shares it with, and nothing else. -->
         <provider
             android:name="androidx.core.content.FileProvider"

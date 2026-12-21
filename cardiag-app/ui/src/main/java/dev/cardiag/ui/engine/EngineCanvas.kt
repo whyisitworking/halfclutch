@@ -130,13 +130,16 @@ class EngineState(
     }
 }
 
-/** Moves [state] with every refresh of the screen, as fast as it goes, while the app is in front. */
+/**
+ * Moves [state] with every refresh of the screen, as fast as it goes, while the app is in front.
+ * The small window is never in front, only [Lifecycle.State.STARTED], so it says so with [runsWhen].
+ */
 @Composable
-internal fun RunEngine(state: EngineState) {
+internal fun RunEngine(state: EngineState, runsWhen: Lifecycle.State = Lifecycle.State.RESUMED) {
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    LaunchedEffect(state, owner) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    LaunchedEffect(state, owner, runsWhen) {
+        owner.lifecycle.repeatOnLifecycle(runsWhen) {
             val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
             if (still) while (true) { state.advance(0f, SystemClock.elapsedRealtime(), still = true); delay(1_000) }
             // the moment a frame stands for, on the clock the recordings use: evenly spaced, unlike the moment it is worked out
