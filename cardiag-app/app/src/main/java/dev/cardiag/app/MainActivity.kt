@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
         app.coach.settings(coachSettings.getBoolean(ON, false), keptLevel(LEVEL))
         inWindow = isInPictureInPictureMode
+        keepScreenFast(!inWindow)
         setContent {
             // the screen's kept state (where a list was scrolled) outlives the small window; open sheets are kept in Navigation
             val kept = rememberSaveableStateHolder()
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         // the small window has no sheet, and one left open would be raised again on coming back
         if (isInPictureInPictureMode) app.navigation.shownOtherwise()
         inWindow = isInPictureInPictureMode
+        keepScreenFast(!inWindow)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
