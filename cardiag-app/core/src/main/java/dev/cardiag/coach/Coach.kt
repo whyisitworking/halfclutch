@@ -285,11 +285,11 @@ class Coach(
     /** The drive has ended ([EngineRun] said so). */
     private fun end() {
         stopVoice()
-        val kmh = speeds.copyOf(speedCount)
-        summary = summarise(detectors.filterNot { it.rule.lessonOnly }, gate.said, runningMs, kmh, run.lastHeardMs, clock)
+        val outcome = DriveOutcome.of(detectors, gate.said, runningMs, speeds.copyOf(speedCount), run.lastHeardMs)
+        summary = summarise(outcome, clock)
         practice?.let { p ->
             val l = p.lesson
-            val (r, kept) = review(l, detectors, runningMs, describe(runningMs, kmh), p.last, wallNow())
+            val (r, kept) = review(outcome, l, p.last, wallNow())
             review = r
             reviewBehind = true
             keep = kept
