@@ -1,8 +1,16 @@
 # Circuit: RP2350 USB CAN adapter
 
-Decided in [D10](DECISIONS.md) and [D12](DECISIONS.md). Drawn 2026-12-11. Not yet built or tested.
+Decided in [D10](DECISIONS.md) and [D12](DECISIONS.md). Drawn 2026-12-11. Built on the Waveshare RP2350-LCD-1.47 with the Waveshare CAN board, and it has asked the car: the first scan, 2026-12-22, with firmware `V1014`, found four modules.
 
 The earlier car-powered ESP32-S3 design is shelved in [CIRCUIT-esp32.md](CIRCUIT-esp32.md).
+
+## As wired today (2026-12-22)
+
+From the user's answers on 2026-12-22, and the TIMELINE:
+- Board: Waveshare RP2350-LCD-1.47, GP0 = CAN RX, GP1 = CAN TX (D10).
+- Transceiver: the Waveshare SN65HVD230 CAN board (D26), used as shipped apart from its headers (four straight pins pointing down; the 2-pin header and screw terminal removed). Its own Rs arrangement is unchanged. The first module, whose driver never drove, is retired (D22).
+- Its 120 Ω end resistor (R2) is **removed**, so the car's own two ends terminate the bus.
+- Not recorded: whether it sits on the D44 dot board below, how the OBD wires reach it (the D50 ribbon or otherwise), and which R3 value is fitted (4.7 kΩ in the parts list, 10 kΩ on the 2026-12-18 perfboard).
 
 ## Schematic
 

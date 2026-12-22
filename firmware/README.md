@@ -2,7 +2,7 @@
 
 Firmware for the Waveshare RP2350-LCD-1.47 USB CAN adapter. The decision and its reasons are in [D10](../docs/DECISIONS.md); the wiring is in [CIRCUIT.md](../docs/CIRCUIT.md).
 
-**Status (2026-12-22):** `V1015` (review M0, D60) compiles for the RP2350 as two images, and its core passes the host tests (`make test`). Nothing has been sent to a car yet.
+**Status (2026-12-22):** the board runs `V1015` (review M0, D60, D61), flashed 2026-12-22. It builds as two images, and its core passes the host tests (`make test`). `V1014` asked the car for the first time on 2026-12-22: a scan that found four modules. `V1015` has not been tried on the car yet.
 
 ## What it does today
 
@@ -37,7 +37,7 @@ The build checks this: after linking, `check_image.cmake` fails the build (and d
 
 | Path | Contents |
 |---|---|
-| `core/` | Hardware-independent C, tested on the host: read-only guard, ISO-TP, frame queue, SLCAN protocol, bus statistics |
+| `core/` | Hardware-independent C, tested on the host: read-only guard, heard and pending ids (`heard.c`), reply tracking and flow control (`tester.c`), ISO-TP, frame queue, SLCAN protocol, bus statistics |
 | `tests/` | Host tests for `core/` |
 | `src/main.c` | Board code on core 0: can2040, the interrupt handler and USB |
 | `src/bench.c` | Bench commands `D`, `H`, `E`; only in the bench image |
@@ -107,21 +107,26 @@ t3168051AF80C1A00007F
 
 That is `t`, a 3-digit hex ID, the data length, then the data bytes.
 
+Commands end in CR (or LF). From `src/main.c` and `core/slcan.c`:
+
 | Command | Reply | Meaning |
 |---|---|---|
-| `O` | CR, or BEL | Start sending frames and allow guarded requests; BEL until the bus has been heard steadily for 3 s |
-| `L` | CR | Start sending frames, listen-only (on by default) |
-| `C` | CR | Stop sending frames |
-| `S6` | CR | 500 kbit/s; any other rate is refused |
-| `F` | `F` and two hex digits | Status since the last `F`: bit 0x01, frames were dropped; bit 0x80, a transmit was abandoned and the board went silent |
-| `V`, `N` | `V1015`, `NCDG1` | Identity (`NCDB1` on the bench image) |
-| `t…` | `z` CR, or BEL | After `O`: one guarded single-frame read request, 8 data bytes |
+| `O` | CR, or BEL | Start sending frames and allow guarded requests. BEL until the bus has been heard for 3 s with no gap over 1 s; a refused `O` also makes the board silent, as `L` |
+| `L` | CR | Start sending frames, listen-only (the state at power-up) |
+| `C` | CR | Stop sending frames, and listen-only |
+| `S6` | CR | 500 kbit/s; any other `S` gets BEL |
+| `F` | `F` and two hex digits, e.g. `F00`, `F01`, `F80`, `F81` | Status since the last `F`, then cleared: bit 0x01, frames were dropped; bit 0x80, a transmit was abandoned and the board went silent |
+| `V` | `V1015` | Firmware version |
+| `N` | `NCDG1` | Board name; `NCDB1` on the bench image |
+| `t…` | `z` CR, or BEL | After `O`: one guarded single-frame read request, `tIII8` and 8 data bytes. BEL before `O`, for any other length, and for anything the guard refuses |
 | `T…`, `r…`, `R…` | BEL | Extended and remote frames are never sent |
 | `D`, `H`, `E` | BEL | Bench commands; only the bench image answers them |
+| empty line | CR | |
+| any other, or a line over 32 characters | BEL | |
 
 ## Not done yet
 
-- Running on the car, and sending a read request there.
+- Running `V1015` on the car. `V1014` has asked the car; `V1015` changes how frames are queued, which only the car can test.
 - Timestamps on frames.
 - Checking the screen on the real board: colours, the 34-pixel column offset and orientation are unverified.
 - Decoded values (RPM, speed) on the screen.

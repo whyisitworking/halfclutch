@@ -1,5 +1,11 @@
 # Driving Lessons Implementation Plan
 
+**Status (2026-12-22):** built (D48) and merged into `cardiag-app` on 2026-12-22; installed on the phone; not yet tried on a drive. The checkboxes below were not kept up to date.
+- **Tasks 1–11:** built, with the departures listed in D48's "Built with" (a static example thumbnail; "Stop the lesson" in the coach's sheet; no chevrons on the list rows).
+- **Task 12:** done, except the user's read of the six Learn texts, which is still pending.
+- **"Before Task 1"** is history: D53 was merged, and the `home-actions` branch and worktree no longer exist.
+- **Since:** D56 merged the review and the coach's summary into one sheet, added "Stop the lesson" on a lesson's page, and made an example return to its lesson. D61 counts a lesson's chance as clean when it closes, not when it opens. D58 decides to fold Lessons into Coach, and D59 to play examples in History's player (both decided, not built).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build D48: six lessons, each in three parts. **Learn** is parked: the lesson is read aloud and written on screen, with one real example. **Practise** is the next drive: the coach speaks only about that skill, and its feedback fades as the skill holds. **Review** is parked afterwards: two or three measures beside the last practice.

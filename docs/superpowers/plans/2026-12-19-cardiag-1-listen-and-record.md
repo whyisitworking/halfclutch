@@ -1,5 +1,12 @@
 # Cardiag 1: Listen and Record Implementation Plan
 
+**Status (2026-12-22):** built (D36, 2026-12-19), then partly superseded. The checkboxes below were not kept up to date; do not read them as a record of what was done.
+- **Tasks 1–7:** built. The real board was recognised on the phone (D36), and drives have since been recorded in the car (D37).
+- **Task 8:** built, then changed. The Engine/Recorder pager and tabs were removed by D41; the button's "Something felt off" became "Mark moment" (D41); "The parked check unlocks the rest" no longer applies (the scan's first check took its place, D46).
+- **Task 9:** built, then removed. D37 made the app one screen with no Home. `DemoDrive` was replaced by sample drives cut from real drives (D37), which D59 now plans to remove (not built). Home's "Do the parked check first" went with it.
+- **Task 10:** steps 2 (rough handling) and 3 (force-stop) have no recorded result. Step 5 (listening in the car) was done with the first real drives (D37).
+- The file layout under "Files" is out of date: the app is split into `:core`, `:ui` and `:app` (D36), and `RecorderPaper`, `HomeScreen` and `DemoDrive` no longer exist.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** An Android app that wakes when the RP2350 board is plugged in, shows the approved live screen from broadcast traffic alone, and records drives that survive a crash or a pulled cable.

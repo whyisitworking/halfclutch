@@ -4,82 +4,61 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Now (as of 2026-12-22)
 
-- **M0 of the review built (D60, D61) and committed and pushed on `cardiag-app` (2026-12-22).** Firmware `V1015` is flashed (2026-12-22); the M0 app is installed on the phone (2026-12-22) and asks only of `V1015`. Not yet tried on the car.
-- **App seams closed (D56), on branch `seams`, not yet merged (2026-12-22).** History and replay show how a drive went; one review sheet; examples return to their lesson; Stop on a lesson's page; the Mark moment hint.
-- **Driving lessons built (D48) and merged into `cardiag-app`; not yet tried on a drive (2026-12-22).** Six lessons, each learn, practise, review. Waits for the user's read of the Learn texts, then a first lesson drive.
-- **ELM Check** (`elm-check/`) is built, unit-tested (31 tests pass) and installed on the user's phone. It has been run four times on the car with the ₹200 clone (2026-12-12). Neither its six retry settings nor manual flow control (D15) gets a full Mode 21 block through. It now also has a **Scan** (D16), run on the car once (2026-12-12), and a **Watch** (D17), run on the car once (2026-12-12).
-- **The car, as measured (D13):** ISO 15765-4 CAN, 11-bit, 500 kbit/s; only the engine ECU (7E8) answers. It speaks KWP2000 on CAN: Mode 21 local IDs 01–05 and service 1A 90 reply; Mode 22 is refused as "service not supported".
-- **What the engine ECU offers (scan, 2026-12-12):** 37 Mode 21 ids and 12 service 1A options answer. It identifies itself as a Bosch EDC17. Details in the 2026-12-12 entry and [reports/2026-12-12-scan1.txt](reports/2026-12-12-scan1.txt).
-- **OBD port (photo, 2026-12-12):** contacts in pins 4, 5, 6, 12, 14 and 16. One CAN bus (6 and 14), no K-line (7), no second bus on 3/11 or 1/9. Pin 12 is a manufacturer-specific line of unknown purpose; leave it unconnected.
-- **The ₹200 clone fails** for extended data: it holds only five frames (34 bytes) of any reply, whatever the frame spacing, line length or block size. Three-frame replies (VIN, 1A 90) are fine. Short replies are fine (185 of 185 RPM reads, 9.2 replies/s).
-- **Hardware on hand:**
-  - a ₹200 classic-Bluetooth ELM327 clone (reports "ELM327 v2.1"; fails multi-frame replies, see above);
-  - a Waveshare RP2350-LCD-1.47 (not used for CAN, see D5).
-- **Transceiver bought (2026-12-18):** an SN65HVD230 module for the RP2350 (D18). The user has opened the ELM327 clone's shell to tap its OBD pins, and is buying a breadboard and jumper wires. The user has a 10 kΩ resistor for the R3 pull-up (the user's reading, 2026-12-18). Nothing is wired yet.
-- **Perfboard built and firmware flashed (D20, 2026-12-18):** sockets, transceiver and R3 are soldered; R3 stands in column 9. The user's meter checks passed (no 5V–GND short). The listen-only firmware is on the board and answers over USB (`V1010`, `F00`); `canlog.py` opened the port and ran a 5 s capture with 0 frames, as expected with no bus attached. Not yet done: looking at the screen, the bootloader voltage check on GP1, attaching the clone's three wires, any run on the car. Pin order on the RP2350 header is now confirmed from Waveshare's own diagram.
-- **First capture from the car (2026-12-18):** the RP2350 on the tapped clone logged 16,091 frames in 15 s (about 1,070 a second) from 17 broadcast ids, engine off. Receive side, transceiver and tap all work. No diagnostic frames yet: the phone was not asking. Whole Mode 21 blocks are still unconfirmed.
-- **Transceiver chip faulty (D22):** its receiver works but its driver never drives, confirmed on 2026-12-19 by a clean loopback test on a bare bus with Rs at ground, after the wiring, TX signal, supply and ground were all verified by meter. The firmware's transmit path is therefore still unproven on real hardware. Next (decided 2026-12-19): design a proper PCB in KiCad, discussed first in a separate session. Meanwhile the option remains to replace the chip (TI SN65HVD230DR from a reliable distributor) or the module, loopback-test it on a bare bus, then reattach the clone's CAN wires. The clone's CAN-H and CAN-L wires are currently unsoldered.
-- **New transceiver passes the loopback test (2026-12-21):** the Waveshare CAN board, wired to the RP2350, echoed 365 of 365 pulses on a bare bus. The transmit path works at the bench. Not yet done: a first guarded request on the car.
-- **RP2350 kept, Waveshare CAN board arrived (D26, D44):** the Waveshare SN65HVD230 CAN Board has arrived. The user replaced its right-angle header with 4 straight pins pointing down and removed its 2-pin header and screw terminal. On 2026-12-21 the user chose a new layout (D44): a 9 × 14 double-sided, plated-through dot board, the RP2350 on top in sockets, the CAN board hanging underneath, chip down. Drawn in [dotboard-waveshare.png](dotboard-waveshare.png), with nets and meter checks in [CIRCUIT.md](CIRCUIT.md). Not built. The car side is an OBD-II extender cut into an 8-wire ribbon whose wires go into row 10, under the RP2350, wire k in column k; wires 2, 3 and 6 are ground, CAN-H and CAN-L (D50). The ESP32-S3-Zero prototype below is put off, not cancelled.
-- **Next adapter decided (2026-12-19; D23, D24, D25):** wireless, on a Waveshare ESP32-S3-Zero, with a perfboard prototype first and a PCB after it works. Recommended prototype transceiver board: Adafruit CAN Pal (TJA1051T/3), not yet confirmed by the user. Nothing is bought and no ESP32 firmware exists yet. The RP2350 adapter stays as built, with its faulty transceiver.
-- **Mac logger (D19):** `tools/canlog.py` is written and its 17 tests pass, including a capture over a fake serial port. It has never run against the real adapter.
-- **Cardiag, the Android app (D27, D36, D37, D46):** the first of five parts is built ([roadmap](superpowers/plans/2026-12-19-cardiag-roadmap.md), [how to build and run it](../cardiag-app/README.md)). An earlier build recorded three real drives in the car without a loss. The single-screen version that replaced it recorded three more, up to 40 minutes, also without a loss (2026-12-20). Past drives can be played on the same screen (D39). Since D41 there are no pages: one live screen, past drives behind a clock icon, and no car name at the top. The second part has begun: a long press records the driver's words. Since 2026-12-21 it also asks, read-only (D46): a full scan of every module, and drives that keep asking for what the scan found.
-- **Scan and drive asking built (D46); flashed and installed, not yet tried on the car (2026-12-21):** firmware `V1012` (guard and flow control for unheard ids 0x700..0x7F7), `canlog.py` that asks any module, and in the app the scan, scans on storage, asking during drives with back-off, and shares with the VIN masked. The Scan screen (D49) has the Scan icon beside the clock, the recorder paper, Pause / Continue / Scan again and earlier scans with Share, and was walked through on an emulator. All tested against pretend cars. The car checklist is under "Next".
-- **Driving coach built (D47) and merged into `cardiag-app` (2026-12-21); not yet tried on a drive.** The user dropped the confirmation gate and other safety rails to keep the build simple; the clutch and brake bits stay "likely" until the parked pedal test.
-- **The Vgate was never ordered.** The Vgate iCar Pro BT3.0 was never ordered (the user corrected this on 2026-12-12; D6 had recorded it as ordered).
-- **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board runs `V1015` (flashed 2026-12-22, D61); `V1014` passed the loopback test, 100 of 100 pulses, and `V1015`'s car image has no loopback command (D60). It carries D51 (each reply id on its own deadline) and D52 (services 06, 0A, 18, 19). The app on the phone (the M0 build, D61) asks only of `V1015`. The ESP32-S3 plan (D9) is shelved.
+Rewritten on 2026-12-22 (M1 of the review) so that every line is true today. The dated entries below are history and are left as they were written.
+
+- **Where the work stands.** The strict review ([REVIEW-2026-12-22.md](REVIEW-2026-12-22.md)) set the unfinished work out as milestones M0–M7. M0, the safety and bug fixes (D60, D61), is done: firmware `V1015` is on the board, the M0 app is on the phone, and both are committed and pushed. M1, the docs pass, is done, and `main` now matches `cardiag-app`. Nothing from M0 has been tried on the car yet.
+- **What Cardiag is for (D57).** Two purposes with equal weight: a report of what the car said, written by an LLM from the drives and scans for a technician to act on; and a driving coach with lessons. [PRODUCT.md](../PRODUCT.md) says this.
+- **The car, as measured (D13; scan of 2026-12-22).** ISO 15765-4 CAN, 11-bit, 500 kbit/s. Four modules answer diagnostic questions:
+  - 7E0, the engine, a Bosch EDC17: KWP2000 Mode 21 (37 ids, whole blocks up to 114 bytes), service 1A (14 identity records), Mode 01 (60 standard values, including engine speed, air flow, rail pressure, load, EGR, boost and DPF), Mode 09 (VIN, kept private). It refuses Mode 22. It reported no trouble codes with the engine off.
+  - 7D1, the ABS module (identity "RBK ABS 1.1"). 7C6 refuses everything with 0x22. 7D2 refuses with 0x80 and 0x11. What 7C6 and 7D2 are is not known.
+  - The engine answers fast: a Mode 01 reply starts about 6 ms after the question.
+- **OBD port (photo, 2026-12-12).** Contacts in pins 4, 5, 6, 12, 14 and 16. One CAN bus (6 and 14), no K-line. Pin 12 is unknown; leave it unconnected.
+- **The adapter (D10, D26, D44).** A Waveshare RP2350-LCD-1.47 with can2040, and a Waveshare SN65HVD230 CAN board used as shipped apart from its headers, with its 120 Ω end resistor (R2) removed (the user, 2026-12-22). It connects to the phone or the Mac by USB. It runs `V1015` (D61): listen-only at start; it asks only read-only services (D2, widened by D22, D46, D52) of ids it has not heard, and only after hearing the car steadily for 3 s. The bench commands live in a separate `cardiag-bench.uf2` that never goes in the car (D60). It asked the car 3,109 questions on 2026-12-22 (as `V1014`).
+- **The ESP32-S3 adapter and the PCB (D23–D25)** are put off by D26. Nothing is bought.
+- **The ELM327 clone and ELM Check** are no longer used: the clone cannot pass a whole Mode 21 block, and ELM327 support is ruled out (D55). ELM Check is to be moved to `archive/` (D60, in M3).
+- **Mac tools (`tools/`).** `canlog.py` logs, asks read-only questions and replays; `pedals.py` and `clips.py` support the coach and lessons.
+- **The Cardiag app (`cardiag-app/`, D27, D36).** Built and on the user's phone:
+  - one live screen (D37, D41) with a row of Scan, History, Lessons and Coach (D53) above the big button;
+  - recording drives, with the phone's motion and the driver's spoken words on a long press of Mark moment (D38); six real drives recorded so far, up to 40 minutes, none lost (2026-12-20);
+  - History, with replay (D39) and each drive's coach or lesson line (D56);
+  - Scans as steps (D54), with one real scan, of 2026-12-22, cut short by a link drop whose cause is not known;
+  - asking during drives for what the scan found (D46);
+  - the driving coach (D47) and six lessons (D48), never yet tried on a drive;
+  - shares of drives and scans with every VIN masked (D40, D46, D52).
+- **Not built yet:** one drive's details, the file for an LLM, voice to text (the recorded words are stored but never used), a trouble-codes screen, readable scan results (M5); one Coach with a lesson as its focus (D58) and one player in History without the sample drive (D59) (M4); other cars (D55, M6).
 
 ## Next
 
-00. **The review's milestones** ([REVIEW-2026-12-22.md](REVIEW-2026-12-22.md)): M0 is built (D61); `V1015` is flashed and the M0 app installed; next M1 (docs) and M2 (the car visit). The user answered four of its five questions (D57–D60); Q4 (marks and words) is open.
-0c. **On the first coached drive, check D56:** the History line under the drive's title, the one review sheet, and the "Hold to say what happened" hint.
-0. **Read the Learn texts as an expert** (D48): the six texts and the car claims to check, in one file the user was given. Then a **first lesson drive**, to tune pedal-jab and cold-effort.
-0a. **D54: the Scans page and the stepped scan.** Built and merged into `cardiag-app` (2026-12-22). Next: a scan at the car.
-0b. **D55: the standard values as a generic driver for every car**, with fast and slow lanes, faster asking tested at the car, and road speed from 0D for unknown cars. Then scan and record the Baleno and the Honda City (friends use the user's adapter).
-1. **The car checklist (D46, D49).** Built and tested, never run on the car. In order:
-   - (a0) ~~Flash `V1013` (D51), run the bench loopback, install the new build~~ done 2026-12-22.
-   - (a1) ~~Flash `V1014` (D52), run the bench loopback, install the new build~~ done 2026-12-22 (20 runs, all `echoed=5/5`; app installed over the old one).
-   - (a) ~~Flash `V1012` and run the bench loopback~~ done 2026-12-21 (20 runs, all `echoed=5/5`). Still to try: plug the board into the phone with no car: the screen should say "Listening to the car…" and then "The car is silent" with "Tap Scan again once the car talks"; nothing is sent. With no board at all it says "Not connected" with "Plug in the adapter to scan".
-   - (b) ~~Install the build on the phone~~ done 2026-12-21 (release build, installed over the old one; drives kept).
-   - (c) ~~At the car: plug in, engine off, scan~~ first run 2026-12-22, four modules, stopped by a link drop; see that entry and D54. Old wording: at the car: plug in, engine off, open Scan, press it. The first check runs, then the engine-off scan. Before driving, check on the Scan screen that the engine module's row has well over 40 answers; a handful means the asking stopped early, so bring the scan back instead of driving on it.
-   - (d) Start the engine: the idle scan.
-   - (e) A short drive with asking.
-   - (f) A long drive.
-   - (g) Bring back: the scan shares (one per scan) and a drive share.
-2. Confirm and extend the first byte meanings (see the 2026-12-12 entry) with more focused Watch sessions:
-   - only ids 01 and 04 in the box, for a cycle of about 1.5 s instead of 3 s;
-   - a slow pedal sweep with the engine off and ignition on;
-   - steady holds at higher engine speeds, with marks;
-   - a cold start, to pin down the temperature scaling over a wide range.
-3. Still unmatched: engine speed, rail pressure, air flow and load. They may sit in the bytes the clone cannot read (beyond byte 34), or need better data.
-4. For whole Mode 21 blocks: capture with `canlog.py` while Watch runs on the phone (the tap and receive side work as of 2026-12-18). Background: tap the clone's OBD pins 6, 14 and 5 with soldered wires, so the clone asks and the RP2350 listens (superseded by D46: the RP2350 can now ask for itself, item 1). Route chosen 2026-12-18; the user will not buy another adapter or a Y-splitter.
-5. Optional: BLE support in ELM Check (needed for the Vgate 2S or an ESP32-S3).
-6. DIY adapter (D10):
-   - buy an SN65HVD230 module (plus a spare) and an OBD plug or extension cable;
-   - wire the circuit ([CIRCUIT.md](CIRCUIT.md)) including the R3 pull-up, confirm GP0 and GP1 are labelled on the board's header, check CTX sits at 3.3 V in the bootloader, then build and flash ([firmware/README.md](../firmware/README.md));
-   - first run on the car (the Scan checklist in item 1 covers it);
-   - check the LCD status screen on the real board (colours, offset, orientation) and adjust;
-   - frame timestamps;
-   - sending read requests: guard and flow control wired in on 2026-12-18 (D22); the bench loopback passed on 2026-12-21; the first request on the car is in item 1.
-7. A software-stack discussion (deferred by the user at the start).
-8. Waveshare module on the RP2350 adapter (D44, D50):
-   - take off its 120 Ω resistor (R2) and confirm CAN-H to CAN-L reads tens of kΩ;
-   - lay it under the dot board with its pins through row 5, and check its CAN-H/CAN-L holes land on row 12;
-   - build the 9 × 14 board: two 9-way sockets, R3 in column 9, the module and its two legs underneath, the runs (one diagonal on the underside), then the OBD ribbon (all 8 wires into row 10, c1 to c8, checked against the plug by meter first);
-   - run the meter checks in CIRCUIT.md, then check GP1 reads about 3.3 V in the bootloader and after boot;
-   - ~~repeat the loopback transmit test on a bare bus~~ passed 2026-12-21 (365 of 365);
-9. ESP32-S3-Zero prototype (D23, D24), put off by D26:
-   - the user confirms the parts (Adafruit CAN Pal, the LISTEN/TALK switch, the OBD plug, USB power) and buys them;
-   - measure the ESP32-S3-Zero's hole diameter and thickness, and the OBD plug's pins, when they arrive;
-   - port the firmware: `firmware/core/` unchanged, new board code on the ESP32-S3's TWAI controller, first over USB serial with `canlog.py`, then Wi-Fi;
-   - bench-test the transmit path (TWAI self-test with loopback) before the car;
-   - then the PCB (D25).
-10. Drives on storage (D45, proposed): the user decides. If agreed, first time how long a one-hour drive takes to play and to draw its line on the phone.
-11. Driving coach (D47): install the release build and take a first drive with Maps in front (Rare level). Watch: does it speak at a busy moment; are the summary items true; how does Imogen sound through the car's speakers; is the phone hot after 30 minutes. The user's notes tune `coach-rules.json`. The parked pedal test when convenient; lessons (D48) after it.
-12. Cardiag Android app (D27): compare speed and temperature with the dashboard, and pull and replug the cable a few times. On the same drive, long-press the button and speak a few times, at different speeds and with music, to collect the voice samples that decide the voice to text. Then the rest of plan 2 (voice to text, automatic marks) and plan 3 (a drive's details and the file for an LLM). Taps are dropped (D38).
+The milestones of [REVIEW-2026-12-22.md](REVIEW-2026-12-22.md), in order. Each step's detail is there.
+
+1. ~~**M1. The docs tell the truth.**~~ Done 2026-12-22. Left for the user: how the adapter's two boards are joined today and which R3 is fitted (CIRCUIT.md, "As wired today").
+2. **From the user, before the car:**
+   - read the six Learn texts as an expert (D48);
+   - look at the board screen's two new lines (`docs/ui-preview/5-asking.png`, `6-tx-fault.png`) and the M0 app's new words (D61);
+   - Q4 of the review: save the coach's flags as marks and play a mark's words in a replay, or hide the "Hold to say what happened" hint until voice to text exists.
+3. **M2. The next car visit.** In order:
+   - the board on the phone with no car (nothing is sent; the screen says the car is silent);
+   - the scan with the engine off, then at idle; the engine module should give well over 40 answers;
+   - a short drive with asking;
+   - a coached drive (Rare level, Maps in front): the D56 History line, the one review sheet, the "Hold to say what happened" hint, the voice through the car's speakers, the phone's heat after 30 minutes;
+   - a lesson drive, to tune pedal-jab and cold-effort;
+   - the parked pedal test, for the clutch and brake bits;
+   - on the same drive: compare speed and temperature with the dashboard, check the "likely" broadcast values against Mode 01, pull and replug the cable, and long-press Mark moment a few times at different speeds and with music, for the voice-to-text choice;
+   - bring back the scan and drive shares; if the link drops again, save the phone's log at once.
+4. **M3. One of each**, before any new feature: one asking owner, one decoder, one drive lifecycle, one speech gate, the shared storage pieces, the read-only list in one place, ELM Check archived. Behaviour unchanged; an independent review after.
+5. **M4 and M5, taking turns (D57).**
+   - M4: D58 and D59 drawn on the website first and approved, then built; the website gains the screens it does not draw yet; the review's smaller questions.
+   - M5: one drive's details, deleting a drive, D45 (decide first), phases and statistics, the file for an LLM, scan results in plain words, voice to text.
+6. **M6. Other cars (D55):** the standard values as a generic driver, faster asking, road speed from 0D; then the Baleno and the Honda City.
+7. **M7. Hardware, when the user wants it:** a release signing key before M5 keeps anything worth keeping; the LCD check (colours, offset, the 180° turn); the D44/D50 dot board; the ESP32-S3 and the PCB stay put off.
+
+In no milestone yet, for the user to place: plan 5 of the roadmap (frame timestamps, the 10 s host-silence rule), automatic marks, first-time setup and settings, sharing several drives at once, and slope from the phone's pressure sensor.
+
+Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are, the Honda City's port, can2040's GPLv3 if the firmware is ever given out, the 120 Hz target while the phone is idle, and the piston speed.
 
 ## 2026-12-22
 
+- **M1 of the review: the docs tell the truth.** TIMELINE's Now and Next rewritten from scratch; every false status in DECISIONS corrected and superseded entries marked (dated notes, no decision rewritten); a status block at the top of every plan and spec, with superseded parts marked inline; `docs/design/README.md` says which drawings are current; `cardiag-app/README.md`, `firmware/README.md` (its command table checked against the code), CLAUDE.md's layout and CIRCUIT.md brought up to date; PRODUCT.md rewritten for D57; the story of the day in [story/2026-12-22-first-scan-and-review.md](story/2026-12-22-first-scan-and-review.md). The user's answers: the Waveshare CAN board's R2 is removed and the board is otherwise as shipped; `main` follows `cardiag-app`. An independent check found no false statement or contradiction left, and three unbacked claims in PRODUCT.md, which were removed.
 - **`V1015` flashed (the user's go-ahead).** The board was already in its bootloader; `cardiag.uf2` was copied on (no bench marker in the image). Bench checks with no bus: `V` answers `V1015`, `N` answers `NCDG1`, `D`, `H` and `E` get BEL, and `O` gets BEL (the bus is not steady), with `F` reading `F00` before and after. The `D` loopback now needs `cardiag-bench.uf2` and was not run; it does not exercise the `V1015` transmit change, which only the car can test. Not yet tried on the car.
 - **M0 app installed (the user's go-ahead).** `./gradlew :app:assembleRelease` (debug-signed, as before) went over the app on the phone with `adb install -r`, drives kept; it starts without a crash (empty crash log). The new screens and words were not opened on the phone.
 - **M0 built: the review's safety and bug fixes (D60, D61).** Firmware `V1015`:

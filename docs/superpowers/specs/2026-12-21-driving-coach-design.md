@@ -1,6 +1,12 @@
 # Driving coach: design
 
-Date: 2026-12-21. Status: direction and look approved by the user in conversation (2026-12-21). Not built. Recorded as D47.
+Date: 2026-12-21. Status: direction and look approved by the user in conversation (2026-12-21). Not built. Recorded as D47. *(Out of date: see below.)*
+
+**Status (2026-12-22):** built (D47) and merged into `cardiag-app` on 2026-12-21; not yet tried on a drive. Notes in *italics* after a sentence mark what changed; the original text is kept.
+- **Built:** the ten rules in `coach-rules.json`, the detectors, the speaking policy, Phonon 31M with the Imogen voice, the coach sheet, the words under the sentence, the engine-off line, the summary sheet and picture-in-picture.
+- **Changed since:** D53 moved the speaker icon into the row of actions as "Coach"; D56 keeps each drive's summary in the drive's folder and shows it in History; D48 added lessons on top of the coach.
+- **Decided, not built:** D58 replaces the switch and three levels with Off / Watch only / Speak (Rare or Often), with a lesson as the coach's focus. D59 removes the sample drive.
+- **Not done:** the parked pedal test (clutch and brake are still "likely"); the highlight video (a non-goal here).
 
 Picture approved: `live-coach.png` / `live-coach.html` in the session notes folder (`side-session-notes/local_93f9fbb6-…/coach-mock/`), five phones: before you drive, turning it on, while driving, engine off, the summary.
 
@@ -22,7 +28,7 @@ It is for the user first, who is a very experienced driver and wants to test the
 
 - A highlight video of the drive. Future work.
 - Judging the road, traffic, distance to other cars or anything outside the car.
-- Showing the coach in past drives, the sample drive or the Drives list.
+- Showing the coach in past drives, the sample drive or the Drives list. *(Superseded by D56: History shows each recorded drive's coach line, and a replayed drive opens its summary. The coach still does not run on past drives.)*
 - Speaking freely made sentences. Every sentence is written by us; the model only voices it.
 - Gear numbers. They are unknown; ratio clusters near 28, 40 and 58–79 rpm per km/h are seen.
 
@@ -53,8 +59,8 @@ It is for the user first, who is a very experienced driver and wants to test the
 | Engine effort | 316 byte 1 × 0.390625 | likely |
 | Accelerator | 329 byte 6 × 0.3906 | likely |
 | Coolant | 329 byte 1 × 0.75 − 48 | likely |
-| **Clutch down** | 329 byte 3, bit 7 | likely, **new**, not in `verna.json` |
-| **Brake on** | 329 byte 4, bit 1 (bit 0 is its opposite) | likely, **new**, not in `verna.json` |
+| **Clutch down** | 329 byte 3, bit 7 | likely, **new**, not in `verna.json` *(now in `verna.json`, as likely)* |
+| **Brake on** | 329 byte 4, bit 1 (bit 0 is its opposite) | likely, **new**, not in `verna.json` *(now in `verna.json`, as likely)* |
 | Phone motion | accelerometer, gyroscope (`motion.csv`) | depends on how the phone is held |
 
 The clutch and brake bits came from comparing five drives (76 minutes; details in `driving-coach-signal-findings.md` in the notes folder). Both are in `verna.json` as "likely", and the coach uses them as they are. A parked test (press each pedal a few times while recording) will confirm them when convenient; it blocks nothing.
@@ -110,7 +116,7 @@ What is not known:
 
 *Dropped after the speed test:* about 35 phrases recorded on the Mac (15 for the spoken rules, 10 for the "after" rules, 10 praise). The phone is fast enough that they are not needed.
 
-Levels (the switch is separate from the level):
+Levels (the switch is separate from the level): *(D58 decides to replace the switch and levels with Off / Watch only / Speak; not built.)*
 
 | Level | What it does |
 |---|---|
@@ -124,7 +130,7 @@ If cornering can't be told (no motion reading), it counts as not cornering.
 
 ## The screens (as approved)
 
-1. **Top bar.** A speaker icon sits left of the clock (and right of the lessons book icon, see the lessons spec). Crossed out means the coach is off. A plain speaker means on and Silent. A speaker with waves means on and it may speak. The waves turn red while it speaks. The icon is grey when not connected, like the clock (D41).
+1. **Top bar.** A speaker icon sits left of the clock (and right of the lessons book icon, see the lessons spec). *(Superseded by D53: the top bar holds only the status; Coach is the last entry of the row of actions above the big button, with the same icon states.)* Crossed out means the coach is off. A plain speaker means on and Silent. A speaker with waves means on and it may speak. The waves turn red while it speaks. The icon is grey when not connected, like the clock (D41).
 2. **Sheet.** Pressing the icon opens a bottom sheet:
    - the Coach switch;
    - "Voice while driving": Silent, Rare, Often, with one line describing the chosen level;
@@ -169,9 +175,9 @@ The coach works whenever the known car is connected, whether or not a drive is b
 - Rare is the default level. The switch starts off.
 - No numbers in phrases spoken while driving. Numbers may be spoken while parked, e.g. in a lesson's review.
 - Which five rules may be spoken: the ones that harm the car right then and can be acted on at once. The other five often have a traffic reason the coach can't see.
-- The summary is kept, separately from drives, only until the next drive starts, so it survives closing the app. It is not added to the drive's files, and a recorded drive gets no coach flags.
+- The summary is kept, separately from drives, only until the next drive starts, so it survives closing the app. It is not added to the drive's files, and a recorded drive gets no coach flags. *(Changed by D56: a recorded drive also keeps its summary and lesson review in `coach.json` in its folder.)*
 - A summary needs at least 3 minutes of engine running. Shorter drives get none.
-- The coach does not run on the sample drive or on past drives.
+- The coach does not run on the sample drive or on past drives. *(D59 removes the sample drive; not built.)*
 - An item goes under "went well" when its rule had enough chances in the drive (for example at least five stops, or at least ten upshifts) and the habit did not happen, or upshifts fell in an easy rev band. "To improve" lists the rules with the most occurrences. At most two of each. No counts are compared between drives.
 - The words under the sentence stay about 15 s. They take the place of the second line's instruction (D39) for that time, and the instruction comes back after.
 - **The bar for a rule to be on:** every signal it needs is at least "likely" in the profile. **Changed by the user (2026-12-21):** no confirmation gate and no extra safety rails while building; they add complexity. Checks are added later only if a problem shows up on the road.
@@ -209,5 +215,5 @@ The coach works whenever the known car is connected, whether or not a drive is b
 
 ## Before building
 
-1. When convenient (it blocks nothing), confirm the clutch and brake bits in a parked test, with the phone alone (the user can't take the Mac to the car). Ignition on, engine off, the app connected: press Record. Then, about 5 s apart: press the button to mark, press and release the clutch three times; mark, press and release the brake three times; mark, press both together once. Stop and share the drive. On the Mac, the bits must change with the pedals, in step with the marks, and nothing else in 329 bytes 3 and 4 may follow them. Then add them to `verna.json`, `signals.json` and the docs.
+1. When convenient (it blocks nothing), confirm the clutch and brake bits in a parked test, with the phone alone (the user can't take the Mac to the car). Ignition on, engine off, the app connected: press Record. Then, about 5 s apart: press the button to mark, press and release the clutch three times; mark, press and release the brake three times; mark, press both together once. Stop and share the drive. On the Mac, the bits must change with the pedals, in step with the marks, and nothing else in 329 bytes 3 and 4 may follow them. Then add them to `verna.json`, `signals.json` and the docs. *(Not done as of 2026-12-22: the bits are in `verna.json` as "likely"; the test is item 6 of the review's milestone M2.)*
 2. (Done: D47 and the TIMELINE, 2026-12-21.)

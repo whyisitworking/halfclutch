@@ -2,6 +2,11 @@
 
 Date: 2026-12-21. Status: approved by the user, 2026-12-21.
 
+**Status (2026-12-22):** built (D46, 2026-12-21) and first run on the car on 2026-12-22; the screens and the Mode 22 sweep then superseded by D54. Notes in *italics* after a sentence mark what changed; the original text is kept.
+- **Built as written:** the address sweep and the widened guard, the scan per module, scans stored apart from drives, sharing a scan with the VIN masked, drives that keep asking with back-off, and drive shares with the asked replies.
+- **Changed since:** D51 and D61 (a pending wait per reply id; firmware `V1015`), D52 (services 06, 0A, 18, 19 and a third sweep question), D53 (Scan moved to the row of actions), D54 (a Scans page of sessions shown as steps; no recorder paper; the 0000–FFFF Mode 22 sweep is an optional long sweep started on purpose; continue only on the same car).
+- **Not built:** nothing in this spec is missing apart from what D54 dropped. Showing scan results in plain words was a non-goal here and is now review milestone M5.
+
 ## Why
 
 Going to the car is hard, and it takes several trips each time something needs discovering. The user wants one visit to gather everything the car will tell us, so that working out what it all means can happen at home from the recordings, with no more discovery trips.
@@ -12,13 +17,13 @@ Going to the car is hard, and it takes several trips each time something needs d
 - **Asking all through each drive:** after a scan, the app keeps asking for every block that answered, while idling, revving and driving, and records the replies, so the meaning of the bytes can be worked out later from how they change.
 - **A Scan button** starts the scan. It does not start by itself when the board is plugged in. Drives ask by themselves once a scan exists.
 - **Any car,** not only the Verna (the user, 2026-12-21). A car the app does not recognise has no speed or rpm it can read, so the user confirms instead.
-- **No gaps that would need another trip:** on a module that accepts Mode 22, every id 0000–FFFF is asked (the user, 2026-12-21).
+- **No gaps that would need another trip:** on a module that accepts Mode 22, every id 0000–FFFF is asked (the user, 2026-12-21). *(Narrowed by D54: only when the user starts the optional long sweep, with the engine running.)*
 
 ## Goals
 
 1. One button press with the car parked gives a complete map of which modules answer and which questions each one answers, with every byte of every answer kept.
 2. Every drive after that records the answers to those questions over and over, beside the broadcast messages, in the same raw log.
-3. Nothing leaves D2's read-only services: 01, 02, 03, 07, 09, 1A, 21, 22.
+3. Nothing leaves D2's read-only services: 01, 02, 03, 07, 09, 1A, 21, 22. *(Widened by D52: also 06, 0A, 18 and 19.)*
 4. If anything looks wrong on the bus, the app falls back to listening only, keeps recording, and writes down why.
 
 ## Non-goals
@@ -64,7 +69,7 @@ Recorded as D46 before any code. D2's services do not change.
 - **After the sweep,** the full scan goes only to modules that answered.
 - **Firmware guard:** a physical request id is allowed if it is in 0x700–0x7F7 and the board has not received a frame with that id since it was switched on. The board keeps this "heard" set itself (2048 bits), so the guard does not depend on the phone. 7DF stays allowed.
 - **Flow control:** as today, but for any allowed request id: one "continue to send" to the id asked, for the first first-frame from that id + 8, within the same windows. A module that replies on another id still has its single-frame replies recorded; its multi-frame replies would stop after the first frame. The scan notes this so it can be handled later. (Claude's call: the +8 rule is the ISO 15765-4 and Hyundai convention, and taking any id could answer someone else's conversation.)
-- **Firmware version:** `V1012`. The app asks only of a board at 1012 or newer; an older board is recorded from, listening only, as now.
+- **Firmware version:** `V1012`. The app asks only of a board at 1012 or newer; an older board is recorded from, listening only, as now. *(Superseded: the app asks only of `V1015` (D61).)*
 
 ### 2. The scan
 
@@ -92,17 +97,17 @@ Started by the **Scan** button. Available only with the board connected and no s
 | 1A | 00–FF | 256 |
 | 21 | 00–FF | 256 |
 | 06, 0A, 18, 19 (D52) | 06 support lists and each listed MID; 0A; `18 00 FF 00`, `18 02 FF 00`; `19 01 FF`, `19 02 FF`, `19 0A`, `19 03`; then `19 04` and `19 06` for each code of 19 02 (at most 32). Before 22, so trouble codes never wait behind the long 22 sweep | 8 + the listed 06 tests, plus 2 a code |
-| 22 | first a probe of F190, F187, F189, F18C; if all four are refused with 0x11 (service not supported), stop; otherwise every id 0000–FFFF, the F1xx range first | 4, or 65,536 |
+| 22 | first a probe of F190, F187, F189, F18C; if all four are refused with 0x11 (service not supported), stop; otherwise every id 0000–FFFF, the F1xx range first *(superseded by D54: the scan asks the probe only; the full range is the optional long sweep)* | 4, or 65,536 |
 
 About 600 requests per module that does not support 22, or roughly a minute at 50 ms spacing plus reply time. A module that supports 22 adds 65,536 requests, roughly an hour or more. The engine ECU refuses 22, so this happens only if another module accepts it.
 
-**A long scan** is run by the recording service, like a drive, so it keeps going with the screen off and the app in the background, and the phone stays awake. When it reaches the full 22 sweep, the status line suggests starting the engine so the battery is not drained. (Claude's call.)
+**A long scan** is run by the recording service, like a drive, so it keeps going with the screen off and the app in the background, and the phone stays awake. When it reaches the full 22 sweep, the status line suggests starting the engine so the battery is not drained. (Claude's call.) *(Superseded by D54: Start long sweep stays disabled until the engine runs, and the sweep pauses if it stops.)*
 
 **Each result** is one of: answered (with every byte, and the declared length), refused (with the negative response code), no reply, or cut short (the reply stopped part-way). A "please wait" (`7F xx 78`) extends the wait as the firmware does.
 
-**Pass label:** each scan records the engine state at the start, read from the broadcast messages: engine off (0 rpm) or running, with rpm and coolant temperature. The user is expected to press Scan twice: once with the engine off and once at idle. After an engine-off scan, the status line says "Start the engine and scan again" until an idle scan exists. (Claude's call: blocks that change between the two passes show which bytes are live, which narrows the decoding later.)
+**Pass label:** each scan records the engine state at the start, read from the broadcast messages: engine off (0 rpm) or running, with rpm and coolant temperature. The user is expected to press Scan twice: once with the engine off and once at idle. After an engine-off scan, the status line says "Start the engine and scan again" until an idle scan exists. *(Gone since D54: the app has no such hint; checked in the code on 2026-12-22.)* (Claude's call: blocks that change between the two passes show which bytes are live, which narrows the decoding later.)
 
-**Pause and resume:** the scan stops if a recognised car moves, the bus goes silent, or the board faults. Leaving the Scan screen does not stop it; its Pause does. Continue resumes from the next unasked request in the same scan.
+**Pause and resume:** the scan stops if a recognised car moves, the bus goes silent, or the board faults. Leaving the Scan screen does not stop it; its Pause does. Continue resumes from the next unasked request in the same scan. *(Changed by D54: Continue is the play icon on the running step, allowed only when the same car is plugged in (VIN, else car key); a dropped link is named and the app waits for the user.)*
 
 ### 3. Asking during drives
 
@@ -110,7 +115,7 @@ Once a car has at least one finished scan, every drive asks while it records. Th
 
 - every Mode 21 and 22 block that answered on any module, except the identification blocks (22 F180–F19F) and any block whose scan reply holds the VIN's bytes;
 - every Mode 01 PID that answered, except the support lists;
-- **not** 09 or 1A (identification and the VIN, which do not change; D27's rule that VIN requests happen only in scans), and not 02, 03 or 07.
+- **not** 09 or 1A (identification and the VIN, which do not change; D27's rule that VIN requests happen only in scans), and not 02, 03 or 07. *(D52 adds 06, 0A, 18 and 19 to what drives never ask.)*
 
 **Order (Claude's call):** round-robin through the list, one request at a time, as fast as replies come. Blocks whose bytes were identical in the engine-off and idle scans are asked one round in ten, because they are probably fixed. Mode 01 PIDs are asked every round. The measured rate is recorded; nothing promises a rate.
 
@@ -137,13 +142,13 @@ Asking never delays reading. Requests are sent from the reader thread between re
 
 Scanning is a flow of its own, apart from the live screen, so the app stays simple (the user, 2026-12-21).
 
-- **Live screen:** a **Scan** icon in the top bar, beside the clock. Pressing it opens the Scan screen and starts the scan sequence. Nothing else on the live screen changes. While a drive asks, the live screen shows nothing new.
+- **Live screen:** a **Scan** icon in the top bar, beside the clock. Pressing it opens the Scan screen and starts the scan sequence. *(Superseded by D53 and D54: Scan is the first entry of the row of actions above the big button, and it opens the Scans page; a scan starts only from New scan session.)* Nothing else on the live screen changes. While a drive asks, the live screen shows nothing new.
 - **The Scan screen** is one step deeper than the live screen, like Drives: Live → Scan, and Back returns one step (`Navigation`, D41). It holds:
   - the questions for a car the app does not recognise ("Is the car parked?", "Is the engine running?"), before anything is sent;
   - one status line, for example `Engine off · 412 of 600 · 1 module`, then `Scan done · 1 module · 52 answers` and the next step if one is due ("Start the engine and scan again");
   - a Pause / Continue / Scan again control;
-  - **as its main content, if it fits well, the recorder view** that D41 took off the app (the `RecorderStrip` paper, recoverable from git before commit `dced19d`), showing the scan as it happens: for example a row per module with a mark per question, beside the broadcast rows. How it looks is left to the designers (the user, 2026-12-21);
-  - past scans of this car, each with Share.
+  - **as its main content, if it fits well, the recorder view** *(built as D49, then removed by D54: a session is shown as numbered steps)* that D41 took off the app (the `RecorderStrip` paper, recoverable from git before commit `dced19d`), showing the scan as it happens: for example a row per module with a mark per question, beside the broadcast rows. How it looks is left to the designers (the user, 2026-12-21);
+  - past scans of this car, each with Share. *(Changed by D54: the Scans page lists every scan session; Share is on a session's page.)*
 - Past scans are not mixed into the Drives list.
 
 ```
@@ -166,10 +171,10 @@ Scanning is a flow of its own, apart from the live screen, so the app stays simp
 ## Decided by the user
 
 - Approach A; scan with a button, not on plug-in (2026-12-21).
-- Scanning is a separate flow: a Scan icon in the live screen's top bar opens a Scan screen, with the recorder view as its main content if it fits; its look is for the designers (2026-12-21).
+- Scanning is a separate flow: a Scan icon in the live screen's top bar opens a Scan screen, with the recorder view as its main content if it fits; its look is for the designers (2026-12-21). *(Superseded by D53 and D54.)*
 - All modules reachable from the port, which needs the guard widened (2026-12-21).
 - Any car, with the user confirming "parked" and "engine running" on a car the app does not recognise (2026-12-21).
-- Every Mode 22 id on a module that accepts the service (2026-12-21).
+- Every Mode 22 id on a module that accepts the service (2026-12-21). *(Narrowed by D54 to the optional long sweep.)*
 - Keep asking during drives so meanings can be worked out later (2026-12-21).
 
 ## Claude's calls, open to correction
@@ -177,10 +182,10 @@ Scanning is a flow of its own, apart from the live screen, so the app stays simp
 - The sweep's two questions (Mode 01 PID 00, then 1A 80), its range (0x700–0x7F7) and skipping heard ids, enforced by the board.
 - Flow control only for replies on request id + 8.
 - The list of what each scan asks, the 22 probe, and skipping 22 when the probe is refused.
-- Two passes, engine off and idle, and the hint to run the second.
+- Two passes, engine off and idle, and the hint to run the second. *(The hint is gone since D54.)*
 - During drives: no 09, 1A, 02, 03 or 07, no identification or VIN-bearing blocks; probably-fixed blocks asked one round in ten.
 - Cars told apart by the set of ids they broadcast.
-- Long scans run in the recording service, with a hint to start the engine before the full 22 sweep.
+- Long scans run in the recording service, with a hint to start the engine before the full 22 sweep. *(The hint is superseded by D54's disabled Start long sweep.)*
 - Scans in folders of their own; VIN replaced in shared scans; drive shares widened to include asked replies.
 - Past scans live on the Scan screen, not in the Drives list.
 

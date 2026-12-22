@@ -8,7 +8,8 @@ Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) ove
 - [docs/DECISIONS.md](docs/DECISIONS.md): numbered decisions (D1, D2, …) with reasons and status.
 - [docs/story/](docs/story/): the story of a stretch of work, in the order it happened: what was asked, found, drawn and chosen, and why. Add one after a day of design work.
 - [docs/CIRCUIT.md](docs/CIRCUIT.md): the RP2350 USB CAN adapter circuit (D10).
-- [elm-check/README.md](elm-check/README.md): the Android adapter-checking app.
+- [docs/REVIEW-2026-12-22.md](docs/REVIEW-2026-12-22.md): the whole-project review and its milestones M0–M7, the plan for what comes next.
+- [cardiag-app/README.md](cardiag-app/README.md) and [firmware/README.md](firmware/README.md): the app and the adapter firmware as they are.
 
 ## Standing rules
 
@@ -17,10 +18,10 @@ Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) ove
 
 ## Layout
 
-- `elm-check/`: Kotlin/Compose Android app (package `dev.elmcheck`). Build with `./gradlew assembleDebug`; test with `./gradlew testDebugUnitTest`.
-- `cardiag-app/`: the Cardiag Android app (package `dev.cardiag`, D27, D36). Listen-only so far. Three modules: `:core` (plain Kotlin), `:ui` (Compose), `:app` (Android). Build with `./gradlew :app:assembleDebug`; test with `./gradlew test`. Architecture: [cardiag-app/README.md](cardiag-app/README.md).
+- `cardiag-app/`: the Cardiag Android app (package `dev.cardiag`, D27, D36). It listens, and asks read-only (D46): scans of the car's modules, and asking during drives. Also the driving coach and lessons (D47, D48). Three modules: `:core` (plain Kotlin), `:ui` (Compose), `:app` (Android). Build with `./gradlew :app:assembleDebug`; test with `./gradlew test`. Architecture: [cardiag-app/README.md](cardiag-app/README.md).
+- `firmware/`: RP2350 adapter firmware (D10). `core/` is hardware-independent C; run its host tests with `make test` in `firmware/`. The CMake build makes two images (D60): `cardiag.uf2` for the car and `cardiag-bench.uf2` for the bench only. See [firmware/README.md](firmware/README.md).
+- `tools/`: Mac-side Python, standard library only. `canlog.py` is the logger and read-only asker for the RP2350 adapter (D19, D22); `pedals.py` checks the parked pedal test from a shared drive (D47); `clips.py` cuts a lesson example clip from a sample drive. Test all three with `python3 -m unittest` in `tools/`.
 - `website/`: the demo page, and the reference for how the app looks. Change `page.html`, then run `python3 website/build.py`.
 - `samples/`: real recorded drives for demos, tests and decoding. Never edit them.
-- `firmware/`: RP2350 adapter firmware (D10). `core/` is hardware-independent C; run its host tests with `make test` in `firmware/`.
-- `tools/`: `canlog.py`, the Mac-side logger and read-only asker for the RP2350 adapter (D19, D22). Standard library only; test with `python3 -m unittest test_canlog` in `tools/`.
-- `docs/`: decisions, timeline and circuit.
+- `elm-check/`: the earlier Kotlin/Compose ELM327 checking app (package `dev.elmcheck`). To be moved to `archive/` (D60); still here. Build with `./gradlew assembleDebug`; test with `./gradlew testDebugUnitTest`.
+- `docs/`: decisions, timeline, the review, the circuit, designs (`design/`, `superpowers/`) and stories (`story/`).

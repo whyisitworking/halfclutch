@@ -1,5 +1,12 @@
 # Driving Coach Implementation Plan
 
+**Status (2026-12-22):** built (D47) and merged into `cardiag-app` on 2026-12-21; not yet tried on a drive. The checkboxes below were not kept up to date.
+- **Task 1:** `tools/pedals.py` and its tests exist, but the parked pedal test was never run. Clutch and brake are still "likely" in `verna.json`.
+- **Tasks 2–8, 10, 11:** built (the coach in `:core`, Phonon in `:app`, the summary sheet, picture-in-picture).
+- **Task 9:** built, then changed by D53: the speaker icon left the top bar and is now "Coach" in the row of actions at the bottom.
+- **Task 12:** the docs and the release build were done; step 4, the first coached drive, has not happened.
+- **Since:** D56 keeps each drive's coach summary in `coach.json` in the drive's folder and shows it in History. D58 decides to replace the switch and three levels with Off / Watch only / Speak, with a lesson as the coach's focus (not drawn, not built).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A live coach in the Cardiag app. It watches the Verna's broadcast and the phone's motion, says a few things aloud at safe moments in the Imogen voice through Phonon 31M on the phone, and gives a short summary after the drive. Picture-in-picture keeps it going over maps.

@@ -1,5 +1,10 @@
 # Live screen rework Implementation Plan
 
+**Status (2026-12-22):** built (D41, 2026-12-21) and merged into `cardiag-app`; the branch `claude/live-screen-rework-*` no longer exists. The checkboxes below were not kept up to date. Since then:
+- Task 1's air speed (`AIR_PER_SLOWED_RPM = .42`) was replaced the same day: D42 tied the air to a piston's pace, and D43 set it to half that and tied it to the number of cylinders.
+- Task 4's history icon at the top right was moved into the row of actions at the bottom, and "Drives" is shown as "History" (D53). The top bar now holds only the status.
+- The "← Sample drive" bar still exists, but D59 decides to remove the sample drive (not built).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build D41: air in step with the pistons, a speed line from the screen edge to the right margin, no Recorder page or tabs, Drives behind a history icon, and a top bar without the car's name.

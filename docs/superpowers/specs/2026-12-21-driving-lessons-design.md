@@ -1,6 +1,12 @@
 # Driving lessons: design
 
-Date: 2026-12-21. Status: shape agreed with the user in conversation (learn, practise, review); screens approved from drawings. Not built. No D-entry yet. It builds on the driving coach: [2026-12-21-driving-coach-design.md](2026-12-21-driving-coach-design.md). Read that first. Its constraints, signals, rules and voice limits all apply here.
+Date: 2026-12-21. Status: shape agreed with the user in conversation (learn, practise, review); screens approved from drawings. Not built. No D-entry yet. *(Out of date: recorded as D48 and built; see below.)* It builds on the driving coach: [2026-12-21-driving-coach-design.md](2026-12-21-driving-coach-design.md). Read that first. Its constraints, signals, rules and voice limits all apply here.
+
+**Status (2026-12-22):** built (D48) and merged into `cardiag-app` on 2026-12-22; installed on the phone; not yet tried on a drive. Notes in *italics* after a sentence mark what changed; the original text is kept.
+- **Built:** the six lessons in `lessons.json`, four lesson-only rules, the fading schedule, one kept record per lesson, five example clips (warm-up has none), the lessons list and a lesson's page, Listen, the review sheet, and the live-screen changes (sentence above the button, the line fading at top and bottom).
+- **Changed since:** D53 (Lessons is an entry in the row of actions, not a top-bar book icon), D56 (one review sheet with the rest of the drive inside it; "Stop the lesson" on a lesson's page; an example returns to its lesson), D61 (a chance counts as clean when it closes).
+- **Decided, not built:** D58 folds Lessons into Coach, with a lesson as the coach's focus and one Stop. D59 plays a lesson's example in History's player.
+- **Not done:** the user's read of the six Learn texts as an expert. Pedal-jab and cold-effort are still to be tuned on lesson drives (D48).
 
 ## Intent
 
@@ -21,7 +27,7 @@ The user wants lessons in throttle control, brake control, fuel economy and more
 ## Non-goals
 
 - Road skills: lane discipline, distance, mirrors, junctions. The car can't see the road.
-- Hill starts and engine braking on a slope. The phone has no air-pressure sensor and the slope isn't known. They can come later if a way is found.
+- Hill starts and engine braking on a slope. The phone has no air-pressure sensor and the slope isn't known. *(Note, 2026-12-22: the app logs air pressure when a phone has the sensor (`MotionLog`, `TYPE_PRESSURE`); slope is still not worked out from it.)* They can come later if a way is found.
 - A curriculum, levels or a course you must finish in order.
 - Spoken text written freshly by a language model. Every sentence is written by us; the review fills in measured numbers.
 
@@ -40,7 +46,7 @@ The user wants lessons in throttle control, brake control, fuel economy and more
 - what good looks like in the car's own terms (revs, effort, pedals);
 - what the coach will listen for on the drive.
 
-It shows one or two real moments, played on the engine screen from the sample drives (real drives of this car), e.g. a smooth pull-away against a jerky one. It is about one to two minutes when spoken. It can be skipped and read instead of heard.
+It shows one or two real moments, played on the engine screen from the sample drives (real drives of this car), e.g. a smooth pull-away against a jerky one. *(Built as one example per lesson. D59 decides it will play in History's player instead; not built.)* It is about one to two minutes when spoken. It can be skipped and read instead of heard.
 
 **2. Practise (a drive).**
 - The lesson is chosen before setting off. It lasts that one drive.
@@ -70,7 +76,7 @@ The measures are first ideas, to be tried on the recorded drives. Only lessons w
 | Smooth gear changes | revs matching road speed when the clutch comes up, jolts | revs, road speed, clutch, phone motion | the gear number is unknown, so the gear is inferred from rev/speed ratio clusters |
 | Warm-up | revs and effort before the coolant is warm | revs, effort, coolant | — |
 
-Clutch control, smooth gear changes and most of the others need the clutch and brake signals confirmed first (the coach spec's parked test).
+Clutch control, smooth gear changes and most of the others need the clutch and brake signals confirmed first (the coach spec's parked test). *(Superseded by the user's simplification in D47: rules run on "likely" signals, so all six lessons are offered without the parked test.)*
 
 **Lessons as data:**
 - Each lesson is an entry in a lessons file. It holds an id, a title, the learn text, the example moments, the rules or measures it uses, the practise phrases (good and bad), and the review sentences with spaces for numbers.
@@ -89,7 +95,7 @@ This is the single exception to the coach's "no counts compared between drives",
 
 **Approved by the user from drawings (2026-12-21).** The picture is `lessons.png` / `lessons.html` in the session notes folder (`coach-mock/`): six phones through one throttle-control lesson.
 
-1. **A book icon on the live screen's top bar**, left of the coach's speaker and the clock, opens the lessons. It is the only way in; the coach's sheet has no Lessons row. It is grey without a car, like the other icons.
+1. **A book icon on the live screen's top bar**, left of the coach's speaker and the clock, opens the lessons. It is the only way in; the coach's sheet has no Lessons row. It is grey without a car, like the other icons. *(Superseded by D53: Lessons, with the book icon and its name, is the third entry of the row of actions above the big button. D48 also added a "Lesson: …" row with "Stop the lesson" to the coach's sheet.)*
 2. **The lessons page.** It is one step deeper, like Drives, with a back bar reading "‹ Lessons".
    - It opens with one line on what a lesson is.
    - Each lesson then has a row with its title, one line on the skill, and when it was last practised ("Not practised yet").
@@ -100,7 +106,7 @@ This is the single exception to the coach's "no counts compared between drives",
    - the short written explanation;
    - one example from a sample drive: a thumbnail with a line, which plays that moment on the engine screen when pressed;
    - "On the drive, the coach listens for", followed by a short list;
-   - one full-width button at the foot: "Practise on the next drive".
+   - one full-width button at the foot: "Practise on the next drive". *(Since D56, a chosen or practised lesson's page shows "Stop the lesson" there instead, outlined.)*
 4. **Practise.** The live screen as usual. The coach's words under the sentence carry the lesson's name instead of "Coach", e.g. `Throttle control: "Smooth. Hold it there."`, with the same outlined flag on the line.
 5. **Engine off.** The sleeping screen with one full-ink line: "Lesson done: throttle control. ›".
 6. **Review sheet.** From the top:
@@ -109,7 +115,7 @@ This is the single exception to the coach's "no counts compared between drives",
    - a small table of two or three measures, headed "This drive" and "Last time";
    - one sentence on what changed;
    - "Next time", followed by one suggestion;
-   - at the foot, a row "The rest of the drive" that opens the coach's usual summary.
+   - at the foot, a row "The rest of the drive" that opens the coach's usual summary. *(Changed by D56: "The rest of the drive" is a heading inside the review sheet, with the summary's sections under it; there is no second sheet.)*
 
 **Changes to the live screen itself, approved with these drawings.** They apply whether or not lessons are used:
 - **The sentence sits just above the button,** anchored to it. The free space goes between the engine's numbers and the sentence, which gives the engine more room to breathe. The engine-off line ("Drive done …" / "Lesson done …") sits in the same place.
@@ -118,8 +124,8 @@ This is the single exception to the coach's "no counts compared between drives",
 ## How a lesson fits with the coach (Claude's calls)
 
 - Choosing a lesson turns the coach on for that drive. For that drive the lesson's own speaking schedule replaces the level (Silent, Rare or Often). The user's level comes back on the next drive.
-- The lesson can be stopped from the coach's sheet at any time. Nothing needs touching while driving.
-- **At engine off nothing speaks by itself and nothing pops up**, as with the coach. The line reads "Lesson done: throttle control. ›". It opens the review first, with the coach's usual summary below it.
+- The lesson can be stopped from the coach's sheet at any time. Nothing needs touching while driving. *(D56 adds "Stop the lesson" on the lesson's own page; D58 will leave one Stop, in Coach.)*
+- **At engine off nothing speaks by itself and nothing pops up**, as with the coach. The line reads "Lesson done: throttle control. ›". It opens the review first, with the coach's usual summary below it. *(Built as one sheet by D56.)*
 - A practice counts only if the drive passed the coach's 3-minute minimum and gave enough chances for the skill. Otherwise the review says so, and no record is kept.
 - Phonon runs on the phone fast enough for lessons too (the coach spec's speed test, passed 2026-12-21), so the Learn audio, the practise phrases and the review are all spoken as they are needed.
 
@@ -142,4 +148,4 @@ This is the single exception to the coach's "no counts compared between drives",
 1. The coach is built first. Lessons depend on it.
 2. (Done: Phonon 31M runs on the phone, about 6–7× real time; see the coach spec's voice section.)
 3. (Done: the lesson screens were approved from drawings on 2026-12-21.)
-4. A D-entry and TIMELINE line (this session may not edit those files).
+4. A D-entry and TIMELINE line (this session may not edit those files). *(Done: D48.)*

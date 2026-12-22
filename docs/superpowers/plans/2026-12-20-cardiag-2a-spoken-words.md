@@ -1,5 +1,7 @@
 # Cardiag plan 2a: a long press records the driver's words
 
+**Status (2026-12-22):** built (D38, 2026-12-20): `SpeechEnd`, `Wav`, `WordTaker` and `PhoneMicrophone` exist. Checked on an emulator, not yet with a real voice on the phone or in the car (D38). The button's words changed: "Something felt off" became "Mark moment" (D41), and since D56 a second line reads "Hold to say what happened". Voice to text, left out of this plan, is still not built (review milestone M5).
+
 **Goal:** a long press on "Something felt off" marks the moment and keeps the sound of what the driver then says, so that one normal drive also gives the voice samples needed to choose the voice to text.
 
 **Spec:** [D38](../../DECISIONS.md), D30, and "Marking a moment" in [the design](../specs/2026-12-19-cardiag-app-design.md). Built in the main session.

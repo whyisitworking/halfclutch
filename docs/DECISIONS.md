@@ -25,6 +25,8 @@ Each entry records what was decided, why, and what would change it. Newest at th
 
 **What would change it:** Only a deliberate decision by the user, recorded here as a new entry.
 
+**Status (2026-12-22):** Active, and widened. D10 and D22 let the RP2350 firmware send guarded read requests instead of only listening. D46 let it ask every module the port reaches, not only the engine. D52 added services 06, 0A, 18 and 19. The allowed services are now 01, 02, 03, 06, 07, 09, 0A, 18, 19, 1A, 21 and 22. ELM Check's `ReadOnlyGuard` still has the old list (D60).
+
 ## D3. A cheap ELM327 clone might work, so test it rather than guess (2026-12-09)
 
 **Decision:** Build a small Android app, **ELM Check**, that tests whether a given adapter is good enough for extended data, instead of assuming cheap clones fail.
@@ -40,6 +42,8 @@ ELM Check tests exactly these.
 **Correction recorded:** Early advice to look for "v1.5 PIC18F25K80" was wrong and was withdrawn.
 
 **Status:** Built, tested in the emulator, and installed on the user's phone. Run on the car with the ₹200 dongle on 2026-12-12 (result in D13).
+
+**Status (2026-12-22):** to be moved to `archive/` by D60 (the review's M3). Not done yet.
 
 ## D4. ELM Check: platform and design (2026-12-09)
 
@@ -166,7 +170,7 @@ The user then gave up on DIY and asked for the cheapest working adapter (D6).
 
 The circuit is in [CIRCUIT.md](CIRCUIT.md).
 
-**Status:** Decided. Host-side code started. No hardware built.
+**Status (2026-12-22):** Built (D20, 2026-12-18), and in use on the car: it sent the 3,109 questions of the first scan on 2026-12-22. The jumper was dropped by D12 and the bench test by D22. The guard's ids were widened by D46 (0x700–0x7F7, unheard ids only) and its services by D52. The firmware now runs `V1015` (D61).
 
 ## D11. Status screen: LVGL on the second core (2026-12-11)
 
@@ -186,6 +190,8 @@ The circuit is in [CIRCUIT.md](CIRCUIT.md).
 
 **Status:** Compiles and links, and the layout is checked in the desktop preview. Never run on the board, so the panel's offset, colour inversion and orientation are unverified.
 
+**Status (2026-12-22):** runs on the board: it showed "NO BUS" in the Honda City on 2026-12-21. The panel's offset, colour and orientation are still not checked, and the 180° rotation of 2026-12-18 is not confirmed. Decoded values are not shown yet. D61 added the `LISTEN ONLY`, `ASKING` and `SILENT: TX FAULT` looks, awaiting the user's look.
+
 ## D12. Transmit line wired permanently; listen-only enforced by firmware (2026-12-11)
 
 **Decision:** Wire the transceiver's CTX pin to GP1 as part of the finished board, with a pull-up resistor (R3, 4.7 kΩ) to 3.3 V. There is no jumper. The user did not want a board left half-wired.
@@ -203,7 +209,7 @@ The circuit is in [CIRCUIT.md](CIRCUIT.md).
 
 **Unchanged:** D2 (read-only), the bench test before any transmitting firmware goes on the car.
 
-**Status:** Schematic and firmware updated. Not built.
+**Status (2026-12-22):** Built on 2026-12-18 (D20). The bench test before transmitting was dropped by D22, and guardrails 3 and 4 give way while the host has opened the adapter for requests (D22).
 
 ## D13. The car speaks KWP2000 Mode 21 on CAN; the ₹200 clone is not used for it (2026-12-12)
 
@@ -346,7 +352,11 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Circuit unchanged:** same connections as D10/D12/D18; R3 is 10 kΩ.
 
-**Status:** Built by the user on 2026-12-18, with R3 moved to column 9 outside the socket (see "As built" in CIRCUIT.md). The sockets and module fit as drawn. The user's meter checks passed and the firmware was flashed the same day. Not yet connected to the car. Connected to the car through the clone tap on 2026-12-18 and received traffic.
+**Status:** Built by the user on 2026-12-18, with R3 moved to column 9 outside the socket (see "As built" in CIRCUIT.md). The sockets and module fit as drawn. The user's meter checks passed and the firmware was flashed the same day. Connected to the car through the clone tap on 2026-12-18 and received traffic.
+
+## D21. Not used
+
+No decision was ever recorded under this number (checked in git history, 2026-12-22).
 
 ## D22. The RP2350 sends read requests itself; first transmit on the car (2026-12-18)
 
@@ -365,7 +375,9 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Risk accepted:** a transmit bug could disturb the car's bus until the board is unplugged, and modules might store communication fault codes, which we do not clear (D2). The first try is one request with the engine off.
 
-**Status:** Flashed and tried on the car on 2026-12-18. The guardrails worked, but no frame went out: the transmit signal does not reach the bus (see TIMELINE). Hardware check pending.
+**Status:** Flashed and tried on the car on 2026-12-18. The guardrails worked, but no frame went out: the transmit signal does not reach the bus (see TIMELINE).
+
+**Status (2026-12-22):** the hardware check found the transceiver chip faulty (2026-12-19). Its replacement, the Waveshare CAN board (D26), passed the bench loopback on 2026-12-21. The first requests on the car went out in the scan of 2026-12-22: 3,109 questions, firmware `V1014`. D46 widened the request ids and D52 the services.
 
 
 ## D23. Next adapter: wireless, on a Waveshare ESP32-S3-Zero (2026-12-19)
@@ -395,6 +407,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Status:** Decided. No ESP32-S3-Zero bought yet.
 
+**Status (2026-12-22):** put off, not cancelled, by D26. Nothing bought.
+
 ## D24. Perfboard prototype first; PCB after it works (2026-12-19)
 
 **Decision (the user's):** Build a perfboard prototype of the D23 adapter with a ready-made transceiver board before spending on a PCB.
@@ -413,6 +427,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - Waveshare SN65HVD230 CAN Board: usable runner-up, but its 120 Ω resistor must be desoldered, it has no listen-only pad, and it was out of stock at the cheaper sellers.
 
 **Status:** Decided to prototype first. Parts not yet confirmed or bought.
+
+**Status (2026-12-22):** put off with D23 by D26. The CAN Pal was not bought.
 
 ## D25. PCB direction, for after the prototype (2026-12-19)
 
@@ -452,7 +468,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Not verified:** that the unit delivered is a genuine Waveshare board (the Amazon page could not be opened from here; the listing was identified by a web search), and the module's size.
 
-**Status:** Module ordered, not yet delivered. Wiring drawn, not built. The module arrived with its pins changed; the layout is replaced by D44 (2026-12-21). The rest of this decision stands.
+**Status (2026-12-22):** Module delivered by 2026-12-21. It passed the bench loopback on 2026-12-21 and carried the first scan on the car on 2026-12-22. The D26 wiring was never built. The module arrived with its pins changed; the layout is replaced by D44 (2026-12-21). The rest of this decision stands.
 
 ## D27. A new Android app for recording real drives, separate from ELM Check (2026-12-19)
 
@@ -468,7 +484,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **D2 is unchanged:** the same read-only services.
 
-**Status:** Design drafted in [2026-12-19-cardiag-app-design.md](superpowers/specs/2026-12-19-cardiag-app-design.md), awaiting the user's approval. Nothing built.
+**Status (2026-12-22):** Design in [2026-12-19-cardiag-app-design.md](superpowers/specs/2026-12-19-cardiag-app-design.md), approved by D35. The app is built (D36 onward) and on the user's phone. Not built from the design: voice to text, automatic marks, a drive's details and the file for an LLM.
 
 ## D28. The live screen design is approved as drawn (2026-12-19)
 
@@ -476,7 +492,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Open:** the user may want the pistons to move a little faster; to be adjusted later.
 
-**Status:** Approved. Not built. The rest of the app's design (D27) still awaits approval.
+**Status (2026-12-22):** Built (D36). Changed since by D37, and the Recorder page was removed by D41. The rest of the app's design was approved by D35.
 
 ## D29. Mark moments with four taps and automatically (2026-12-19)
 
@@ -506,7 +522,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **As Claude's calls:** before Record is pressed, nothing is saved and the microphone is off. Recording also stops by itself when the car goes silent for 60 seconds or the board is unplugged. Pressing Record within 60 seconds of an accidental stop continues the same drive.
 
-**Status:** Drawn in [design/live-screen-record-button.html](design/live-screen-record-button.html), awaiting the user's reaction. Not built.
+**Status (2026-12-22):** Drawn in [design/live-screen-record-button.html](design/live-screen-record-button.html) and built (D36). "Something felt off" was renamed "Mark moment" by D41.
 
 ## D32. The light theme looks like paper (2026-12-19)
 
@@ -514,7 +530,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Clarified by the user the same day:** "By paper I didn't mean paper texture. I meant a warmish off white background." So it is a plain colour, #f3efe6, with no grain, on every screen. The night theme is unchanged.
 
-**Status:** Applied to [design/live-screen-record-button.html](design/live-screen-record-button.html) and [design/app-screens.html](design/app-screens.html), awaiting the user's reaction. Not built.
+**Status (2026-12-22):** Applied to [design/live-screen-record-button.html](design/live-screen-record-button.html) and [design/app-screens.html](design/app-screens.html), and built: the app's paper colour is #f3efe6 (`ui/Paper.kt`).
 
 ## D33. The look of the whole app is approved (2026-12-19)
 
@@ -522,7 +538,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Not covered:** the parked check, focus areas, permissions, deleting a drive, and empty or error states, which are not drawn. The design document as a whole (D27) is not yet approved.
 
-**Status:** Approved look. Not built.
+**Status (2026-12-22):** Approved look, built in part. The live screen, Scan, past drives (now History) and sharing are built. The Home screen was dropped by D37, and the scan screens were redrawn by D49 and D54. One drive's detail page is not built; a past drive plays on the live screen instead (D39).
 
 ## D34. The last app screens are approved (2026-12-19)
 
@@ -530,13 +546,13 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Drawing method, proposed to the user in the same discussion:** Compose Canvas, with a separate drawing surface as the fallback if it fails a timing test on the user's phone (design document, section 8b).
 
-**Status:** Look approved. The design document as a whole (D27) awaits approval. Not built.
+**Status (2026-12-22):** Look approved; the design document was approved by D35. The taps page was dropped by D38. Not built: first-time setup, the parked check, choosing areas, settings, deleting a drive and the list of answered codes.
 
 ## D35. The Cardiag app design is approved (2026-12-19)
 
 **Decision (the user's):** The [design document](superpowers/specs/2026-12-19-cardiag-app-design.md) is approved as a whole, after the 14 most important of Claude's choices were listed to the user. This settles D27's open status.
 
-**Status:** Approved. The build plan comes next. Nothing built.
+**Status (2026-12-22):** Approved, and built in parts from D36 onward.
 
 ## D36. Part 1 of the app: how it is built (2026-12-19)
 
@@ -550,6 +566,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - The live screen stays upright.
 
 **Status:** Built on branch `cardiag-app`, pushed at the user's request to the private repository https://github.com/whyisitworking/cardiag (2026-12-19). `captures/` and `docs/reports/` stay off it because the reports hold the car's VIN. The app has recognised the real board; not yet run in a car.
+
+**Status (2026-12-22):** run in the car on 2026-12-20: three drives recorded through the RP2350 adapter without a loss. Since then the app has grown through D37 to D61 on `cardiag-app`.
 
 ## D37. A livelier, single-screen app, using what the car broadcasts (2026-12-20)
 
@@ -579,7 +597,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - A drive that ends in silence is as long as its last message.
 - The release build is shrunk by R8.
 
-**Status:** built, and the look approved by the user on 2026-12-20. This version has not been tried in the car.
+**Status (2026-12-22):** built, and the look approved by the user on 2026-12-20. This version recorded three drives in the car on 2026-12-20 (up to 40 minutes), without a loss. The sample drive is to be removed by D59 (decided, not built).
 
 ## D38. No taps: press the button to mark, long-press it to speak (2026-12-20)
 
@@ -592,6 +610,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **As Claude's calls:** the mark is stamped when the finger goes down. After a long press the driver can let go: the phone vibrates and beeps twice, then listens until 2 seconds of quiet, 20 seconds at most, and beeps once. Pressing the button again ends it at once. If nothing is said within 6 seconds, only the mark is kept. Music from the phone is asked to pause meanwhile. The microphone permission is asked with the first real Record. Listening ends when the app leaves the screen. The microphone is on only then. The rest of D30 stands: English, on the phone, offline, after the drive, with the sound kept on the phone.
 
 **Status:** Decided. The short press and the notification's Mark action already work. The long press and the recording of the words are built (2026-12-20) and checked on an emulator, but not yet with a real voice on the phone or in the car. Voice to text is not built.
+
+**Renamed (2026-12-21):** the button says "Mark moment" since D41.
 
 ## D39. Past drives play on the live screen, and changes after the first long drive (2026-12-20)
 
@@ -623,6 +643,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Spacing, after a review the user asked for:** 8 dp more between the top bar and what is below it, and one left and right edge of 22 dp for words, charts and buttons. The room comes from smaller gaps lower down, so the engine keeps its size.
 
+**Status (2026-12-22):** built (2026-12-20). In a friend's Honda City on 2026-12-21 the board heard nothing ("NO BUS"), so another car has not been read yet.
+
 ## D41. One screen without tabs; past drives behind a clock; no car name (2026-12-21)
 
 **Decisions (the user's), after looking at the app, each chosen from drawings:**
@@ -640,6 +662,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **After an independent code review and a UI review (Claude's calls):** the flags' pennants were cut off at the top and are whole now; the words of the app's own flags wait until they fit before the pen; the red wash under the line is one shape whose redness follows the line, as on the website, instead of bands (an older fault); the history icon is grey without an adapter, as the words beside it; the speed line keeps about 20 seconds, enough for the widest screen.
 
 **Status:** built on branch `claude/live-screen-rework-3d2c57` (design note [2026-12-21-live-screen-rework-design.md](superpowers/specs/2026-12-21-live-screen-rework-design.md)); see TIMELINE, 2026-12-21.
+
+**Status (2026-12-22):** that branch is merged into `cardiag-app` and removed. **Superseded in part:** the clock moved to the labelled row as History by D53. The sample drive is to be removed by D59 (decided, not built).
 
 ## D42. The air keeps pace with the pistons, and streaks when fast (2026-12-21)
 
@@ -664,6 +688,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Status:** built on branch `claude/live-screen-rework-3d2c57` and the website; 234 tests pass; installed on the user's phone; not yet in the car.
 
+**Status (2026-12-22):** that branch is merged into `cardiag-app` and removed. `verna.json` no longer has a `cylinders` key; it gives only `firingOrder`, and the number of cylinders is its length. The firing order is still not checked against Hyundai's manual.
+
 ## D44. The Waveshare CAN board hangs under a double-sided dot board (2026-12-21)
 
 **Decision (the user's):** Build the RP2350 adapter on a 9 × 14 hole double-sided, plated-through dot board. The RP2350 sits on top in two 9-way sockets, as before. The Waveshare SN65HVD230 CAN Board hangs on the underside, chip facing down, beneath the RP2350. Its 4 pins come up through row 5. Two legs through its CAN-H and CAN-L holes carry the bus to row 12 and hold up its far end. Layout, nets, the meter checklist and the drawing ([dotboard-waveshare.png](dotboard-waveshare.png)) are in [CIRCUIT.md](CIRCUIT.md).
@@ -687,6 +713,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 **Not verified:** the module's size and where its CAN-H/CAN-L holes fall (about 27 × 12 mm and 7 holes from the pin row, estimated from Waveshare's photo; Waveshare publishes no drawing). The build starts by laying the module on the board to check.
 
 **Status:** Drawn and chosen. Not built.
+
+**Status (2026-12-22, the user's answers):** the Waveshare CAN board's 120 Ω end resistor (R2) has been removed, and the transceiver board is otherwise used as shipped apart from its headers (with its own Rs arrangement; the Rs bridge of 2026-12-19 was on the old module). Whether this dot board was built, how the two boards are joined, and which R3 value is fitted (D12 says 4.7 kΩ, D20 used 10 kΩ) are not recorded.
 
 ## D45. Drives on storage: add a decoded file and a summary beside the raw log (proposed, 2026-12-21)
 
@@ -733,7 +761,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Reply ids (Ruling Y, 2026-12-21, final review; refined by D51: one pending deadline per reply id):** the board no longer marks X+8 as heard for good when it queues a request to X; that skipped every other block of eight ids in the sweep. Instead X+8 is the "pending reply id" of the request still in flight: a request to it is refused from the moment the request to X is queued until the reply has started, the reply window is over, or 5.5 s pass (held longer by "please wait"). Ids heard from the car stay refused for good. So the sweep covers every unheard id 0x700–0x7F7 except 0x7DF. A request the board refuses is kept as "no reply" with code -1 (not sent) and is not counted as an error.
 
-**Status:** Built (2026-12-21) on branch cardiag-app. `V1012` flashed and the app installed on the phone (2026-12-21); not yet tried on the car.
+**Status (2026-12-22):** Built (2026-12-21) on branch cardiag-app. `V1012` flashed and the app installed on the phone (2026-12-21). First scan on the car on 2026-12-22 with `V1014`: 3,109 questions, four modules found (7E0, 7D1, 7C6, 7D2). Drive asking is not yet tried on a drive. **Superseded in part:** the Scan icon moved from the top bar to the labelled row by D53; the recorder view gave way to steps, and the 0000–FFFF sweep became an optional step, by D54; the services were widened by D52.
 
 ## D47. A live driving coach that speaks, with Phonon 31M on the phone (2026-12-21)
 
@@ -782,7 +810,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 - The engine line fades at its top and bottom, in the app and on the website.
 - The review is now one sheet, with the coach's own sections below it, and a lesson can be stopped from its own page (D56).
 
-**Status:** Built (2026-12-22) and merged into `cardiag-app`; not yet tried on a drive. The Learn texts wait for the user's read as an expert. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.*
+**Status:** Built (2026-12-22) and merged into `cardiag-app`; not yet tried on a drive. The Learn texts wait for the user's read as an expert. *The way in moved by D53: Lessons is the first of the labelled row above the big button, not a book icon in the top bar.* *To be changed by D58 (decided, not built): a lesson becomes the Coach's focus, with one Stop.*
 
 ## D49. The Scan screen's look: the recorder paper again, broadcast above, asking below (2026-12-21)
 
@@ -829,6 +857,8 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Status:** drawn on the website; built in the app on 2026-12-21 (`ScanScreen`, `ScanPaper`, `ScanText`). Where this entry and the page's code differ, the app follows the page: the grid and the pen run to the page's foot (520 − 30), and the grid starts at the first broadcast row (24). Not on the user's phone yet.
 
+**Superseded by D54 (2026-12-22):** the Scan screen is now a list of scans, each shown as steps. The recorder paper, `ScanPaper` and its strips are removed from the app. This look was installed on the phone with the D46 build (2026-12-21) and used for the first scan on 2026-12-22.
+
 ## D50. The OBD extender's ribbon goes into row 10, under the RP2350 (2026-12-21)
 
 **Decision (the user's):** The car connection for the D44 board is an OBD-II extender with one end cut off, leaving an 8-wire flat ribbon. Counting from the left, wire 2 is ground, wire 3 CAN-H and wire 6 CAN-L (the user's reading). The ribbon lies flat on top of the dot board, comes in over the far end, and its 8 wires go into 8 adjacent holes of row 10, under the end of the RP2350: wire k in column k. Wire 2 lands on the ground run (c2). Wire 3 (c3 r10) reaches the CAN-H leg at c4 r12, and wire 6 (c6 r10) the CAN-L leg at c5 r12, each by one straight step and one diagonal. The five other wires sit on pads of their own. Wire 1 goes in column 1; if the count runs the other way, the user turns the ribbon over. Drawn in [dotboard-waveshare.png](dotboard-waveshare.png); details in [CIRCUIT.md](CIRCUIT.md).
@@ -860,7 +890,7 @@ Everything else is refused by `ReadOnlyGuard.checkRawFrame`: other services, fir
 
 **Cost:** 1.1 KB more RAM on the board.
 
-**Status:** built and tested on the host (`make test`, all seven suites) and the RP2350 image links. Not flashed: the board still runs `V1012`.
+**Status (2026-12-22):** built and tested on the host (`make test`, all seven suites) and the RP2350 image links. `V1013` was flashed on 2026-12-22; the board now runs `V1015` (D61), which keeps this rule.
 
 ## D52. Four more read-only services, and a third question in the address sweep (2026-12-22)
 
@@ -880,7 +910,7 @@ The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 8
 
 **Cost:** about 45 s more per scan pass on the Verna (estimate), nearly all of it the third sweep question. Per module, at worst: a module silent to the 8 fixed questions waits out each one, about 12 s; one that lists 32 codes adds 64 follow-ups, up to about 96 s more if each waits its full 1.5 s. The board needs new firmware (`V1014`); the app asks only of a `V1014` board.
 
-**Status:** Built and flashed (2026-12-22); the app installed on the phone; not yet tried on the car. Firmware `V1014`, the app (asks only of `V1014`), `canlog.py` and their tests, on branch `cardiag-app`. Reply formats assumed: 06 echoes the MID (`46 <mid>`), 0A and 18 echo nothing (`4A`, `58` then a count), 19 echoes its sub-function (`59 <sub>`); a 19 02 reply is `59 02 <availability mask>` then 4-byte records (3-byte code, status).
+**Status (2026-12-22):** Built and flashed (2026-12-22); the app installed on the phone. Tried on the car in the scan of 2026-12-22 (`V1014`, engine off): 03 and 07 answered empty, `18 00 FF 00` answered a count of 0, and 06 was not answered. The board now runs `V1015` and the app asks only of `V1015` (D61). Firmware `V1014`, the app (asks only of `V1014`), `canlog.py` and their tests, on branch `cardiag-app`. Reply formats assumed: 06 echoes the MID (`46 <mid>`), 0A and 18 echo nothing (`4A`, `58` then a count), 19 echoes its sub-function (`59 <sub>`); a 19 02 reply is `59 02 <availability mask>` then 4-byte records (3-byte code, status).
 
 ## D53. Every action of the live screen at the bottom, with words under the icons; Lessons among them (2026-12-22)
 
@@ -898,7 +928,7 @@ The address sweep also asks **22 F190** at each unheard id, after 01 00 and 1A 8
 
 The website also draws the lessons page Lessons opens (D48's second drawing: the line on what a lesson is and the six lessons, Warm-up dimmed while the engine is warm). Its rows open nothing there yet; a lesson's own page is not drawn on the website.
 
-**Status:** drawn on the website and built in the app on branch `home-actions` (2026-12-22): `ActionRow.kt`, with Scan, History and Coach. Lessons joined the row when D48 was merged into `cardiag-app` (2026-12-22). Checked on a Small Phone emulator: not connected, connected, recording, and each of the three opening its screen or sheet; Lessons checked on the phone.
+**Status (2026-12-22):** merged into `cardiag-app` and installed on the phone; the `home-actions` branch is removed. **To be changed by D58** (decided, not built): Lessons leaves the row and becomes the Coach's focus. Earlier status: drawn on the website and built in the app on branch `home-actions` (2026-12-22): `ActionRow.kt`, with Scan, History and Coach. Lessons joined the row when D48 was merged into `cardiag-app` (2026-12-22). Checked on a Small Phone emulator: not connected, connected, recording, and each of the three opening its screen or sheet; Lessons checked on the phone.
 
 ## D54. Scans as a history of sessions, each shown as steps; the long Mode 22 sweep is its own step (2026-12-22)
 
@@ -944,7 +974,7 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
   - A scan made before this build that dropped its link says "The link to the adapter dropped", with "This scan was made before the app could tell how".
 - **Checks:** 600 tests pass. Checked on a Small Phone emulator with the 22 December scan copied in: the list and the session as drawn (`docs/design/scans-2026-12-22-app-*.png`). The running states were not seen on the emulator (no board); the tests drive them through a pretend board. Not installed on the phone, not tried on the car.
 
-**Status:** built on branch `scans-steps`; not merged, not on the phone.
+**Status (2026-12-22):** merged into `cardiag-app` (0276786) and the `scans-steps` branch removed; 713 tests pass; the release build is installed on the phone. The Scans screens were not opened on the phone and not yet tried at the car.
 
 ## D55. Other cars: standard values for every car first; per-car tables after; friends use the user's adapter (2026-12-22)
 
@@ -968,7 +998,7 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Why:** the user will soon test a Baleno and a Honda City, and a friend wants the app. Today the app knows only the Verna's messages. On any other car it rightly refuses to read them (`CarCheck`), so the live screen, coach and lessons have nothing to show.
 
-**Status:** decided; nothing built. The Scans redesign (D54) comes first.
+**Status (2026-12-22):** decided; nothing built. The Scans redesign (D54) it waited for is done.
 
 ## D56. Four seams of the app closed: History shows the drive, one review sheet, examples return, Stop on the lesson (2026-12-22)
 
@@ -986,7 +1016,7 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 - A real board taking over during an example keeps the car in front; it does not return to the lesson.
 - The recording the summary goes to is the first one open while the coach was driving, so a recording begun mid-drive or stopped before engine off still gets it. A drive with the coach off writes nothing.
 
-**Status:** built on branch `seams` (2026-12-22); not yet merged.
+**Status (2026-12-22):** built (2026-12-22), merged into `cardiag-app` and installed on the phone; the `seams` branch is removed. Not yet seen on a coached drive. **To be changed by D58** (decided, not built): one Stop, in the Coach.
 
 ## D57. Cardiag is the car's report and the driving coach, with equal weight (2026-12-22)
 
@@ -1024,7 +1054,7 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Why:** `H` holds the whole bus dominant for 2 s and works only while the board is "listen-only", after nothing more than 2 s of silence, which a sleeping car's bus passes.
 
-**Status:** decided; part of the review's M0 (firmware `V1015`) and M3 (archive). Not built.
+**Status (2026-12-22):** the bench image is built and `V1015` is flashed (D61): the car's image answers `D`, `H` and `E` with BEL. ELM Check is not yet moved to `archive/` (M3).
 
 ## D61. Firmware `V1015` and the app's M0 fixes: one send context, a wait per request, a steady bus before asking (2026-12-22)
 
@@ -1061,6 +1091,6 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **`tools/canlog.py`:** resends `O` each second until one goes 1.5 s unrefused, and gives up after 10 s with a message.
 
-**Not yet:** `V1015` is built but not flashed. The board on the phone runs `V1014`, which this app only listens to, so the board must be flashed before the next scan. Nothing tried on the car.
+**Not yet:** nothing tried on the car.
 
-**Status:** built and tested (see TIMELINE 2026-12-22); not committed, not flashed, not installed.
+**Status (2026-12-22):** built and tested (see TIMELINE 2026-12-22), committed and pushed on `cardiag-app`. `V1015` is flashed on the board and the M0 app is installed on the phone. The board screen's two new looks and the new words await the user's look.
