@@ -1152,6 +1152,8 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **The user's direction (2026-12-22):** Record is an icon, because a big button says recording is the app's purpose; pressed, it expands into the whole row with the recording time. The coach's words sit at the top. The coach speaks more by default and has many more points. No "Engine speed" or "Effort" labels. The engine never resizes, and long text, large fonts or five-digit rpm must not break the layout. Every screen is to be rethought from what information it needs, setting past decisions aside.
 
+**Decided from the page (2026-12-22):** Record opens with the **Pen**: the dot draws a line across the row, the line swells into the bar, and the dot becomes Stop. **Record is on the right of the row and Stop on the left**, for a right-hand-drive car. So Mark moment lands under the thumb that pressed Record, and a double tap cannot stop a recording. This replaces "Stop stays beside Mark moment, as today" above.
+
 **Proposed in answer, not decided:** [research/fresh-start-2026-12-22.md](research/fresh-start-2026-12-22.md), with a page to play with, `docs/design/live-lab-2026-12-22.html` (three Record animations, one fixed layout, 24 new coaching points).
 
 **Status:** in discussion; nothing approved or built.

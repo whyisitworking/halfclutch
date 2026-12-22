@@ -31,13 +31,15 @@ Every screen answers one question, in one sentence, in the same place at the top
 
 ## Record
 
-An icon, first in the row. Tapped, it opens into the whole row: recording light and time, Mark moment, Stop. It is first so that Stop arrives at the far end: a double tap can't start and stop a recording.
+An icon at the right end of the row, nearest the driver in a right-hand-drive car (the user's choice). Tapped, it opens into the whole row with the **Pen**, chosen by the user from three animations:
 
-1. **Unfold** (560 ms): the icon's circle grows into the bar; each icon leaves as the edge reaches it; the red dot stays where it was tapped. Recommended: you can see that the icon became the bar.
-2. **Ink** (480 ms): a circle of ink spreads from the dot; icons turn light as it passes, then fade.
-3. **Pen** (820 ms): the dot draws a line across, the line swells into the bar, the dot becomes Stop. The prettiest, and the slowest.
+1. The red dot leaves Record and runs left, drawing a line along the foot of the row. Each icon goes as the dot passes it.
+2. The line swells upwards into the bar while the dot rises and becomes Stop, at the left end.
+3. The rest appears. From the left: Stop, Mark moment, the time, the recording light.
 
-Closing runs backwards, a little faster. A tap half way turns it round. With animations off it only fades. In Compose: one `Animatable` from 0 to 1 read only while drawing, so nothing is laid out again.
+It takes 680 ms (820 in the first version) and closes a little faster, running backwards. A tap half way turns it round. With animations off it only fades. The place where Record was becomes part of Mark moment, and takes no taps until the bar is open, so a double tap neither stops the recording nor marks a moment. In Compose: one `Animatable` from 0 to 1 read only while drawing, so nothing is laid out again.
+
+The hint is now "Hold to speak": the longer one ran into the time after 100 minutes on a small phone. A left-hand-drive car would want the row mirrored; not planned.
 
 **The weak spot:** a small icon is easier to forget. Proposed: with the coach on, recording starts by itself when the car moves.
 
