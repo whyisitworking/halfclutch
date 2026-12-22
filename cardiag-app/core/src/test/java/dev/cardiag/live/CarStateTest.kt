@@ -87,12 +87,17 @@ class CarStateTest {
         assertTrue(moments.isEmpty())
     }
 
+    /** Every sample makes moments of the known car, in time order, with the engine turning and the car moving. */
     @Test fun samplesPlay() {
         for (id in SampleDrive.ids()) {
-            var count = 0
+            val got = ArrayList<CarMoment>()
             var t = 0L
-            SampleDrive.play(id, Feeder(CarState(profile), { t }) { count++ }, null) { t = it }
-            assertTrue("$id: $count moments", count >= 10_000)
+            SampleDrive.play(id, Feeder(CarState(profile), { t }) { got += it }, null) { t = it }
+            assertTrue("$id: ${got.size} moments", got.size >= 10_000)
+            assertTrue(id, got.zipWithNext().all { (a, b) -> b.tMs >= a.tMs })
+            assertTrue(id, got.all { it.rpm != null })
+            assertTrue(id, got.any { (it.rpm ?: 0f) > 1_000f })
+            assertTrue(id, got.any { (it.kmh ?: 0f) > 5f })
         }
     }
 
@@ -168,12 +173,32 @@ class CarStateTest {
 
     @Test fun aCarNoLongerRightForgetsItsValues() {
         introduce()
+        // the car is known only after its last type, so every signal is heard once more
+        for (id in profile.ids) frame(id)
         frame(engineId, "211B5C0C1B100000")
-        assertNotNull(car.moment(clock).rpm)
+        val heard = car.moment(clock)
+        assertTrue("$heard", listOf(heard.rpm, heard.kmh, heard.effort, heard.pedal, heard.coolant, heard.clutch, heard.brake).all { it != null })
         // a type this car never sends: it is not the car after all
         frame(0x123)
         assertTrue(car.lost)
         assertEquals(false, car.known)
-        assertNull(car.moment(clock).rpm)
+        // at the very same moment, so nothing is merely too old: every value was forgotten
+        assertEquals(CarMoment(clock, null, null, null, null, null, null, null), car.moment(clock))
+    }
+
+    /** A past drive forgets its kept values too: no earlier moment can be asked for after the car was lost. */
+    @Test fun aReplayNoLongerRightForgetsWhatItKept() {
+        val past = CarState(profile, keepMs = 60_000)
+        val parser = SlcanParser(Feeder(past, { clock }) { moments += it })
+        fun send(id: Int, hex: String = "0000000000000000") { val text = "t%03X8%s\r".format(id, hex); parser.feed(text.toByteArray(), text.length) }
+        for (id in profile.ids) { send(id); clock += 1 }
+        repeat(20) { send(engineId, "211B5C0C1B100000"); clock += 50 }
+        val before = clock - 500
+        assertNotNull(past.moment(before).rpm)
+        send(0x123)
+        assertTrue(past.lost)
+        assertNull(past.moment(before).rpm)
+        assertNull(past.moment(before).kmh)
+        assertNull(past.moment(before).coolant)
     }
 }
