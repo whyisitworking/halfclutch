@@ -37,7 +37,7 @@ private val NUMBER_WORDS = listOf("no", "one", "two", "three", "four")
 
 /**
  * Sums up a drive from its detectors and what was said ([said]: utterance and when, from the
- * [Speaker]). [kmh] is one road speed a second. [clock] turns a time into the phone's clock, e.g.
+ * [SpeechGate]). [kmh] is one road speed a second. [clock] turns a time into the phone's clock, e.g.
  * "14:32". Null for under three minutes of engine running.
  */
 fun summarise(

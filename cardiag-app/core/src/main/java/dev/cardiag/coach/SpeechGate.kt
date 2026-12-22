@@ -1,5 +1,13 @@
 package dev.cardiag.coach
 
+/** How much the coach may say aloud. */
+enum class Level { SILENT, RARE, OFTEN }
+
+enum class Why { HABIT, AFTER, PRAISE }
+
+/** Something the coach may say now. [findingMs] is when its finding was made. */
+data class Utterance(val ruleId: String, val text: String, val why: Why, val findingMs: Long)
+
 /**
  * How a drive is spoken to: which findings and clean chances are worth words, how far apart, and in which words. The
  * [SpeechGate] asks it only when the voice is free and not muted. One policy lives for one drive, or until it is let go.
