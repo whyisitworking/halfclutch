@@ -1158,6 +1158,10 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Recording never starts by itself (2026-12-22):** the user presses Record, with the coach on or off. The coach still speaks on a drive that isn't recorded; only a recorded drive is kept in History.
 
+**No numbers on the live screen (2026-12-22):** a thin moving line of engine speed sits under the engine instead, in ink, with no label; a flag lands on it at Mark moment. Turned down on the way: coolant, gear, km per litre (hard to work out, different in every car) and the revs (every dashboard shows them). If the line draws the eye on a real drive, it goes.
+
+**The live screen, as settled so far:** words at the top (car health when parked, the coach's lines when driving), the engine at one size, the line, and one row that Record opens into the bar. Each keeps its place in every situation.
+
 **Proposed in answer, not decided:** [research/fresh-start-2026-12-22.md](research/fresh-start-2026-12-22.md), with a page to play with, `docs/design/live-lab-2026-12-22.html` (three Record animations, one fixed layout, 24 new coaching points).
 
 **Status:** in discussion; nothing approved or built.

@@ -42,7 +42,7 @@ The user: one number alone looks odd, and coolant temperature is nothing to act 
 
 The revs alone, centred under the engine, were tried next. The user: every dashboard shows them, but leaving the space empty looks weird. Two designers were asked, separately. **Both say no number.** One would lengthen the engine and set it lower. The other would put back the moving line of engine speed, with no number and no label.
 
-**Proposed: the line.** The dashboard shows the revs now, but not the last few seconds; a flag lands on the line at Mark moment, so you see what you marked; and any petrol or diesel car can draw it. Thin, in ink, no red. It undoes this document's own proposal to drop the line from the live screen, which was Claude's, not the user's. Weak spot: parked, it is almost flat. If it draws the eye on a real drive, take it out and use the longer engine.
+**Chosen by the user: the line.** The dashboard shows the revs now, but not the last few seconds; a flag lands on the line at Mark moment, so you see what you marked; and any petrol or diesel car can draw it. Thin, in ink, no red. It undoes this document's own proposal to drop the line from the live screen, which was Claude's, not the user's. Weak spot: parked, it is almost flat. If it draws the eye on a real drive, take it out and use the longer engine.
 
 ## Sizes that never move
 
