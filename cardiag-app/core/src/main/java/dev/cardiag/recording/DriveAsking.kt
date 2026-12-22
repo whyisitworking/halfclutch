@@ -18,8 +18,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * The reader's side of asking during a drive (design §3). When a drive is being recorded on a board that asks, and the
  * car is known by its broadcast ids, it asks the [ScanClerk] for the drive's questions (built there, from the car's
  * scans, never on this thread). With them it opens the board to ask (`O`) and runs them through the board's one asker,
- * as the lane behind the scan ([BoardAsking]): the two never ask at once. A [Backoff] decides when to stop. Asking stops (`L`) when
- * the drive ends, a scan starts, the board is let go, or a rule turns it off. A board fault is judged 3 s later: if the
+ * as the lane behind the scan ([BoardAsking]): the two never ask at once. A [Backoff] decides when to stop. Asking
+ * stops (`L`) when the drive ends, a scan starts, the board is let go, or a rule turns it off. A board fault is judged 3 s later: if the
  * car went quiet around it, or its engine was starting, it is expected; otherwise asking is off for the drive. Counts go
  * to the [DriveClerk] for the drive's notes, and how the asking ended to the [ScanClerk] for the car's file.
  * Everything here runs on the reader thread except [ScanClerk.toDriveReader], which only queues.
