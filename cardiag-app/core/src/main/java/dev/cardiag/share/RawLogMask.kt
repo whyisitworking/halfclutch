@@ -1,4 +1,4 @@
-package dev.cardiag.asking
+package dev.cardiag.share
 
 import dev.cardiag.files.Canlog
 import java.io.OutputStream

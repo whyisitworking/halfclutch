@@ -7,6 +7,7 @@ import dev.cardiag.drive.DriveStore
 import dev.cardiag.files.Canlog
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveStats
+import dev.cardiag.share.share
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

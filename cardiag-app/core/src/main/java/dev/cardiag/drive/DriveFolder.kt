@@ -3,7 +3,8 @@ package dev.cardiag.drive
 import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.Canlog
 import dev.cardiag.files.NEWLINE
-import dev.cardiag.files.RawFile
+import dev.cardiag.files.InfoFile
+import dev.cardiag.files.RawLog
 import dev.cardiag.files.newRawPart
 import dev.cardiag.files.rawParts
 import dev.cardiag.files.readRawPart
@@ -22,19 +23,10 @@ import java.io.IOException
 internal class DriveFolder(val path: File) {
     val marksFile = File(path, "marks.jsonl")
     val motionFile = File(path, "motion.csv")
-    val infoFile = File(path, "drive.json")
+    /** drive.json. */
+    val notes = InfoFile(File(path, "drive.json"), DriveInfo.serializer())
     val coachFile = File(path, "coach.json")
     fun wordsFile(tMs: Long) = File(path, "words-$tMs.wav")
-
-    fun readInfo(): DriveInfo? = try {
-        storedJson.decodeFromString<DriveInfo>(infoFile.readText())
-    } catch (_: IOException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null // damaged: it can be rebuilt from the raw log
-    }
-
-    fun writeInfo(info: DriveInfo) = writeAtomic(infoFile, storedJson.encodeToString(info).toByteArray())
 
     /** Null when there is none, or it is damaged. */
     fun readCoach(): DriveCoach? = try {
@@ -56,7 +48,7 @@ internal class DriveFolder(val path: File) {
 
     fun rowOf(mark: Mark): ByteArray = (storedJson.encodeToString(mark) + "\n").toByteArray()
 
-    fun newRaw(info: DriveInfo): RawFile = newRawPart(path, header(info))
+    fun rawLog(info: DriveInfo) = RawLog(path, header(info))
 
     fun header(info: DriveInfo) = Canlog.header(info.startedAtMs, if (info.demo) "demo" else "usb")
 

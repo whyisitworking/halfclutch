@@ -1,5 +1,8 @@
-package dev.cardiag.asking
+package dev.cardiag.share
 
+import dev.cardiag.asking.Answer
+import dev.cardiag.asking.Outcome
+import dev.cardiag.asking.Request
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

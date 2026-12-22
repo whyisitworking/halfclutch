@@ -1,23 +1,19 @@
 package dev.cardiag.scan
 
 import dev.cardiag.asking.Answer
-import dev.cardiag.asking.VinMask
-import dev.cardiag.files.BUFFER
+import dev.cardiag.share.VinMask
+import dev.cardiag.share.writeScanZip
 import dev.cardiag.files.FLUSH_MS
-import dev.cardiag.files.RawFile
 import dev.cardiag.files.newFolder
 import dev.cardiag.files.storedJson
 import dev.cardiag.files.writeAtomic
 import kotlinx.serialization.encodeToString
-import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** A scan being written cannot be shared, and one being shared cannot be written to; see [ScanStore.export]. */
 class ScanInUseException(id: String, why: String) : IOException("scan $id is $why")
@@ -54,7 +50,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
         val token = claimWriting(id, key)
         try {
             folder(id).vinFile.delete()
-            return ScanWriter(folder(id), checkNotNull(folder(id).readInfo()) { "no such scan: $id" }, now, onClose = { closed(id, key, token) })
+            return ScanWriter(folder(id), checkNotNull(folder(id).notes.read()) { "no such scan: $id" }, now, onClose = { closed(id, key, token) })
         } catch (e: Throwable) {
             releaseWriting(key, token)
             throw e
@@ -88,7 +84,7 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     /** Newest first; only [car]'s when given. */
     fun list(car: String? = null): List<ScanInfo> =
-        root.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { ScanFolder(it).readInfo() }
+        root.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { ScanFolder(it).notes.read() }
             .filter { car == null || it.car == car }.sortedByDescending { it.startedAtMs }
 
     /** Every answer kept, in the order asked. A row a crash cut short is left out. */
@@ -195,23 +191,9 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     private fun exportUnclaimed(id: String, to: OutputStream) {
         val folder = folder(id)
-        // every VIN is settled before anything is written, so that no file goes out unmasked: those of the answers, and
-        // any other the raw log's replies hold (two modules may give two, e.g. 09 02 and a 22 F190 elsewhere; D52)
-        val raw = VinMask.prepareRawLog({ folder.copyRaw(it) }, folder.findVins())
-        val vins = raw.vins
-        ZipOutputStream(to).use { zip ->
-            // every entry is written through one buffer, flushed before the next entry starts
-            val out = BufferedOutputStream(zip, BUFFER)
-            for (file in listOf(folder.infoFile, folder.resultsFile, folder.asideFile)) if (file.exists()) {
-                zip.putNextEntry(ZipEntry(file.name))
-                if (vins.isEmpty() || file == folder.infoFile) file.inputStream().use { it.copyTo(out) }
-                else file.inputStream().use { VinMask.maskCsv(it, out, vins) }
-                out.flush()
-            }
-            zip.putNextEntry(ZipEntry("raw.log"))
-            raw.writeTo(out)
-            out.flush()
-        }
+        // the VINs of the answers, and any other the raw log's replies hold (two modules may give two, e.g. 09 02 and a
+        // 22 F190 elsewhere; D52)
+        writeScanZip(to, folder.notes.file, listOf(folder.resultsFile, folder.asideFile), { folder.copyRaw(it) }, folder.findVins())
     }
 
     /**
@@ -275,18 +257,18 @@ class ScanWriter internal constructor(
     val id: String get() = info.id
 
     private val results = openResults()
-    private var raw: RawFile? = null
+    private val raw = folder.rawLog(info)
     private var nextFlush = now() + FLUSH_MS
     private var closed = false
     private var failed = false
 
     init {
-        try { folder.writeInfo(info) } catch (e: Throwable) { results.close(); throw e }
+        try { folder.notes.write(info) } catch (e: Throwable) { results.close(); throw e }
     }
 
     /** [line] is the board's own text, without its CR. */
     fun frame(tMs: Long, line: ByteArray) = guarded {
-        (raw ?: folder.newRaw(info).also { raw = it }).write(tMs, line, line.size)
+        raw.write(tMs, line, line.size)
         tick()
     }
 
@@ -298,7 +280,7 @@ class ScanWriter internal constructor(
     /** Changes the notes. Each call writes the file and fsyncs it, so it is not for every answer. */
     fun info(update: (ScanInfo) -> ScanInfo) {
         info = update(info).copy(id = info.id)
-        folder.writeInfo(info)
+        folder.notes.write(info)
     }
 
     private fun tick() {
@@ -308,7 +290,7 @@ class ScanWriter internal constructor(
     }
 
     private fun flush() {
-        raw?.flush()
+        raw.flush()
         results.fd.sync()
     }
 
@@ -323,7 +305,7 @@ class ScanWriter internal constructor(
         try {
             if (!failed) flush()
         } finally {
-            try { raw?.close() } finally { try { results.close() } finally { onClose() } }
+            try { raw.close() } finally { try { results.close() } finally { onClose() } }
         }
     }
 }
