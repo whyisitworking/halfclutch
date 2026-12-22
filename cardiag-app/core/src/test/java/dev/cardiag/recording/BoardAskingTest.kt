@@ -22,7 +22,6 @@ import dev.cardiag.scan.ScanStatus
 import dev.cardiag.scan.ScanStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,7 +80,13 @@ class BoardAskingTest {
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
             if (holding) board.asker?.onFrame(id, data, length)
         }
-        override fun onStatus(flags: Int) = Unit
+        var faults = 0
+        var faultAt = 0L
+        private var start = -1L
+        override fun onStatus(flags: Int) {
+            if (start < 0) start = clock()
+            if (holding && flags and BoardSession.TX_FAULT != 0) { faults++; faultAt = clock() - start }
+        }
         override fun yielded() { holding = false; events += "yielded" }
         override fun notReady() { events += "not ready at ${clock()}"; wanted = false; board.close(this); holding = false }
 
@@ -162,11 +167,45 @@ class BoardAskingTest {
         first.wanted = true
         run(b, board, 1_000) { t ->
             second.wanted = t >= 300
-            if (t >= 500) assertThrows(IllegalStateException::class.java) { board.open(second, second) }
+            if (t >= 500) assertEquals("not over the first lane", false, board.open(second, second))
         }
         assertTrue(first.events.isEmpty())
+        assertTrue("it goes on asking", first.answers.size > 10 && first.answers.all { it.outcome == Outcome.ANSWERED })
         assertEquals(listOf("O"), opensAndCloses(b))
         assertTrue(second.answers.isEmpty())
+    }
+
+    /** A scan pressed just as a lane behind opens the board: the lane is told no, and the reader goes on. */
+    @Test fun aLaneAheadPressedAtThatMomentKeepsTheBoardFromTheOneBehind() {
+        val b = sim()
+        val (board, l) = lanes(0x7E0, 0x7E1)
+        val (first, second) = l
+        var opened: Boolean? = null
+        run(b, board, 1_000) { t ->
+            if (opened == null && t >= 300) {
+                assertTrue(board.mayAsk(second))
+                first.wanted = true
+                opened = board.open(second, second)
+            }
+        }
+        assertEquals(false, opened)
+        assertTrue(first.answers.isNotEmpty() && second.answers.isEmpty())
+        assertEquals(listOf("O"), opensAndCloses(b))
+    }
+
+    /** The board tells of a fault at its next flags, perhaps to the lane that has it by then. */
+    @Test fun aFaultFromTheLaneBeforeIsNotTheNextOnes() {
+        val b = sim()
+        val (board, l) = lanes(0x7E0, 0x7E1)
+        val (first, second) = l
+        second.wanted = true
+        val faultsAt = ArrayDeque(listOf(1_490L, 2_300L))
+        run(b, board, 4_500) { t ->
+            first.wanted = t in 1_000 until 1_500
+            if (faultsAt.isNotEmpty() && t >= faultsAt.first()) { faultsAt.removeFirst(); b.status = BoardSession.TX_FAULT }
+        }
+        assertEquals("only its own", 1, second.faults)
+        assertTrue("${second.faultAt}", second.faultAt > 2_000)
     }
 
     @Test fun zAndBelReachTheLaneThatAsks() {

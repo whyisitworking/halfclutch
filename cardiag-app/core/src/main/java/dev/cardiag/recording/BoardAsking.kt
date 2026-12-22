@@ -35,6 +35,8 @@ internal class BoardAsking(private val now: () -> Long) {
     private var session: BoardSession? = null
     /** The lane the board is open for; null while it only listens. */
     private var holder: Lane? = null
+    /** [Asker.sends] when the board was last opened. */
+    private var sendsAtOpen = 0
 
     /** The board's one asker; null while there is no board. */
     var asker: Asker? = null
@@ -67,16 +69,19 @@ internal class BoardAsking(private val now: () -> Long) {
 
     /**
      * Opens the board to ask for [lane], whose [questions] the asker is given; only when it [mayAsk], so a lane holding
-     * it, which is then behind [lane], is first made to yield. Throws as [BoardSession.startAsking] does; the board is
+     * it, which is then behind [lane], is first made to yield. False, and nothing done, when a lane ahead wants or holds the
+     * board, perhaps only since [lane] last looked; never for the first lane. Throws as [BoardSession.startAsking] does; the board is
      * then not the lane's.
      */
-    fun open(lane: Lane, questions: Questions) {
-        check(mayAsk(lane)) { "a lane ahead wants or holds the board" }
+    fun open(lane: Lane, questions: Questions): Boolean {
+        if (!mayAsk(lane)) return false
         val s = checkNotNull(session) { "no board" }
         holder?.let { if (it !== lane) yieldFrom(it) }
         s.startAsking()
         holder = lane
+        sendsAtOpen = asker?.sends ?: 0
         asker?.questions = questions
+        return true
     }
 
     /** The board listens only again, if it was open for [lane]: the request in flight is dropped. */
@@ -117,8 +122,10 @@ internal class BoardAsking(private val now: () -> Long) {
         for (l in lanes) l.onFrame(id, data, length, line, lineLength)
     }
 
+    /** The board's flags. A fault told before the lane holding the board has sent anything came from the lane before it. */
     fun onStatus(flags: Int) {
-        for (l in lanes) l.onStatus(flags)
+        val own = if (asker?.sends == sendsAtOpen) flags and BoardSession.TX_FAULT.inv() else flags
+        for (l in lanes) l.onStatus(own)
     }
 
     /** "z": the board took a request. */

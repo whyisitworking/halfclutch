@@ -9,6 +9,8 @@ import android.os.StatFs
 import android.os.SystemClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.car.CarProfile
+import dev.cardiag.check.CheckSource
+import dev.cardiag.check.CheckStore
 import dev.cardiag.coach.Coach
 import dev.cardiag.coach.CoachFiling
 import dev.cardiag.coach.KeptLesson
@@ -75,7 +77,11 @@ class CardiagApp : Application() {
     private val scanStore by lazy { ScanStore(File(filesDir, "scans").apply { mkdirs() }) }
 
     // elapsedRealtime never jumps, whatever happens to the phone's clock or time zone
-    val recorder by lazy { Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis, scanStore) }
+    val recorder by lazy {
+        Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis, scanStore, CheckStore(File(filesDir, "engine-check.json")))
+    }
+    /** Whether the engine keeps any problems, for the screens. */
+    val checks: CheckSource get() = recorder
     val words by lazy { WordTaker(recorder, PhoneMicrophone(this)) }
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
     val scans by lazy { ScanLibrary(scanStore, recorder.scan, recorder.state, recorder::broadcastIds, scope, Dispatchers.IO) }
