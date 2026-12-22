@@ -235,6 +235,17 @@ class CoachTest {
         assertEquals(1, voice.stops)
     }
 
+    @Test fun leavingTheFrontCutsThePhrase() {
+        voice.atOnce = false
+        coach.settings(on = true, level = Level.OFTEN)
+        hardStop()
+        assertNotNull(state.speaking)
+        coach.inFront(false)
+        assertEquals(1, voice.stops)
+        assertNull(state.speaking)
+        assertFalse(state.driving)
+    }
+
     @Test fun notInFrontStopsWatching() {
         coach.settings(on = true, level = Level.OFTEN)
         run(2_000)
