@@ -15,7 +15,7 @@ Rewritten on 2026-12-22 (M1 of the review) so that every line is true today. The
 - **OBD port (photo, 2026-12-12).** Contacts in pins 4, 5, 6, 12, 14 and 16. One CAN bus (6 and 14), no K-line. Pin 12 is unknown; leave it unconnected.
 - **The adapter (D10, D26, D44).** A Waveshare RP2350-LCD-1.47 with can2040, and a Waveshare SN65HVD230 CAN board used as shipped apart from its headers, with its 120 Ω end resistor (R2) removed (the user, 2026-12-22). It connects to the phone or the Mac by USB. It runs `V1015` (D61): listen-only at start; it asks only read-only services (D2, widened by D22, D46, D52) of ids it has not heard, and only after hearing the car steadily for 3 s. The bench commands live in a separate `cardiag-bench.uf2` that never goes in the car (D60). It asked the car 3,109 questions on 2026-12-22 (as `V1014`).
 - **The ESP32-S3 adapter and the PCB (D23–D25)** are put off by D26. Nothing is bought.
-- **The ELM327 clone and ELM Check** are no longer used: the clone cannot pass a whole Mode 21 block, and ELM327 support is ruled out (D55). ELM Check is to be moved to `archive/` (D60, in M3).
+- **The ELM327 clone and ELM Check** are no longer used: the clone cannot pass a whole Mode 21 block, and ELM327 support is ruled out (D55). ELM Check is in `archive/elm-check/` (D60, 2026-12-22).
 - **Mac tools (`tools/`).** `canlog.py` logs, asks read-only questions and replays; `pedals.py` and `clips.py` support the coach and lessons.
 - **The Cardiag app (`cardiag-app/`, D27, D36).** Built and on the user's phone:
   - one live screen (D37, D41) with a row of Scan, History, Lessons and Coach (D53) above the big button;

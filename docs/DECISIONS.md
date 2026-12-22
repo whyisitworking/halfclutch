@@ -43,7 +43,7 @@ ELM Check tests exactly these.
 
 **Status:** Built, tested in the emulator, and installed on the user's phone. Run on the car with the ₹200 dongle on 2026-12-12 (result in D13).
 
-**Status (2026-12-22):** to be moved to `archive/` by D60 (the review's M3). Not done yet.
+**Status (2026-12-22):** moved to `archive/elm-check/` by D60.
 
 ## D4. ELM Check: platform and design (2026-12-09)
 
@@ -1054,7 +1054,7 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Why:** `H` holds the whole bus dominant for 2 s and works only while the board is "listen-only", after nothing more than 2 s of silence, which a sleeping car's bus passes.
 
-**Status (2026-12-22):** the bench image is built and `V1015` is flashed (D61): the car's image answers `D`, `H` and `E` with BEL. ELM Check is not yet moved to `archive/` (M3).
+**Status (2026-12-22):** the bench image is built and `V1015` is flashed (D61): the car's image answers `D`, `H` and `E` with BEL. ELM Check was moved to `archive/elm-check/` on 2026-12-22.
 
 ## D61. Firmware `V1015` and the app's M0 fixes: one send context, a wait per request, a steady bus before asking (2026-12-22)
 

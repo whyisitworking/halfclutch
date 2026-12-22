@@ -23,5 +23,5 @@ Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) ove
 - `tools/`: Mac-side Python, standard library only. `canlog.py` is the logger and read-only asker for the RP2350 adapter (D19, D22); `pedals.py` checks the parked pedal test from a shared drive (D47); `clips.py` cuts a lesson example clip from a sample drive. Test all three with `python3 -m unittest` in `tools/`.
 - `website/`: the demo page, and the reference for how the app looks. Change `page.html`, then run `python3 website/build.py`.
 - `samples/`: real recorded drives for demos, tests and decoding. Never edit them.
-- `elm-check/`: the earlier Kotlin/Compose ELM327 checking app (package `dev.elmcheck`). To be moved to `archive/` (D60); still here. Build with `./gradlew assembleDebug`; test with `./gradlew testDebugUnitTest`.
+- `archive/`: work no longer used, kept for reference, neither built nor tested: `elm-check/`, the earlier ELM327 checking app (D60). See [archive/README.md](archive/README.md).
 - `docs/`: decisions, timeline, the review, the circuit, designs (`design/`, `superpowers/`) and stories (`story/`).
