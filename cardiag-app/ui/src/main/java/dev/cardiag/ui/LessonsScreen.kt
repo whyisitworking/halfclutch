@@ -33,7 +33,7 @@ internal fun LessonsScreen(book: LessonBook, last: StateFlow<Map<String, Practic
     // read off the main thread (LessonsModel)
     val practices by last.collectAsStateWithLifecycle()
     val today = remember(practices) { LocalDate.now() }
-    val rows = remember(practices, coolant, chosen, practising) { lessonRows(book, practices::get, coolant, chosen, practising) { dayAndTime(it, today) } }
+    val rows = remember(practices, coolant, chosen, practising) { lessonRows(book, practices::get, coolant, chosen, practising) { Formats.lessonDayAndTime(it, today) } }
     Screen(inks) {
         BackBar("Lessons", "Back to the car", inks, actions::back)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = MARGIN)) {

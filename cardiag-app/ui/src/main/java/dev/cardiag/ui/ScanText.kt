@@ -61,7 +61,7 @@ internal data class ScanView(
 internal fun scanTitle(startedAtMs: Long?, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String {
     if (startedAtMs == null) return "New scan"
     val at = Instant.ofEpochMilli(startedAtMs).atZone(zone)
-    return "${dayText(at.toLocalDate(), today)}, ${at.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)).lowercase()}"
+    return "${Formats.day(at.toLocalDate(), today)}, ${Formats.scanTime(at)}"
 }
 
 // ---- the Scans list

@@ -2,7 +2,6 @@ package dev.cardiag.app
 
 import dev.cardiag.BuildConfig
 import android.app.Application
-import android.text.format.DateFormat
 import dev.cardiag.usb.UsbBoards
 import android.content.Context
 import androidx.core.content.edit
@@ -31,6 +30,7 @@ import dev.cardiag.recording.Recorder
 import dev.cardiag.recording.ScanLibrary
 import dev.cardiag.recording.ScanPress
 import dev.cardiag.scan.ScanStore
+import dev.cardiag.ui.Formats
 import dev.cardiag.ui.LessonsModel
 import dev.cardiag.ui.LiveModel
 import dev.cardiag.ui.Navigation
@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Date
 import java.util.zip.GZIPInputStream
 
 /** 77 seconds of a real drive, gzipped, cut where it ends as it begins (samples/README.md). */
@@ -88,7 +87,7 @@ class CardiagApp : Application() {
     val reader by lazy { Reader(voice) }
     val coach by lazy { Coach(
         profile, book, lessons, SummaryStore(File(filesDir, "coach-summary.json")), lessonStore,
-        voice, SystemClock::elapsedRealtime, ::clockText, System::currentTimeMillis,
+        voice, SystemClock::elapsedRealtime, Formats.phoneClock(this), System::currentTimeMillis,
     ) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
@@ -198,10 +197,6 @@ class CardiagApp : Application() {
         recorder.stop()
         recorder.detach()
     }
-
-    /** The phone's own time of day, in its 12- or 24-hour style, at an elapsedRealtime moment. */
-    private fun clockText(ms: Long): String =
-        DateFormat.getTimeFormat(this).format(Date(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - ms)))
 
     private companion object {
         const val LET_GO_AFTER_MS = 5_000L

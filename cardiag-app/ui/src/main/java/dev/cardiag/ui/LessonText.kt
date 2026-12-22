@@ -3,10 +3,6 @@ package dev.cardiag.ui
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Practice
 import dev.cardiag.recording.RecorderState
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Locale
 
 /** A row of the lessons list: what the skill is, and [when] it was last practised or why it cannot be now. */
 internal data class LessonRow(val id: String, val title: String, val line: String, val `when`: String, val dimmed: Boolean)
@@ -37,9 +33,3 @@ internal fun lessonFoot(stops: Boolean) = if (stops) STOP_LESSON else PRACTISE_L
 
 /** A lesson's example plays as the sample drive, which takes the adapter's place, so only while none is connected. */
 internal fun examplePlays(car: RecorderState): Boolean = !car.connected
-
-/** "today at 6:40 pm", "18 December at 6:40 pm" */
-internal fun dayAndTime(wallMs: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
-    val at = Instant.ofEpochMilli(wallMs).atZone(zone)
-    return "${dayText(at.toLocalDate(), today).replaceFirstChar { it.lowercase(locale) }} at ${timeText(at, locale)}"
-}
