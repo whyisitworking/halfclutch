@@ -21,8 +21,8 @@ class CodeNamesTest {
 
     @Test fun someOfThem() {
         assertEquals("Exhaust recirculation (EGR) is too low", names.of("P0401"))
-        assertEquals("Turbo boost pressure is too low", names.of("P0299"))
-        assertEquals("Fuel rail pressure is too low", names.of("P0087"))
+        assertEquals("Boost pressure is too low", names.of("P0299"))
+        assertEquals("Fuel pressure (rail or system) is too low", names.of("P0087"))
     }
 
     @Test fun aMakersOwnCodeHasNoName() {
