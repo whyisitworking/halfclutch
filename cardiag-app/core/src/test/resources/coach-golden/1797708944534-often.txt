@@ -1,0 +1,9 @@
+driving false known true
+said 4
+18629 riding-clutch
+155697 rough-shift
+215702 accel-then-brake
+290306 early-clutch
+flags 18629 riding-clutch, 155697 rough-shift, 215702 accel-then-brake, 290306 early-clutch
+summary {"endedAtMs":311659,"minutes":4,"description":"4 minutes, mostly slow traffic","well":[{"ruleId":"straining","title":"No straining at low revs","line":"No straining in 14 pulls"}],"improve":[{"ruleId":"riding-clutch","title":"Clutch held while moving","line":"Clutch held down for long spells 4 of 13 times","reason":"less control, no engine braking","saidAt":"c18629"},{"ruleId":"accel-then-brake","title":"Power, then brake","line":"Brake straight after power 3 of 17 times","reason":"wastes fuel and brakes","saidAt":"c215702"}]}
+lessons null

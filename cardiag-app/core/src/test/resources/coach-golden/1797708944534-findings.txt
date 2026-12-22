@@ -1,0 +1,14 @@
+clutch-waiting 2/2 clean 0 {}
+riding-clutch 4/13 clean 9 {}
+slipping-clutch 0/8 clean 8 {}
+straining 0/14 clean 13 {}
+cold-revs 0/0 clean 0 {}
+early-clutch 1/1 clean 0 {}
+accel-then-brake 3/17 clean 14 {}
+hard-braking 0/6 clean 6 {}
+rough-shift 2/9 clean 7 {upshifts=9.0, medianUpshiftRpm=1779.0}
+long-idle 0/1 clean 1 {}
+pedal-jab 0/17 clean 17 {}
+sudden-lift 0/15 clean 15 {}
+slowing-on-power 0/1 clean 1 {}
+cold-effort 0/0 clean 0 {}
