@@ -186,4 +186,16 @@ class NavigationTest {
         navigation.exampleEnded(board = false)
         assertEquals(Sheet.DriveDone, navigation.sheet.value)
     }
+
+    /** The sample drive's screen, or the small window, shows the car without its sheet: it is closed, not raised again on coming back. */
+    @Test fun aSheetIsClosedWhenItsPlaceIsShownOtherwise() {
+        navigation.openSheet(Sheet.Coach)
+        navigation.shownOtherwise()
+        assertNull(navigation.sheet.value)
+        assertEquals("the place stays", Place.Live, navigation.place.value)
+        navigation.showDrives(); navigation.play("drive 1"); navigation.openSheet(Sheet.DriveDone)
+        navigation.shownOtherwise()
+        assertNull(navigation.sheet.value)
+        assertEquals(Place.Playing("drive 1"), navigation.place.value)
+    }
 }

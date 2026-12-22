@@ -177,9 +177,10 @@ class CardiagApp : Application() {
     /** Starts playing a past drive. A live car is still listened to, and recorded, meanwhile. */
     fun openDrive(drive: DriveInfo) = navigation.play(Replay(DrivePlayer(drive, store, profile)))
 
-    /** Plays a piece of a real drive, [asset], through everything a car's messages go through. */
-    fun startSample(asset: String = SAMPLE_DRIVE) = recorder.attach(demo = true) {
-        SimBoard(sampleDrive(asset), SystemClock::elapsedRealtime)
+    /** Plays a piece of a real drive, [asset], through everything a car's messages go through. Its screen has no sheet. */
+    fun startSample(asset: String = SAMPLE_DRIVE) {
+        navigation.shownOtherwise()
+        recorder.attach(demo = true) { SimBoard(sampleDrive(asset), SystemClock::elapsedRealtime) }
     }
 
     internal fun sampleDrive(asset: String = SAMPLE_DRIVE) = GZIPInputStream(assets.open(asset)).use { Canlog.read(it) }

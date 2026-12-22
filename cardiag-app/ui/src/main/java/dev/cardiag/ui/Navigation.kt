@@ -115,6 +115,14 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         mutableSheet.compareAndSet(sheet, null)
     }
 
+    /**
+     * The place stays but is shown otherwise for a while: the sample drive's screen, which has no actions, or the small
+     * window. A sheet raised over it is closed, so it is not raised again on coming back.
+     */
+    fun shownOtherwise() {
+        mutableSheet.value = null
+    }
+
     /** One step back: a sheet closes first. False at the live car with no sheet, where Back is not the app's to take. */
     fun back(): Boolean {
         if (mutableSheet.value != null) { mutableSheet.value = null; return true }

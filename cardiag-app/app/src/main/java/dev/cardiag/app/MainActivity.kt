@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        // the small window has no sheet, and one left open would be raised again on coming back
+        if (isInPictureInPictureMode) app.navigation.shownOtherwise()
         inWindow = isInPictureInPictureMode
     }
 
