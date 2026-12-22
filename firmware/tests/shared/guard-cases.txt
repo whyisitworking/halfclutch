@@ -1,0 +1,131 @@
+# Frames the adapter is asked to send, and the read-only guard's verdict (D2, D46, D52).
+# firmware/core/guard.c is the authority. firmware/tests/test_guard.c runs every case through
+# guard_tx_frame_allowed; cardiag-app's GuardCasesTest runs the `both` cases through SimBoard, after `O`.
+#
+# One case a line, fields split by |:
+#   heard    ids the car has been heard sending, comma-separated hex, or - for none
+#   id       the frame's id in hex; x before it: extended (29-bit), r: remote
+#   bytes    the data bytes in hex; their count is the dlc; - for none
+#   verdict  allow or refuse
+#   who      both: the board and SimBoard (standard data frames of 8 bytes only); board: the board alone
+# Text after # is a comment.
+
+# Read requests to unheard ids and to 7DF (D46)
+-        | 700       | 02 01 00 00 00 00 00 00    | allow  | both
+-        | 7D1       | 02 01 00 00 00 00 00 00    | allow  | both
+-        | 7E0       | 02 01 00 00 00 00 00 00    | allow  | both
+-        | 7F7       | 02 01 00 00 00 00 00 00    | allow  | both
+-        | 7DF       | 02 01 00 00 00 00 00 00    | allow  | both
+-        | 7E0       | 02 21 01 00 00 00 00 00    | allow  | both  # KWP read by local id
+-        | 7E1       | 03 22 F1 90 00 00 00 00    | allow  | both  # UDS read by id
+-        | 7DF       | 02 01 0C 00 00 00 00 00    | allow  | both  # engine speed
+
+# The four D52 services; 14 (clear) stays refused
+-        | 7E0       | 02 06 00 00 00 00 00 00    | allow  | both
+-        | 7DF       | 01 0A 00 00 00 00 00 00    | allow  | both
+-        | 7D1       | 04 18 02 FF 00 00 00 00    | allow  | both
+-        | 7F7       | 06 19 04 12 34 56 FF 00    | allow  | both
+-        | 7E0       | 04 14 FF FF FF 00 00 00    | refuse | both
+-        | 7DF       | 04 14 FF FF FF 00 00 00    | refuse | both
+
+# Ids outside 700-7F7 and 7DF
+-        | 6FF       | 02 01 00 00 00 00 00 00    | refuse | both
+-        | 7F8       | 02 01 00 00 00 00 00 00    | refuse | both
+-        | 316       | 02 01 00 00 00 00 00 00    | refuse | both
+-        | 7F8       | 02 21 01 00 00 00 00 00    | refuse | both
+-        | 316       | 02 21 01 00 00 00 00 00    | refuse | both
+
+# A heard id is refused for good; 7DF never is
+7D1      | 7D1       | 02 01 00 00 00 00 00 00    | refuse | both
+7D1      | 7D2       | 02 01 00 00 00 00 00 00    | allow  | both
+7D1,7DF  | 7DF       | 02 01 00 00 00 00 00 00    | allow  | both
+7E0,7E8  | 7E0       | 02 21 01 00 00 00 00 00    | refuse | both
+7E0,7E8  | 7E8       | 02 21 01 00 00 00 00 00    | refuse | both
+7E0      | 7E8       | 02 21 01 00 00 00 00 00    | allow  | both  # not heard, though 7E0's module would answer on it
+
+# Services that could change the car, at every kind of id
+-        | 700       | 02 04 00 00 00 00 00 00    | refuse | both  # clear codes
+-        | 7D1       | 02 04 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 04 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 04 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 04 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 10 00 00 00 00 00 00    | refuse | both  # diagnostic session
+-        | 7D1       | 02 10 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 10 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 10 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 10 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 11 00 00 00 00 00 00    | refuse | both  # ECU reset
+-        | 7D1       | 02 11 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 11 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 11 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 11 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 14 00 00 00 00 00 00    | refuse | both  # clear diagnostic information
+-        | 7D1       | 02 14 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 14 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 14 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 14 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 27 00 00 00 00 00 00    | refuse | both  # security access
+-        | 7D1       | 02 27 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 27 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 27 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 27 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 2E 00 00 00 00 00 00    | refuse | both  # write data by id
+-        | 7D1       | 02 2E 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 2E 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 2E 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 2E 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 31 00 00 00 00 00 00    | refuse | both  # routine control
+-        | 7D1       | 02 31 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 31 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 31 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 31 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 3E 00 00 00 00 00 00    | refuse | both  # tester present
+-        | 7D1       | 02 3E 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 3E 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 3E 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 3E 00 00 00 00 00 00    | refuse | both
+-        | 700       | 02 85 00 00 00 00 00 00    | refuse | both  # control DTC setting
+-        | 7D1       | 02 85 00 00 00 00 00 00    | refuse | both
+-        | 7DF       | 02 85 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 85 00 00 00 00 00 00    | refuse | both
+-        | 7F7       | 02 85 00 00 00 00 00 00    | refuse | both
+-        | 7E0       | 02 10 03 00 00 00 00 00    | refuse | both  # extended session
+-        | 7DF       | 01 04 00 00 00 00 00 00    | refuse | both  # clear codes
+-        | 7E0       | 04 2E F1 90 41 00 00 00    | refuse | both  # write the VIN
+
+# Malformed single frames
+-        | 7E0       | 00 21 01 00 00 00 00 00    | refuse | both  # length 0
+-        | 7E0       | 08 21 01 00 00 00 00 00    | refuse | both  # length 8
+-        | 7E0       | 02 21                      | refuse | board  # length claims more than the frame holds
+-        | 7E0       | -                          | refuse | board  # dlc 0
+-        | 7E0       | 02 21 01 00 00 00 00 00 00 | refuse | board  # dlc 9
+
+# Multi-frame requests and other frame types
+-        | 7E0       | 10 0A 22 F1 90 00 00 00    | refuse | both  # first frame
+-        | 7E0       | 21 22 F1 90 00 00 00 00    | refuse | both  # consecutive frame
+-        | 7E0       | 31 00 00 00 00 00 00 00    | refuse | both  # flow control, wait
+-        | 7E0       | 32 00 00 00 00 00 00 00    | refuse | both  # flow control, overflow
+-        | 7E0       | 40 21 01 00 00 00 00 00    | refuse | both  # no such frame type
+
+# Bytes after a single frame's payload must be zero
+-        | 7E0       | 07 19 04 12 34 56 FF 01    | allow  | both  # no padding left
+-        | 7E0       | 02 21 01 10 00 00 00 00    | refuse | both
+-        | 7E0       | 02 21 01 00 00 00 00 55    | refuse | both
+-        | 7E0       | 02 21 01 AA AA AA AA AA    | refuse | both  # other testers' padding
+-        | 7DF       | 02 21 01 10 00 00 00 00    | refuse | both
+-        | 7E0       | 02 21 01                   | allow  | board  # a short frame has no padding to check
+
+# Flow control, continue to send: only to a physical id (the app never sends it; the board does)
+-        | 7E0       | 30 00 00 00 00 00 00 00    | allow  | board
+-        | 7E7       | 30 00 00 00 00 00 00 00    | allow  | board
+-        | 7D1       | 30 00 00 00 00 00 00 00    | allow  | board
+-        | 7DF       | 30 00 00 00 00 00 00 00    | refuse | board
+7D1      | 7D1       | 30 00 00 00 00 00 00 00    | refuse | board
+-        | 7E0       | 30 00                      | refuse | board  # dlc 2
+
+# Extended (29-bit) and remote frames are always refused
+-        | x7E0      | 02 21 01 00 00 00 00 00    | refuse | board
+-        | x18DA10F1 | 02 21 01 00 00 00 00 00    | refuse | board  # a 29-bit physical request id
+-        | r7E0      | 02 21 01 00 00 00 00 00    | refuse | board
+-        | r7E0      | 30 00 00 00 00 00 00 00    | refuse | board
+-        | x7E0      | 30 00 00 00 00 00 00 00    | refuse | board

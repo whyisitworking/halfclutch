@@ -15,3 +15,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }
+
+// RequestTest and GuardCasesTest read the firmware's shared lists; a change to them reruns the tests.
+tasks.test { inputs.dir("../../firmware/tests/shared").withPropertyName("firmwareShared") }

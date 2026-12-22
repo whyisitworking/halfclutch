@@ -126,9 +126,15 @@ class RequestGuardTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 canlog.request_frame(bad)
 
-    def test_the_read_services_are_d2_and_d52(self):
-        self.assertEqual(sorted(canlog.READ_SERVICES),
-                         [0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22])
+    def test_the_read_services_match_the_firmwares_list(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "..", "firmware", "tests", "shared", "read-only-services.txt")
+        with open(path) as f:
+            listed = [int(line.split("#")[0].strip(), 16) for line in f if line.split("#")[0].strip()]
+        self.assertTrue(listed)
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(sorted(canlog.READ_SERVICES), sorted(listed))
+        self.assertEqual(len(canlog.READ_SERVICES), len(set(canlog.READ_SERVICES)))
 
     def test_d52_requests_are_built(self):
         self.assertEqual(canlog.request_frame("0600"), "t7E080206000000000000")

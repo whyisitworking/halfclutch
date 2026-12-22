@@ -1,18 +1,52 @@
+#include <stdlib.h>
+
 #include "test.h"
 #include "../core/guard.h"
 #include "tx_ok.h"
 #include "../core/heard.h"
 
-static void services_that_read_are_allowed(void) {
-    const uint8_t ok[] = {0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22};
-    for (size_t i = 0; i < sizeof ok; i++) CHECK(guard_service_allowed(ok[i]));
+// Make runs in firmware/, so the shared files are here.
+#define SERVICES_FILE "tests/shared/read-only-services.txt"
+#define CASES_FILE "tests/shared/guard-cases.txt"
+
+// Cuts a line at '#' and trims spaces at both ends; returns the start.
+static char *strip(char *s) {
+    char *hash = strchr(s, '#');
+    if (hash != NULL) *hash = '\0';
+    while (*s == ' ' || *s == '\t') s++;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n' || s[n - 1] == '\r')) s[--n] = '\0';
+    return s;
 }
 
-static void every_other_service_is_refused(void) {
-    int allowed = 0;
-    for (int s = 0; s <= 0xFF; s++) allowed += guard_service_allowed((uint8_t)s);
-    CHECK(allowed == 12); // D2 and D52
-    // The dangerous ones, named so a regression is obvious.
+static void the_services_file_matches_the_guard_for_all_256_values(void) {
+    FILE *f = fopen(SERVICES_FILE, "r");
+    CHECK(f != NULL);
+    if (f == NULL) return;
+    bool listed[256] = {false};
+    int lines = 0;
+    char buf[128];
+    while (fgets(buf, sizeof buf, f) != NULL) {
+        char *s = strip(buf);
+        if (*s == '\0') continue;
+        char *end;
+        unsigned long v = strtoul(s, &end, 16);
+        CHECK(*end == '\0' && end - s == 2); // one hex byte a line
+        CHECK(!listed[v & 0xFF]);           // no byte twice
+        listed[v & 0xFF] = true;
+        lines++;
+    }
+    fclose(f);
+    CHECK(lines > 0);
+    for (int s = 0; s <= 0xFF; s++)
+        if (guard_service_allowed((uint8_t)s) != listed[s]) {
+            printf("  service %02X: guard %d, file %d\n", s, guard_service_allowed((uint8_t)s), listed[s]);
+            CHECK(false);
+        }
+}
+
+static void services_that_could_change_the_car_are_refused(void) {
+    // Named here as well as absent from the file, so a change to both is still caught.
     CHECK(!guard_service_allowed(0x04)); // clear codes
     CHECK(!guard_service_allowed(0x08)); // control on-board system
     CHECK(!guard_service_allowed(0x10)); // diagnostic session control
@@ -32,20 +66,86 @@ static void every_other_service_is_refused(void) {
     CHECK(!guard_service_allowed(0x17)); // KWP read status of DTC (not in D52)
 }
 
-static void the_d52_services_pass_in_frames(void) {
+// Splits s at the next '|' and returns the field, stripped; *rest is after the '|', or NULL at the last field.
+static char *field(char *s, char **rest) {
+    char *bar = s == NULL ? NULL : strchr(s, '|');
+    if (bar != NULL) *bar = '\0';
+    *rest = bar == NULL ? NULL : bar + 1;
+    return s == NULL ? NULL : strip(s);
+}
+
+// Runs one case line; returns false if the line is not a valid case.
+static bool run_case(char *line, int line_no) {
+    char *rest;
+    char *heard_s = field(line, &rest);
+    char *id_s = field(rest, &rest);
+    char *bytes_s = field(rest, &rest);
+    char *verdict = field(rest, &rest);
+    char *who = field(rest, &rest);
+    if (who == NULL || rest != NULL) return false;
+
     heard_t h;
     heard_init(&h);
-    const uint8_t m06[8] = {0x02, 0x06, 0x00, 0, 0, 0, 0, 0};
-    const uint8_t m0a[8] = {0x01, 0x0A, 0, 0, 0, 0, 0, 0};
-    const uint8_t m18[8] = {0x04, 0x18, 0x02, 0xFF, 0x00, 0, 0, 0};
-    const uint8_t m19[8] = {0x06, 0x19, 0x04, 0x12, 0x34, 0x56, 0xFF, 0};
-    CHECK(tx_ok(&h, 0x7E0, m06, 8));
-    CHECK(tx_ok(&h, 0x7DF, m0a, 8));
-    CHECK(tx_ok(&h, 0x7D1, m18, 8));
-    CHECK(tx_ok(&h, 0x7F7, m19, 8));
-    const uint8_t clear14[8] = {0x04, 0x14, 0xFF, 0xFF, 0xFF, 0, 0, 0};
-    CHECK(!tx_ok(&h, 0x7E0, clear14, 8));
-    CHECK(!tx_ok(&h, 0x7DF, clear14, 8));
+    if (strcmp(heard_s, "-") != 0)
+        for (char *p = heard_s; *p != '\0';) {
+            char *end;
+            unsigned long v = strtoul(p, &end, 16);
+            if (end == p) return false;
+            heard_mark(&h, (uint32_t)v);
+            p = *end == ',' ? end + 1 : end;
+        }
+
+    can_frame_t f = {0};
+    if (*id_s == 'x') { f.extended = true; id_s++; }
+    else if (*id_s == 'r') { f.remote = true; id_s++; }
+    char *end;
+    f.id = (uint32_t)strtoul(id_s, &end, 16);
+    if (end == id_s || *end != '\0') return false;
+
+    if (strcmp(bytes_s, "-") != 0)
+        for (char *p = bytes_s; *p != '\0';) {
+            unsigned long v = strtoul(p, &end, 16);
+            if (end == p || v > 0xFF || f.dlc > 8) return false;
+            if (f.dlc < 8) f.data[f.dlc] = (uint8_t)v;
+            f.dlc++;
+            p = end;
+            while (*p == ' ') p++;
+        }
+
+    bool want;
+    if (strcmp(verdict, "allow") == 0) want = true;
+    else if (strcmp(verdict, "refuse") == 0) want = false;
+    else return false;
+    if (strcmp(who, "both") != 0 && strcmp(who, "board") != 0) return false;
+
+    if (guard_tx_frame_allowed(&h, &f) != want) {
+        printf("  case at line %d: guard says %s\n", line_no, want ? "refuse" : "allow");
+        CHECK(false);
+    } else {
+        CHECK(true);
+    }
+    return true;
+}
+
+static void every_guard_case_is_judged_as_written(void) {
+    FILE *f = fopen(CASES_FILE, "r");
+    CHECK(f != NULL);
+    if (f == NULL) return;
+    char buf[256];
+    int line_no = 0, cases = 0;
+    while (fgets(buf, sizeof buf, f) != NULL) {
+        line_no++;
+        char *s = strip(buf);
+        if (*s == '\0') continue;
+        if (!run_case(s, line_no)) {
+            printf("  line %d is not a case\n", line_no);
+            CHECK(false);
+        }
+        cases++;
+    }
+    fclose(f);
+    CHECK(cases > 0);
+    printf("  %d cases\n", cases);
 }
 
 static void physical_ids_0x700_to_0x7F7_are_allowed_when_not_heard(void) {
@@ -84,158 +184,19 @@ static void a_null_heard_set_fails_closed(void) {
     CHECK(tx_ok(NULL, 0x7DF, f, 8));
 }
 
-static void services_other_than_the_twelve_are_refused_at_every_id(void) {
+static void a_null_frame_is_refused(void) {
     heard_t h;
     heard_init(&h);
-    const uint8_t bad[] = {0x04, 0x10, 0x11, 0x14, 0x27, 0x2E, 0x31, 0x3E, 0x85};
-    const uint32_t ids[] = {0x700, 0x7D1, 0x7DF, 0x7E0, 0x7F7};
-    for (size_t i = 0; i < sizeof bad; i++)
-        for (size_t j = 0; j < sizeof ids / sizeof ids[0]; j++) {
-            const uint8_t f[8] = {0x02, bad[i], 0x00, 0, 0, 0, 0, 0};
-            CHECK(!tx_ok(&h, ids[j], f, 8));
-        }
-}
-
-static void a_read_request_passes_to_every_unheard_id(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t f[8] = {0x02, 0x01, 0x00, 0, 0, 0, 0, 0};
-    const uint32_t ok[] = {0x700, 0x7D1, 0x7E0, 0x7F7, 0x7DF};
-    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++)
-        CHECK(tx_ok(&h, ok[i], f, 8));
-    CHECK(!tx_ok(&h, 0x6FF, f, 8));
-    CHECK(!tx_ok(&h, 0x7F8, f, 8));
-    heard_mark(&h, 0x7D1);
-    CHECK(!tx_ok(&h, 0x7D1, f, 8));
-    heard_mark(&h, 0x7DF);
-    CHECK(tx_ok(&h, 0x7DF, f, 8));
-}
-
-static void single_frame_read_requests_pass(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t m21[8] = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0};
-    const uint8_t m22[8] = {0x03, 0x22, 0xF1, 0x90, 0, 0, 0, 0};
-    const uint8_t m01[8] = {0x02, 0x01, 0x0C, 0, 0, 0, 0, 0};
-    CHECK(tx_ok(&h, 0x7E0, m21, 8));
-    CHECK(tx_ok(&h, 0x7E1, m22, 8));
-    CHECK(tx_ok(&h, 0x7DF, m01, 8));
-}
-
-static void forbidden_services_are_blocked_in_frames(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t session[8] = {0x02, 0x10, 0x03, 0, 0, 0, 0, 0};
-    const uint8_t clear[8]   = {0x01, 0x04, 0, 0, 0, 0, 0, 0};
-    const uint8_t write[8]   = {0x04, 0x2E, 0xF1, 0x90, 0x41, 0, 0, 0};
-    CHECK(!tx_ok(&h, 0x7E0, session, 8));
-    CHECK(!tx_ok(&h, 0x7DF, clear, 8));
-    CHECK(!tx_ok(&h, 0x7E0, write, 8));
-}
-
-static void frames_to_other_ids_are_blocked(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t m21[8] = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0};
-    CHECK(!tx_ok(&h, 0x316, m21, 8));
-    CHECK(!tx_ok(&h, 0x7F8, m21, 8));
-}
-
-static void malformed_single_frames_are_blocked(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t zero_len[8] = {0x00, 0x21, 0x01, 0, 0, 0, 0, 0};
-    const uint8_t too_long[8] = {0x08, 0x21, 0x01, 0, 0, 0, 0, 0};
-    const uint8_t m21[8]      = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0};
-    CHECK(!tx_ok(&h, 0x7E0, zero_len, 8));
-    CHECK(!tx_ok(&h, 0x7E0, too_long, 8));
-    CHECK(!tx_ok(&h, 0x7E0, m21, 2));  // length byte claims more than the frame holds
-    CHECK(!tx_ok(&h, 0x7E0, m21, 0));
-    CHECK(!tx_ok(&h, 0x7E0, m21, 9));
-    CHECK(!tx_ok(&h, 0x7E0, NULL, 8));
-}
-
-static void flow_control_is_allowed_only_to_a_physical_id(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t fc[8] = {0x30, 0x00, 0x00, 0, 0, 0, 0, 0};
-    CHECK(tx_ok(&h, 0x7E0, fc, 8));
-    CHECK(tx_ok(&h, 0x7E7, fc, 8));
-    CHECK(!tx_ok(&h, 0x7DF, fc, 8));
-    CHECK(tx_ok(&h, 0x7D1, fc, 8));
-    heard_mark(&h, 0x7D1);
-    CHECK(!tx_ok(&h, 0x7D1, fc, 8));
-    CHECK(!tx_ok(&h, 0x7E0, fc, 2));
-}
-
-static void multi_frame_requests_and_other_frame_types_are_blocked(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t first[8] = {0x10, 0x0A, 0x22, 0xF1, 0x90, 0, 0, 0};
-    const uint8_t cons[8]  = {0x21, 0x22, 0xF1, 0x90, 0, 0, 0, 0};
-    const uint8_t wait[8]  = {0x31, 0x00, 0x00, 0, 0, 0, 0, 0};
-    const uint8_t ovfl[8]  = {0x32, 0x00, 0x00, 0, 0, 0, 0, 0};
-    const uint8_t junk[8]  = {0x40, 0x21, 0x01, 0, 0, 0, 0, 0};
-    CHECK(!tx_ok(&h, 0x7E0, first, 8));
-    CHECK(!tx_ok(&h, 0x7E0, cons, 8));
-    CHECK(!tx_ok(&h, 0x7E0, wait, 8));
-    CHECK(!tx_ok(&h, 0x7E0, ovfl, 8));
-    CHECK(!tx_ok(&h, 0x7E0, junk, 8));
-}
-
-static void extended_and_remote_frames_are_refused(void) {
-    heard_t h;
-    heard_init(&h);
-    can_frame_t f = {.id = 0x7E0, .dlc = 8, .data = {0x02, 0x21, 0x01}};
-    CHECK(guard_tx_frame_allowed(&h, &f)); // the same frame as a standard data frame passes
-    f.extended = true;
-    CHECK(!guard_tx_frame_allowed(&h, &f));
-    f.id = 0x18DA10F1; // a 29-bit physical request id
-    CHECK(!guard_tx_frame_allowed(&h, &f));
-    f.id = 0x7E0;
-    f.extended = false;
-    f.remote = true;
-    CHECK(!guard_tx_frame_allowed(&h, &f));
-    can_frame_t fc = {.id = 0x7E0, .dlc = 8, .data = {0x30}, .remote = true};
-    CHECK(!guard_tx_frame_allowed(&h, &fc));
-    fc.remote = false;
-    fc.extended = true;
-    CHECK(!guard_tx_frame_allowed(&h, &fc));
-}
-
-static void bytes_after_a_single_frame_payload_must_be_zero(void) {
-    heard_t h;
-    heard_init(&h);
-    const uint8_t padded[8] = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0};
-    const uint8_t full[8]   = {0x07, 0x19, 0x04, 0x12, 0x34, 0x56, 0xFF, 0x01}; // no padding left
-    const uint8_t junk3[8]  = {0x02, 0x21, 0x01, 0x10, 0, 0, 0, 0};
-    const uint8_t junk7[8]  = {0x02, 0x21, 0x01, 0, 0, 0, 0, 0x55};
-    const uint8_t aa[8]     = {0x02, 0x21, 0x01, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA}; // other testers' padding
-    CHECK(tx_ok(&h, 0x7E0, padded, 8));
-    CHECK(tx_ok(&h, 0x7E0, full, 8));
-    CHECK(!tx_ok(&h, 0x7E0, junk3, 8));
-    CHECK(!tx_ok(&h, 0x7E0, junk7, 8));
-    CHECK(!tx_ok(&h, 0x7E0, aa, 8));
-    CHECK(!tx_ok(&h, 0x7DF, junk3, 8));
-    CHECK(tx_ok(&h, 0x7E0, padded, 3)); // a short frame has no padding to check
+    CHECK(!guard_tx_frame_allowed(&h, NULL));
 }
 
 int main(void) {
-    RUN(services_that_read_are_allowed);
-    RUN(every_other_service_is_refused);
+    RUN(the_services_file_matches_the_guard_for_all_256_values);
+    RUN(services_that_could_change_the_car_are_refused);
+    RUN(every_guard_case_is_judged_as_written);
     RUN(physical_ids_0x700_to_0x7F7_are_allowed_when_not_heard);
     RUN(a_heard_id_is_refused_but_0x7DF_never);
     RUN(a_null_heard_set_fails_closed);
-    RUN(services_other_than_the_twelve_are_refused_at_every_id);
-    RUN(a_read_request_passes_to_every_unheard_id);
-    RUN(single_frame_read_requests_pass);
-    RUN(the_d52_services_pass_in_frames);
-    RUN(forbidden_services_are_blocked_in_frames);
-    RUN(frames_to_other_ids_are_blocked);
-    RUN(malformed_single_frames_are_blocked);
-    RUN(flow_control_is_allowed_only_to_a_physical_id);
-    RUN(multi_frame_requests_and_other_frame_types_are_blocked);
-    RUN(extended_and_remote_frames_are_refused);
-    RUN(bytes_after_a_single_frame_payload_must_be_zero);
+    RUN(a_null_frame_is_refused);
     return TEST_SUMMARY();
 }

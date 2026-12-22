@@ -37,8 +37,9 @@ The build checks this: after linking, `check_image.cmake` fails the build (and d
 
 | Path | Contents |
 |---|---|
-| `core/` | Hardware-independent C, tested on the host: read-only guard, heard and pending ids (`heard.c`), reply tracking and flow control (`tester.c`), ISO-TP, frame queue, SLCAN protocol, bus statistics |
+| `core/` | Hardware-independent C, tested on the host: read-only guard, heard and pending ids (`heard.c`), reply tracking and flow control (`tester.c`), the one ISO-TP frame the board builds itself, its flow control (`isotp.c`), frame queue, SLCAN protocol, bus statistics |
 | `tests/` | Host tests for `core/` |
+| `tests/shared/` | Shared with the app and `tools/`: `read-only-services.txt`, the services `guard.c` allows, checked by `test_guard.c`, the app's `RequestTest` and `tools/test_canlog.py`; `guard-cases.txt`, frames and the guard's verdict, run by `test_guard.c` and (the `both` cases) by the app's `GuardCasesTest` through `SimBoard` |
 | `src/main.c` | Board code on core 0: can2040, the interrupt handler and USB |
 | `src/bench.c` | Bench commands `D`, `H`, `E`; only in the bench image |
 | `src/display.c` | Board code on core 1: ST7789 driver glue and the refresh timer |
