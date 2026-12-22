@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class DriveCoachTest {
+class CoachFilingTest {
     private val summary = CoachSummary(0, 10, "Ten minutes in town.", emptyList(), emptyList())
     private val review = LessonReview("throttle", "Throttle control", "d", emptyList(), "c", "n")
     private val driving = CoachState(on = true, driving = true)
@@ -12,7 +12,7 @@ class DriveCoachTest {
 
     /** Every look in turn, as (coach, drive being recorded); what was saved, in order. */
     private fun saved(vararg looks: Pair<CoachState, String?>) = looks.toList()
-        .runningFold(CoachLink()) { link, (c, id) -> link.next(c, id) }.mapNotNull { it.save }
+        .runningFold(CoachFiling()) { filing, (c, id) -> filing.next(c, id) }.mapNotNull { it.save }
 
     @Test fun aDriveRecordedThroughKeepsTheSummary() =
         assertEquals(listOf("a" to DriveCoach(summary, null)), saved(driving to "a", ended to "a", ended to null))
@@ -37,5 +37,5 @@ class DriveCoachTest {
         assertEquals(1, saved(driving to "a", ended to "a", ended.copy(speaking = "x") to "a", ended to null).size)
 
     @Test fun aDriveThatEndedWithNothingSaidSavesNothing() =
-        assertNull(CoachLink("a").next(CoachState(), "a").save)
+        assertNull(CoachFiling("a").next(CoachState(), "a").save)
 }

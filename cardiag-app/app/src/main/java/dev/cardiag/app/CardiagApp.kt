@@ -10,9 +10,11 @@ import android.os.SystemClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Coach
-import dev.cardiag.coach.CoachLink
+import dev.cardiag.coach.CoachFiling
+import dev.cardiag.coach.KeptLesson
 import dev.cardiag.coach.Kind
 import dev.cardiag.coach.LessonBook
+import dev.cardiag.coach.LessonChoice
 import dev.cardiag.coach.LessonStore
 import dev.cardiag.coach.Reader
 import dev.cardiag.coach.RuleBook
@@ -29,13 +31,14 @@ import dev.cardiag.recording.Link
 import dev.cardiag.recording.Recorder
 import dev.cardiag.recording.ScanLibrary
 import dev.cardiag.recording.ScanPress
+import dev.cardiag.recording.Wanted
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Formats
 import dev.cardiag.ui.LessonsModel
 import dev.cardiag.ui.LiveModel
 import dev.cardiag.ui.Navigation
-import dev.cardiag.ui.Place
 import dev.cardiag.ui.Replay
+import dev.cardiag.ui.ScanSessionLink
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.voice.PhononVoice
 import dev.cardiag.words.PhoneMicrophone
@@ -45,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -111,28 +115,25 @@ class CardiagApp : Application() {
         }
         scope.launch { words.state.map { it.listening }.distinctUntilChanged().collect(coach::listening) }
         scope.launch(Dispatchers.IO) {
-            // The coach sees the messages stop, and keeps its file, while a board is there or a drive has not ended.
-            // A cable pulled out is only silence to it, so plugging back in at once is the same drive.
-            combine(recorder.state, coach.state) { r, c -> r.connected || c.driving }.distinctUntilChanged().collectLatest {
+            combine(recorder.state, coach.state, Wanted::coachClock).distinctUntilChanged().collectLatest {
                 while (it) { coach.tick(); delay(TICK_MS) }
             }
         }
         scope.launch {
-            // The chosen lesson is kept for the next start, until the coach lets go of it at the end of a drive.
-            // Nothing is forgotten before it is first chosen or restored, which is why null alone does not remove it.
             val prefs = getSharedPreferences("coach", Context.MODE_PRIVATE)
-            prefs.getString(LESSON, null)?.let(coach::lesson)
-            var kept = false
-            coach.state.map { it.lessonId }.distinctUntilChanged().collect { id ->
-                if (id != null) prefs.edit { putString(LESSON, id) } else if (kept) prefs.edit { remove(LESSON) }
-                kept = id != null
-            }
+            val choice = LessonChoice(object : KeptLesson {
+                override fun read() = prefs.getString(LESSON, null)
+                override fun keep(id: String) = prefs.edit { putString(LESSON, id) }
+                override fun forget() = prefs.edit { remove(LESSON) }
+            })
+            choice.restored()?.let(coach::lesson)
+            coach.state.map { it.lessonId }.distinctUntilChanged().collect(choice::chosen)
         }
         scope.launch {
             // the coach's drive and the recording may each end first; what the coach said goes to the drive recorded with it
             combine(coach.state, recorder.state.map { it.driveId }.distinctUntilChanged(), ::Pair)
-                .runningFold(CoachLink()) { link, (c, id) -> link.next(c, id) }
-                .collect { link -> link.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
+                .runningFold(CoachFiling()) { filing, (c, id) -> filing.next(c, id) }
+                .collect { filing -> filing.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
         }
         // however the sample drive ends (Back, the app left), a lesson's example returns to its page; a real board
         // taking its place, being opened or read or refused, keeps the car in front
@@ -141,26 +142,15 @@ class CardiagApp : Application() {
                 if (!it.demo) navigation.exampleEnded(board = it.link != Link.NONE && it.link != Link.NEEDS_PERMISSION)
             }
         }
-        scope.launch {
-            // the press waiting for the car is met or dropped as the car changes, and dropped when the scan is left;
-            // a new session shown takes the id of the scan it began
-            combine(recorder.scan, navigation.place, ::Pair).collect { (s, place) ->
-                if (place is Place.Session) scanPress.step(s) else scanPress.drop()
-                if (s.running) s.id?.let(navigation::sessionStarted)
-            }
-        }
-        scope.launch { recorder.state.collect { boards.check() } }
+        val scanLink = ScanSessionLink(scanPress, navigation)
+        scope.launch { combine(recorder.scan, navigation.place, scanLink::step).collect() }
         // a scan keeps the board open in the background, as a drive does
-        scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
+        scope.launch { boards.watch(recorder.scan) }
         scope.launch {
-            // the coach watches the phone while it is on, or a lesson is chosen, and the car is there; rows are saved only while recording
-            combine(recorder.state, coach.state) { r, c -> r.recording || ((c.on || c.lessonId != null) && r.connected && !r.demo) }
-                .distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
+            combine(recorder.state, coach.state, Wanted::motion).distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
         scope.launch {
-            // Android allows this kind of service only with a real device, so a sample records only while the app is open
-            combine(recorder.state, recorder.scan) { r, s -> (r.recording && !r.demoDrive) || (s.running && !r.demo) }
-                .distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
+            combine(recorder.state, recorder.scan, Wanted::service).distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
         }
     }
 

@@ -2,6 +2,9 @@ package dev.cardiag.recording
 
 import dev.cardiag.board.BoardPort
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -131,5 +134,27 @@ class BoardKeeperTest {
         assertEquals("not allowed yet, so the sample goes on", emptyList<String>(), user.log)
         usb.allowed = true; keeper.check()
         assertEquals(listOf("open"), user.log)
+    }
+
+    /** Watching, the keeper checks on every change of the recorder, and when a scan starts or stops, with no call. */
+    @Test fun watchingChecksOnEveryChangeAndWhenAScanStartsOrStops() = runBlocking {
+        val scan = MutableStateFlow(ScanState())
+        val watcher = BoardKeeper(usb, user, { _, _ -> }, scanning = { scan.value.running })
+        val watching = launch { watcher.watch(scan) }
+        suspend fun settle() = repeat(5) { yield() }
+        settle()
+        usb.plugged = "a"
+        user.state.value = user.state.value.copy(recording = true); settle()
+        assertEquals("a drive recorded keeps it open", listOf("open"), user.log)
+        user.state.value = user.state.value.copy(link = Link.LISTENING, recording = false); settle()
+        assertEquals(listOf("open", "close"), user.log)
+        scan.value = ScanState(running = true); settle()
+        assertEquals("a scan opens it", listOf("open", "close", "open"), user.log)
+        scan.value = ScanState(running = true, asked = 1); settle()
+        assertEquals("nothing for a scan going on", listOf("open", "close", "open"), user.log)
+        user.state.value = user.state.value.copy(link = Link.LISTENING)
+        scan.value = ScanState(); settle()
+        assertEquals("a scan ended lets it go", listOf("open", "close", "open", "close"), user.log)
+        watching.cancel()
     }
 }
