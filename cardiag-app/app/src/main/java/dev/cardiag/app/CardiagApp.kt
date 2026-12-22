@@ -36,6 +36,7 @@ import dev.cardiag.recording.ScanPress
 import dev.cardiag.recording.Wanted
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Formats
+import dev.cardiag.ui.HomeModel
 import dev.cardiag.ui.LessonsModel
 import dev.cardiag.ui.LiveModel
 import dev.cardiag.ui.Navigation
@@ -62,9 +63,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.zip.GZIPInputStream
 
-/** 77 seconds of a real drive, gzipped, cut where it ends as it begins (samples/README.md). */
-internal const val SAMPLE_DRIVE = "sample.canlog"
-
 /** Builds what must outlive the screens, and connects it to Android. Everything is put together here and nowhere else. */
 class CardiagApp : Application() {
     private val scope: CoroutineScope = MainScope()
@@ -81,7 +79,7 @@ class CardiagApp : Application() {
         Recorder(store, profile, SystemClock::elapsedRealtime, System::currentTimeMillis, scanStore, CheckStore(File(filesDir, "engine-check.json")))
     }
     /** Whether the engine keeps any problems, for the screens. */
-    val checks: CheckSource get() = recorder
+    val check: CheckSource get() = recorder
     val words by lazy { WordTaker(recorder, PhoneMicrophone(this)) }
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), recorder.state, scope, Dispatchers.IO) }
     val scans by lazy { ScanLibrary(scanStore, recorder.scan, recorder.state, recorder::broadcastIds, scope, Dispatchers.IO) }
@@ -102,8 +100,10 @@ class CardiagApp : Application() {
     ) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
-    /** What the live screen holds for a moment, and the lessons' last practices, read off the main thread. */
+    /** What the live screen remembers for a while. */
     val live = LiveModel(SystemClock::elapsedRealtime)
+    /** The last drive, for the live screen away from the car, and the lessons' last practices; both read off the main thread. */
+    val home by lazy { HomeModel(library.drives, { store.list().any { !it.demo } }, { id -> store.marks(id).filter { it.by == "you" }.map { it.tMs } }, scope, Dispatchers.IO) }
     val practices by lazy { LessonsModel(lessons, lessonStore::last, coach.state.map { it.lessonId }, navigation.place.map { it == Place.Lessons }, scope, Dispatchers.IO) }
     /** A press of New scan session, play or Start long sweep waiting for the car; kept here so no screen asks twice (D49, D54). */
     val scanPress by lazy { ScanPress({ recorder.scan.value }, SystemClock::elapsedRealtime, recorder::startScan) }
@@ -116,6 +116,7 @@ class CardiagApp : Application() {
         usb.watch(boards::check)
         recorder.coach = coach
         recorder.coachFlags = { coach.state.value.flags }
+        scope.launch { combine(recorder.state, coach.state, check.check, live::follow).collect() }
         val motion = MotionLog(this, recorder::motion) { tMs, v ->
             // a phone without a gyroscope tells the coach nothing about turning
             if (!v[0].isNaN() && !v[3].isNaN()) coach.motion(tMs, v[0], v[1], v[2], v[3], v[4], v[5])
@@ -142,7 +143,7 @@ class CardiagApp : Application() {
                 .runningFold(CoachFiling()) { filing, (c, id) -> filing.next(c, id) }
                 .collect { filing -> filing.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
         }
-        // however the sample drive ends (Back, the app left), a lesson's example returns to its page; a real board
+        // however a lesson's example ends (Back, the app left), it returns to its page; a real board
         // taking its place, being opened or read or refused, keeps the car in front
         scope.launch {
             recorder.state.distinctUntilChangedBy { it.demo }.collect {
@@ -174,7 +175,7 @@ class CardiagApp : Application() {
         words.stop() // Android silences the microphone of an app that cannot be seen
         leaving = scope.launch {
             delay(LET_GO_AFTER_MS)
-            if (recorder.state.value.demo) stopSample()
+            if (recorder.state.value.demo) stopExample()
             boards.inFront(false)
             coach.inFront(false)
         }
@@ -183,17 +184,20 @@ class CardiagApp : Application() {
     /** Starts playing a past drive. A live car is still listened to, and recorded, meanwhile. */
     fun openDrive(drive: DriveInfo) = navigation.play(Replay(DrivePlayer(drive, store, profile)))
 
-    /** Plays a piece of a real drive, [asset], through everything a car's messages go through. Its screen has no sheet. */
-    fun startSample(asset: String = SAMPLE_DRIVE) {
+    /** Plays a lesson's example, a piece of a real drive in [asset], through everything a car's messages go through. Its screen has no sheet. */
+    fun startExample(asset: String) {
         navigation.shownOtherwise()
-        recorder.attach(demo = true) { SimBoard(sampleDrive(asset), SystemClock::elapsedRealtime) }
+        recorder.attach(demo = true) { SimBoard(pieceOfDrive(asset), SystemClock::elapsedRealtime) }
     }
 
-    internal fun sampleDrive(asset: String = SAMPLE_DRIVE) = GZIPInputStream(assets.open(asset)).use { Canlog.read(it) }
+    internal fun pieceOfDrive(asset: String) = GZIPInputStream(assets.open(asset)).use { Canlog.read(it) }
 
-    fun stopSample() {
+    fun stopExample() = recorder.detach()
+
+    /** Ends the drive. Whoever is speaking about a moment is done, and what they said is kept, as when they say so. */
+    fun stopRecording() {
+        words.finish()
         recorder.stop()
-        recorder.detach()
     }
 
     private companion object {

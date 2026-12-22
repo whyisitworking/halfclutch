@@ -36,6 +36,22 @@ object Formats {
         return "${day(at.toLocalDate(), today).replaceFirstChar { it.lowercase(locale) }} at ${driveTime(at, locale)}"
     }
 
+    /** When the engine was checked, on the live screen: "just now", "6:02 pm", "20 December, 6:02 pm". */
+    internal fun checkTime(atMs: Long, nowMs: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
+        val at = Instant.ofEpochMilli(atMs).atZone(zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        return when {
+            nowMs - atMs in 0 until JUST_NOW_MS -> "just now"
+            at.toLocalDate() == today -> driveTime(at, locale)
+            else -> dated(at, today, locale)
+        }
+    }
+
+    /** With its day always, for a check of any day: "Today, 6:02 pm", "20 December, 6:02 pm". */
+    internal fun dated(at: ZonedDateTime, today: LocalDate, locale: Locale) = "${day(at.toLocalDate(), today)}, ${driveTime(at, locale)}"
+
+    private const val JUST_NOW_MS = 2 * 60_000L
+
     /** The phone's own time of day, in its 12- or 24-hour style, at an elapsedRealtime moment. */
     fun phoneClock(context: Context): (Long) -> String = { ms -> clockAt(DateFormat.getTimeFormat(context), System.currentTimeMillis(), SystemClock.elapsedRealtime(), ms) }
 

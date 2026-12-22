@@ -17,14 +17,13 @@ import dev.cardiag.live.Flag
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.ui.Inks
-import dev.cardiag.ui.PaperRange
+import dev.cardiag.ui.PaperColors
 import dev.cardiag.ui.engine.EngineMotion.CRANK_Y
 import dev.cardiag.ui.engine.EngineMotion.HEAD
 import dev.cardiag.ui.engine.GasDots.Companion.CYLINDER_X
 import dev.cardiag.ui.engine.GasDots.Companion.EGR_X
 import dev.cardiag.ui.engine.GasDots.Companion.EXHAUST_Y
 import dev.cardiag.ui.engine.GasDots.Companion.INTAKE_Y
-import dev.cardiag.ui.engine.PaperFeed.COMPACT_UNITS_PER_SECOND
 import dev.cardiag.ui.engine.PaperFeed.UNITS_PER_SECOND
 import dev.cardiag.ui.mix
 import kotlin.math.PI
@@ -46,25 +45,25 @@ import kotlin.random.Random
  * in batches.
  */
 internal class EnginePainter(
-    private val range: PaperRange,
+    private val colors: PaperColors,
     medium: Typeface,
     semibold: Typeface,
     textScale: Float,
     /** The top of the speed line: the red zone of the car's rev counter. */
     private val fullRpm: Float,
 ) {
-    // the colours of this frame, from [dress]
-    private var ink = 0
-    private var red = 0
-    private var soft = 0
-    private var metal = 0
-    private var paperColor = 0
-    private var air = 0
+    private val ink = colors.ink.toArgb()
+    private val red = colors.red.toArgb()
+    private val soft = colors.soft.toArgb()
+    private val metal = colors.metal.toArgb()
+    private val air = colors.air.toArgb()
+    /** This frame's, from [warm]. */
+    private var paperColor = colors.paper.toArgb()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = paperColor }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
-    private val paperStroke = Paint(stroke)
+    private val paperStroke = Paint(stroke).apply { color = paperColor }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val outline = Paint(Paint.FILTER_BITMAP_FLAG)
     private val label = text(medium, 13f * textScale)
@@ -75,6 +74,7 @@ internal class EnginePainter(
     private fun text(face: Typeface, size: Float) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         typeface = face
         textSize = size
+        color = ink
         fontFeatureSettings = "tnum"
     }
 
@@ -123,9 +123,6 @@ internal class EnginePainter(
     private val gasX = Array(CYLINDER_X.size) { FloatArray(GAS) }
     private val gasY = Array(CYLINDER_X.size) { FloatArray(GAS) }
     private var left = Float.NaN
-    /** The small window: no words, and the paper runs slower. Set by [prepare]. */
-    private var compact = false
-    private val unitsPerSecond get() = if (compact) COMPACT_UNITS_PER_SECOND else UNITS_PER_SECOND
     private var effortPercent = -1
     private var effortText = ""
 
@@ -135,21 +132,11 @@ internal class EnginePainter(
         hatching = hatch()
     }
 
-    /** Sets the colours for one frame: asleep to awake, and the whole paper warming with the engine. */
-    fun dress(alive: Float, hot: Float) {
-        val asleep = range.asleep
-        val awake = range.awake
-        val redNow = mix(asleep.red, awake.red, alive)
-        ink = mix(asleep.ink, awake.ink, alive).toArgb()
-        red = redNow.toArgb()
-        soft = mix(asleep.soft, awake.soft, alive).toArgb()
-        metal = mix(asleep.metal, awake.metal, alive).toArgb()
-        air = mix(asleep.air, awake.air, alive).toArgb()
-        paperColor = mix(mix(asleep.paper, awake.paper, alive), redNow, hot * Inks.TINT).toArgb()
+    /** Warms the paper of one frame with the engine, as [Inks.paper] does the screen's; the live screen's stays as it is. */
+    fun warm(hot: Float) {
+        paperColor = mix(colors.paper, colors.red, hot * Inks.TINT).toArgb()
         paperFill.color = paperColor
         paperStroke.color = paperColor
-        label.color = ink
-        lineLabel.color = ink
     }
 
     private fun hatch(): FloatArray {
@@ -181,9 +168,8 @@ internal class EnginePainter(
         }
     }
 
-    /** Call before drawing, with the pixels per drawing unit and where the screen's margins and left edge fall; [compact] is for the small window. */
-    fun prepare(pixelsPerUnit: Float, marginAt: Float, penAt: Float, edgeAt: Float, compact: Boolean = false) {
-        this.compact = compact
+    /** Call before drawing, with the pixels per drawing unit and where the screen's margins and left edge fall. */
+    fun prepare(pixelsPerUnit: Float, marginAt: Float, penAt: Float, edgeAt: Float) {
         scale = pixelsPerUnit
         margin = marginAt
         pen = penAt
@@ -249,8 +235,9 @@ internal class EnginePainter(
     /**
      * The whole engine. [turned] is how far the crank went since the last frame: at high revs the
      * frame is averaged over several moments, as a camera would, so the motion stays smooth.
+     * [hot] is how red its metal is, and [gasHot] how white the exhaust in it.
      */
-    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, cylinders: Cylinders, dots: GasDots, hot: Float, connected: Boolean) {
+    fun engine(canvas: Canvas, s: LiveSnapshot, crank: Double, turned: Double, shakeX: Float, shakeY: Float, cylinders: Cylinders, dots: GasDots, hot: Float, gasHot: Float = hot) {
         val leftEdge = edge
         buildPipes(leftEdge)
         prepareWalls()
@@ -265,16 +252,19 @@ internal class EnginePainter(
                 canvas.saveLayerAlpha(leftEdge - 4, 0f, WIDTH - leftEdge + 4, ENGINE_BOTTOM, 255 / (j + 1))
                 canvas.drawRect(leftEdge - 4, 0f, WIDTH - leftEdge + 4, ENGINE_BOTTOM, paperFill)
             }
-            moment(canvas, on, crank - turned * EngineMotion.SHUTTER * j / moments, cylinders, dots, effort, hot, s.egr)
+            moment(canvas, on, crank - turned * EngineMotion.SHUTTER * j / moments, cylinders, dots, effort, hot, gasHot, s.egr)
             if (j > 0) canvas.restore()
         }
         canvas.restore()
-        if (!connected) return
+    }
+
+    /** What the two pipes are, on a past drive. */
+    fun pipeNames(canvas: Canvas) {
         canvas.drawText("Exhaust out", margin, 15f, label)
         canvas.drawText("Air in", margin, INTAKE_Y - 14, label)
     }
 
-    private fun moment(canvas: Canvas, on: Boolean, crank: Double, cylinders: Cylinders, dots: GasDots, effort: Float, hot: Float, egr: Float?) {
+    private fun moment(canvas: Canvas, on: Boolean, crank: Double, cylinders: Cylinders, dots: GasDots, effort: Float, hot: Float, gasHot: Float, egr: Float?) {
         // the exhaust pipe pulses as each cylinder empties into it
         var kick = 0f
         for (c in CYLINDER_X.indices) {
@@ -288,7 +278,7 @@ internal class EnginePainter(
         stroke.strokeWidth = 14.4f
         stroke.color = warm
         canvas.drawPath(exhaustPipe, stroke)
-        if (on) { canvas.dots(dots.exhaust, blend(ink, WHITE, hot * .9f)); canvas.dots(dots.egrBehind, red) }
+        if (on) { canvas.dots(dots.exhaust, blend(ink, WHITE, gasHot * .9f)); canvas.dots(dots.egrBehind, red) }
         stroke.strokeWidth = 17f
         stroke.color = ink
         canvas.drawPath(intakePipe, stroke)
@@ -404,22 +394,16 @@ internal class EnginePainter(
 
     /**
      * Engine speed under the engine: height is speed, redness and thickness are effort. The paper runs
-     * from the screen's left edge, where it fades out, to the pen on the right margin. In the
-     * small window ([prepare]'s compact) it has no words, and the edge and pen are the window's.
+     * from the screen's left edge, where it fades out, to the pen on the right margin.
      */
-    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float, connected: Boolean) {
-        // what was is gone with the connection; the line starts anew with the next one
-        var y = LINE_BOTTOM
-        if (connected) {
-            canvas.saveLayer(edge, LAYER_TOP, pen, HEIGHT, null)
-            y = trace(canvas, history, nowMs, LINE_TOP, LINE_BOTTOM)
-            canvas.drawRect(edge, LAYER_TOP, pen, HEIGHT, fadeEnds)
-            flags(canvas, flags, nowMs, words = !compact)
-            canvas.drawRect(edge, LAYER_TOP, pen, HEIGHT, fade)
-            canvas.restore()
-        }
+    fun speedLine(canvas: Canvas, s: LiveSnapshot, history: LineHistory, nowMs: Long, flags: List<Flag>, hot: Float) {
+        canvas.saveLayer(edge, LAYER_TOP, pen, HEIGHT, null)
+        val y = trace(canvas, history, nowMs, LINE_TOP, LINE_BOTTOM)
+        canvas.drawRect(edge, LAYER_TOP, pen, HEIGHT, fadeEnds)
+        flags(canvas, flags, nowMs)
+        canvas.drawRect(edge, LAYER_TOP, pen, HEIGHT, fade)
+        canvas.restore()
         nib(canvas, y)
-        if (compact) return
         canvas.drawText("Engine speed", margin, 364f, lineLabel)
         val effort = s.effort ?: return
         val percent = (effort * 100).roundToInt()
@@ -428,7 +412,7 @@ internal class EnginePainter(
         canvas.drawText(effortText, pen, 364f, effortLabel)
     }
 
-    private fun x(tMs: Long, nowMs: Long) = PaperFeed.x(tMs, nowMs, scale, pen, unitsPerSecond)
+    private fun x(tMs: Long, nowMs: Long) = PaperFeed.x(tMs, nowMs, scale, pen)
 
     /**
      * Draws the line and returns the height of its newest point. The redness lingers along the line
@@ -436,7 +420,7 @@ internal class EnginePainter(
      */
     private fun trace(canvas: Canvas, history: LineHistory, nowMs: Long, top: Float, bottom: Float): Float {
         // starts a little before the edge, so the lingering redness is right from the start
-        history.read(nowMs - ((pen - edge) / unitsPerSecond * 1000).toLong() - LEAD_IN_MS, window, untilMs = nowMs)
+        history.read(nowMs - ((pen - edge) / UNITS_PER_SECOND * 1000).toLong() - LEAD_IN_MS, window, untilMs = nowMs)
         if (window.count == 0) return bottom
         fun y(rpm: Float) = bottom - rpm / fullRpm * (bottom - top)
         var glow = 0f
@@ -524,9 +508,9 @@ internal class EnginePainter(
 
     /**
      * A pole for each flag, from the pennant at the top of the paper to its foot. The user's are solid
-     * and say nothing; the app's own are outlined and say what they mark, unless there are no [words].
+     * and say nothing; the app's own are outlined and say what they mark.
      */
-    private fun flags(canvas: Canvas, flags: List<Flag>, nowMs: Long, words: Boolean) {
+    private fun flags(canvas: Canvas, flags: List<Flag>, nowMs: Long) {
         for (i in flags.indices) {
             val flag = flags[i]
             val x = x(flag.tMs, nowMs)
@@ -545,7 +529,7 @@ internal class EnginePainter(
             stroke.color = ink
             canvas.drawPath(shape, stroke)
             // said only once there is room for it before the pen
-            if (!words || x + PENNANT_WIDTH + 4 + flagText.measureText(label) > pen) continue
+            if (x + PENNANT_WIDTH + 4 + flagText.measureText(label) > pen) continue
             flagText.color = ink
             canvas.drawText(label, x + PENNANT_WIDTH + 4, PENNANT_TOP + PENNANT_HEIGHT, flagText)
         }
@@ -570,7 +554,7 @@ internal class EnginePainter(
         private const val GAS = 22
         private const val PAPER_TOP = 376f
         /** Above the pennants and their words, below "Engine speed". */
-        const val LAYER_TOP = 366f
+        private const val LAYER_TOP = 366f
         /** How far the line's paper fades out at its top and bottom, and the line's range inside that, clear of it. */
         private const val FADE = 28f
         private const val LINE_TOP = LAYER_TOP + FADE + 4
@@ -583,7 +567,9 @@ internal class EnginePainter(
         private const val LEAD_IN_MS = 650
         private const val WASH_SLOTS = 4
         private const val WHITE = -1
-        private const val ENGINE_BOTTOM = 346f
+        /** The engine alone is drawn between these. */
+        const val ENGINE_TOP = 14f
+        const val ENGINE_BOTTOM = 346f
         private const val MOMENTS_PER_TURN = 26
         private const val MOST_MOMENTS = 7
     }

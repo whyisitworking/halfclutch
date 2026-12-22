@@ -1,41 +1,85 @@
 package dev.cardiag.ui
 
+import dev.cardiag.check.CheckState
+import dev.cardiag.coach.CoachState
+import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
 
 /**
- * What the live screen holds for a moment, timed by [nowMs]: "Saved" for 4 s after a drive ends, once per drive, and
- * the button's notice for 1.8 s once a mark or words are really on storage. Neither is told again when the screen is
- * shown again: each time it is, it asks with a new [Showing]. Read on the screen's thread only.
+ * What the live screen remembers from one moment to the next, timed by [nowMs]: the drive saved last, since when a
+ * cable is out, a car says nothing or something went wrong, and the bar's notice for 1.8 s once a mark or words are really on storage. It is
+ * told of every change with [follow], whether or not the screen is shown. A notice is not told again when the screen is
+ * shown again: each time it is, it asks with a new [Showing]. On the screen's thread only.
  */
 class LiveModel(private val nowMs: () -> Long) {
-    /** One time the screen is shown; what happened before it is not told. */
+    /** One time the screen is shown; what was marked before it is not told. */
     class Showing
 
-    private var savedShowing: Showing? = null
+    /** A recording that was saved, [lengthMs] long; [coached] if the coach was watching, so that its result is this drive's. */
+    internal data class Ended(val atMs: Long, val lengthMs: Long, val coached: Boolean)
+
+    /** The drive saved last, until another is recorded, the coach's next drive begins or an adapter is plugged in again. */
+    internal var ended: Ended? = null
+        private set
+
+    /** Since when the drive being recorded waits for its cable. */
+    internal var pausedAtMs: Long? = null
+        private set
+
+    /** Since when the adapter is there and hears nothing. */
+    internal var quietSinceMs: Long? = null
+        private set
+
+    /** Since when storage or the app itself is in [trouble]. */
+    internal var troubleSinceMs: Long? = null
+        private set
+
+    private var checked: CheckState = CheckState.Waiting
+    /** The check's last answer, while the car it is about may be heard again. */
+    private var answer: CheckState? = null
+    /** Since when the link and the check have both been as they are. */
+    private var asNowSinceMs = 0L
+
+    private var recorder = RecorderState()
+    private var driving = false
+    /** The coach watched some of the drive being recorded. */
+    private var coached = false
+
     private var noticeShowing: Showing? = null
-    private var recording = false
-    private var recordedHere = false
-    private var savedUntilMs = Long.MIN_VALUE
     private var seen: Kept? = null
     private var news: String? = null
     private var newsUntilMs = Long.MIN_VALUE
 
-    /** [state], without its saved time unless it is being recorded or has just been saved [showing] the screen. */
-    internal fun saved(state: RecorderState, showing: Showing): RecorderState {
-        if (showing !== savedShowing) {
-            savedShowing = showing
-            recording = state.recording
-            recordedHere = state.recording
-            savedUntilMs = Long.MIN_VALUE
+    fun follow(state: RecorderState, coach: CoachState, check: CheckState) {
+        val before = recorder
+        val savedMs = state.savedMs
+        if (state.recording) coached = coach.driving || before.recording && coached
+        when {
+            state.recording -> ended = null
+            before.recording -> ended = savedMs?.let { Ended(nowMs(), it, coached) }
+            state.connected && !before.connected || coach.driving && !driving -> ended = null
         }
-        if (state.recording != recording) {
-            recording = state.recording
-            if (recording) { recordedHere = true; savedUntilMs = Long.MIN_VALUE } else if (recordedHere) savedUntilMs = nowMs() + SAVED_MS
-        }
-        return if (state.recording || nowMs() < savedUntilMs) state else state.copy(savedMs = null)
+        pausedAtMs = if (state.paused) pausedAtMs ?: nowMs() else null
+        quietSinceMs = if (state.link == Link.SILENT) quietSinceMs ?: nowMs() else null
+        troubleSinceMs = trouble(state)?.let { if (it == trouble(before)) troubleSinceMs ?: nowMs() else nowMs() }
+        if (check != checked || state.link != before.link) asNowSinceMs = nowMs()
+        checked = check
+        if (check != CheckState.Waiting) answer = check.takeIf { it != CheckState.Checking } else if (!state.connected) answer = null
+        recorder = state
+        driving = coach.driving
     }
 
-    /** What the button says for a moment, from what is [kept] now; null when nothing new was done [showing] the screen. */
+    /**
+     * The engine check as the screen tells it. The check forgets a car as soon as it is silent and gives its answer back
+     * when the car is heard again within a minute; between the two its last answer stands, so the words don't change
+     * back and forth.
+     */
+    internal fun check(): CheckState {
+        val stands = if (recorder.link == Link.SILENT) SILENCE_MS else BACK_MS
+        return if (checked == CheckState.Waiting && nowMs() - asNowSinceMs < stands) answer ?: checked else checked
+    }
+
+    /** What the bar says for a moment, from what is [kept] now; null when nothing new was done [showing] the screen. */
     internal fun notice(kept: Kept, showing: Showing): String? {
         if (showing !== noticeShowing) {
             noticeShowing = showing
@@ -52,7 +96,9 @@ class LiveModel(private val nowMs: () -> Long) {
     }
 
     private companion object {
-        const val SAVED_MS = 4_000L
         const val NOTICE_MS = 1_800L
+        /** As long as the check keeps its answer for a silent car, and how soon it gives it back. */
+        const val SILENCE_MS = 60_000L
+        const val BACK_MS = 1_000L
     }
 }

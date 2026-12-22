@@ -29,8 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Composable
 internal fun ReviewSheet(review: LessonReview, summary: CoachSummary?, reading: StateFlow<Boolean>, actions: ScreenActions, close: () -> Unit) {
-    val range = paperRange()
-    val inks = remember(range) { Inks.awake(range) }
+    val colors = paperColors()
+    val inks = remember(colors) { Inks(colors) }
     // however the sheet goes away, its reading stops with it
     DisposableEffect(Unit) { onDispose(actions::stopListening) }
     PaperSheet(close) { c ->

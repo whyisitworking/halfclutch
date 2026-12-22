@@ -14,17 +14,6 @@ class CoachTextTest {
     )
     private val known = CoachState(on = true, level = Level.RARE, known = true)
 
-    @Test fun iconStates() {
-        assertEquals(SpeakerIcon.OFF, speakerIcon(known.copy(on = false), connected = true))
-        assertEquals(SpeakerIcon.SILENT, speakerIcon(known.copy(level = Level.SILENT), connected = true))
-        assertEquals(SpeakerIcon.MAY_SPEAK, speakerIcon(known, connected = true))
-        assertEquals(SpeakerIcon.MAY_SPEAK, speakerIcon(known.copy(level = Level.OFTEN), connected = true))
-        assertEquals(SpeakerIcon.SPEAKING, speakerIcon(known.copy(speaking = "Next long stop, try neutral."), connected = true))
-        assertEquals("grey without the car", SpeakerIcon.GREY, speakerIcon(known, connected = false))
-        assertEquals("grey even while off", SpeakerIcon.GREY, speakerIcon(known.copy(on = false), connected = false))
-        assertEquals("grey with a car Cardiag can't read", SpeakerIcon.GREY, speakerIcon(known.copy(known = false), connected = true))
-    }
-
     @Test fun unknownCarSheet() {
         assertEquals(false, coachSheet(known.copy(known = false), names).settings)
         assertEquals("The coach needs a car Cardiag can read.", NEEDS_CAR)

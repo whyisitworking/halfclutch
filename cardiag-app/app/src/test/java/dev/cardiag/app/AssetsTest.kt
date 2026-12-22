@@ -15,9 +15,9 @@ class AssetsTest {
     /** The build tools unpack assets named .gz and drop the ending, so the app would not find them. */
     @Test fun noAssetEndsInGz() = assertEquals(emptyList<String>(), assets.list()!!.filter { it.endsWith(".gz") })
 
-    /** Cut from a real drive where it ends as it begins, so it can play round and round. */
-    @Test fun theSampleDriveIsRealAndLoops() {
-        val lines = GZIPInputStream(File(assets, SAMPLE_DRIVE).inputStream()).use { Canlog.read(it) }
+    /** The stage's drive: cut from a real one where it ends as it begins, so it can play round and round. */
+    @Test fun theStagesDriveIsRealAndLoops() {
+        val lines = GZIPInputStream(File("src/stage/assets/drive.canlog").inputStream()).use { Canlog.read(it) }
         assertTrue(lines.size > 70_000 && lines.last().tMs in 70_000L..80_000L)
         fun rpm(text: String) = (text.substring(9, 11).toInt(16) or (text.substring(11, 13).toInt(16) shl 8)) / 4f
         val rpms = lines.filter { it.text.startsWith("t316") }.map { rpm(it.text) }

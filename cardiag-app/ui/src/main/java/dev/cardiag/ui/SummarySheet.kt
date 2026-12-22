@@ -26,32 +26,31 @@ import dev.cardiag.coach.CoachSummary
 import dev.cardiag.coach.LessonReview
 import kotlinx.coroutines.flow.StateFlow
 
+/** The engine-off [line] of a past drive in the sentence's place, or [otherwise] without one; and the sheet it opens, shown while [open]. */
+@Composable
+internal fun DriveDoneOr(line: String?, open: Boolean, review: LessonReview?, summary: CoachSummary?, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks, otherwise: @Composable () -> Unit) {
+    if (line == null) otherwise() else DriveDoneLine(line, inks, if (review != null) "review" else "summary") { actions.openSheet(Sheet.DriveDone) }
+    DriveDoneSheet(open, line != null, review, summary, null, reading, actions)
+}
+
 /**
- * The engine-off [line] in the sentence's place, on the live car and on a past drive, or [otherwise] without one; and
- * the sheet the line opens, shown while [open]: the lesson's [review] with the rest of the drive under it, or else the
- * [summary], which ends in the [foot] when there is one. Nothing opens by itself, and the sheet is closed for good once
- * the line is gone.
+ * The sheet that the words about a finished drive open, shown while [open]: the lesson's [review] with the rest of the
+ * drive under it, or else the [summary], which ends in the [foot] when there is one. Nothing opens by itself, and the
+ * sheet is closed for good once those words are no longer [told].
  */
 @Composable
-internal fun DriveDoneOr(
-    line: String?, open: Boolean, review: LessonReview?, summary: CoachSummary?, foot: String?, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks,
-    otherwise: @Composable () -> Unit,
-) {
-    if (line == null) {
-        LaunchedEffect(Unit) { actions.closeSheet(Sheet.DriveDone) }
-        return otherwise()
-    }
-    DriveDoneLine(line, inks, if (review != null) "review" else "summary") { actions.openSheet(Sheet.DriveDone) }
-    if (open) {
+internal fun DriveDoneSheet(open: Boolean, told: Boolean, review: LessonReview?, summary: CoachSummary?, foot: String?, reading: StateFlow<Boolean>, actions: ScreenActions) {
+    if (!told) LaunchedEffect(Unit) { actions.closeSheet(Sheet.DriveDone) }
+    else if (open) {
         val close = { actions.closeSheet(Sheet.DriveDone) }
         if (review != null) ReviewSheet(review, summary, reading, actions, close) else summary?.let { SummarySheet(it, foot, close) }
     }
 }
 
-/** The engine-off line: in full ink even while the screen sleeps, between two rules, with a chevron. Pressing it opens what it [opens]. */
+/** The engine-off line: in full ink, between two rules, with a chevron. Pressing it opens what it [opens]. */
 @Composable
 private fun DriveDoneLine(line: String, inks: Inks, opens: String, open: () -> Unit) {
-    val ink = inks.range.awake.ink
+    val ink = inks.colors.ink
     Row(
         Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 10.dp, bottom = 12.dp).heightIn(min = 58.dp)
             .pressable(clickLabel = "open the $opens", onClick = open)
