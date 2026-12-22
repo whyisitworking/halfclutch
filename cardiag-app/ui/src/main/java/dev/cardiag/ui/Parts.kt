@@ -20,6 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -43,6 +44,44 @@ internal object Type {
     val unit = body.copy(fontSize = 14.sp, lineHeight = 21.sp)
     val row = strong.copy(fontSize = 17.sp, lineHeight = 25.5.sp)
     val button = strong.copy(fontSize = 20.sp, lineHeight = 24.sp)
+
+    // Every other size a screen uses, named here so that no screen sets one.
+
+    /** A sheet's title, as the drawing's: Barlow Condensed, 26. Coach, the summary, a lesson's review. */
+    val title = number.copy(fontSize = 26.sp, lineHeight = 28.6.sp)
+    /** A lesson's title on its page. */
+    val lessonTitle = number.copy(fontSize = 34.sp, lineHeight = 35.7.sp)
+    /** A lesson's sentences and its review's: a little larger than the summary's lines. */
+    val lessonBody = body.copy(fontSize = 15.5.sp, lineHeight = 23.25.sp)
+    /** A lesson's title in the list. */
+    val lessonRow = row.copy(lineHeight = 22.1.sp)
+    /** The grey line under a row's title, as on the reference page. */
+    val rowLine = body.copy(fontSize = 14.5.sp, lineHeight = 20.3.sp)
+    /** Grey words under a bar: the lessons' lead, a scan's hint, the long sweep's words. */
+    val lead = body.copy(lineHeight = 21.75.sp)
+    /** The line under Mark moment: smaller than the button's words, so both fit its 72 dp. */
+    val hint = body.copy(fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
+    /** An action's name under its icon, in the row above the big button. */
+    val actionName = unit.copy(fontWeight = medium.fontWeight, lineHeight = unit.fontSize * 1.2f)
+    /** Words on a small button: Share in a scan's bar, Yes and No. */
+    val smallButton = strong.copy(fontSize = 16.sp)
+    /** A summary item's title and its line. */
+    val itemTitle = strong.copy(lineHeight = strong.fontSize * 1.35f)
+    val itemLine = body.copy(lineHeight = body.fontSize * 1.42f)
+    /** A review table's headings, and a measure's name. */
+    val tableHead = strong.copy(fontSize = 13.5.sp, textAlign = TextAlign.End)
+    val tableLabel = body.copy(lineHeight = body.fontSize * 1.35f)
+    /** The small window's numbers and units. */
+    val pipNumber = number.copy(fontSize = 18.sp, lineHeight = 18.sp)
+    val pipUnit = unit.copy(fontSize = 11.sp, lineHeight = 11.sp)
+    /** A scan's status, a step's name and what is under it, a module's id. */
+    val status = row.copy(lineHeight = 24.6.sp)
+    val step = row.copy(lineHeight = 22.sp)
+    val stepDetail = body.copy(lineHeight = 21.sp)
+    val moduleId = number.copy(fontSize = 16.sp, lineHeight = 20.sp)
+    /** A step's number in its round mark, and the mark of a step that failed. */
+    val stepNumber = strong.copy(fontSize = 13.sp, lineHeight = 13.sp)
+    val stepFailed = strong.copy(fontSize = 13.sp)
 }
 
 /** Text whose colour is read while drawing, so that a change of colour rebuilds nothing. */

@@ -74,7 +74,7 @@ private fun SummarySheet(summary: CoachSummary, foot: String?, close: () -> Unit
     PaperSheet(close) { c ->
         // four long items may not fit a small phone
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = 22.dp)) {
-            Words(SUMMARY_TITLE, Title) { c.ink }
+            Words(SUMMARY_TITLE, Type.title) { c.ink }
             Words(text.description, Type.body, Modifier.padding(top = 4.dp)) { c.soft }
             for (section in text.sections) Section(section, c)
             foot?.let { Words(it, Type.body, Modifier.padding(top = 14.dp)) { c.soft } }
@@ -105,8 +105,8 @@ internal fun Section(section: SummarySection, c: PaperColors) {
                 else drawCircle(c.red, radius = size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
             })
             Column(Modifier.weight(1f)) {
-                Words(row.title, Type.strong.copy(lineHeight = Type.strong.fontSize * 1.35f)) { c.ink }
-                Words(row.line, Type.body.copy(lineHeight = Type.body.fontSize * 1.42f), Modifier.padding(top = 2.dp)) { c.soft }
+                Words(row.title, Type.itemTitle) { c.ink }
+                Words(row.line, Type.itemLine, Modifier.padding(top = 2.dp)) { c.soft }
             }
         }
     }

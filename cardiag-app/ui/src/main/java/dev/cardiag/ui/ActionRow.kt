@@ -70,5 +70,5 @@ private fun Action(name: String, tint: Color, place: Spot, onClick: () -> Unit, 
     horizontalAlignment = when (place) { Spot.FIRST -> Alignment.Start; Spot.MIDDLE -> Alignment.CenterHorizontally; Spot.LAST -> Alignment.End },
 ) {
     icon()
-    Words(name, Type.unit.copy(fontWeight = Type.medium.fontWeight, lineHeight = Type.unit.fontSize * 1.2f), maxLines = 1) { tint }
+    Words(name, Type.actionName, maxLines = 1) { tint }
 }

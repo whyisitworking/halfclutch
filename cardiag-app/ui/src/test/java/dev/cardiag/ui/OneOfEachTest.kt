@@ -22,6 +22,8 @@ class OneOfEachTest {
         assertTrue(sources(app).any { it.name == "CardiagApp.kt" })
     }
 
+    @Test fun noSizeIsSetOutsideType() = assertEquals(emptyList<String>(), found(sources(ui), Regex("""\.sp\b"""), "Parts.kt"))
+
     /** The share file's name is not shown on a screen; it moves to share/ with the rest of sharing (item 7). */
     @Test fun noDayOrTimeIsFormattedOutsideFormats() =
         assertEquals(emptyList<String>(), found(sources(ui) + sources(app), Regex("""\b(DateTimeFormatter|DateFormat|SimpleDateFormat)\b"""), "Formats.kt", "DriveShares.kt"))

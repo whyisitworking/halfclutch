@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Practice
@@ -37,13 +36,13 @@ internal fun LessonsScreen(book: LessonBook, last: StateFlow<Map<String, Practic
     Screen(inks) {
         BackBar("Lessons", "Back to the car", inks, actions::back)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = MARGIN)) {
-            Words(LEAD, Type.body.copy(lineHeight = 21.75.sp)) { inks.soft }
+            Words(LEAD, Type.lead) { inks.soft }
             Column(Modifier.padding(top = 14.dp)) {
                 Line(inks.range.awake.ink)
                 for (row in rows) {
                     Column(Modifier.fillMaxWidth().pressable(clickLabel = "open the lesson") { actions.openLesson(row.id) }.padding(top = 12.dp, bottom = 13.dp).alpha(if (row.dimmed) .7f else 1f)) {
-                        Words(row.title, Type.row.copy(lineHeight = 22.1.sp)) { if (row.dimmed) inks.soft else inks.ink }
-                        Words("${row.line} ${row.`when`}", ROW_LINE, Modifier.padding(top = 2.dp)) { inks.soft }
+                        Words(row.title, Type.lessonRow) { if (row.dimmed) inks.soft else inks.ink }
+                        Words("${row.line} ${row.`when`}", Type.rowLine, Modifier.padding(top = 2.dp)) { inks.soft }
                     }
                     Line(inks.range.awake.rule)
                 }
@@ -52,5 +51,3 @@ internal fun LessonsScreen(book: LessonBook, last: StateFlow<Map<String, Practic
     }
 }
 
-/** The grey line under a row's title, as on the reference page. */
-internal val ROW_LINE = Type.body.copy(fontSize = 14.5.sp, lineHeight = 20.3.sp)

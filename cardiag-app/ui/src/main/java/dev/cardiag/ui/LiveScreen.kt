@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
 import dev.cardiag.recording.LiveSource
@@ -104,9 +103,6 @@ private fun Actions(text: State<LiveText>, inks: Inks, coachOpen: Boolean, coach
     if (!sample) ActionRow(awake, inks, coachOpen, coach, habits, actions, lessons = actions::openLessons)
 }
 
-/** The line under Mark moment: smaller than the button's words, so both fit its 72 dp. */
-private val HINT = Type.body.copy(fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
-
 @Composable
 private fun Buttons(text: State<LiveText>, kept: Kept, live: LiveModel, inks: Inks, actions: ScreenActions) {
     val action by text.part { it.action }
@@ -135,7 +131,7 @@ private fun Buttons(text: State<LiveText>, kept: Kept, live: LiveModel, inks: In
                 Words(words.label, Type.button.copy(textAlign = TextAlign.Center), Modifier.semantics { if (told != null) liveRegion = LiveRegionMode.Polite }) {
                     if (awake) inks.paper else inks.soft
                 }
-                words.hint?.let { Words(it, HINT) { if (awake) inks.paper else inks.soft } }
+                words.hint?.let { Words(it, Type.hint) { if (awake) inks.paper else inks.soft } }
             }
         }
         AnimatedVisibility(marking, enter = expandHorizontally(settle()), exit = shrinkHorizontally(settle())) {
