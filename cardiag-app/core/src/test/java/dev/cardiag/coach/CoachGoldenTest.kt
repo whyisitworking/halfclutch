@@ -22,15 +22,21 @@ class CoachGoldenTest {
     private val whose = RuleBook.load().rules.flatMap { r -> r.phrases.map { it to r.id } + r.praise.map { it to "${r.id} praise" } }
         .also { pairs -> check(pairs.map { it.first }.toSet().size == pairs.size) { "a phrase belongs to two rules" } }.toMap()
 
-    @Test fun plainDrives() {
+    @Test fun plainDrives() = plainDrives(throughTheCar = false)
+    @Test fun plainDrivesThroughTheCar() = plainDrives(throughTheCar = true)
+    @Test fun lessonsOnTheFirstDrive() = lessons(throughTheCar = false)
+    @Test fun lessonsOnTheFirstDriveThroughTheCar() = lessons(throughTheCar = true)
+
+    /** [throughTheCar]: the coach hears a [CarState] fed every message, as the recorder's will; else it hears the messages. */
+    private fun plainDrives(throughTheCar: Boolean) {
         for (id in SampleDrive.ids()) for (level in listOf(Level.RARE, Level.OFTEN)) {
-            check("$id-${level.name.lowercase()}", id) { it.settings(on = true, level = level) }
+            check("$id-${level.name.lowercase()}", id, throughTheCar) { it.settings(on = true, level = level) }
         }
     }
 
-    @Test fun lessonsOnTheFirstDrive() {
+    private fun lessons(throughTheCar: Boolean) {
         val id = SampleDrive.ids().first()
-        for (lesson in LessonBook.load().lessons) check("$id-${lesson.id}", id) { it.lesson(lesson.id) }
+        for (lesson in LessonBook.load().lessons) check("$id-${lesson.id}", id, throughTheCar) { it.lesson(lesson.id) }
     }
 
     /** Every rule's findings, chances and figures over each drive, with the pedal bits taken as confirmed. */
@@ -50,7 +56,7 @@ class CoachGoldenTest {
         }
     }
 
-    private fun check(name: String, id: String, set: (Coach) -> Unit) = compare(name, run(name, id, set))
+    private fun check(name: String, id: String, throughTheCar: Boolean, set: (Coach) -> Unit) = compare(name, run(name, id, throughTheCar, set))
 
     private fun compare(name: String, text: String) {
         val file = File(golden, "$name.txt")
@@ -61,7 +67,7 @@ class CoachGoldenTest {
         assertEquals(name, file.readText(), text)
     }
 
-    private fun run(name: String, id: String, set: (Coach) -> Unit): String {
+    private fun run(name: String, id: String, throughTheCar: Boolean, set: (Coach) -> Unit): String {
         var t = 0L
         val said = mutableListOf<String>()
         val voice = object : CoachVoice {
@@ -73,7 +79,7 @@ class CoachGoldenTest {
         val coach = Coach(profile, RuleBook.load(), LessonBook.load(), SummaryStore(summaryFile), LessonStore(lessonFile), voice, { t }, { "c$it" }, { 1_000_000 + t })
         set(coach)
         var tickAt = 0L
-        SampleDrive.play(id, coach, coach::motion) { at ->
+        SampleDrive.play(id, if (throughTheCar) CarFeed(profile, coach) { t } else coach, coach::motion) { at ->
             t = at
             if (t - tickAt >= 250) { coach.tick(); tickAt = t }
         }

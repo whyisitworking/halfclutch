@@ -2,6 +2,9 @@ package dev.cardiag.coach
 
 import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarProfile
+import dev.cardiag.live.CarListener
+import dev.cardiag.live.CarMoment
+import dev.cardiag.live.CarState
 import dev.cardiag.live.Flag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,12 +64,14 @@ class Coach(
     private val now: () -> Long,
     private val clock: (Long) -> String,
     private val wallNow: () -> Long,
-) : BoardListener {
+) : BoardListener, CarListener {
     /** This drive's rules: the active ones, and a lesson's lesson-only ones. The detectors and speaker are rebuilt when they change. */
     private var rules: List<Rule>? = null
     private var detectors: List<Detector> = emptyList()
     private val phone = Motion()
-    private val maker = MomentMaker(profile, phone, ::hear, now) // decodes once settings say on, or a lesson is chosen
+    /** The car as heard through [onFrame], only while in front; the recorder will feed [heard] from its own instead. */
+    private val car = CarState(profile)
+    private val reading = Motion.Reading()
     private lateinit var speaker: Speaker
     private var recent = Recent()
 
@@ -115,7 +120,6 @@ class Coach(
         act {
             this.on = on
             this.level = level
-            maker.decoding = watching()
             changed = true
             if (!watching()) end()
             if (voiceLevel() == Level.SILENT) stopVoice()
@@ -129,7 +133,6 @@ class Coach(
         val last = l?.let { synchronized(storeLock) { lessonStore.last(it.id) } }
         act {
             chosen = l?.let { Choice(it, last) }
-            maker.decoding = watching()
             changed = true
         }
     }
@@ -144,7 +147,6 @@ class Coach(
                 speaker.leaveLesson()
                 stopVoice()
             }
-            maker.decoding = watching()
             if (!watching()) end()
             changed = true
         }
@@ -182,9 +184,21 @@ class Coach(
 
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = act {
         if (!front) return@act
-        lastFrameAt = now()
-        maker.onFrame(id, data, length, line, lineLength)
-        if (maker.known != known) { known = maker.known; changed = true }
+        val t = now()
+        val isCar = car.hear(id, data, length, t)
+        heardLocked(t, car.known, if (isCar && id == car.engine.id) car.moment(t) else null)
+    }
+
+    /** One message from the car, on the board's thread. Not in front, the coach does not hear. */
+    override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) = act { if (front) heardLocked(tMs, known, moment) }
+
+    private fun heardLocked(tMs: Long, known: Boolean?, moment: CarMoment?) {
+        lastFrameAt = tMs
+        moment?.let { c ->
+            phone.read(c.tMs, reading)
+            hear(Moment(c.tMs, c.rpm, c.kmh, c.effort, c.pedal, c.coolant, c.clutch, c.brake, reading.turning, reading.jolt))
+        }
+        if (known != this.known) { this.known = known; changed = true }
     }
 
     override fun onReply(text: String) = Unit
@@ -201,7 +215,7 @@ class Coach(
         else -> Level.SILENT
     }
 
-    /** One moment, from [maker], under the lock. */
+    /** One moment, under the lock. */
     private fun hear(m: Moment) {
         if (!watching()) return
         val rpm = m.rpm ?: 0f
@@ -298,7 +312,6 @@ class Coach(
             // chosen again during the drive: compare its next practice with this one
             chosen = if (again === p) null else if (kept != null && again?.lesson?.id == l.id) Choice(again.lesson, kept) else again
             practice = null
-            maker.decoding = watching()
         }
         storeBehind = true
         changed = true
