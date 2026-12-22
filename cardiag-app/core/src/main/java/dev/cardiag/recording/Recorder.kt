@@ -34,7 +34,7 @@ class Recorder internal constructor(
     /** Where scans are kept; without it the car is never asked anything. */
     scans: ScanStore?,
     /** Makes the scan clerk; tests may stand in their own. */
-    scanClerkFor: (ScanStore, MutableStateFlow<ScanState>) -> ScanClerk,
+    scanClerkFor: (ScanStore, ScanStates) -> ScanClerk,
 ) : LiveSource, BoardUser, ScanSource {
     constructor(store: DriveStore, profile: CarProfile, now: () -> Long, wallClock: () -> Long, scans: ScanStore? = null) :
         this(store, profile, now, wallClock, scans, { s, state -> ScanClerk(s, now, wallClock, state) })
@@ -46,8 +46,8 @@ class Recorder internal constructor(
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
-    private val scanState = MutableStateFlow(ScanState(why = ScanRefusal.NO_BOARD))
-    override val scan: StateFlow<ScanState> = scanState.asStateFlow()
+    private val scanState = ScanStates()
+    override val scan: StateFlow<ScanState> = scanState.flow
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
     private val boardAsking = BoardAsking(now)
     private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState, boardAsking)

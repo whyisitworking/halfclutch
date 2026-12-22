@@ -16,8 +16,6 @@ import dev.cardiag.scan.FirstCheck
 import dev.cardiag.scan.PauseWhy
 import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanStatus
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
@@ -37,7 +35,7 @@ internal class ScanRun(
     private val now: () -> Long,
     private val link: () -> Link,
     private val stopDrive: () -> Unit,
-    private val state: MutableStateFlow<ScanState>,
+    private val state: ScanStates,
     private val board: BoardAsking,
 ) : BoardAsking.Lane {
     private sealed interface Command {
@@ -93,36 +91,23 @@ internal class ScanRun(
         val clerk = clerk ?: return
         synchronized(lock) {
             if (state.value.running) return
-            refusal()?.let { why -> state.update { it.copy(canStart = false, why = why) }; return }
+            refusal()?.let { why -> state.send(ScanEvent.Refused(why)); return }
             val ids = stats.broadcastIds() ?: return
             val snap = stats.snapshot()
             val known = snap.known == true
             val engine = if (known) {
                 if ((snap.engine ?: 0f) < RUNNING_RPM) ScanEngine.OFF else ScanEngine.RUNNING
             } else {
-                if (parked == null || engineRunning == null) { state.update { it.copy(needsAnswers = true) }; return }
-                if (!parked) { parkRefused = true; state.update { it.copy(why = ScanRefusal.NOT_PARKED) }; return }
+                if (parked == null || engineRunning == null) { state.send(ScanEvent.NeedsAnswers); return }
+                if (!parked) { parkRefused = true; state.send(ScanEvent.Declined(ScanRefusal.NOT_PARKED)); return }
                 if (engineRunning) ScanEngine.RUNNING else ScanEngine.OFF
             }
-            if (longSweep && engine != ScanEngine.RUNNING) { state.update { it.copy(why = ScanRefusal.ENGINE_OFF) }; return }
+            if (longSweep && engine != ScanEngine.RUNNING) { state.send(ScanEvent.Declined(ScanRefusal.ENGINE_OFF)); return }
             parkRefused = false
             startedKnown = known
             stopDrive()
             starts++
-            // The progress shown, and [ScanState.open] (a scan just paused may still be closing), stay until the clerk has
-            // the scan ready, so a refused Continue still says where it was. What the press settled goes: the questions
-            // asked first of a car the app does not know, and a refusal.
-            // copy() keeps every ScanState field as it was: a new field stays on the scan unless it is reset here
-            state.update {
-                it.copy(
-                    running = true, engine = engine, canStart = false, why = null, needsAnswers = false, longSweep = longSweep,
-                    secondsLeft = null,
-                    // a new scan shows nothing of the last one
-                    id = if (scan == null) null else it.id, progress = if (scan == null) null else it.progress,
-                    firstCheck = if (scan == null) null else it.firstCheck, asked = if (scan == null) 0 else it.asked,
-                    answers = if (scan == null) 0 else it.answers, modules = if (scan == null) 0 else it.modules,
-                )
-            }
+            state.send(ScanEvent.Pressed(engine, longSweep, continuing = scan != null))
             clerk.begin(
                 ScanClerk.Start(
                     ids, engine, if (known) snap.engine else null, if (known) snap.coolant else null, boardVersion,
@@ -178,11 +163,11 @@ internal class ScanRun(
         if (active != null) pause(why)
         else if (end != LinkEnd.STOPPED && state.value.status == ScanStatus.Paused(PauseWhy.SILENT) && now() - silentAt <= RECLASSIFY_MS) {
             state.value.id?.let { id -> clerk?.repause(id, why) }
-            state.update { it.copy(status = ScanStatus.Paused(why)) }
+            state.send(ScanEvent.Repaused(why))
         }
         for (c in left) if (c is Command.Begin) paused(why, c.ready.plan, c.ready.id)
         session = null
-        state.update { it.copy(canStart = false, why = ScanRefusal.NO_BOARD, needsAnswers = false) }
+        state.send(ScanEvent.Detached)
     }
 
     /** A scan wants the board from the press until it pauses or is done. */
@@ -275,12 +260,7 @@ internal class ScanRun(
         val a = Active(ready.plan, ready.answers, startedKnown, ready.vin, ready.vinAsk)
         active = a
         board.open(this, a)
-        state.update {
-            it.copy(
-                running = true, status = ScanStatus.Running, firstCheck = ready.firstCheck, engine = ready.engine, why = null,
-                canStart = false, id = ready.id, verifying = a.vin != null,
-            )
-        }
+        state.send(ScanEvent.Began(ready.engine, ready.firstCheck, ready.id, verifying = a.vin != null))
         a.show()
     }
 
@@ -290,7 +270,7 @@ internal class ScanRun(
             null -> {
                 a.holdUntil = -1
                 clerk?.firstCheck(FirstCheck.Passed, a.plan.asked, a.plan.modules)
-                state.update { it.copy(firstCheck = FirstCheck.Passed) }
+                state.send(ScanEvent.FirstCheckPassed)
                 a.show()
             }
             else -> finish(failed)
@@ -308,19 +288,14 @@ internal class ScanRun(
     /** Tells the clerk, and the screens, that the scan of [plan] paused. */
     private fun paused(why: PauseWhy, plan: ScanPlan, id: String?) {
         clerk?.pause(why, plan.asked, plan.modules)
-        state.update { it.copy(running = false, status = ScanStatus.Paused(why), verifying = false, secondsLeft = null, id = id ?: it.id, progress = plan.progress()) }
+        state.send(ScanEvent.Paused(why, id, plan.progress()))
     }
 
     /** The scan is over: done, or stopped for good by a failed first check ([firstCheck]). */
     private fun finish(firstCheck: FirstCheck.Failed?) {
         val a = active ?: return
         quiet()
-        state.update {
-            it.copy(
-                running = false, status = ScanStatus.Done, asked = a.plan.asked, total = a.plan.asked, modules = a.plan.modules.size,
-                answers = a.answers, firstCheck = firstCheck ?: it.firstCheck, progress = a.plan.progress(), verifying = false, secondsLeft = null,
-            )
-        }
+        state.send(ScanEvent.Done(a.plan.asked, a.plan.modules.size, a.answers, firstCheck, a.plan.progress()))
         clerk?.done(firstCheck, a.plan.asked, a.plan.modules)
     }
 
@@ -341,13 +316,7 @@ internal class ScanRun(
         val snap = stats.snapshot()
         val unknownCar = snap.known == false && stats.broadcastIds() != null
         val engine = if (snap.known == true) snap.engine?.let { if (it < RUNNING_RPM) ScanEngine.OFF else ScanEngine.RUNNING } else null
-        state.update {
-            if (it.running) it
-            else it.copy(
-                canStart = why == null, why = why ?: if (parkRefused) ScanRefusal.NOT_PARKED else it.why?.takeIf { w -> w == ScanRefusal.ENGINE_OFF || w == ScanRefusal.OTHER_CAR },
-                needsAnswers = why == null && unknownCar, engine = engine ?: if (unknownCar) null else it.engine,
-            )
-        }
+        state.send(ScanEvent.Availability(why, parkRefused, unknownCar, engine))
     }
 
     /**
@@ -389,7 +358,7 @@ internal class ScanRun(
                 when {
                     given == null -> stopping = PauseWhy.VIN_UNREAD
                     !given.contentEquals(expected) -> stopping = PauseWhy.OTHER_CAR
-                    else -> { vin = null; state.update { it.copy(verifying = false) }; lastAt = -1 }
+                    else -> { vin = null; state.send(ScanEvent.Verified); lastAt = -1 }
                 }
                 return
             }
@@ -426,12 +395,7 @@ internal class ScanRun(
             return (ms / 1_000).toInt()
         }
 
-        fun show() = state.update {
-            it.copy(
-                asked = plan.asked, total = plan.total, modules = plan.modules.size, answers = answers,
-                progress = plan.progress(), secondsLeft = secondsLeft(),
-            )
-        }
+        fun show() = state.send(ScanEvent.Progress(plan.asked, plan.total, plan.modules.size, answers, plan.progress(), secondsLeft()))
     }
 
     companion object {
