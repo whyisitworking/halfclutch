@@ -1164,6 +1164,8 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Proposed in answer, not decided:** [research/fresh-start-2026-12-22.md](research/fresh-start-2026-12-22.md), with a page to play with, `docs/design/live-lab-2026-12-22.html` (three Record animations, one fixed layout, 24 new coaching points).
 
+**Where the engine sits (2026-12-22):** the user saw the built screen and found the engine too low, with a hole under the words. Two designers, asked separately, agreed. The engine and its line are one group: of the space left between the words' slot and the row, 40 % goes above the group and 60 % below, never under 16 dp above. The words' slot counts at its full height even with one line, and the space is measured to the recording bar, so nothing moves. If space runs out, the line's distance gives way first, never the words or the engine. Picture: `docs/design/live-2026-12-22-engine-placement.png`.
+
 **The other screens, drawn in the same style (2026-12-22):** [design/app-lab-2026-12-22.html](design/app-lab-2026-12-22.html), one phone to tap through. Every screen has its words at the top in the same place, one body, and one bar at the foot. **Approved by the user the same day.** New in it: one page behind Scan for "is my car fine?" instead of a list of scans and a separate warning page; Coach with two choices only, what to work on and on or off; a drive opens on how it went and plays only when asked; Share asks who it is for.
 
 **The coaching points (2026-12-22):** the user approved the list: 15 said aloud (8 praise, 7 advice), 3 in the report only, 6 left out, and two lesson-only rules on any drive. Up to one line a minute. Being built on branch `coach-points`.
