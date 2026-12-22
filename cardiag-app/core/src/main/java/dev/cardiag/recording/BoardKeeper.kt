@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
 
 /** The phone's USB, as far as boards are concerned. */
 interface UsbDoor {
@@ -30,17 +31,17 @@ interface BoardUser {
 
 /**
  * Decides when the board is opened and let go. The rule: it is open while someone is looking, a
- * drive is being recorded or the car is being [scanning], and never twice. A board plugged in during a sample takes its place. If it stops answering but is still
+ * drive is being recorded or a scan [watch]ed runs, and never twice. A board plugged in during a sample takes its place. If it stops answering but is still
  * plugged in, it is opened again. Main thread only; call [check] whenever anything changes.
  */
 class BoardKeeper(
     private val usb: UsbDoor,
     private val user: BoardUser,
     private val later: (Long, () -> Unit) -> Unit,
-    /** A scan runs ([ScanState.running]); call [check] when that changes. */
-    private val scanning: () -> Boolean = { false },
 ) {
     private var looking = false
+    /** The newest [ScanState.running] seen by [watch]. */
+    private var scanning = false
     /** The device that was handed to the user. */
     private var current: String? = null
     private var tries = 0
@@ -56,14 +57,17 @@ class BoardKeeper(
         usb.device()?.let { if (usb.allowed(it)) check() else usb.ask(it) }
     }
 
-    /** Checks on every change of the user's state, and whenever a scan of [scans] starts or stops; on the main thread, until cancelled. */
+    /**
+     * Checks on every change of the user's state, and whenever a scan of [scans] starts or stops, which is the one
+     * thing that says whether a scan runs; on the main thread, until cancelled.
+     */
     suspend fun watch(scans: Flow<ScanState>) {
-        merge(user.state, scans.map { it.running }.distinctUntilChanged()).collect { check() }
+        merge(user.state, scans.map { it.running }.distinctUntilChanged().onEach { scanning = it }).collect { check() }
     }
 
     fun check() {
         val state = user.state.value
-        val device = if (looking || state.recording || scanning()) usb.device() else null
+        val device = if (looking || state.recording || scanning) usb.device() else null
         if (state.demo) {
             // the car wins over a sample, unless the sample is being recorded or this very board led to it
             if (!state.recording && device != null && device != current && usb.allowed(device)) open(device)

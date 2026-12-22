@@ -31,11 +31,11 @@ class BoardKeeperTest {
     private val usb = Usb()
     private val user = User()
     private val waiting = mutableListOf<Pair<Long, () -> Unit>>()
-    @Volatile private var scanning = false
-    private val keeper = BoardKeeper(usb, user, { ms, then -> waiting += ms to then }, scanning = { scanning })
+    private val keeper = BoardKeeper(usb, user, { ms, then -> waiting += ms to then })
 
     private fun become(change: (RecorderState) -> RecorderState) { user.state.value = change(user.state.value); keeper.check() }
     private fun passTime() { val now = waiting.toList(); waiting.clear(); now.forEach { it.second() } }
+    private suspend fun settle() = repeat(5) { yield() }
     private fun listening() { usb.plugged = "a"; keeper.inFront(true); become { it.copy(link = Link.LISTENING) } }
 
     @Test fun opensWhatIsPluggedInOnceOnly() {
@@ -60,11 +60,23 @@ class BoardKeeperTest {
     }
 
     /** A scan of an hour goes on while the phone is in a pocket: its board stays open until it pauses or ends. */
-    @Test fun staysOpenInTheBackgroundWhileScanning() {
-        listening(); scanning = true
+    @Test fun staysOpenInTheBackgroundWhileScanning() = runBlocking {
+        val scan = MutableStateFlow(ScanState())
+        val watching = launch { keeper.watch(scan) }
+        settle()
+        listening()
+        scan.value = ScanState(running = true); settle()
         keeper.inFront(false)
         assertEquals(listOf("open"), user.log)
-        scanning = false; keeper.check()
+        scan.value = ScanState(); settle()
+        assertEquals(listOf("open", "close"), user.log)
+        watching.cancel()
+    }
+
+    /** Only the scans watched say a scan runs: with none watched, the board is let go in the background. */
+    @Test fun withNoScansWatchedNothingIsScanning() {
+        listening()
+        keeper.inFront(false)
         assertEquals(listOf("open", "close"), user.log)
     }
 
@@ -139,9 +151,7 @@ class BoardKeeperTest {
     /** Watching, the keeper checks on every change of the recorder, and when a scan starts or stops, with no call. */
     @Test fun watchingChecksOnEveryChangeAndWhenAScanStartsOrStops() = runBlocking {
         val scan = MutableStateFlow(ScanState())
-        val watcher = BoardKeeper(usb, user, { _, _ -> }, scanning = { scan.value.running })
-        val watching = launch { watcher.watch(scan) }
-        suspend fun settle() = repeat(5) { yield() }
+        val watching = launch { keeper.watch(scan) }
         settle()
         usb.plugged = "a"
         user.state.value = user.state.value.copy(recording = true); settle()

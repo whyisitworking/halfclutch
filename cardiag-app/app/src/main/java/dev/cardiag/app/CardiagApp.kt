@@ -101,7 +101,7 @@ class CardiagApp : Application() {
     /** A press of New scan session, play or Start long sweep waiting for the car; kept here so no screen asks twice (D49, D54). */
     val scanPress by lazy { ScanPress({ recorder.scan.value }, SystemClock::elapsedRealtime, recorder::startScan) }
     private val usb by lazy { UsbBoards(this) }
-    val boards by lazy { BoardKeeper(usb, recorder, { ms, then -> scope.launch { delay(ms); then() } }, scanning = { recorder.scan.value.running }) }
+    val boards by lazy { BoardKeeper(usb, recorder, { ms, then -> scope.launch { delay(ms); then() } }) }
     private var leaving: Job? = null
 
     override fun onCreate() {
