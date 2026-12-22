@@ -1,0 +1,79 @@
+# Starting again: what each screen needs, 22 December 2026
+
+Written at the user's request with past decisions set aside. **Proposals only.** The live screen can be played with in [live-lab-2026-12-22.html](../design/live-lab-2026-12-22.html).
+
+## One idea for the whole app
+
+Every screen answers one question, in one sentence, in the same place at the top. Everything else on the screen supports that sentence or goes.
+
+| Screen | Its question | The sentence (example) | Under it | Goes |
+|---|---|---|---|---|
+| Live | What should I know now? | "No engine problems." or the coach's words | The engine, engine speed, the row | "Engine speed", "Effort", "Connected", pipe labels, the speed line, road speed, coolant (a sentence only while cold or too hot) |
+| Away from the car | How are things? | "Last drive went well. One thing to work on." | Last drive, last check with its date | The grey engine, dashes |
+| Coach | What are we working on? | "Fuel-saving habits." | The skills to pick from, voice on or off | The levels, the habit lists |
+| A skill | What do I do? | "Lift off early and let the car slow itself." | Listen, Work on this, more below | The wall of text |
+| History | Which drive? | None: it is a list | Date, how it went, length | The share icon on every row |
+| A drive | How did it go? | "Two things went well. Try changing up earlier." | Marked moments, play, share | Playing by itself |
+| Scan | Is the car fine? | "No engine problems. 3 parts not checked." | Send to mechanic, past scans, Details | Module codes, counts, modes, the long sweep |
+| A car it can't read | What can I do here? | "I can record this car, but can't read it yet." | Record, Scan | The frozen engine, messages, types, errors |
+| Small window | Still recording? | The coach's words | Recording time | Engine speed, effort, the line |
+
+**Why the numbers go.** Road speed, engine speed and temperature are on the dashboard already. Engine speed earns its place because it names what the pistons show, and gear-change coaching talks about it. The speed line shows the past, so it belongs to a past drive.
+
+**What is lost.** The line is also where a flag appears after Mark moment; "Moment saved" on the bar takes that over. Anyone who likes watching numbers loses two.
+
+## Sizes that never move
+
+- The engine's size comes from the phone and its text setting. Nothing said or measured changes it.
+- The sentence has a fixed space. It starts at 30 and shrinks until it fits.
+- Each number has a fixed column, wide enough for five digits.
+- Checked at normal, large and largest text, on 390 × 844 and 360 × 640, with a 15-word sentence and 12,480 rpm.
+
+## Record
+
+An icon, first in the row. Tapped, it opens into the whole row: recording light and time, Mark moment, Stop. It is first so that Stop arrives at the far end: a double tap can't start and stop a recording.
+
+1. **Unfold** (560 ms): the icon's circle grows into the bar; each icon leaves as the edge reaches it; the red dot stays where it was tapped. Recommended: you can see that the icon became the bar.
+2. **Ink** (480 ms): a circle of ink spreads from the dot; icons turn light as it passes, then fade.
+3. **Pen** (820 ms): the dot draws a line across, the line swells into the bar, the dot becomes Stop. The prettiest, and the slowest.
+
+Closing runs backwards, a little faster. A tap half way turns it round. With animations off it only fades. In Compose: one `Animatable` from 0 to 1 read only while drawing, so nothing is laid out again.
+
+**The weak spot:** a small icon is easier to forget. Proposed: with the coach on, recording starts by itself when the car moves.
+
+## The coach has too little to say
+
+Measured on the three recorded drives (27 minutes):
+
+| | Said today | Room for |
+|---|---|---|
+| Rare (the default) | 2 lines | 45 calm moments at least 20 s apart |
+| Often | 13 lines, 8 of them the same clutch remark, no praise | |
+
+So speaking more often is not enough: it would repeat itself. It needs more points. Today it has 14, of which 4 are only for lessons.
+
+**New points, from signals the app already reads.** Counts are from the three drives, by a quick script with first-guess limits, so they show what is possible, not what is right.
+
+| Point | Example | Found |
+|---|---|---|
+| Good gear change (praise) | "Nice change. Right in the sweet spot." | 42 |
+| Coasting in gear (praise) | "Good. That stretch used almost no fuel." | 9 |
+| Changing up late | "You could change up sooner." | 7 |
+| Steady cruise (praise) | "Smooth and steady." | 6 |
+| Many brake taps | "Lots of braking. A bigger gap helps." | 6 |
+| Soft stop (praise) | "Lovely stop." | 4 |
+| Gentle pull-away (praise) | "Easy start. Good." | 3 |
+| Changing up too early | "A little more revs before you change." | 1 |
+| Coasting out of gear | "Stay in gear to coast. It saves more." | 1 |
+| Jerky last metre of a stop | "Ease off the brake just as you stop." | 0 |
+| Quick pull-away | "Gentler starts save the most fuel." | 0 |
+| Long braking downhill | "A lower gear can hold the speed." | 0 |
+| Fast cruising | "A little slower saves a lot here." | 0 |
+
+**Not measured yet:** accelerator going up and down at a steady speed; brake and accelerator together; braking inside a bend; fast bends; rolling away in the wrong gear; letting a hard-worked turbo idle before switching off; driving off gently instead of idling when cold; skipping a gear well; lifting off early before a stop (praise); better than your last drive (praise); a clean ten minutes (praise).
+
+That makes 24 new points, 38 in all.
+
+**How often, proposed:** up to one line a minute when there is something new to say; the same point not again for five minutes and at most three times a drive, then it waits for the report; about half praise; never while braking, turning, changing gear or pulling hard, as today.
+
+**Limits:** the coach can't see the road, so it never says why you braked. The clutch and brake signals are still "likely" until the parked pedal test. No limit should be trusted until it has been tried on a real drive.

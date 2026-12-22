@@ -1148,4 +1148,10 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Not decided:** Record's place; whether warning lights and scans become one page.
 
-**Status:** to be drawn; nothing approved or built.
+**Withdrawn (2026-12-22):** the driving layout in `docs/design/live-2026-12-22-*.png`. The user found that too many things change place between situations.
+
+**The user's direction (2026-12-22):** Record is an icon, because a big button says recording is the app's purpose; pressed, it expands into the whole row with the recording time. The coach's words sit at the top. The coach speaks more by default and has many more points. No "Engine speed" or "Effort" labels. The engine never resizes, and long text, large fonts or five-digit rpm must not break the layout. Every screen is to be rethought from what information it needs, setting past decisions aside.
+
+**Proposed in answer, not decided:** [research/fresh-start-2026-12-22.md](research/fresh-start-2026-12-22.md), with a page to play with, `docs/design/live-lab-2026-12-22.html` (three Record animations, one fixed layout, 24 new coaching points).
+
+**Status:** in discussion; nothing approved or built.
