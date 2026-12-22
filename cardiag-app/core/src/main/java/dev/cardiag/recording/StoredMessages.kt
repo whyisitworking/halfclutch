@@ -5,7 +5,6 @@ import dev.cardiag.board.SlcanParser
 import dev.cardiag.car.CarCheck
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
-import java.io.OutputStream
 
 /**
  * Reads a past drive's messages to [listener], telling [at] the time of each first. With [onlyIds]
@@ -43,14 +42,5 @@ internal fun DriveStore.check(id: String, profile: CarProfile, whole: Boolean = 
     replay(id, listener, wanted = { whole || now - first < CHECK_MS || check.known == null }) { now = it; if (first < 0) first = it }
     return check
 }
-
-/**
- * Writes a drive as one zip for someone else: what the car broadcast by itself and what was asked of it and
- * answered (D46), the notes, and, if it is the car of [profile], what its bytes mean. Every VIN in [vins], and
- * any in the drive's own replies, is blanked. Slow for a long drive.
- */
-fun DriveStore.share(id: String, profile: CarProfile, to: OutputStream, vins: List<ByteArray> = emptyList()) =
-    if (check(id, profile, whole = true).known == true) export(id, { it in profile.ids || CarCheck.isAsked(it) }, mapOf("signals.json" to profile.text), to, vins)
-    else export(id, CarCheck::isShared, emptyMap(), to, vins)
 
 private const val CHECK_MS = 10_000L

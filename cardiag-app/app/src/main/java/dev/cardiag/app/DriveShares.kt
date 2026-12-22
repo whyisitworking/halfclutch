@@ -10,7 +10,8 @@ import androidx.core.content.FileProvider
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
-import dev.cardiag.recording.share
+import dev.cardiag.share.ShareName
+import dev.cardiag.share.share
 import dev.cardiag.scan.ScanInUseException
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStore
@@ -23,10 +24,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Packs [id] with [pack] while [state] says so, one at a time, and leaves in [state] how it went. A scan being written is
@@ -68,7 +65,7 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
     /** Null if another drive is being packed, or if this one could not be, which [state] then says. */
     suspend fun prepare(drive: DriveInfo): Intent? =
         // a drive still being recorded may be packed: DriveStore.export reads a snapshot of the raw parts, so every pass sees the same bytes
-        prepareFile(drive.id, "Cardiag", drive.startedAtMs) { store.share(drive.id, profile, it, scans?.knownVins().orEmpty()) }
+        prepareFile(drive.id, ShareName.of(drive)) { store.share(drive.id, profile, it, scans?.knownVins().orEmpty()) }
 
     /**
      * Like [prepare] for a scan. Its VIN is blanked in everything packed. Null without a scan store, or if it could not be
@@ -76,12 +73,12 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
      */
     suspend fun prepareScan(scan: ScanInfo): Intent? {
         val store = scans ?: return null
-        return prepareFile(scan.id, "Cardiag scan", scan.startedAtMs) { store.export(scan.id, it) }
+        return prepareFile(scan.id, ShareName.of(scan)) { store.export(scan.id, it) }
     }
 
-    private suspend fun prepareFile(id: String, prefix: String, startedAtMs: Long, write: (OutputStream) -> Unit): Intent? =
+    private suspend fun prepareFile(id: String, name: String, write: (OutputStream) -> Unit): Intent? =
         packing(id, mutableState, { noRoom(it) }, { Log.w(TAG, "could not pack $id", it) }) {
-            withContext(Dispatchers.IO) { pack(prefix, startedAtMs, write) }
+            withContext(Dispatchers.IO) { pack(name, write) }
         }?.let { share(it) }
 
     private fun share(file: File): Intent {
@@ -99,9 +96,8 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return folder
     }
 
-    private fun pack(prefix: String, startedAtMs: Long, write: (OutputStream) -> Unit): File {
-        val started = Instant.ofEpochMilli(startedAtMs).atZone(ZoneId.systemDefault())
-        val file = File(sharedFolder(), "$prefix ${started.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss", Locale.ROOT))}.zip")
+    private fun pack(name: String, write: (OutputStream) -> Unit): File {
+        val file = File(sharedFolder(), name)
         try {
             file.outputStream().use(write)
         } catch (e: Throwable) {

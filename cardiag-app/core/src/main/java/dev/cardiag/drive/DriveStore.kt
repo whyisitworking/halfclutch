@@ -1,6 +1,6 @@
 package dev.cardiag.drive
 
-import dev.cardiag.share.VinMask
+import dev.cardiag.share.writeDriveZip
 import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.BUFFER
 import dev.cardiag.files.Canlog
@@ -10,8 +10,6 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** All drives on storage, one folder each. A crash loses at most what came after the last flush. */
 class DriveStore(private val root: File, private val appVersion: String, private val freeBytes: () -> Long) {
@@ -86,28 +84,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
             }
             out.flush()
         }
-        // read once before anything is written, so that no line goes out unmasked
-        val log = VinMask.prepareRawLog(source, vins.distinctBy { it.toList() })
-        ZipOutputStream(to).use { zip ->
-            // every entry is written through one buffer, flushed before the next entry starts
-            val out = BufferedOutputStream(zip, BUFFER)
-            fun entry(name: String, write: (OutputStream) -> Unit) {
-                out.flush()
-                zip.putNextEntry(ZipEntry(name))
-                write(out)
-                out.flush()
-            }
-            entry("raw.log") {
-                it.write(folder.header(info(id)))
-                it.write(HEADER.toByteArray())
-                if (log.vins.isNotEmpty()) it.write(BLANKED.toByteArray())
-                log.writeTo(it)
-            }
-            for (file in listOf(folder.notes.file, folder.marksFile, folder.motionFile, folder.coachFile)) if (file.exists()) {
-                entry(file.name) { out -> file.inputStream().use { it.copyTo(out) } }
-            }
-            for ((name, text) in extra) entry(name) { it.write(text.toByteArray()) }
-        }
+        writeDriveZip(to, folder.header(info(id)), source, vins, listOf(folder.notes.file, folder.marksFile, folder.motionFile, folder.coachFile), extra)
     }
 
     /** A file kept beside a drive that can always be worked out again. */
@@ -130,10 +107,5 @@ class DriveStore(private val root: File, private val appVersion: String, private
         if (known?.rawStoppedAtMs != null) length = maxOf(length, known.lengthMs)
         val base = known ?: DriveInfo(id, id.substringBefore('-').toLongOrNull() ?: folder.startFromRaw() ?: folder.path.lastModified())
         return base.copy(frames = frames, lengthMs = length, ended = true)
-    }
-
-    private companion object {
-        const val HEADER = "# what the car broadcasts by itself, and what was asked of it and answered\n"
-        const val BLANKED = "# the car's identity number is blanked\n"
     }
 }

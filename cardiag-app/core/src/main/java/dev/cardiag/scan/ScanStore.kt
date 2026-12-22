@@ -2,21 +2,18 @@ package dev.cardiag.scan
 
 import dev.cardiag.asking.Answer
 import dev.cardiag.share.VinMask
-import dev.cardiag.files.BUFFER
+import dev.cardiag.share.writeScanZip
 import dev.cardiag.files.FLUSH_MS
 import dev.cardiag.files.newFolder
 import dev.cardiag.files.storedJson
 import dev.cardiag.files.writeAtomic
 import kotlinx.serialization.encodeToString
-import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** A scan being written cannot be shared, and one being shared cannot be written to; see [ScanStore.export]. */
 class ScanInUseException(id: String, why: String) : IOException("scan $id is $why")
@@ -194,23 +191,9 @@ class ScanStore(private val root: File, private val now: () -> Long = { System.n
 
     private fun exportUnclaimed(id: String, to: OutputStream) {
         val folder = folder(id)
-        // every VIN is settled before anything is written, so that no file goes out unmasked: those of the answers, and
-        // any other the raw log's replies hold (two modules may give two, e.g. 09 02 and a 22 F190 elsewhere; D52)
-        val raw = VinMask.prepareRawLog({ folder.copyRaw(it) }, folder.findVins())
-        val vins = raw.vins
-        ZipOutputStream(to).use { zip ->
-            // every entry is written through one buffer, flushed before the next entry starts
-            val out = BufferedOutputStream(zip, BUFFER)
-            for (file in listOf(folder.notes.file, folder.resultsFile, folder.asideFile)) if (file.exists()) {
-                zip.putNextEntry(ZipEntry(file.name))
-                if (vins.isEmpty() || file == folder.notes.file) file.inputStream().use { it.copyTo(out) }
-                else file.inputStream().use { VinMask.maskCsv(it, out, vins) }
-                out.flush()
-            }
-            zip.putNextEntry(ZipEntry("raw.log"))
-            raw.writeTo(out)
-            out.flush()
-        }
+        // the VINs of the answers, and any other the raw log's replies hold (two modules may give two, e.g. 09 02 and a
+        // 22 F190 elsewhere; D52)
+        writeScanZip(to, folder.notes.file, listOf(folder.resultsFile, folder.asideFile), { folder.copyRaw(it) }, folder.findVins())
     }
 
     /**
