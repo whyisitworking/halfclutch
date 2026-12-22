@@ -8,7 +8,7 @@ Every screen answers one question, in one sentence, in the same place at the top
 
 | Screen | Its question | The sentence (example) | Under it | Goes |
 |---|---|---|---|---|
-| Live | What should I know now? | "No engine problems." or the coach's words | The engine, engine speed, the row | "Engine speed", "Effort", "Connected", pipe labels, the speed line, road speed, coolant (a sentence only while cold or too hot) |
+| Live | What should I know now? | "No engine problems." or the coach's words | The engine, its thin moving line, the row | "Engine speed", "Effort", "Connected", pipe labels, every number; coolant becomes a sentence only while cold or too hot |
 | Away from the car | How are things? | "Last drive went well. One thing to work on." | Last drive, last check with its date | The grey engine, dashes |
 | Coach | What are we working on? | "Fuel-saving habits." | The skills to pick from, voice on or off | The levels, the habit lists |
 | A skill | What do I do? | "Lift off early and let the car slow itself." | Listen, Work on this, more below | The wall of text |
@@ -18,9 +18,7 @@ Every screen answers one question, in one sentence, in the same place at the top
 | A car it can't read | What can I do here? | "I can record this car, but can't read it yet." | Record, Scan | The frozen engine, messages, types, errors |
 | Small window | Still recording? | The coach's words | Recording time | Engine speed, effort, the line |
 
-**Why the numbers go.** Road speed, engine speed and temperature are on the dashboard already. Engine speed earns its place because it names what the pistons show, and gear-change coaching talks about it. The speed line shows the past, so it belongs to a past drive.
-
-**What is lost.** The line is also where a flag appears after Mark moment; "Moment saved" on the bar takes that over. Anyone who likes watching numbers loses two.
+**Why the numbers go.** The dashboard already shows them. See the next section for how this was reached.
 
 ## Which numbers are interesting (in discussion, 22 December 2026)
 
@@ -42,7 +40,9 @@ The user: one number alone looks odd, and coolant temperature is nothing to act 
 
 ~~Proposed under the engine: gear, revs, km per litre.~~ Turned down by the user: hard to work out, and different in every car. That gives a rule for the live screen: **show only what any car can tell without a calculation.** Every petrol or diesel car reports its revs.
 
-Proposed instead: the revs alone, centred right under the engine as its caption, so they no longer look lost in a corner.
+The revs alone, centred under the engine, were tried next. The user: every dashboard shows them, but leaving the space empty looks weird. Two designers were asked, separately. **Both say no number.** One would lengthen the engine and set it lower. The other would put back the moving line of engine speed, with no number and no label.
+
+**Proposed: the line.** The dashboard shows the revs now, but not the last few seconds; a flag lands on the line at Mark moment, so you see what you marked; and any petrol or diesel car can draw it. Thin, in ink, no red. It undoes this document's own proposal to drop the line from the live screen, which was Claude's, not the user's. Weak spot: parked, it is almost flat. If it draws the eye on a real drive, take it out and use the longer engine.
 
 ## Sizes that never move
 
