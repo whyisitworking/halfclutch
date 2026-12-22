@@ -16,12 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -39,18 +36,21 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
 import dev.cardiag.recording.LiveSource
-import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /** The car as it is now: grey and still until the adapter is connected, then alive. Laid out as website/page.html. */
 @Composable
-internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, sheet: Sheet?, coach: StateFlow<CoachState>, habits: List<String>, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun LiveScreen(
+    car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, sheet: Sheet?, coach: StateFlow<CoachState>, habits: List<String>,
+    reading: StateFlow<Boolean>, actions: ScreenActions,
+) {
     val state by car.state.collectAsStateWithLifecycle()
-    val shown = savedBriefly(state)
-    val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs(), coach.value) }
+    val kept = Kept(state.marks, state.words, state.wordsLost, hearing)
+    // "Saved" and the button's notice are not told again when the screen is shown again
+    remember(live) { live.shown(state, kept) }
+    val text = ticking(200, state) { liveText(live.saved(state), car.snapshot(), engine.hot, nowMs(), coach.value) }
     val readout = text.part { it.readout }
     val coaching by coach.collectAsStateWithLifecycle()
     CarScreen(
@@ -58,7 +58,7 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
         top = { inks -> TopBar(text, inks, actions) },
         bottom = { inks ->
             Actions(text, inks, sheet == Sheet.Coach, coach, habits, actions)
-            Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions)
+            Buttons(text, kept, live, inks, actions)
         },
         message = { inks -> DriveDoneOrMessage(text, readout, coaching, sheet == Sheet.DriveDone, reading, actions, inks) },
     )
@@ -69,18 +69,6 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
 private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, coach: CoachState, open: Boolean, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
     val line by text.part { it.driveDone }
     DriveDoneOr(line, open, coach.review, coach.summary, SUMMARY_FOOT, reading, actions, inks) { Message(readout, inks) }
-}
-
-/** "Saved" shows for four seconds after a drive ends, and not again when the screen is reopened. */
-@Composable
-private fun savedBriefly(state: RecorderState): RecorderState {
-    var recordedHere by remember { mutableStateOf(state.recording) }
-    var showSaved by remember { mutableStateOf(false) }
-    LaunchedEffect(state.recording) {
-        if (state.recording) { recordedHere = true; showSaved = false }
-        else if (recordedHere) { showSaved = true; delay(4_000); showSaved = false }
-    }
-    return if (showSaved || state.recording) state else state.copy(savedMs = null)
 }
 
 /**
@@ -120,14 +108,12 @@ private fun Actions(text: State<LiveText>, inks: Inks, coachOpen: Boolean, coach
 private val HINT = Type.body.copy(fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
 
 @Composable
-private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: ScreenActions) {
+private fun Buttons(text: State<LiveText>, kept: Kept, live: LiveModel, inks: Inks, actions: ScreenActions) {
     val action by text.part { it.action }
     val label by text.part { it.button }
     val awake by text.part { it.readout.awake }
     // said only once it is really on storage
-    var seen by remember { mutableStateOf(kept) }
-    var news by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(kept) { news = notice(seen, kept); seen = kept; if (news != null) { delay(1_800); news = null } }
+    val news by ticking(200, kept) { live.notice(kept) }
     val marking = action == MainAction.MARK
     val told = news.takeIf { marking }
     val listening = marking && kept.hearing.listening

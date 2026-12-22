@@ -149,8 +149,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
         // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded,
         // and returns to the lesson whose example it was
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
-        CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, drives, scans, sharing, place, sheet, app.coach.state, app.spokenHabits,
-            app.lessons, app.lessonStore::last, app.reader.reading, actions = this)
+        CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, app.live, drives, scans, sharing, place, sheet, app.coach.state, app.spokenHabits,
+            app.lessons, app.practices, app.reader.reading, actions = this)
     }
 
     override fun press(action: MainAction) {
@@ -213,7 +213,10 @@ class MainActivity : ComponentActivity(), ScreenActions {
         if (!app.navigation.back()) app.stopSample()
     }
 
-    override fun openLessons() = app.navigation.showLessons()
+    override fun openLessons() {
+        app.navigation.showLessons()
+        app.practices.refresh()
+    }
 
     override fun openLesson(id: String) = app.navigation.openLesson(id)
 

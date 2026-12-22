@@ -17,7 +17,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Level
-import dev.cardiag.coach.Practice
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.PastDrive
@@ -79,13 +78,13 @@ interface ScreenActions {
 /**
  * The whole app: the live car; one step deeper the list of past drives, the scan, the lessons or the sample; and one
  * deeper still, a past drive or a lesson; over the car or a past drive, the [sheet] raised there. [habits] are the names of what the [coach] may speak about. [lessons] are
- * listed with their [last] practice, and [reading] is true while a lesson is read aloud.
+ * listed with their last [practices], and [reading] is true while a lesson is read aloud.
  */
 @Composable
 fun CardiagScreen(
-    car: LiveSource, scanning: ScanSource, asked: StateFlow<ScanPress.Wish?>, hearing: Hearing, engine: EngineState, nowMs: () -> Long,
+    car: LiveSource, scanning: ScanSource, asked: StateFlow<ScanPress.Wish?>, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel,
     drives: List<PastDrive>, scans: List<PastScan>, sharing: Sharing, place: Place<Replay>, sheet: Sheet?, coach: StateFlow<CoachState>, habits: List<String>,
-    lessons: LessonBook, last: (String) -> Practice?, reading: StateFlow<Boolean>, actions: ScreenActions,
+    lessons: LessonBook, practices: LessonsModel, reading: StateFlow<Boolean>, actions: ScreenActions,
 ) {
     val state by car.state.collectAsStateWithLifecycle()
     val playing = (place as? Place.Playing)?.drive?.player?.playing?.collectAsStateWithLifecycle()?.value ?: false
@@ -103,13 +102,13 @@ fun CardiagScreen(
         label = "screen",
     ) { shown ->
         when (shown) {
-            Place.Live -> LiveScreen(car, hearing, engine, nowMs, sheet, coach, habits, reading, actions)
+            Place.Live -> LiveScreen(car, hearing, engine, nowMs, live, sheet, coach, habits, reading, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
             Place.Scan -> kept.SaveableStateProvider("scans") { ScansScreen(scanning, state, scans, actions) }
             is Place.Session -> ScanScreen(shown, scanning, asked, state, scans, sharing, actions)
             Place.Lessons -> {
                 val c = coach.collectAsStateWithLifecycle().value
-                kept.SaveableStateProvider("lessons") { LessonsScreen(lessons, last, { car.snapshot().coolant }, c.lessonId, c.practising, actions) }
+                kept.SaveableStateProvider("lessons") { LessonsScreen(lessons, practices.practices, { car.snapshot().coolant }, c.lessonId, c.practising, actions) }
             }
             is Place.Lesson -> {
                 val c = coach.collectAsStateWithLifecycle().value

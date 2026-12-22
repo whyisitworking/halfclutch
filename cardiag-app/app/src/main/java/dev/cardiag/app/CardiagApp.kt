@@ -31,6 +31,8 @@ import dev.cardiag.recording.Recorder
 import dev.cardiag.recording.ScanLibrary
 import dev.cardiag.recording.ScanPress
 import dev.cardiag.scan.ScanStore
+import dev.cardiag.ui.LessonsModel
+import dev.cardiag.ui.LiveModel
 import dev.cardiag.ui.Navigation
 import dev.cardiag.ui.Place
 import dev.cardiag.ui.Replay
@@ -90,6 +92,9 @@ class CardiagApp : Application() {
     ) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
+    /** What the live screen holds for a moment, and the lessons' last practices, read off the main thread. */
+    val live = LiveModel(SystemClock::elapsedRealtime)
+    val practices by lazy { LessonsModel(lessons, lessonStore::last, coach.state.map { it.lessonId }, scope, Dispatchers.IO) }
     /** A press of New scan session, play or Start long sweep waiting for the car; kept here so no screen asks twice (D49, D54). */
     val scanPress by lazy { ScanPress({ recorder.scan.value }, SystemClock::elapsedRealtime, recorder::startScan) }
     private val usb by lazy { UsbBoards(this) }
