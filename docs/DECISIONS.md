@@ -987,3 +987,80 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 - The recording the summary goes to is the first one open while the coach was driving, so a recording begun mid-drive or stopped before engine off still gets it. A drive with the coach off writes nothing.
 
 **Status:** built on branch `seams` (2026-12-22); not yet merged.
+
+## D57. Cardiag is the car's report and the driving coach, with equal weight (2026-12-22)
+
+**The user's, after the whole-project review ([REVIEW-2026-12-22.md](REVIEW-2026-12-22.md), Q1):** neither goal comes first. The review found that the car's report, PRODUCT.md's stated goal (drive details, the AI file, scan results in plain words), is the least built part, and the coach and lessons the most polished. Work alternates between them milestone by milestone: the review's M4 (the product made coherent) and M5 (what the car said) take turns after M0–M3.
+
+**Follow-up:** PRODUCT.md is rewritten to name both purposes (review M1).
+
+**Status:** decided.
+
+## D58. One Coach, with a lesson as its focus (2026-12-22)
+
+**The user's (review Q2):** Coach and Lessons become one place. The row keeps one entry, Coach. Inside it: Off, Watch only (a summary, no speech) and Speak (Rare or Often), replacing today's switch plus three levels; and an optional lesson as the coach's focus, chosen, started and stopped there, with one Stop. This replaces D53's separate Lessons entry and D56's second Stop, and frees a slot in the row.
+
+**Why:** the review found one system with two front doors: Stop in two places, and the switch and Silent overlapping (four states behind two controls).
+
+**Not yet:** the look. It is drawn on the website and shown to the user before it is built (house rule).
+
+**Status:** decided; not drawn, not built.
+
+## D59. One player, in History; the sample drive is removed (2026-12-22)
+
+**The user's (review Q3, with "also remove sample"):** a lesson's example plays in History's player (seek bar, flags, never recorded), starting at the moment that matters with the lesson's flag drawn. The sample drive is removed altogether: no "Watch a sample drive" on the big button, and no pinned sample in History.
+
+**Why:** three kinds of playback behaved differently; the sample could be recorded into History; an example could not show the mistake it teaches.
+
+**Open for the drawing:** what the big button says with no adapter, now that the sample is gone; the demo website may keep its own sample.
+
+**Status:** decided; not drawn, not built.
+
+## D60. Bench commands leave the car's firmware; ELM Check is archived (2026-12-22)
+
+**The user's (review Q5):**
+- The bench commands `H`, `D` and `E` move to a separate bench firmware image that is never plugged into the car. The car's image has no path that drives the CAN pin except can2040 behind the guard (D12).
+- ELM Check (`elm-check/`) is moved to `archive/` and dropped from CLAUDE.md's layout. D55 already ruled out ELM327 adapters, and its guard was stale (no 06, 0A, 18, 19) and could be bypassed through `at()`.
+
+**Why:** `H` holds the whole bus dominant for 2 s and works only while the board is "listen-only", after nothing more than 2 s of silence, which a sleeping car's bus passes.
+
+**Status:** decided; part of the review's M0 (firmware `V1015`) and M3 (archive). Not built.
+
+## D61. Firmware `V1015` and the app's M0 fixes: one send context, a wait per request, a steady bus before asking (2026-12-22)
+
+**From the whole-project review (M0; Claude's calls under the user's "Start M0", 2026-12-22).** Every change fixes a fault the review found; none widens what may be sent (D2, D52 unchanged).
+
+**Firmware `V1015`:**
+- **One place hands frames to can2040.** The guard check, the frame's queuing and the marking of its reply id as pending are one step with interrupts off. Before, a flow control sent from the interrupt could overwrite a request being queued from the main loop (can2040 allows only the callback or the other core). The cost is about 10 µs with interrupts off per request (an estimate), under can2040's limits.
+- **A wait per request, not per board.** The board keeps, per reply id 0x700–0x7FF, how many requests wait on it and how many named the module, with the latest deadline. Each reply ends one wait. A first frame gets flow control while a request that named the module waits on that id (D22: never for a broadcast alone). The id stays pending until every wait on it ends. Waits start when the request is queued, not when it leaves.
+- **A broadcast request (7DF) makes 7E8–7EF pending**, so no request can go out on an id where an engine computer may be answering it.
+- **No asking before the bus is steady:** `O` is refused (BEL) until the car's frames have come for 3 s with no gap over 1 s. A refused `O` makes the board silent, as `L` does.
+- **The guard takes the whole frame:** it refuses extended and remote frames and any non-zero byte after a single frame's request.
+- **The board's screen says when it asks:** `LISTEN ONLY` (grey), `ASKING` (blue) or `SILENT: TX FAULT` (red), the fault staying until the next accepted `O`. Previews in `docs/ui-preview/5-asking.png` and `6-tx-fault.png`, **awaiting the user's look**.
+- **Going silent lets frames already queued finish** (at most 5 ms) before can2040 stops, except after a transmit fault.
+- **D60 built:** `D`, `H` and `E` exist only in `cardiag-bench.uf2` (it answers `N` with `NCDB1`, so the app does not take it for its own board). The car's `cardiag.uf2` answers them BEL, and the build fails if bench code is found in it.
+
+**App:**
+- **Only a `V1015` board is asked** (`ASKING_VERSION`); `V1014` and older are listened to. The app sends `O` followed by `F` and takes `O`'s answer as the last one before `F`'s, so a lost or stray answer cannot be mistaken for it. It resends `O` until accepted (a missing answer after 2.5 s). After 10 s a scan pauses with "The adapter was not ready to ask" and a drive's asking rests for 60 s.
+- **`NOT_SENT`:** a request the board refused, or one to an id the car uses, is stored as `NOT_SENT` (code -1 when the board refused, empty when skipped), never as a silence. Old rows of `NO_REPLY,-1` read as `NOT_SENT`. It counts neither as an answer nor as a miss.
+- **One meaning of a reply:** `Outcome.replyCame` (answered, refused, cut short, gap, other id) is used by the scan, drive asking and its back-off alike. Cut-short replies are counted apart in a drive's asking notes (`cutShort`).
+- **"Please wait" restarts the 5.5 s wait from each 0x78**, at most 30 s from the request.
+- **A scan press is held outside the screen** (`ScanPress`) and used once. It is dropped after 15 s of waiting on the car (not while an unknown car's two questions wait on the user), or when the user leaves the scan, so no scan starts without a tap after the small window or in the background (D49, D54).
+- **A lesson's chance is counted clean when it closes**, not when it opens, so a lesson no longer fades on the chance where the mistake is made.
+- **A fault in the app ends the drive with `endedBy: "app fault"`** in drive.json, and the live screen says "The drive stopped because of a fault in the app."
+- **Scan times never go backwards** when the phone's clock moves (`elapsedMs` in scan.json).
+- **Smaller fixes:**
+  - settling waits at most 10 s;
+  - the words' buffer cannot overflow;
+  - a drive's files are synced before it is marked ended;
+  - raw parts are numbered after the highest;
+  - share failures no longer crash, and say "Could not pack it" unless there was no room;
+  - phones without picture-in-picture are checked;
+  - a bad saved coach level falls back to Rare;
+  - the engine-off line no longer hides a problem message.
+
+**`tools/canlog.py`:** resends `O` each second until one goes 1.5 s unrefused, and gives up after 10 s with a message.
+
+**Not yet:** `V1015` is built but not flashed. The board on the phone runs `V1014`, which this app only listens to, so the board must be flashed before the next scan. Nothing tried on the car.
+
+**Status:** built and tested (see TIMELINE 2026-12-22); not committed, not flashed, not installed.

@@ -4,6 +4,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Now (as of 2026-12-22)
 
+- **M0 of the review built (D60, D61) and committed on `cardiag-app`, not pushed (2026-12-22).** Firmware `V1015` is flashed (2026-12-22); the M0 app is installed on the phone (2026-12-22) and asks only of `V1015`. Not yet tried on the car.
 - **App seams closed (D56), on branch `seams`, not yet merged (2026-12-22).** History and replay show how a drive went; one review sheet; examples return to their lesson; Stop on a lesson's page; the Mark moment hint.
 - **Driving lessons built (D48) and merged into `cardiag-app`; not yet tried on a drive (2026-12-22).** Six lessons, each learn, practise, review. Waits for the user's read of the Learn texts, then a first lesson drive.
 - **ELM Check** (`elm-check/`) is built, unit-tested (31 tests pass) and installed on the user's phone. It has been run four times on the car with the ₹200 clone (2026-12-12). Neither its six retry settings nor manual flow control (D15) gets a full Mode 21 block through. It now also has a **Scan** (D16), run on the car once (2026-12-12), and a **Watch** (D17), run on the car once (2026-12-12).
@@ -26,10 +27,11 @@ The latest state is at the top. Each dated block lists what happened, linking to
 - **Scan and drive asking built (D46); flashed and installed, not yet tried on the car (2026-12-21):** firmware `V1012` (guard and flow control for unheard ids 0x700..0x7F7), `canlog.py` that asks any module, and in the app the scan, scans on storage, asking during drives with back-off, and shares with the VIN masked. The Scan screen (D49) has the Scan icon beside the clock, the recorder paper, Pause / Continue / Scan again and earlier scans with Share, and was walked through on an emulator. All tested against pretend cars. The car checklist is under "Next".
 - **Driving coach built (D47) and merged into `cardiag-app` (2026-12-21); not yet tried on a drive.** The user dropped the confirmation gate and other safety rails to keep the build simple; the clutch and brake bits stay "likely" until the parked pedal test.
 - **The Vgate was never ordered.** The Vgate iCar Pro BT3.0 was never ordered (the user corrected this on 2026-12-12; D6 had recorded it as ordered).
-- **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board runs `V1014` (flashed 2026-12-22) and passes the loopback test, 100 of 100 pulses. It carries D51 (each reply id on its own deadline) and D52 (services 06, 0A, 18, 19); the app asks only of `V1014`. Nothing has been sent to the car yet. The ESP32-S3 plan (D9) is shelved.
+- **DIY adapter:** Waveshare RP2350-LCD-1.47 + Waveshare CAN board + can2040, connected over USB (D10). Transmit is off at start and enforced by firmware (D12); read-only requests are allowed by the guard (D22, widened by D46). The board runs `V1015` (flashed 2026-12-22, D61); `V1014` passed the loopback test, 100 of 100 pulses, and `V1015`'s car image has no loopback command (D60). It carries D51 (each reply id on its own deadline) and D52 (services 06, 0A, 18, 19). The app on the phone (the M0 build, D61) asks only of `V1015`. The ESP32-S3 plan (D9) is shelved.
 
 ## Next
 
+00. **The review's milestones** ([REVIEW-2026-12-22.md](REVIEW-2026-12-22.md)): M0 is built (D61); `V1015` is flashed and the M0 app installed; next M1 (docs) and M2 (the car visit). The user answered four of its five questions (D57–D60); Q4 (marks and words) is open.
 0c. **On the first coached drive, check D56:** the History line under the drive's title, the one review sheet, and the "Hold to say what happened" hint.
 0. **Read the Learn texts as an expert** (D48): the six texts and the car claims to check, in one file the user was given. Then a **first lesson drive**, to tune pedal-jab and cold-effort.
 0a. **D54: the Scans page and the stepped scan.** Built and merged into `cardiag-app` (2026-12-22). Next: a scan at the car.
@@ -78,6 +80,26 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## 2026-12-22
 
+- **`V1015` flashed (the user's go-ahead).** The board was already in its bootloader; `cardiag.uf2` was copied on (no bench marker in the image). Bench checks with no bus: `V` answers `V1015`, `N` answers `NCDG1`, `D`, `H` and `E` get BEL, and `O` gets BEL (the bus is not steady), with `F` reading `F00` before and after. The `D` loopback now needs `cardiag-bench.uf2` and was not run; it does not exercise the `V1015` transmit change, which only the car can test. Not yet tried on the car.
+- **M0 app installed (the user's go-ahead).** `./gradlew :app:assembleRelease` (debug-signed, as before) went over the app on the phone with `adb install -r`, drives kept; it starts without a crash (empty crash log). The new screens and words were not opened on the phone.
+- **M0 built: the review's safety and bug fixes (D60, D61).** Firmware `V1015`:
+  - one place hands frames to can2040;
+  - a wait per request;
+  - 7DF holds 7E8–7EF;
+  - no asking until the bus has been steady for 3 s;
+  - the guard checks the whole frame;
+  - the screen says when it asks;
+  - the bench commands exist only in a separate `cardiag-bench.uf2`.
+
+  The app asks only of `V1015`, takes `O`'s answer in step with `F`, stores `NOT_SENT`, re-arms "please wait", holds a scan press outside the screen for 15 s at most, counts a lesson's chance when it closes, and has the smaller fixes in D61. `canlog.py` waits for `O` to be accepted.
+
+  Each part had an independent review, its findings were fixed, and the fixes were reviewed again. Tests:
+  - `make test` in `firmware`: seven suites, 0 failed;
+  - `python3 -m unittest` in `tools`: 41 OK;
+  - `./gradlew test lint :app:assembleDebug` in `cardiag-app`: core 658, ui 108, app 14 (780), 0 failed, lint clean.
+
+  Both RP2350 images link, and the build checks the car image holds no bench code. Not committed, not flashed (the board still runs `V1014`, which this app only listens to), not installed, not tried on the car. The board screen's two new looks (`docs/ui-preview/5-asking.png`, `6-tx-fault.png`) and the new words ("The adapter was not ready to ask", "The drive stopped because of a fault in the app.") await the user's look.
+- **Strict review of the whole project** ([REVIEW-2026-12-22.md](REVIEW-2026-12-22.md)), at `07db9c3`, by six independent reviewers with the serious claims checked by hand. Tests at the start: app 713 passed, lint clean; firmware seven suites 0 failed; tools 39 OK. Found: two firmware faults that can disturb the car's bus (two contexts calling `can2040_transmit`; the bench commands outside the guard), a new scan that can start with no tap after picture-in-picture, lessons that fade too early, "please wait" not re-armed, and about a hundred stale statements in the docs. The unfinished work is set out as milestones M0–M7, with five questions for the user. The user answered four: both purposes with equal weight (D57), one Coach with a lesson as focus (D58), one player in History and no sample drive (D59), a bench firmware image and ELM Check archived (D60). Nothing fixed yet.
 - **D54 merged into `cardiag-app`** (from branch `scans-steps`), on top of the lessons (D48) and D56. `./gradlew test :app:assembleRelease`: 713 tests, 0 failed. The release build went onto the phone with `adb install -r` and started without a crash. The Scans screens were not opened on the phone; not yet tried at the car.
 - **App seams closed (D56), on branch `seams`; not yet merged.** History shows each drive's coach summary or lesson review as a grey line, and a replayed drive opens it; the lesson review is one sheet with the rest of the drive under it; Back from an example returns to its lesson; a lesson's page offers "Stop the lesson"; Mark moment says "Hold to say what happened". The website draws the History lines and the hint. The fifth weak spot, Scan starting a scan, is D54's. Tests, run 2026-12-22: `./gradlew test lint :app:assembleDebug` in `cardiag-app`: core 618, ui 114, app 6 (738), 0 failed; lint clean; `python3 -m unittest` in `tools`: 39 tests OK. Phone check: the release build was installed with `adb install -r`; History opens and old drives correctly show no line; a lesson's page shows "Stop the lesson" once chosen, and Stop clears it. Not seen without a car: the Mark moment hint (needs recording) and a History line (needs a coached recorded drive).
 - **Driving lessons merged into `cardiag-app` (D48)**, with the first-scan and Scans-redesign docs from the same day. Installed on the phone; Lessons opens from the row, a lesson's page reads itself aloud.
