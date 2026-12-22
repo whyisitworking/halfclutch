@@ -34,13 +34,22 @@ bool heard_refuses(const heard_t *h, uint32_t can_id) {
     return heard_has(h, can_id) || pending_has(h, can_id);
 }
 
-void heard_on_sent(heard_t *h, const can_frame_t *frame, uint32_t now_ms) {
-    if (!is_physical_single_frame_request(frame))
-        return; // only a single-frame request is answered; our flow control is not
-    uint32_t i = frame->id + ISOTP_REPLY_OFFSET - 0x700;
-    h->now_ms = now_ms;
+static void set_pending(heard_t *h, uint32_t reply_id, uint32_t now_ms) {
+    uint32_t i = reply_id - 0x700;
     h->pending_bits[i >> 5] |= (uint32_t)1 << (i & 31);
     h->pending_until_ms[i] = now_ms + TESTER_PENDING_WINDOW_MS;
+}
+
+void heard_on_sent(heard_t *h, const can_frame_t *frame, uint32_t now_ms) {
+    if (is_physical_single_frame_request(frame)) {
+        h->now_ms = now_ms;
+        set_pending(h, frame->id + ISOTP_REPLY_OFFSET, now_ms);
+    } else if (is_functional_single_frame_request(frame)) {
+        h->now_ms = now_ms;
+        for (uint32_t id = OBD_REPLY_FIRST; id <= OBD_REPLY_LAST; id++)
+            set_pending(h, id, now_ms);
+    }
+    // anything else (our flow control) is not answered, so marks nothing
 }
 
 void heard_reply_over(heard_t *h, uint32_t reply_id) {
@@ -51,11 +60,15 @@ void heard_reply_over(heard_t *h, uint32_t reply_id) {
 }
 
 void heard_hold(heard_t *h, uint32_t reply_id, uint32_t until_ms) {
-    if (!pending_has(h, reply_id))
+    if (reply_id < 0x700 || reply_id >= 0x700 + HEARD_PENDING_IDS)
         return;
     uint32_t i = reply_id - 0x700;
-    if ((int32_t)(until_ms - h->pending_until_ms[i]) > 0)
+    if (!pending_has(h, reply_id)) { // gone (or never set): the tester still waits, so mark it again
+        h->pending_bits[i >> 5] |= (uint32_t)1 << (i & 31);
         h->pending_until_ms[i] = until_ms;
+    } else if ((int32_t)(until_ms - h->pending_until_ms[i]) > 0) {
+        h->pending_until_ms[i] = until_ms;
+    }
 }
 
 void heard_expire(heard_t *h, uint32_t now_ms) {

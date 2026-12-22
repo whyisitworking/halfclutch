@@ -97,6 +97,8 @@ static void refresh_screen(lv_timer_t *timer) {
         .dropped = *in.queue_dropped,
         .overruns = *in.rx_overruns,
         .usb_connected = *in.usb_connected,
+        .asking = *in.tx_enabled,
+        .tx_fault = *in.tx_fault,
     };
     ui_show(&values);
 }

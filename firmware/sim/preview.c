@@ -96,6 +96,10 @@ static const scenario_t scenarios[] = {
                          .unique_ids = 57, .dropped = 37, .overruns = 2, .usb_connected = true}},
     {"4-no-usb-host", {.bus_active = true, .frames_per_second = 1480, .frames = 9999,
                        .unique_ids = 42, .usb_connected = false}},
+    {"5-asking", {.bus_active = true, .frames_per_second = 1495, .frames = 212340,
+                  .unique_ids = 44, .usb_connected = true, .asking = true}},
+    {"6-tx-fault", {.bus_active = true, .frames_per_second = 1480, .frames = 215002,
+                    .unique_ids = 44, .usb_connected = true, .tx_fault = true}},
 };
 
 int main(int argc, char **argv) {

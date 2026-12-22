@@ -11,7 +11,9 @@
 #define COLOR_GOOD 0x3FB950
 #define COLOR_IDLE 0xD29922
 #define COLOR_BAD 0xF85149
+#define COLOR_ASKING 0x58A6FF
 
+static lv_obj_t *mode_label;
 static lv_obj_t *status_label;
 static lv_obj_t *rate_label;
 static lv_obj_t *frames_value;
@@ -47,8 +49,8 @@ void ui_build(void) {
     lv_obj_t *title = label(screen, &lv_font_montserrat_20, COLOR_TEXT, "cardiag");
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
 
-    lv_obj_t *mode = label(screen, &lv_font_montserrat_14, COLOR_MUTED, "LISTEN ONLY");
-    lv_obj_align(mode, LV_ALIGN_TOP_LEFT, 0, 28);
+    mode_label = label(screen, &lv_font_montserrat_14, COLOR_MUTED, "LISTEN ONLY");
+    lv_obj_align(mode_label, LV_ALIGN_TOP_LEFT, 0, 28);
 
     status_label = label(screen, &lv_font_montserrat_20, COLOR_IDLE, "NO BUS");
     lv_obj_align(status_label, LV_ALIGN_TOP_LEFT, 0, 62);
@@ -81,7 +83,24 @@ static void set_count(lv_obj_t *value_label, uint32_t n, bool bad_if_nonzero) {
     lv_obj_set_style_text_color(value_label, lv_color_hex(color), 0);
 }
 
+// Whether the board may transmit. A fault outranks asking: it means the
+// board has just gone silent.
+static void show_mode(const ui_values_t *v) {
+    const char *text = "LISTEN ONLY";
+    uint32_t color = COLOR_MUTED;
+    if (v->tx_fault) {
+        text = "SILENT: TX FAULT";
+        color = COLOR_BAD;
+    } else if (v->asking) {
+        text = "ASKING";
+        color = COLOR_ASKING;
+    }
+    lv_label_set_text(mode_label, text);
+    lv_obj_set_style_text_color(mode_label, lv_color_hex(color), 0);
+}
+
 void ui_show(const ui_values_t *v) {
+    show_mode(v);
     lv_label_set_text(status_label, v->bus_active ? "LISTENING" : "NO BUS");
     lv_obj_set_style_text_color(status_label, lv_color_hex(v->bus_active ? COLOR_GOOD : COLOR_IDLE), 0);
 

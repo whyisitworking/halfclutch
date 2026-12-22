@@ -12,6 +12,7 @@ static slcan_request_t req;
 static void init(void) {
     heard_init(&heard);
     slcan_init(&st, &heard);
+    st.bus_steady = true; // most tests start after the board has heard the car long enough
 }
 
 static size_t cmd(const char *line, bool overflowed) {
@@ -83,7 +84,7 @@ static void other_bit_rates_are_refused(void) {
 
 static void identity_and_status(void) {
     init();
-    CHECK(line_is(cmd("V", false), "V1014\r"));
+    CHECK(line_is(cmd("V", false), "V1015\r"));
     CHECK(line_is(cmd("N", false), "NCDG1\r"));
     CHECK(line_is(cmd("F", false), "F00\r"));
     CHECK(line_is(cmd("F", true), "F01\r")); // bit 0: receive queue overflowed
@@ -149,6 +150,7 @@ static void a_request_to_a_pending_reply_id_is_refused(void) {
 
 static void a_missing_heard_set_refuses_physical_ids(void) {
     slcan_init(&st, NULL);
+    st.bus_steady = true;
     cmd("O", false);
     CHECK(line_is(cmd("t7E080221010000000000", false), "\a"));
     CHECK(line_is(cmd("t7DF802010C0000000000", false), "z\r"));
@@ -185,6 +187,8 @@ static void only_read_requests_get_through(void) {
         "t7E080021010000000000", // single frame of length 0
         "t7F880221010000000000", // above the physical range
                 "t31680221010000000000", // a broadcast id
+        "t7E080221011000000000", // bytes after the payload must be zero
+        "t7E0802210100000000AA", // even the last one
         "t7E07022101000000",   // not 8 bytes
         "t7E0802210100",       // truncated
         "t7E0802210100000000GG", // not hex
@@ -215,6 +219,41 @@ static void unknown_and_empty_commands(void) {
     CHECK(st.streaming);
 }
 
+// M0: 'O' is refused until the board has heard the car for 3 s (bus_stats_steady).
+static void open_is_refused_until_the_bus_is_steady(void) {
+    heard_init(&heard);
+    slcan_init(&st, &heard);
+    CHECK(!st.bus_steady); // fails closed until the board says otherwise
+    CHECK(line_is(cmd("O", false), "\a"));
+    CHECK(req.what == SLCAN_DO_LISTEN && !st.tx_enabled);
+    CHECK(st.streaming); // still streams what it hears
+    CHECK(line_is(cmd("t7E080221010000000000", false), "\a"));
+    st.bus_steady = true;
+    CHECK(line_is(cmd("O", false), "\r"));
+    CHECK(req.what == SLCAN_DO_NORMAL && st.tx_enabled);
+    CHECK(line_is(cmd("t7E080221010000000000", false), "z\r"));
+}
+
+// D60: the car's image has no bench commands.
+static void bench_commands_are_refused(void) {
+    init();
+    CHECK(line_is(cmd("D", false), "\a"));
+    CHECK(line_is(cmd("H", false), "\a"));
+    CHECK(line_is(cmd("E", false), "\a"));
+    CHECK(req.what == SLCAN_DO_NOTHING);
+}
+
+// A refused 'O' fails closed: if the board was asking, it goes silent (as 'L').
+static void a_refused_open_makes_the_board_silent(void) {
+    init();
+    cmd("O", false);
+    CHECK(st.tx_enabled);
+    st.bus_steady = false; // the bus went quiet
+    CHECK(line_is(cmd("O", false), "\a"));
+    CHECK(req.what == SLCAN_DO_LISTEN && !st.tx_enabled && st.streaming);
+    CHECK(line_is(cmd("t7E080221010000000000", false), "\a"));
+}
+
 int main(void) {
     RUN(standard_frame);
     RUN(short_frame_and_leading_zero_id);
@@ -236,5 +275,8 @@ int main(void) {
     RUN(only_read_requests_get_through);
     RUN(transmit_commands_are_refused);
     RUN(unknown_and_empty_commands);
+    RUN(open_is_refused_until_the_bus_is_steady);
+    RUN(bench_commands_are_refused);
+    RUN(a_refused_open_makes_the_board_silent);
     return TEST_SUMMARY();
 }

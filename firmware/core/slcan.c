@@ -10,6 +10,7 @@ void slcan_init(slcan_state_t *s, const heard_t *heard) {
     s->heard = heard;
     s->streaming = true;
     s->tx_enabled = false;
+    s->bus_steady = false;
 }
 
 size_t slcan_format_frame(const can_frame_t *frame, char out[SLCAN_MAX_LINE]) {
@@ -75,7 +76,7 @@ static bool parse_request_frame(const slcan_state_t *s, const char *line, size_t
     frame->dlc = 8;
     if ((frame->data[0] & 0xF0) != 0x00) // the adapter sends flow control itself
         return false;
-    return guard_tx_frame_allowed(s->heard, frame->id, frame->data, frame->dlc);
+    return guard_tx_frame_allowed(s->heard, frame);
 }
 
 size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
@@ -85,7 +86,12 @@ size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
         return reply(out, "\r");
 
     switch (line[0]) {
-    case 'O': // open, may transmit guarded requests
+    case 'O': // open, may transmit guarded requests, once the car has been heard long enough
+        if (!s->bus_steady) { // refused: fail closed, as 'L'
+            s->tx_enabled = false;
+            req->what = SLCAN_DO_LISTEN;
+            return reply(out, "\a");
+        }
         s->streaming = true;
         s->tx_enabled = true;
         req->what = SLCAN_DO_NORMAL;
@@ -108,9 +114,9 @@ size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
     case 'S': // bit rate: the bus runs at 500 kbit/s (S6) and nothing else
         return reply(out, (len == 2 && line[1] == '6') ? "\r" : "\a");
     case 'V':
-        return reply(out, "V1014\r");
+        return reply(out, SLCAN_VERSION "\r");
     case 'N':
-        return reply(out, "NCDG1\r");
+        return reply(out, SLCAN_NAME "\r");
     case 'F': // status flags
         out[0] = 'F';
         out[1] = HEX[status >> 4];
@@ -118,7 +124,8 @@ size_t slcan_handle_command(slcan_state_t *s, const char *line, size_t len,
         out[3] = '\r';
         return 4;
     default:
-        // Includes T, r, R: extended and remote frames are never sent.
+        // Includes T, r, R: extended and remote frames are never sent. Also
+        // D, H and E, which only the bench image answers (D60).
         return reply(out, "\a");
     }
 }

@@ -1,6 +1,7 @@
 #include "test.h"
 #include "../core/isotp.h"
 #include "../core/guard.h"
+#include "tx_ok.h"
 
 static isotp_rx_t rx;
 
@@ -64,9 +65,9 @@ static void built_frames_pass_the_guard(void) {
     uint8_t out[8];
     const uint8_t req[] = {0x22, 0xF1, 0x90};
     isotp_build_single(req, 3, out);
-    CHECK(guard_tx_frame_allowed(&heard0, 0x7E0, out, 8));
+    CHECK(tx_ok(&heard0, 0x7E0, out, 8));
     isotp_build_flow_control(out);
-    CHECK(guard_tx_frame_allowed(&heard0, 0x7E0, out, 8));
+    CHECK(tx_ok(&heard0, 0x7E0, out, 8));
 }
 
 static void receive_single_frame(void) {

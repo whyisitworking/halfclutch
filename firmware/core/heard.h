@@ -1,6 +1,7 @@
 // Ids the adapter must not transmit on (D46).
 // Heard: 11-bit CAN ids the car has been heard sending, kept until power-off.
 // Pending: the reply id (X + 8) of each request of ours to a physical id X,
+// and 7E8-7EF after each request of ours to 7DF,
 // refused from the moment the request is queued until its reply is over or its
 // own deadline passes (Ruling Y). Every reply id has its own entry, so a later
 // request to another id never releases an earlier one. The guard refuses a
@@ -34,17 +35,19 @@ bool heard_refuses(const heard_t *h, uint32_t can_id);
 // Call when one of our own frames is queued for transmit (not after it is
 // sent: the id must be refused from the moment the request is accepted).
 // A single-frame request to a physical id X (0x700-0x7F7, not 0x7DF) makes
-// X + 8 pending until now_ms + TESTER_PENDING_WINDOW_MS. Other pending ids are
-// left as they are. Flow control and other frames do nothing.
+// X + 8 pending until now_ms + TESTER_PENDING_WINDOW_MS; one to 7DF makes each
+// of 7E8-7EF pending the same way, each with its own entry. Other pending ids
+// are left as they are. Flow control and other frames do nothing.
 // X itself is never marked (only received frames do that).
 void heard_on_sent(heard_t *h, const can_frame_t *frame, uint32_t now_ms);
 
-// The reply on reply_id is over (the tester disarmed: reply started or its
+// The reply on reply_id is over (the tester's wait ended: reply started or its
 // window is over). Clears the pending entry of reply_id.
 void heard_reply_over(heard_t *h, uint32_t reply_id);
 
-// The tester waits for reply_id until until_ms ("please wait"): keep that id's
-// pending entry at least that long. Other entries are not touched.
+// The tester waits for reply_id until until_ms: keep that id pending at least
+// that long, marking it again if its entry had gone. Other entries are not
+// touched.
 void heard_hold(heard_t *h, uint32_t reply_id, uint32_t until_ms);
 
 // Gives the clock: a pending entry is refused until its deadline is before now_ms,

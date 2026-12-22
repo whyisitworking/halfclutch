@@ -32,8 +32,12 @@ bool guard_request_id_allowed(const heard_t *heard, uint32_t can_id) {
     return can_id == 0x7DF || physical_id_allowed(heard, can_id);
 }
 
-bool guard_tx_frame_allowed(const heard_t *heard, uint32_t can_id, const uint8_t *data, uint8_t dlc) {
-    if (data == NULL || dlc == 0 || dlc > 8 || !guard_request_id_allowed(heard, can_id))
+bool guard_tx_frame_allowed(const heard_t *heard, const can_frame_t *frame) {
+    if (frame == NULL || frame->extended || frame->remote)
+        return false;
+    const uint8_t *data = frame->data;
+    uint8_t dlc = frame->dlc;
+    if (dlc == 0 || dlc > 8 || !guard_request_id_allowed(heard, frame->id))
         return false;
 
     uint8_t pci = data[0];
@@ -41,10 +45,13 @@ bool guard_tx_frame_allowed(const heard_t *heard, uint32_t can_id, const uint8_t
         uint8_t len = pci & 0x0F;
         if (len == 0 || len > 7 || len > dlc - 1)
             return false;
+        for (uint8_t i = (uint8_t)(len + 1); i < dlc; i++)
+            if (data[i] != 0x00) // padding must be zero, so nothing rides along after the request
+                return false;
         return guard_service_allowed(data[1]);
     }
     if (pci == 0x30) // flow control, continue to send
-        return dlc >= 3 && physical_id_allowed(heard, can_id);
+        return dlc >= 3 && physical_id_allowed(heard, frame->id);
 
     return false;
 }

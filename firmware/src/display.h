@@ -11,6 +11,8 @@ typedef struct {
     const volatile uint32_t *queue_dropped; // frames lost because the USB side was too slow
     const volatile uint32_t *rx_overruns;   // frames lost inside the CAN driver
     const volatile bool *usb_connected;
+    const volatile bool *tx_enabled; // the host opened the adapter to ask ('O')
+    const volatile bool *tx_fault;   // a transmit was abandoned and the adapter went silent
 } display_inputs_t;
 
 // Starts the display task on core 1 and returns immediately.

@@ -7,6 +7,7 @@ void bus_stats_init(bus_stats_t *s) {
     s->frames = 0;
     s->unique_ids = 0;
     s->last_frame_ms = 0;
+    s->run_start_ms = 0;
     memset(s->seen_ids, 0, sizeof s->seen_ids);
 }
 
@@ -19,6 +20,8 @@ void bus_stats_on_frame(bus_stats_t *s, const can_frame_t *frame, uint32_t now_m
             s->unique_ids = s->unique_ids + 1;
         }
     }
+    if (s->frames == 0 || (uint32_t)(now_ms - s->last_frame_ms) > BUS_STEADY_GAP_MS)
+        s->run_start_ms = now_ms;
     s->last_frame_ms = now_ms;
     s->frames = s->frames + 1; // last, so a reader never sees a count without its time
 }
@@ -27,6 +30,13 @@ bool bus_stats_active(const bus_stats_t *s, uint32_t now_ms) {
     if (s->frames == 0)
         return false;
     return (uint32_t)(now_ms - s->last_frame_ms) <= BUS_ACTIVE_WINDOW_MS;
+}
+
+bool bus_stats_steady(const bus_stats_t *s, uint32_t now_ms) {
+    if (s->frames == 0)
+        return false;
+    return (uint32_t)(now_ms - s->last_frame_ms) <= BUS_STEADY_GAP_MS &&
+           (uint32_t)(now_ms - s->run_start_ms) >= BUS_STEADY_MS;
 }
 
 void rate_meter_init(rate_meter_t *m) {

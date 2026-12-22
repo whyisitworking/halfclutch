@@ -2,6 +2,7 @@
 // SavvyCAN and Linux slcand already understand.
 // Starts listen-only. After 'O' it accepts 't' transmit commands, but only for
 // frames that pass the read-only guard (D2, D22); 'L' or 'C' makes it silent again.
+// 'O' itself is refused until the board has heard the car long enough (bus_steady).
 #ifndef CARDIAG_SLCAN_H
 #define CARDIAG_SLCAN_H
 
@@ -19,7 +20,15 @@ typedef struct {
     bool streaming;  // frames are forwarded to the host
     bool tx_enabled; // 'O' was received: guarded transmit commands are accepted
     const heard_t *heard; // ids the car has been heard using; requests to them are refused (D46)
+    bool bus_steady; // set by the caller before each command: bus_stats_steady(); 'O' is refused while false
 } slcan_state_t;
+
+#define SLCAN_VERSION "V1015"
+#ifdef CARDIAG_BENCH
+#define SLCAN_NAME "NCDB1" // the bench image (D60): the app does not take it for a car adapter
+#else
+#define SLCAN_NAME "NCDG1"
+#endif
 
 typedef enum {
     SLCAN_DO_NOTHING,

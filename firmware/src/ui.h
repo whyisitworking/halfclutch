@@ -18,6 +18,8 @@ typedef struct {
     uint32_t dropped;      // frames lost because the USB side was too slow
     uint32_t overruns;     // frames lost inside the CAN driver
     bool usb_connected;
+    bool asking;           // transmit enabled: the board may send guarded read requests
+    bool tx_fault;         // a transmit was abandoned and the board went silent
 } ui_values_t;
 
 // Builds the screen on LVGL's active display. Call once, after lv_init().

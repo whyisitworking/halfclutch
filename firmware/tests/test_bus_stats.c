@@ -113,12 +113,52 @@ static void millions_and_beyond(void) {
     CHECK(text_is(0xFFFFFFFFu, "4.2G"));
 }
 
+// The board asks nothing until it has heard the car long enough to know
+// which ids the car uses (M0): 3 s of frames with no gap over 1 s.
+static void steady_after_three_seconds_of_frames_without_a_gap(void) {
+    bus_stats_init(&st);
+    CHECK(!bus_stats_steady(&st, 0));
+    CHECK(!bus_stats_steady(&st, 10000)); // nothing heard at all
+    for (uint32_t t = 1000; t < 4000; t += 100)
+        see(0x316, false, t);
+    CHECK(!bus_stats_steady(&st, 3900)); // 2.9 s
+    see(0x316, false, 4000);
+    CHECK(bus_stats_steady(&st, 4000)); // 3 s
+    CHECK(bus_stats_steady(&st, 5000)); // the last frame 1 s ago
+    CHECK(!bus_stats_steady(&st, 5001)); // the bus went quiet
+}
+
+static void a_gap_starts_the_three_seconds_again(void) {
+    bus_stats_init(&st);
+    for (uint32_t t = 0; t <= 5000; t += 100)
+        see(0x316, false, t);
+    CHECK(bus_stats_steady(&st, 5000));
+    see(0x316, false, 6001); // 1001 ms after the last: the car slept and woke
+    CHECK(!bus_stats_steady(&st, 6001));
+    for (uint32_t t = 6001; t < 9001; t += 500)
+        see(0x316, false, t);
+    CHECK(!bus_stats_steady(&st, 8501));
+    see(0x316, false, 9001);
+    CHECK(bus_stats_steady(&st, 9001));
+}
+
+static void steady_check_survives_clock_wrap(void) {
+    bus_stats_init(&st);
+    for (uint32_t t = 0xFFFFF000u; t != 0x00000400u; t += 200)
+        see(0x316, false, t);
+    see(0x316, false, 0x00000400u);
+    CHECK(bus_stats_steady(&st, 0x00000400u)); // 5 s across the wrap
+}
+
 int main(void) {
     RUN(starts_empty_and_inactive);
     RUN(counts_frames_and_distinct_ids);
     RUN(extended_frames_count_but_are_not_tracked_by_id);
     RUN(active_only_while_frames_keep_arriving);
     RUN(active_check_survives_clock_wrap);
+    RUN(steady_after_three_seconds_of_frames_without_a_gap);
+    RUN(a_gap_starts_the_three_seconds_again);
+    RUN(steady_check_survives_clock_wrap);
     RUN(rate_is_zero_until_a_full_second_has_passed);
     RUN(rate_holds_between_refreshes_then_updates);
     RUN(rate_scales_when_the_window_is_longer_than_a_second);

@@ -40,7 +40,12 @@ FetchContent_Declare(lvgl
 )
 FetchContent_MakeAvailable(lvgl)
 
-add_executable(cardiag
+# Two images from the same sources (D60):
+#  cardiag.uf2        the car's image: no code drives the CAN transmit pin
+#                     except can2040 behind the read-only guard.
+#  cardiag-bench.uf2  adds src/bench.c (CARDIAG_BENCH): the bench commands
+#                     D, H and E, which drive the pin directly. Never in a car.
+set(CARDIAG_SOURCES
     src/main.c
     src/display.c
     src/ui.c
@@ -51,20 +56,31 @@ add_executable(cardiag
     core/isotp.c
     core/slcan.c
     core/tester.c
-    ${can2040_SOURCE_DIR}/src/can2040.c
 )
-target_include_directories(cardiag PRIVATE core ${can2040_SOURCE_DIR}/src)
-target_compile_definitions(cardiag PRIVATE
-    CAN_RX_GPIO=${CAN_RX_GPIO}
-    CAN_TX_GPIO=${CAN_TX_GPIO}
-    PICO_XOSC_STARTUP_DELAY_MULTIPLIER=64
-)
-set_source_files_properties(src/main.c src/display.c src/ui.c core/bus_stats.c core/frame_queue.c core/slcan.c core/guard.c core/heard.c core/isotp.c core/tester.c
+set_source_files_properties(${CARDIAG_SOURCES} src/bench.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
-# Run from RAM: can2040 needs low interrupt latency, and flash access adds delay.
-pico_set_binary_type(cardiag copy_to_ram)
-target_link_libraries(cardiag pico_stdlib pico_multicore hardware_clocks hardware_irq hardware_spi lvgl)
-pico_enable_stdio_usb(cardiag 1)
-pico_enable_stdio_uart(cardiag 0)
-pico_add_extra_outputs(cardiag)
+function(cardiag_image name bench)
+    add_executable(${name} ${CARDIAG_SOURCES} ${ARGN} ${can2040_SOURCE_DIR}/src/can2040.c)
+    target_include_directories(${name} PRIVATE core src ${can2040_SOURCE_DIR}/src)
+    target_compile_definitions(${name} PRIVATE
+        CAN_RX_GPIO=${CAN_RX_GPIO}
+        CAN_TX_GPIO=${CAN_TX_GPIO}
+        PICO_XOSC_STARTUP_DELAY_MULTIPLIER=64
+    )
+    # Run from RAM: can2040 needs low interrupt latency, and flash access adds delay.
+    pico_set_binary_type(${name} copy_to_ram)
+    target_link_libraries(${name} pico_stdlib pico_multicore hardware_clocks hardware_irq hardware_spi lvgl)
+    pico_enable_stdio_usb(${name} 1)
+    pico_enable_stdio_uart(${name} 0)
+    # Before the .uf2 is made: no bench code in the car's image (check_image.cmake).
+    add_custom_command(TARGET ${name} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DELF=$<TARGET_FILE:${name}> -DBENCH=${bench}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check_image.cmake
+        VERBATIM)
+    pico_add_extra_outputs(${name})
+endfunction()
+
+cardiag_image(cardiag OFF)
+cardiag_image(cardiag-bench ON src/bench.c)
+target_compile_definitions(cardiag-bench PRIVATE CARDIAG_BENCH=1)

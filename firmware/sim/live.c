@@ -5,6 +5,7 @@
 //
 // Keys:  B  bus on/off      U  USB host on/off
 //        D  drop some frames    O  driver overrun    R  reset counters
+//        A  asking on/off       F  transmit fault on/off
 //
 // Usage: ui_live [--exit-after-ms N]   (the option is for automated checks)
 
@@ -36,6 +37,7 @@ static bus_stats_t stats;
 static rate_meter_t rate_meter;
 static bool bus_on = true;
 static bool usb_on = true;
+static bool asking, tx_fault;
 static uint32_t dropped;
 static uint32_t overruns;
 static uint32_t last_feed_ms;
@@ -72,6 +74,8 @@ static void refresh(lv_timer_t *timer) {
         .dropped = dropped,
         .overruns = overruns,
         .usb_connected = usb_on,
+        .asking = asking,
+        .tx_fault = tx_fault,
     };
     ui_show(&values);
 }
@@ -80,6 +84,8 @@ static void on_key(lv_event_t *e) {
     switch (lv_event_get_key(e)) {
     case 'b': case 'B': bus_on = !bus_on; break;
     case 'u': case 'U': usb_on = !usb_on; break;
+    case 'a': case 'A': asking = !asking; tx_fault = false; break;
+    case 'f': case 'F': tx_fault = !tx_fault; asking = false; break;
     case 'd': case 'D': dropped += 37; break;
     case 'o': case 'O': overruns += 1; break;
     case 'r': case 'R':
