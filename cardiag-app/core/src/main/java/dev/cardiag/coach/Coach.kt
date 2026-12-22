@@ -40,8 +40,9 @@ data class CoachState(
 )
 
 /**
- * The coach: hears every real message from the car (the recorder passes them on), makes moments,
- * runs the rules, decides when to speak, and sums up each drive.
+ * The coach: hears the car message by message ([heard], from a [CarState]; or [onFrame], which feeds a
+ * CarState of its own), adds the phone's motion to make moments, runs the rules, speaks through one
+ * [SpeechGate], and sums up each drive as a [DriveOutcome].
  *
  * One drive starts at the first moment with the engine turning, and ends when no message has come
  * for over 2 s ([EngineRun]). A stall does not end it. Off, or not [inFront], it does not watch.

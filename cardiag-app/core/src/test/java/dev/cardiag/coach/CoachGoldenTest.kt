@@ -47,11 +47,11 @@ class CoachGoldenTest {
             val recent = Recent()
             val motion = Motion()
             var t = 0L
-            val maker = MomentMaker(TestProfiles.confirmedPedals(), motion, { m ->
+            val car = CarFeed(TestProfiles.confirmedPedals(), moments(motion) { m ->
                 recent.add(m)
                 for (d in detectors) d.step(m, recent)
-            }, { t }).also { it.decoding = true }
-            SampleDrive.play(id, maker, motion) { t = it }
+            }) { t }
+            SampleDrive.play(id, car, motion) { t = it }
             compare("$id-findings", detectors.joinToString("") { "${it.rule.id} ${it.found}/${it.chances} clean ${it.clean} ${it.evidence}\n" })
         }
     }

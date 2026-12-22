@@ -3,6 +3,7 @@ package dev.cardiag.coach
 import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarProfile
 import dev.cardiag.live.CarListener
+import dev.cardiag.live.CarMoment
 import dev.cardiag.live.CarState
 
 /** Feeds a [CarState] with every message, and tells [listener] of each, as the recorder does for the coach. */
@@ -18,4 +19,14 @@ class CarFeed(profile: CarProfile, private val listener: CarListener, private va
     override fun onReply(text: String) = Unit
     override fun onRefused() = Unit
     override fun onDamaged() = Unit
+}
+
+/** Makes the coach's moments from what the car said and the phone's [motion], as the coach does, and gives each to [out]. */
+fun moments(motion: Motion, out: (Moment) -> Unit) = object : CarListener {
+    private val reading = Motion.Reading()
+    override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) {
+        val c = moment ?: return
+        motion.read(c.tMs, reading)
+        out(Moment(c.tMs, c.rpm, c.kmh, c.effort, c.pedal, c.coolant, c.clutch, c.brake, reading.turning, reading.jolt))
+    }
 }

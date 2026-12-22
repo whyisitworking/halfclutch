@@ -11,6 +11,9 @@ import dev.cardiag.live.effort
  * Keeps the newest value of each signal and hands out one [Moment] per engine-speed message. Like
  * the live screen, it reads nothing until the car is known to be the one in the profile, and a
  * value not heard for a second is dropped. [now] gives the time of the message being heard.
+ *
+ * The coach no longer uses it: it hears a [dev.cardiag.live.CarState]. It stays as the reference that
+ * CarStateTest compares with, message for message, until the recorder feeds the coach (M3 B's last step).
  */
 class MomentMaker(
     profile: CarProfile,
