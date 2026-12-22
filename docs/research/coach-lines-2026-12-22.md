@@ -58,7 +58,7 @@ Before is the coach up to commit 0bbeeee, from its golden files.
 
 ## Each point
 
-Found and chances are over the three drives, and the points the coach had before are found as often as before. A point can be found and not said: another was said less than a minute before, no quiet moment came while it was fresh, or a fault about the same thing took the praise back.
+Found and chances are over the three drives. A point can be found and not said: another was said less than a minute before, no quiet moment came while it was fresh, or a fault about the same thing took the praise back.
 
 | Point | Kind | Found | Chances | Said before | Said now |
 |---|---|---|---|---|---|
@@ -92,28 +92,3 @@ Found and chances are over the three drives, and the points the coach had before
 | Braking in a bend | report only | 0 | 5 | new | 0 |
 | A long stretch with nothing to correct | praise | 0 | 0 | new | 0 |
 | Better than your last drive | praise | 0 | 0 | new | 0 |
-
-Lifting off early was found five times and never said. Three times the same slowing also had a fault, braking hard or holding the clutch down, so the praise was dropped. Twice another line had been said less than a minute before.
-
-## Never found on these drives
-
-- **Slipping the clutch with power:** 58 chances. As before.
-- **Straining at low revs:** 90 chances. As before.
-- **Revving a cold engine:** 0 chances. The engine was warm on all three drives.
-- **Long idling:** 2 chances. As before.
-- **Changing up late:** 48 chances. Two changes were above the easy band, both with the pedal near half way, which is not a light pedal. Needs a real drive.
-- **Coasting out of gear:** 4 chances. Every long roll was in gear.
-- **Accelerator up and down at a steady speed:** 26 chances. Needs a real drive: no speed held steady had the pedal swinging this much.
-- **Stopping with a jerk:** 5 chances. Too few stops from speed to say more. Needs a real drive.
-- **A quick pull-away:** 2 chances. Only two pull-aways from a full stop in all.
-- **Idling to warm up:** 0 chances. Every recording began with the car warm and already moving. Needs a cold morning.
-- **Resting the turbo after hard work:** 7 chances. The hardest pull lasted about seven seconds. Needs a long climb or a fast road.
-- **A fast bend:** 5 chances. Few real bends on these roads. Needs a real drive.
-- **Braking in a bend:** 5 chances. Few real bends on these roads. Needs a real drive.
-- **A long stretch with nothing to correct:** 0 chances. Ten minutes on the move without a single fault: the clutch, or braking straight after the accelerator, comes up every minute or two.
-- **Better than your last drive:** 0 chances. Needs ten chances in both of two drives running, and a clear gain.
-
-## Limits changed after the first run, once
-
-- **Coasting in gear** counts from 2.5 s instead of 3, the same length as for lifting off early, so one roll is not judged by two bars. Found went from 1 to 3.
-- **A pedal swing** is 15 % instead of 10, for a steady speed and for the restless pedal alike. 15 % is what the coach already calls a steady foot when it decides whether it may speak. Steady speeds found went from 2 to 3, restless pedals from 6 to 0.

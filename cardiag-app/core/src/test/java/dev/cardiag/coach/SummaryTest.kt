@@ -31,7 +31,8 @@ class SummaryTest {
         said: List<Pair<Utterance, Long>> = emptyList(),
         runningMs: Long = 10 * 60_000L,
         kmh: FloatArray = FloatArray(600) { 40f },
-    ) = summarise(DriveOutcome.of(detectors, said, runningMs, kmh, endedAtMs = 99L)) { "t$it" }
+        lesson: Boolean = false,
+    ) = summarise(DriveOutcome.of(detectors, said, runningMs, kmh, endedAtMs = 99L), lesson) { "t$it" }
 
     @Test fun underThreeMinutesNothing() {
         assertNull(summarise(detectors(), runningMs = 3 * 60_000L - 1))
@@ -77,6 +78,39 @@ class SummaryTest {
         assertEquals(rule("hard-braking").reason, s.improve[0].reason)
         assertEquals("t5000", s.improve[0].saidAt)
         assertEquals("Not said aloud", s.improve[1].saidAt)
+    }
+
+    /** One of the two places under "went well" goes to something good, when there is any. */
+    @Test fun somethingGoodAlwaysGetsAPlace() {
+        val counts = arrayOf("riding-clutch" to (66 to 0), "slipping-clutch" to (45 to 0), "straining" to (59 to 0), "coasting" to (4 to 4), "soft-stop" to (3 to 3))
+        assertEquals(listOf("riding-clutch", "coasting"), summarise(detectors(*counts))!!.well.map { it.ruleId })
+        assertEquals("nothing good, two habits", listOf("riding-clutch", "slipping-clutch"), summarise(detectors(*counts.take(3).toTypedArray()))!!.well.map { it.ruleId })
+        assertEquals("no habit, two good", listOf("coasting", "soft-stop"), summarise(detectors(*counts.drop(3).toTypedArray()))!!.well.map { it.ruleId })
+        // under a lesson's review the rest of the drive is told as it always was
+        assertEquals(listOf("riding-clutch", "slipping-clutch"), summarise(detectors(*counts), lesson = true)!!.well.map { it.ruleId })
+    }
+
+    @Test fun theSameTitleIsNotGivenTwice() {
+        val s = summarise(detectors("coasting-neutral" to (6 to 0), "coasting" to (4 to 4), "soft-stop" to (3 to 3)))!!
+        assertEquals(listOf("coasting-neutral", "soft-stop"), s.well.map { it.ruleId })
+    }
+
+    /** One bend may be a hand on the phone, so it takes two. */
+    @Test fun oneBendIsNotYetToImprove() {
+        for (id in listOf("fast-bend", "brake-in-bend")) {
+            assertEquals(emptyList<String>(), summarise(detectors(id to (12 to 1)))!!.improve.map { it.ruleId })
+            assertEquals(listOf(id), summarise(detectors(id to (12 to 2)))!!.improve.map { it.ruleId })
+        }
+    }
+
+    @Test fun onceIsNotOneTimes() {
+        for (r in rules.filter { it.kind.fault }) {
+            val line = summarise(detectors(r.id to (1 to 1)))!!.improve.singleOrNull()?.line ?: continue
+            assertEquals("$line: not a plural after 1", null, Regex("""\b1 (long |steady )?\w+(s|es)\b""").find(line)?.value)
+        }
+        assertEquals("Hard braking 1 of 1 time", summarise(detectors("hard-braking" to (1 to 1)))!!.improve.single().line)
+        assertEquals("Hard braking 1 of 21 times", summarise(detectors("hard-braking" to (21 to 1)))!!.improve.single().line)
+        assertEquals("Hard braking 1 of 1,001 times", summarise(detectors("hard-braking" to (1_001 to 1)))!!.improve.single().line)
     }
 
     /** Something good fills "went well" after the habits that never showed, and is never to improve. */

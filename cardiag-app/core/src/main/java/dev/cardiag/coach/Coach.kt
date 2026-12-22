@@ -299,7 +299,7 @@ class Coach(
     private fun end() {
         stopVoice()
         val outcome = DriveOutcome.of(detectors, gate.said, runningMs, speeds.copyOf(speedCount), run.lastHeardMs)
-        summary = summarise(outcome, clock)
+        summary = summarise(outcome, lesson = practice != null, clock = clock)
         trip = Trip(outcome, trip).also { t -> t.kept()?.let { keepLast = it } }
         endedAt = run.lastHeardMs
         practice?.let { p ->

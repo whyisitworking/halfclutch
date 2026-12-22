@@ -35,6 +35,8 @@ data class Rule(
     val well: String = "",
     /** Chances it takes to go under "Went well"; for a PRAISE rule, findings. */
     val minChances: Int,
+    /** Findings it takes to be "to improve". */
+    val minFound: Int = 1,
     /** Only a lesson uses this rule: the coach leaves it out. */
     val lessonOnly: Boolean = false,
     /**

@@ -628,6 +628,7 @@
       "improve": "Took {n} of {chances} bends fast",
       "well": "Calm in all {chances} bends",
       "minChances": 10,
+      "minFound": 2,
       "about": ["cruise"]
     },
     {
@@ -642,6 +643,7 @@
       "improve": "Braked in {n} of {chances} bends",
       "well": "No hard bends taken on the brake, in {chances}",
       "minChances": 10,
+      "minFound": 2,
       "about": ["cruise"]
     },
     {

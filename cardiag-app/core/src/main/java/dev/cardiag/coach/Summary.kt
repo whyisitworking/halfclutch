@@ -37,24 +37,24 @@ private val NUMBER_WORDS = listOf("no", "one", "two", "three", "four")
 
 /**
  * The summary of a drive: its length, a plain description, and at most two things that went well and two to improve,
- * from the rules that are not lesson-only. Good findings fill "went well" after the habits that never showed, and only a
- * fault is to improve. [clock] turns a time into the phone's clock, e.g. "14:32". Null for under
+ * from the rules that are not lesson-only. "Went well" is habits that never showed, with one of its places for something
+ * good when there is any; after a [lesson] the good only fills what the habits leave. Only a fault is to improve, and only
+ * once it was found `minFound` times. [clock] turns a time into the phone's clock, e.g. "14:32". Null for under
  * three minutes of engine running.
  */
-fun summarise(outcome: DriveOutcome, clock: (Long) -> String): CoachSummary? {
+fun summarise(outcome: DriveOutcome, lesson: Boolean = false, clock: (Long) -> String): CoachSummary? {
     if (outcome.runningMs < MIN_RUNNING_MS) return null
     val tallies = outcome.tallies.filterNot { it.lessonOnly }
-    val well = buildList {
-        fun add(d: RuleTally) = add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
-        for (d in tallies) if (d.rule.kind.fault && d.rule.well.isNotEmpty() && d.chances >= d.rule.minChances && d.found == 0) add(d)
-        // a rule with upshift figures but too few clean chances may still show its easy upshifts
-        addAll(tallies.filter { d -> none { it.ruleId == d.rule.id } }.mapNotNull(::easyUpshifts))
-        // something good is left out if one about the same thing is already there
-        val about = tallies.associate { it.rule.id to it.rule.about }
-        for (d in tallies) if (d.rule.kind == Kind.PRAISE && d.rule.well.isNotEmpty() && d.found >= d.rule.minChances && none { about[it.ruleId] == d.rule.about }) add(d)
-    }.take(2)
+    fun well(d: RuleTally) = CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d))
+    val told = tallies.filter { it.rule.well.isNotEmpty() }
+    val habits = told.filter { it.rule.kind.fault && it.chances >= it.rule.minChances && it.found == 0 }.map(::well)
+    // a rule with upshift figures but too few clean chances may still show its easy upshifts, instead of its good changes
+    val easy = tallies.filter { d -> habits.none { it.ruleId == d.rule.id } }.mapNotNull(::easyUpshifts)
+    val good = easy + told.filter { it.rule.kind == Kind.PRAISE && it.found >= it.rule.minChances && (easy.isEmpty() || it.rule.id != "good-change") }.map(::well)
+    val first = if (good.isEmpty() || lesson) habits else habits.take(1)
+    val well = (first + good + habits).distinctBy { it.title }.take(2)
 
-    val improve = tallies.filter { it.rule.kind.fault && it.found > 0 }.sortedByDescending { it.found }.take(2).map { d ->
+    val improve = tallies.filter { it.rule.kind.fault && it.found >= it.rule.minFound }.sortedByDescending { it.found }.take(2).map { d ->
         val first = outcome.said.firstOrNull { (u, _) -> u.ruleId == d.rule.id && u.why != Why.PRAISE }
         CoachSummary.Item(d.rule.id, d.rule.title, fill(d.rule.improve, d), d.rule.reason, first?.let { clock(it.second) } ?: "Not said aloud")
     }
@@ -66,6 +66,10 @@ fun summarise(outcome: DriveOutcome, clock: (Long) -> String): CoachSummary? {
 internal fun describe(runningMs: Long, kmh: FloatArray) = "${runningMs / 60_000} minutes, ${traffic(kmh)}"
 
 private fun fill(text: String, d: RuleTally) = text.replace("{n}", "%,d".format(Locale.ENGLISH, d.found)).replace("{chances}", "%,d".format(Locale.ENGLISH, d.chances))
+    .replace(ONE_OF_MANY) { it.value.replace("stretches", "stretch").removeSuffix("s") }
+
+/** A lone 1, not the end of 21 or 1,001, with the plural the rules' texts have after a count. */
+private val ONE_OF_MANY = Regex("""(?<![\d,])1 (times|(long )?stops|bends|rolls|pull-aways|pulls|steady stretches)\b""")
 
 /** Upshifts mostly in the easy band, with enough of them to say so. */
 private fun easyUpshifts(d: RuleTally): CoachSummary.Item? {

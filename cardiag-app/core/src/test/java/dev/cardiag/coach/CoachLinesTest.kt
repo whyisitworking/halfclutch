@@ -124,7 +124,7 @@ class CoachLinesTest {
         appendLine()
         appendLine("## Each point")
         appendLine()
-        appendLine("Found and chances are over the three drives, and the points the coach had before are found as often as before. A point can be found and not said: another was said less than a minute before, no quiet moment came while it was fresh, or a fault about the same thing took the praise back.")
+        appendLine("Found and chances are over the three drives. A point can be found and not said: another was said less than a minute before, no quiet moment came while it was fresh, or a fault about the same thing took the praise back.")
         appendLine()
         appendLine("| Point | Kind | Found | Chances | Said before | Said now |")
         appendLine("|---|---|---|---|---|---|")
@@ -134,18 +134,6 @@ class CoachLinesTest {
             val mended = said.count { it.praise && r.kind != Kind.PRAISE }
             appendLine("| ${r.name} | ${KINDS.getValue(r.kind)} | ${often.sumOf { it.found.getValue(r.id) }} | ${often.sumOf { it.chances.getValue(r.id) }} | ${if (r.id in LESSONS_BEFORE) "lessons only" else if (r.id in OLD) SAID_BEFORE[r.id] ?: 0 else "new"} | ${said.size}${if (mended > 0) " ($mended as praise for mending it)" else ""} |")
         }
-        appendLine()
-        appendLine("Lifting off early was found five times and never said. Three times the same slowing also had a fault, braking hard or holding the clutch down, so the praise was dropped. Twice another line had been said less than a minute before.")
-        val never = rules.filter { r -> often.all { it.found.getValue(r.id) == 0 } }
-        appendLine()
-        appendLine("## Never found on these drives")
-        appendLine()
-        for (r in never) appendLine("- **${r.name}:** ${often.sumOf { it.chances.getValue(r.id) }} chances. ${WHY_NEVER.getValue(r.id)}")
-        appendLine()
-        appendLine("## Limits changed after the first run, once")
-        appendLine()
-        appendLine("- **Coasting in gear** counts from 2.5 s instead of 3, the same length as for lifting off early, so one roll is not judged by two bars. Found went from 1 to ${often.sumOf { it.found.getValue("coasting") }}.")
-        appendLine("- **A pedal swing** is 15 % instead of 10, for a steady speed and for the restless pedal alike. 15 % is what the coach already calls a steady foot when it decides whether it may speak. Steady speeds found went from 2 to ${often.sumOf { it.found.getValue("steady-speed") }}, restless pedals from 6 to ${often.sumOf { it.found.getValue("restless-pedal") }}.")
     }
 
     private companion object {
@@ -156,22 +144,5 @@ class CoachLinesTest {
         val OLD = listOf("clutch-waiting", "riding-clutch", "slipping-clutch", "straining", "cold-revs", "early-clutch", "accel-then-brake", "hard-braking", "rough-shift", "long-idle")
         val LESSONS_BEFORE = listOf("sudden-lift", "slowing-on-power")
         val KINDS = mapOf(Kind.SPOKEN to "advice", Kind.AFTER to "advice, a little later", Kind.PRAISE to "praise", Kind.REMINDER to "reminder", Kind.REPORT to "report only")
-        val WHY_NEVER = mapOf(
-            "slipping-clutch" to "As before.",
-            "straining" to "As before.",
-            "cold-revs" to "The engine was warm on all three drives.",
-            "long-idle" to "As before.",
-            "late-upshift" to "Two changes were above the easy band, both with the pedal near half way, which is not a light pedal. Needs a real drive.",
-            "coasting-neutral" to "Every long roll was in gear.",
-            "restless-pedal" to "Needs a real drive: no speed held steady had the pedal swinging this much.",
-            "jerky-stop" to "Too few stops from speed to say more. Needs a real drive.",
-            "quick-start" to "Only two pull-aways from a full stop in all.",
-            "cold-idle" to "Every recording began with the car warm and already moving. Needs a cold morning.",
-            "turbo-rest" to "The hardest pull lasted about seven seconds. Needs a long climb or a fast road.",
-            "fast-bend" to "Few real bends on these roads. Needs a real drive.",
-            "brake-in-bend" to "Few real bends on these roads. Needs a real drive.",
-            "clean-stretch" to "Ten minutes on the move without a single fault: the clutch, or braking straight after the accelerator, comes up every minute or two.",
-            "better-than-last" to "Needs ten chances in both of two drives running, and a clear gain.",
-        )
     }
 }
