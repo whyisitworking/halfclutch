@@ -111,11 +111,11 @@ private fun saved(f: LiveFacts): LiveWords? {
     val ended = f.ended
     val off = f.recorder.connected && (f.car.engine ?: 0f) <= RUNNING_RPM
     val result = if (off) doneLine(f.coach.review, f.coach.summary)?.let(::plainResult) else null
-    val caption = ended?.let { "$DRIVE · ${clock(it.lengthMs)}" } ?: "Your last drive"
+    val caption = ended?.let { "$DRIVE · ${clock(it.lengthMs)}" } ?: "Your last drive with the coach"
     return when {
-        result != null && ended != null -> LiveWords(caption, "Saved. $result", Tap.DRIVE_DONE)
+        result != null && ended?.coached == true -> LiveWords(caption, "Saved. $result", Tap.DRIVE_DONE)
         // an older drive's result gives way to a problem found now, and says nothing about another car
-        result != null && !found(f.check) && f.car.known != false -> LiveWords(caption, result, Tap.DRIVE_DONE)
+        result != null && ended == null && !found(f.check) && f.car.known != false -> LiveWords(caption, result, Tap.DRIVE_DONE)
         ended != null && f.nowMs - ended.atMs < SAVED_MS -> LiveWords(caption, "Saved.")
         else -> null
     }

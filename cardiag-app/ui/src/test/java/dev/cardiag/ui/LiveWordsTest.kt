@@ -42,8 +42,8 @@ class LiveWordsTest {
     private fun found(vararg s: Sureness, light: Boolean? = null) = CheckState.Done(EngineCheck(0, s.map { Problem("P0401", null, it) }, light))
     private val none = found()
     private val two = found(Sureness.STORED, Sureness.STORED)
-    private val justEnded = LiveModel.Ended(now - 1_000, 42_000)
-    private val endedBefore = LiveModel.Ended(now - 60_000, 42_000)
+    private val justEnded = LiveModel.Ended(now - 1_000, 42_000, coached = true)
+    private val endedBefore = LiveModel.Ended(now - 60_000, 42_000, coached = true)
 
     private fun words(
         r: RecorderState = plugged, s: LiveSnapshot = running, c: CoachState = quietCoach, check: CheckState = CheckState.Waiting,
@@ -158,8 +158,14 @@ class LiveWordsTest {
         assertEquals("the result stays", Tap.DRIVE_DONE, words(s = off, c = done, ended = endedBefore).tap)
         says("This drive · 00:42", "Saved.", null, words(check = none, ended = justEnded))
         assertEquals("said for a moment", "No engine problems.", words(check = none, ended = endedBefore).sentence)
-        says("Your last drive", "Two things went well, one to improve.", Tap.DRIVE_DONE, words(s = off, c = done, check = none))
+        says("Your last drive with the coach", "Two things went well, one to improve.", Tap.DRIVE_DONE, words(s = off, c = done, check = none))
         assertEquals("also once the car is quiet", Tap.DRIVE_DONE, words(plugged.copy(link = Link.SILENT), off, done).tap)
+    }
+
+    /** The coach was off, and still has the result of an older drive: it is not this one's. */
+    @Test fun anOlderResultIsNotThisDrives() {
+        assertEquals("Saved.", words(s = off, c = done, ended = justEnded.copy(coached = false)).sentence)
+        assertEquals("The ignition is on and the engine is off.", words(s = off, c = done, ended = endedBefore.copy(coached = false)).sentence)
     }
 
     @Test fun whenTheResultWaits() {

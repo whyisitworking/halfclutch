@@ -32,7 +32,7 @@ class LiveModelTest {
         at(0, plugged); assertNull(model.ended)
         at(1_000, recording); assertNull(model.ended)
         at(9_000, saved)
-        assertEquals(LiveModel.Ended(9_000, 5_000), model.ended)
+        assertEquals(LiveModel.Ended(9_000, 5_000, coached = false), model.ended)
         at(12_000, saved.copy(drives = 3))
         assertEquals("not from each later change", 9_000L, model.ended?.atMs)
         at(20_000, recording)
@@ -60,6 +60,14 @@ class LiveModelTest {
         assertEquals("and ends", 1_000L, model.ended?.atMs)
         at(3_000, saved, driving)
         assertNull(model.ended)
+    }
+
+    @Test fun whetherTheCoachWatchedTheRecording() {
+        val driving = coach.copy(driving = true)
+        at(0, recording, driving); at(1_000, recording, coach); at(2_000, saved)
+        assertEquals("some of it", true, model.ended?.coached)
+        at(3_000, recording); at(4_000, saved)
+        assertEquals("none of the next", false, model.ended?.coached)
     }
 
     @Test fun anAdapterPluggedInAgainStartsAfresh() {

@@ -34,8 +34,8 @@ import java.util.Locale
 /** Away from the car (D64): the socket before the first drive; then the last drive and the last engine check, each with its date. Nothing until it is known which. */
 @Composable
 internal fun HomeBody(home: Home?, check: EngineCheck?, link: Link, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions, modifier: Modifier = Modifier) = Body(sizes, modifier) {
-    // an adapter that is there but cannot be read is not to be plugged in: the sentence says what to do
-    val absent = link == Link.NONE || link == Link.CONNECTING
+    // one that is there is not to be plugged in: the sentence says how it stands
+    val absent = link == Link.NONE
     when {
         home == null -> Unit
         home.last == null -> {
