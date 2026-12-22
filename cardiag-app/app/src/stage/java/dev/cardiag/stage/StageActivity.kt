@@ -3,6 +3,8 @@ package dev.cardiag.stage
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import dev.cardiag.app.CardiagApp
@@ -16,6 +18,7 @@ import dev.cardiag.car.CarProfile
  * `--ez stranger true` pretends to be another car; `--ef speed 2` plays the messages faster; `--el from 10000 --el to 10050` repeats one moment;
  * `--ez answers true` pretends to be a board that can ask (V1015) on a parked car whose engine and one more module answer
  * a scan (with `stranger`, the Scan screen's two questions come first).
+ * `--el unplug 20000` pulls the cable out after 20 s, and `--el replug 40000` pushes it back in after 40 s;
  * `--es show coach` holds the live screen in one state instead, by a name from [StillActivity].
  * `--ez sayTest true` only has the coach's voice say one phrase.
  */
@@ -37,7 +40,8 @@ class StageActivity : Activity() {
         val speed = intent.getFloatExtra("speed", 1f)
         val from = intent.getLongExtra("from", 0)
         val to = intent.getLongExtra("to", Long.MAX_VALUE)
-        (application as CardiagApp).recorder.attach {
+        val recorder = (application as CardiagApp).recorder
+        val plug = { recorder.attach {
             val lines = (application as CardiagApp).pieceOfDrive(DRIVE)
             val stranger = intent.getBooleanExtra("stranger", false)
             val played = lines.filter { it.tMs in from until to }.map { TimedLine(it.tMs - from, if (stranger) it.text.replace("t2C0", "t17C") else it.text) }
@@ -51,7 +55,11 @@ class StageActivity : Activity() {
             } else {
                 SimBoard(played, SystemClock::elapsedRealtime, speed)
             }
-        }
+        } }
+        plug()
+        val later = Handler(Looper.getMainLooper())
+        intent.getLongExtra("unplug", 0).takeIf { it > 0 }?.let { later.postDelayed(recorder::detach, it) }
+        intent.getLongExtra("replug", 0).takeIf { it > 0 }?.let { later.postDelayed(plug, it) }
         startActivity(Intent(this, MainActivity::class.java))
         finish()
     }

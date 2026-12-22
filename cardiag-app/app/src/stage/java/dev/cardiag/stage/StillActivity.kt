@@ -1,7 +1,9 @@
 package dev.cardiag.stage
 
+import android.app.PictureInPictureParams
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -86,6 +88,11 @@ class StillActivity : ComponentActivity() {
                 Place.Live, still.sheet, coach, app.spokenHabits, app.lessons, app.practices, app.reader.reading, actions,
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (intent.getBooleanExtra("window", false)) enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
     }
 
     private fun still(show: String, rpm: List<Float>): Still {
