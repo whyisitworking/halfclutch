@@ -37,10 +37,15 @@ data class Rule(
     val minChances: Int,
     /** Only a lesson uses this rule: the coach leaves it out. */
     val lessonOnly: Boolean = false,
-    /** What it judges. One event is never both praised and advised on, so rules about the same thing share this. */
-    val about: String? = null,
+    /**
+     * What it judges, by the events of [Marks]. One event is never both praised and advised on: a fault takes back the
+     * praise for every event they share. Praise about [EVERYTHING] is taken back by any fault.
+     */
+    val about: List<String> = emptyList(),
     /** It may also be said at a standstill. */
     val atStop: Boolean = false,
+    /** It makes sense only while the engine runs. */
+    val engineOn: Boolean = false,
     /** The most times it is said in one drive. */
     val mostADrive: Int = 3,
     /** Rules whose advice this one would contradict: it is not said soon after them. */
@@ -48,6 +53,9 @@ data class Rule(
     /** The habit in words that fit "Your … is better than last drive"; none, and it is not compared. */
     val habit: String? = null,
 )
+
+/** What a rule is about when any fault at all would make its praise untrue. */
+internal const val EVERYTHING = "everything"
 
 /** The rule as a lesson that speaks about it has it. */
 internal fun Rule.forLesson() = if (inLesson.isEmpty()) this else copy(limits = limits + inLesson)

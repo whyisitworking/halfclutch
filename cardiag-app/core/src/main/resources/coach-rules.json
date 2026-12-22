@@ -11,7 +11,7 @@
       "limits": { "holdS": 5 },
       "phrases": [
         "Next long stop, try neutral.",
-        "At a long wait, neutral and foot off.",
+        "At a long wait, neutral and foot off the clutch.",
         "Neutral saves the clutch while you wait."
       ],
       "praise": [
@@ -35,18 +35,21 @@
       "phrases": [
         "Clutch up between gear changes.",
         "Keep your foot off the clutch while moving.",
-        "Let the clutch up and let the engine help."
+        "Let the clutch up and let the engine help.",
+        "After a gear change, bring the clutch fully up.",
+        "The clutch lasts longer with your foot off it.",
+        "While the car rolls, keep the clutch up."
       ],
       "praise": [
         "Good, the clutch stays up now.",
-        "Nice, the engine is doing the braking."
+        "Nice, quick work with the clutch."
       ],
       "title": "Clutch held while moving",
       "wellTitle": "Clutch up while moving",
       "improve": "Clutch held down for long spells {n} of {chances} times",
       "well": "Clutch up while moving, all {chances} times",
       "minChances": 10,
-      "about": "slowing",
+      "about": ["slowing"],
       "habit": "clutch work"
     },
     {
@@ -58,7 +61,7 @@
       "limits": { "holdS": 2, "pedalPct": 10, "pullAwayS": 5 },
       "phrases": [
         "Clutch up first, then add power.",
-        "Easy on the pedal while the clutch is slipping.",
+        "Easy on the accelerator while the clutch slips.",
         "Let the clutch bite before the power."
       ],
       "praise": [
@@ -70,7 +73,7 @@
       "improve": "Power on a slipping clutch {n} of {chances} times",
       "well": "Clutch fully up before power, all {chances} times",
       "minChances": 10,
-      "about": "start",
+      "about": ["start", "shift"],
       "habit": "clutch control"
     },
     {
@@ -94,7 +97,7 @@
       "improve": "Engine strained at low revs {n} of {chances} times",
       "well": "No straining in {chances} pulls",
       "minChances": 10,
-      "about": "start",
+      "about": ["start", "shift"],
       "habit": "gear choice"
     },
     {
@@ -140,7 +143,7 @@
       "improve": "Clutch pressed early at {n} of {chances} stops",
       "well": "Clutch held up until the end at all {chances} stops",
       "minChances": 5,
-      "about": "slowing",
+      "about": ["slowing"],
       "atStop": true,
       "habit": "clutch timing"
     },
@@ -152,12 +155,15 @@
       "needs": ["pedal", "brake_on"],
       "limits": { "withinS": 1.5, "pedalPct": 5 },
       "phrases": [
-        "Back there, easing off sooner would save fuel.",
-        "Lifting off sooner lets the car slow for free.",
-        "Leave a little roll between the pedal and the brake."
+        "Easing off the accelerator sooner saves fuel.",
+        "Off the accelerator sooner, and the car slows for free.",
+        "Ease off the accelerator early, then brake gently.",
+        "The sooner you leave the accelerator, the less you brake.",
+        "Coming off the accelerator earlier spares the brakes.",
+        "Try leaving the accelerator a little earlier."
       ],
       "praise": [
-        "Nice, you eased off before braking.",
+        "Nice, you eased off the accelerator before braking.",
         "Good, the car rolled before the brake."
       ],
       "title": "Power, then brake",
@@ -165,9 +171,9 @@
       "improve": "Brake straight after power {n} of {chances} times",
       "well": "Eased off before braking, all {chances} times",
       "minChances": 10,
-      "about": "slowing",
+      "about": ["slowing"],
       "atStop": true,
-      "habit": "pedal timing"
+      "habit": "accelerator timing"
     },
     {
       "id": "hard-braking",
@@ -179,7 +185,7 @@
       "phrases": [
         "Back there, braking earlier would be softer.",
         "Braking a little sooner is gentler on the car.",
-        "Start the brake lightly, then build it up."
+        "Brake early and lightly, then build it up."
       ],
       "praise": [
         "Smooth stop, nicely done.",
@@ -190,7 +196,7 @@
       "improve": "Hard braking {n} of {chances} times",
       "well": "Smooth braking, all {chances} times",
       "minChances": 10,
-      "about": "slowing",
+      "about": ["slowing"],
       "atStop": true,
       "habit": "braking"
     },
@@ -215,7 +221,7 @@
       "improve": "Rough gear change {n} of {chances} times",
       "well": "Smooth gear changes, all {chances} times",
       "minChances": 10,
-      "about": "shift",
+      "about": ["shift"],
       "atStop": true,
       "habit": "gear changing"
     },
@@ -241,6 +247,7 @@
       "well": "No long idling at {chances} long stops",
       "minChances": 3,
       "atStop": true,
+      "engineOn": true,
       "notAfter": ["turbo-rest"]
     },
     {
@@ -252,18 +259,18 @@
       "needs": ["pedal", "road_speed"],
       "limits": { "restPct": 5, "jabPct": 45, "withinS": 0.3 },
       "phrases": [
-        "Press the pedal gently, like a feather.",
+        "Press the accelerator gently, like a feather.",
         "Ease onto the accelerator.",
-        "Smooth and slow on the pedal."
+        "Smooth and slow on the accelerator."
       ],
       "praise": [
-        "Lovely, a smooth press.",
-        "Nice and gentle on the pedal."
+        "Lovely, smooth on the accelerator.",
+        "Nice and gentle on the accelerator."
       ],
-      "title": "Sudden pedal presses",
-      "wellTitle": "Smooth on the pedal",
-      "improve": "Pedal jabbed {n} of {chances} times",
-      "well": "Smooth pedal, all {chances} times",
+      "title": "Sudden presses of the accelerator",
+      "wellTitle": "Smooth on the accelerator",
+      "improve": "Accelerator jabbed {n} of {chances} times",
+      "well": "Smooth on the accelerator, all {chances} times",
       "minChances": 5
     },
     {
@@ -274,45 +281,45 @@
       "needs": ["pedal", "road_speed"],
       "limits": { "restPct": 5, "liftPct": 40, "withinS": 0.3, "movingKmh": 10 },
       "phrases": [
-        "Let the pedal up slowly.",
-        "Ease off the accelerator, don't drop it.",
-        "Lift gently."
+        "Ease off the accelerator slowly.",
+        "Let the accelerator up gently.",
+        "Come off the accelerator a little more softly."
       ],
       "praise": [
-        "Nice, a gentle lift.",
-        "Smooth, easing off like that."
+        "Nice, gently off the accelerator.",
+        "Smooth, easing off the accelerator like that."
       ],
-      "title": "Sudden lifts off the pedal",
+      "title": "Sudden lifts off the accelerator",
       "wellTitle": "Gentle lifts",
-      "improve": "Pedal dropped {n} of {chances} times",
+      "improve": "Dropped off the accelerator {n} of {chances} times",
       "well": "Gentle lifts, all {chances} times",
       "minChances": 5,
-      "about": "slowing",
-      "habit": "footwork"
+      "about": ["slowing", "shift"],
+      "habit": "touch on the accelerator"
     },
     {
       "id": "slowing-on-power",
-      "name": "Slowing down with the pedal pressed",
+      "name": "Slowing down with the accelerator pressed",
       "reason": "wastes fuel; lifting off and coasting slows the car for free",
       "kind": "SPOKEN",
       "needs": ["road_speed", "pedal", "clutch_down", "brake_on"],
       "limits": { "dropKmh": 5, "overS": 3, "pedalPct": 3, "lightPct": 25, "lowEffort": 0.4 },
       "inLesson": { "lightPct": 100, "lowEffort": 1 },
       "phrases": [
-        "Slowing down? Lift off the pedal.",
-        "Foot off the pedal when you want to slow.",
-        "Let the engine slow you, not the pedal."
+        "To slow down, ease off the accelerator.",
+        "Slowing costs less with your foot off the accelerator.",
+        "Let the engine slow the car, foot off the accelerator."
       ],
       "praise": [
-        "Good, you lifted off to slow.",
-        "Nice, foot off as you slow."
+        "Good, off the accelerator as you slowed.",
+        "Nice, foot off the accelerator to slow."
       ],
-      "title": "Slowing with the pedal pressed",
+      "title": "Slowing with the accelerator pressed",
       "wellTitle": "Foot off to slow",
-      "improve": "Pedal pressed while slowing {n} of {chances} times",
-      "well": "Foot off the pedal while slowing, all {chances} times",
+      "improve": "Accelerator pressed while slowing {n} of {chances} times",
+      "well": "Foot off the accelerator while slowing, all {chances} times",
       "minChances": 5,
-      "about": "slowing"
+      "about": ["slowing"]
     },
     {
       "id": "cold-effort",
@@ -347,12 +354,15 @@
       "phrases": [
         "Nice change. Right in the sweet spot.",
         "Lovely gear change, easy on the engine.",
-        "Good change, just the right revs."
+        "Good change, just the right revs.",
+        "Smooth change. The engine likes that.",
+        "Well timed, that gear change.",
+        "Neat change, quick and smooth."
       ],
       "wellTitle": "Good gear changes",
       "well": "{n} of {chances} changes up were smooth and at easy revs",
       "minChances": 5,
-      "about": "shift"
+      "about": ["shift"]
     },
     {
       "id": "late-upshift",
@@ -375,7 +385,7 @@
       "improve": "Changed up late {n} of {chances} times",
       "well": "Changed up in time, all {chances} times",
       "minChances": 10,
-      "about": "shift",
+      "about": ["shift"],
       "habit": "gear timing"
     },
     {
@@ -386,14 +396,14 @@
       "needs": ["engine_speed", "road_speed", "pedal", "clutch_down", "brake_on"],
       "limits": { "restPct": 3, "fromKmh": 20, "gearedRpm": 1100, "idleRpm": 950, "lowestRpmPerKmh": 16, "coastS": 2.5 },
       "phrases": [
-        "Nice, you lifted off in good time.",
+        "Nice, off the accelerator in good time.",
         "Good, the car slowed itself first.",
-        "Lovely, off the pedal early there."
+        "Lovely, you left the accelerator early there."
       ],
       "wellTitle": "Lifting off early",
       "well": "Rolled in gear before braking {n} of {chances} times",
       "minChances": 3,
-      "about": "slowing",
+      "about": ["slowing"],
       "atStop": true
     },
     {
@@ -404,14 +414,14 @@
       "needs": ["engine_speed", "road_speed", "pedal", "clutch_down", "brake_on"],
       "limits": { "restPct": 3, "fromKmh": 20, "gearedRpm": 1100, "idleRpm": 950, "lowestRpmPerKmh": 16, "holdS": 2.5 },
       "phrases": [
-        "Good. That stretch used almost no fuel.",
+        "Nice coasting. That used almost no fuel.",
         "Lovely, letting the car roll in gear.",
         "Rolling in gear like that is almost free."
       ],
       "wellTitle": "Coasting in gear",
       "well": "Let the car roll in gear {n} times",
       "minChances": 3,
-      "about": "slowing"
+      "about": ["slowing"]
     },
     {
       "id": "coasting-neutral",
@@ -434,7 +444,7 @@
       "improve": "Rolled out of gear {n} of {chances} times",
       "well": "In gear on all {chances} rolls",
       "minChances": 5,
-      "about": "slowing"
+      "about": ["slowing"]
     },
     {
       "id": "steady-speed",
@@ -451,30 +461,30 @@
       "wellTitle": "Steady speed",
       "well": "Held a steady speed {n} times",
       "minChances": 2,
-      "about": "cruise"
+      "about": ["cruise"]
     },
     {
       "id": "restless-pedal",
-      "name": "Pedal up and down at a steady speed",
+      "name": "Accelerator up and down at a steady speed",
       "reason": "each press costs fuel and gains nothing",
       "kind": "SPOKEN",
       "needs": ["road_speed", "pedal", "clutch_down", "brake_on"],
       "limits": { "fromKmh": 25, "withinKmh": 5, "swingPct": 15, "swings": 4, "withinS": 15, "chanceS": 8 },
       "phrases": [
-        "Try holding the pedal still at this speed.",
-        "A steady foot keeps a steady speed.",
-        "Settle the pedal and let the car run."
+        "Keep the accelerator steady.",
+        "Hold the accelerator still at a steady speed.",
+        "A steady foot on the accelerator saves fuel."
       ],
       "praise": [
-        "Nice, a steady foot now.",
-        "Good, the pedal is calm now."
+        "Nice, steady on the accelerator now.",
+        "Good, the accelerator is calm now."
       ],
-      "title": "Pedal up and down",
+      "title": "Accelerator up and down",
       "wellTitle": "A steady foot",
-      "improve": "Pedal up and down on {n} of {chances} steady stretches",
+      "improve": "Accelerator up and down on {n} of {chances} steady stretches",
       "well": "A steady foot on all {chances} steady stretches",
       "minChances": 5,
-      "about": "cruise"
+      "about": ["cruise"]
     },
     {
       "id": "brake-taps",
@@ -484,16 +494,16 @@
       "needs": ["road_speed", "brake_on"],
       "limits": { "presses": 4, "withinS": 30, "movingKmh": 5 },
       "phrases": [
-        "Lots of braking. A bigger gap helps.",
-        "More space ahead means less braking.",
-        "Try leaving a little more room ahead."
+        "If you're following someone, a bigger gap helps.",
+        "Behind another car, more space means less braking.",
+        "When you follow a car, leave a little more room."
       ],
       "title": "Many brake presses",
       "wellTitle": "Few brake presses",
       "improve": "Many brake presses close together, {n} times",
       "well": "No bursts of braking",
       "minChances": 10,
-      "about": "slowing",
+      "about": ["slowing"],
       "atStop": true,
       "mostADrive": 1
     },
@@ -512,7 +522,7 @@
       "wellTitle": "Soft stops",
       "well": "{n} of {chances} stops were soft to the end",
       "minChances": 2,
-      "about": "slowing",
+      "about": ["slowing"],
       "atStop": true
     },
     {
@@ -523,9 +533,9 @@
       "needs": ["road_speed"],
       "limits": { "fromKmh": 15, "jerkKmh": 6, "jerkJolt": 3 },
       "phrases": [
-        "Ease off the brake just as you stop.",
-        "Soften the brake in the last moment.",
-        "Let the brake up a touch as you stop."
+        "With room to spare, finish the stop gently.",
+        "With space ahead, make the last bit of braking softer.",
+        "When there's room, brake early and finish softly."
       ],
       "praise": [
         "Nice, a softer stop.",
@@ -536,7 +546,7 @@
       "improve": "Stopped with a jerk {n} of {chances} times",
       "well": "No jerk at any of {chances} stops",
       "minChances": 5,
-      "about": "slowing",
+      "about": ["slowing"],
       "atStop": true,
       "habit": "stopping"
     },
@@ -548,14 +558,14 @@
       "needs": ["road_speed"],
       "limits": { "toKmh": 20, "slowestS": 15, "dropKmh": 3, "gentleS": 5 },
       "phrases": [
-        "Easy start. Good.",
+        "Nice, easy start.",
         "Nice gentle pull-away.",
-        "That was a smooth start. Nice."
+        "That was a smooth start."
       ],
       "wellTitle": "Gentle pull-aways",
       "well": "{n} of {chances} pull-aways were gentle",
       "minChances": 2,
-      "about": "start"
+      "about": ["start"]
     },
     {
       "id": "quick-start",
@@ -569,7 +579,7 @@
       "improve": "Pulled away quickly {n} of {chances} times",
       "well": "No quick pull-aways in {chances}",
       "minChances": 5,
-      "about": "start"
+      "about": ["start"]
     },
     {
       "id": "cold-idle",
@@ -579,14 +589,15 @@
       "needs": ["engine_speed", "road_speed", "coolant"],
       "limits": { "belowC": 60, "idleS": 30, "chanceS": 10 },
       "phrases": [
-        "A cold engine warms best on the move.",
-        "It warms up sooner when driven gently.",
-        "No need to warm it up. Gentle driving does it."
+        "When you're ready, gentle driving warms it.",
+        "It warms up sooner on a gentle drive, when you're ready.",
+        "Ready to go? Gentle driving warms the engine faster."
       ],
       "title": "Idling to warm up",
       "improve": "The cold engine idled before driving off",
       "minChances": 1,
       "atStop": true,
+      "engineOn": true,
       "mostADrive": 1
     },
     {
@@ -597,12 +608,13 @@
       "needs": ["engine_speed", "engine_torque", "road_speed"],
       "limits": { "effort": 0.7, "workS": 20, "restShare": 0.25 },
       "phrases": [
-        "Before switching off, let it idle half a minute.",
-        "It worked hard. A short idle rests the turbo.",
-        "Let it idle a little before you switch off."
+        "The engine worked hard. Let it idle before switching off.",
+        "After that work, let it idle a little before switching off.",
+        "Before switching off, a short idle rests the turbo."
       ],
       "minChances": 1,
-      "atStop": true
+      "atStop": true,
+      "engineOn": true
     },
     {
       "id": "fast-bend",
@@ -616,7 +628,7 @@
       "improve": "Took {n} of {chances} bends fast",
       "well": "Calm in all {chances} bends",
       "minChances": 10,
-      "about": "bend"
+      "about": ["cruise"]
     },
     {
       "id": "brake-in-bend",
@@ -630,7 +642,7 @@
       "improve": "Braked in {n} of {chances} bends",
       "well": "No hard bends taken on the brake, in {chances}",
       "minChances": 10,
-      "about": "bend"
+      "about": ["cruise"]
     },
     {
       "id": "clean-stretch",
@@ -640,14 +652,14 @@
       "needs": ["engine_speed", "road_speed", "pedal", "clutch_down", "brake_on"],
       "limits": { "minutes": 10, "againS": 10, "mostKmh": 80 },
       "phrases": [
-        "A good long stretch. Nothing to correct.",
+        "Smooth driving for a good while now.",
         "Lovely driving for quite a while now.",
         "That's been tidy driving for a while now."
       ],
       "wellTitle": "A long clean stretch",
       "well": "Ten minutes on the move with nothing to correct",
       "minChances": 1,
-      "about": "everything",
+      "about": ["everything"],
       "atStop": true
     },
     {
@@ -656,7 +668,7 @@
       "reason": "it is working",
       "kind": "PRAISE",
       "needs": ["road_speed"],
-      "limits": { "chances": 10, "betterBy": 0.2 },
+      "limits": { "chances": 10, "betterBy": 0.2, "quietS": 60 },
       "phrases": [
         "Your {habit} is better than last drive.",
         "Nice, better {habit} than last time.",

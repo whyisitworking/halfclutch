@@ -454,4 +454,14 @@ class PointDetectorsTest {
         d.single().reset()
         assertTrue(play(d, moments(500_000, 1_000_000)).isEmpty())
     }
+
+    /** A fault of the habit is no time to say it is better: nothing for a minute after one. */
+    @Test fun notBetterRightAfterAFault() {
+        // the twelfth of fifteen presses is long, released at 116 s
+        val ms = moments(0, 200_000) { val n = tMs / 10_000; copy(clutch = tMs % 10_000 in 1_000 until if (n == 11L) 6_000 else 1_800) }
+        val was = mapOf("riding-clutch" to Tally(20, 15))
+        val times = better(ms, was).map { it.tMs }
+        assertTrue("$times", times.any { it < 116_000 } && times.any { it >= 176_000 })
+        assertTrue("$times", times.none { it in 116_000 until 176_000 })
+    }
 }

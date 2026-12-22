@@ -30,8 +30,8 @@ class SpeechGateTest {
         var picks = 0
         var aged = 0
         val policy = object : SpeechPolicy {
-            override fun found(f: Finding) = Unit
-            override fun clean(ruleId: String, atMs: Long) = Unit
+            override fun found(f: Finding, gate: SpeechGate) = Unit
+            override fun clean(ruleId: String, atMs: Long, marks: Marks, gate: SpeechGate) = Unit
             override fun age(nowMs: Long) { aged++ }
             override fun gapMs() = 0L
             override fun pick(m: Moment, recent: Recent, gate: SpeechGate): Utterance? { picks++; return null }

@@ -179,15 +179,6 @@ class CoachPolicyTest {
         r.find("good-change", "hard-braking")
         r.cruiseTo(15_000)
         assertEquals(listOf("good-change"), r.ids)
-        // and an old fault does not spoil a new event
-        at = 0
-        val later = coach()
-        later.busyTo(5_000)
-        later.find("hard-braking")
-        later.busyTo(16_000)
-        later.find("early-lift")
-        later.cruiseTo(25_000)
-        assertEquals(listOf("early-lift"), later.ids)
     }
 
     /** "Nothing to correct" is not said once anything at all has been found, spoken or not. */
@@ -264,7 +255,7 @@ class CoachPolicyTest {
         r.cruiseTo(5_000)
         r.find(id)
         r.cruiseTo(70_000)
-        repeat(clean) { r.s.clean(id) }
+        repeat(clean) { r.s.clean(id, Marks().next()) } // later on, not in the slowing it was found in
         r.cruiseTo(80_000)
         return r
     }
@@ -315,5 +306,127 @@ class CoachPolicyTest {
     /** An after-drive rule's praise is for lessons alone. */
     @Test fun anAfterRuleEarnsNoPraise() {
         for (r in book.rules.filter { it.kind == Kind.AFTER }) assertEquals(r.id, listOf(Why.AFTER), mend(5, r.id).said.map { it.first.why })
+    }
+
+    // the independent review of 22 December 2026
+
+    /** What the drive was at when something was found: the slowing, shift, pull-away and cruise under way. */
+    private fun SpeechRun.findIn(id: String, marks: Marks, habit: String? = null) = s.found(Finding(id, at, habit, marks))
+
+    /** Praise and a fault about the same slowing are one event however long it lasts; about two slowings, never. */
+    @Test fun aFaultTakesBackPraiseForTheSameSlowingOnly() {
+        for ((apart, sameOne) in listOf(1_000L to true, 15_000L to true, 1_000L to false)) for (faultFirst in listOf(true, false)) {
+            at = 0
+            val r = coach()
+            r.busyTo(5_000)
+            r.findIn(if (faultFirst) "hard-braking" else "early-lift", Marks(slowing = 1))
+            r.busyTo(at + apart)
+            r.findIn(if (faultFirst) "early-lift" else "hard-braking", Marks(slowing = if (sameOne) 1 else 2))
+            r.cruiseTo(at + 4_500)
+            assertEquals("$apart $sameOne $faultFirst", if (sameOne) listOf("hard-braking") else listOf("early-lift"), r.ids)
+        }
+    }
+
+    @Test fun strainingAfterTheChangeTakesBackItsPraise() {
+        val r = coach()
+        r.busyTo(5_000)
+        r.findIn("good-change", Marks(shift = 3))
+        r.busyTo(8_000)
+        r.findIn("straining", Marks(shift = 3))
+        r.cruiseTo(15_000)
+        assertEquals(listOf("straining"), r.ids)
+    }
+
+    /** A sudden lift for a change up is about that change too. */
+    @Test fun aSuddenLiftTakesBackThePraiseForItsChange() {
+        val r = coach()
+        r.busyTo(5_000)
+        r.findIn("sudden-lift", Marks(shift = 3))
+        r.busyTo(6_000)
+        r.findIn("good-change", Marks(shift = 3))
+        r.cruiseTo(12_000)
+        assertEquals(listOf("sudden-lift"), r.ids)
+    }
+
+    @Test fun aFaultOfTheHabitTakesBackBetterThanLast() {
+        for ((fault, said) in listOf("riding-clutch" to false, "rough-shift" to true)) {
+            at = 0
+            val r = coach()
+            r.busyTo(5_000)
+            r.s.found(Finding("better-than-last", at, rule("riding-clutch").habit))
+            r.busyTo(6_000)
+            r.find(fault)
+            r.cruiseTo(15_000)
+            assertEquals(fault, said, "better-than-last" in r.ids)
+        }
+    }
+
+    @Test fun praiseForSteadyDrivingIsNotSaidAtAHighSpeed() {
+        for ((kmh, count) in listOf(79f to 1, 90f to 0)) for (id in listOf("steady-speed", "clean-stretch")) {
+            at = 0
+            val r = coach()
+            r.busyTo(5_000)
+            r.find(id)
+            r.play(5_000, 15_000) { cruise(it).copy(kmh = kmh) }
+            assertEquals("$id $kmh", count, r.said.size)
+        }
+    }
+
+    /** "Let it idle before switching off", and the rest about an idling engine, are not said once it is off. */
+    @Test fun nothingAboutIdlingOnceTheEngineIsOff() {
+        for (id in listOf("turbo-rest", "long-idle", "cold-idle")) for ((rpm, count) in listOf(800f to 1, 0f to 0, null to 0)) {
+            at = 0
+            val r = coach()
+            r.busyTo(5_000)
+            r.find(id)
+            r.play(5_000, 15_000) { stand(it).copy(rpm = rpm) }
+            assertEquals("$id $rpm", count, r.said.size)
+        }
+    }
+
+    @Test fun aPolicyThatTakesOverMidDriveKnowsTheFaults() {
+        val r = SpeechRun(gate(LessonPolicy(book.rules, setOf("pedal-jab"))))
+        r.play(0, 5_000) { cruise(it).copy(brake = true) }
+        r.s.found(Finding("hard-braking", 5_000, marks = Marks(slowing = 4)))
+        r.s.policy = CoachPolicy(book.rules, Level.OFTEN)
+        r.s.found(Finding("early-lift", 6_000, marks = Marks(slowing = 4)))
+        r.play(5_000, 15_000, shape = ::cruise)
+        assertTrue(r.said.isEmpty())
+    }
+
+    /** Six wordings for what comes up most, and all are used before any comes again, over as many drives as it takes. */
+    @Test fun everyWordingIsUsedBeforeAnyComesAgain() {
+        for (id in listOf("good-change", "riding-clutch", "accel-then-brake")) for (seed in 0..20) {
+            val random = kotlin.random.Random(seed)
+            val policy = { CoachPolicy(book.rules, Level.OFTEN) { it.random(random) } }
+            at = 0
+            val r = SpeechRun(gate(policy()))
+            repeat(6) {
+                r.s.begin(book.rules, policy())
+                val until = at + 20 * minute
+                r.cruiseTo(at + 5_000)
+                while (at < until) { r.find(id); r.cruiseTo(at + 5_000) }
+            }
+            val words = r.said.map { it.first.text }
+            assertEquals(18, words.size)
+            for (round in words.chunked(6)) assertEquals("$id $words", 6, round.toSet().size)
+            words.zipWithNext().forEach { (a, b) -> assertNotEquals(a, b) }
+        }
+    }
+
+    /** A phrase the voice never ended frees it after 30 s, and counts as said: it is not said again at once. */
+    @Test fun aStuckPhraseIsLoggedAsSaid() {
+        val gate = gate(CoachPolicy(book.rules, Level.OFTEN))
+        val recent = Recent()
+        val given = mutableListOf<Long>()
+        for (t in 0L until 50_000 step 100) {
+            val m = cruise(t)
+            recent.add(m)
+            if (t % 5_000 == 0L) gate.found(Finding("riding-clutch", t))
+            if (gate.next(m, recent) != null) given += t
+        }
+        assertEquals(1, given.size)
+        assertEquals(listOf(given.single()), gate.said.map { it.second })
+        assertEquals(null, gate.speaking)
     }
 }

@@ -6,22 +6,22 @@ The drives are played in order as one driver's, at the default pace (Often: a mi
 
 ## Drive 1797705265871
 
-12 lines, 5 of them praise.
+12 lines, 4 of them praise.
 
 | Time | Words | Kind | Point | The car then |
 |---|---|---|---|---|
-| 00:22 | Nice change. Right in the sweet spot. | praise | A good gear change | steady at 36 km/h, light pedal |
-| 01:56 | Let the pedal up slowly. | advice | Dropping off the accelerator | gently slowing at 53 km/h, light pedal |
-| 03:13 | Keep your foot off the clutch while moving. | advice | Riding the clutch | gently slowing at 39 km/h, foot off |
-| 04:13 | Smooth, easing off like that. | praise | Dropping off the accelerator, mended | steady at 49 km/h, light pedal |
+| 00:22 | Ease off the accelerator slowly. | advice | Dropping off the accelerator | steady at 36 km/h, light pedal |
+| 01:56 | Nice change. Right in the sweet spot. | praise | A good gear change | gently slowing at 53 km/h, light pedal |
+| 03:13 | The clutch lasts longer with your foot off it. | advice | Riding the clutch | gently slowing at 39 km/h, foot off |
+| 04:13 | Smooth, easing off the accelerator like that. | praise | Dropping off the accelerator, mended | steady at 49 km/h, light pedal |
 | 05:13 | Back there, braking earlier would be softer. | advice | Hard braking | steady at 30 km/h, light pedal |
-| 06:16 | Lovely gear change, easy on the engine. | praise | A good gear change | steady at 33 km/h, light pedal |
-| 07:44 | Lifting off sooner lets the car slow for free. | advice | Accelerating, then braking | gently slowing at 31 km/h, light pedal |
-| 09:04 | Let the clutch up and let the engine help. | advice | Riding the clutch | gently speeding up at 36 km/h, light pedal |
-| 10:17 | A slower clutch makes that change smoother. | advice | Rough gear change | gently speeding up at 32 km/h, light pedal |
-| 11:39 | Nice change. Right in the sweet spot. | praise | A good gear change | gently speeding up at 22 km/h, light pedal |
-| 13:16 | Nice even speed. | praise | A steady speed | steady at 30 km/h, light pedal |
-| 14:20 | Next stop, let the engine slow the car first. | advice | Clutch in early before a stop | stopped for 2 s |
+| 07:14 | Smooth change. The engine likes that. | praise | A good gear change | gently speeding up at 34 km/h, light pedal |
+| 08:14 | Off the accelerator sooner, and the car slows for free. | advice | Accelerating, then braking | steady at 50 km/h, light pedal |
+| 09:33 | Let the clutch up and let the engine help. | advice | Riding the clutch | gently speeding up at 39 km/h, light pedal |
+| 10:40 | A slower clutch makes that change smoother. | advice | Rough gear change | gently speeding up at 26 km/h, light pedal |
+| 12:28 | To slow down, ease off the accelerator. | advice | Slowing down with the accelerator pressed | gently slowing at 18 km/h, light pedal |
+| 13:28 | Nice even speed. | praise | A steady speed | gently slowing at 34 km/h, foot off |
+| 14:28 | Next stop, let the engine slow the car first. | advice | Clutch in early before a stop | stopped for 11 s |
 
 ## Drive 1797707105762
 
@@ -29,9 +29,9 @@ The drives are played in order as one driver's, at the default pace (Often: a mi
 
 | Time | Words | Kind | Point | The car then |
 |---|---|---|---|---|
-| 00:39 | Back there, easing off sooner would save fuel. | advice | Accelerating, then braking | gently speeding up at 39 km/h, light pedal |
+| 00:39 | The sooner you leave the accelerator, the less you brake. | advice | Accelerating, then braking | gently speeding up at 39 km/h, light pedal |
 | 01:59 | Nice change. Right in the sweet spot. | praise | A good gear change | gently slowing at 52 km/h, light pedal |
-| 02:59 | More space ahead means less braking. | advice | Many brake presses close together | steady at 41 km/h, light pedal |
+| 02:59 | Behind another car, more space means less braking. | advice | Many brake presses close together | steady at 41 km/h, light pedal |
 | 04:28 | Back there, the clutch could stay up for longer. | advice | Clutch in early before a stop | stopped for 21 s |
 
 ## Drive 1797708944534
@@ -40,8 +40,8 @@ The drives are played in order as one driver's, at the default pace (Often: a mi
 
 | Time | Words | Kind | Point | The car then |
 |---|---|---|---|---|
-| 00:18 | Clutch up between gear changes. | advice | Riding the clutch | steady at 7 km/h, foot off |
-| 01:18 | Easy start. Good. | praise | A gentle pull-away | steady at 27 km/h, light pedal |
+| 00:18 | After a gear change, bring the clutch fully up. | advice | Riding the clutch | steady at 7 km/h, foot off |
+| 01:18 | Nice change. Right in the sweet spot. | praise | A good gear change | steady at 27 km/h, light pedal |
 | 02:35 | Next stop, let the engine slow the car first. | advice | Clutch in early before a stop | stopped for 4 s |
 | 03:35 | Lovely stop, soft right to the end. | praise | A soft stop | stopped for 2 s |
 
@@ -51,10 +51,10 @@ Before is the coach up to commit 0bbeeee, from its golden files.
 
 | Drive | Often before | Often now | of it praise | Rare before | Rare now |
 |---|---|---|---|---|---|
-| 1797705265871 | 7 | 12 | 5 | 1 | 2 |
+| 1797705265871 | 7 | 12 | 4 | 1 | 2 |
 | 1797707105762 | 2 | 4 | 1 | 0 | 1 |
 | 1797708944534 | 4 | 4 | 2 | 1 | 1 |
-| Together | 13 | 20 | 8 | 2 | 4 |
+| Together | 13 | 20 | 7 | 2 | 4 |
 
 ## Each point
 
@@ -73,18 +73,18 @@ Found and chances are over the three drives, and the points the coach had before
 | Rough gear change | advice, a little later | 3 | 52 | 1 | 1 |
 | Long idling | advice, a little later | 0 | 2 | 0 | 0 |
 | Dropping off the accelerator | advice | 9 | 137 | lessons only | 2 (1 as praise for mending it) |
-| Slowing down with the pedal pressed | advice | 2 | 13 | lessons only | 0 |
+| Slowing down with the accelerator pressed | advice | 2 | 13 | lessons only | 1 |
 | A good gear change | praise | 42 | 51 | new | 4 |
 | Changing up late | advice | 0 | 48 | new | 0 |
 | Lifting off early | praise | 4 | 47 | new | 0 |
 | Coasting in gear | praise | 3 | 3 | new | 0 |
 | Coasting out of gear | advice | 0 | 4 | new | 0 |
 | A steady speed | praise | 3 | 3 | new | 1 |
-| Pedal up and down at a steady speed | advice | 0 | 26 | new | 0 |
+| Accelerator up and down at a steady speed | advice | 0 | 26 | new | 0 |
 | Many brake presses close together | advice | 1 | 32 | new | 1 |
 | A soft stop | praise | 4 | 5 | new | 1 |
 | Stopping with a jerk | advice | 0 | 5 | new | 0 |
-| A gentle pull-away | praise | 1 | 2 | new | 1 |
+| A gentle pull-away | praise | 1 | 2 | new | 0 |
 | A quick pull-away | report only | 0 | 2 | new | 0 |
 | Idling to warm up | advice | 0 | 0 | new | 0 |
 | Resting the turbo after hard work | reminder | 0 | 7 | new | 0 |
@@ -103,7 +103,7 @@ Lifting off early was found five times and never said. Three times the same slow
 - **Long idling:** 2 chances. As before.
 - **Changing up late:** 48 chances. Two changes were above the easy band, both with the pedal near half way, which is not a light pedal. Needs a real drive.
 - **Coasting out of gear:** 4 chances. Every long roll was in gear.
-- **Pedal up and down at a steady speed:** 26 chances. Needs a real drive: no speed held steady had the pedal swinging this much.
+- **Accelerator up and down at a steady speed:** 26 chances. Needs a real drive: no speed held steady had the pedal swinging this much.
 - **Stopping with a jerk:** 5 chances. Too few stops from speed to say more. Needs a real drive.
 - **A quick pull-away:** 2 chances. Only two pull-aways from a full stop in all.
 - **Idling to warm up:** 0 chances. Every recording began with the car warm and already moving. Needs a cold morning.

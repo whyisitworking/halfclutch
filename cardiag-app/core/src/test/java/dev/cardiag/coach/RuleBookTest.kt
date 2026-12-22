@@ -114,4 +114,34 @@ class RuleBookTest {
         assertFalse("cold-revs" in active)
         assertTrue("straining" in active)
     }
+
+    /** A car has three pedals, and heard aloud "the pedal" may be any of them. */
+    @Test fun thePedalIsNamed() {
+        for (r in book.rules) for (p in r.phrases + r.praise + listOfNotNull(r.habit)) assertFalse(p, "pedal" in p.lowercase())
+    }
+
+    /** What could let a car roll on into the one ahead, or says what the road is like. */
+    @Test fun noPhraseAsksForLessBrakeWithoutRoom() {
+        val brake = book.rules.single { it.id == "jerky-stop" }.phrases
+        for (p in brake) assertTrue(p, Regex("room|space").containsMatchIn(p.lowercase()))
+        for (p in book.rules.single { it.id == "brake-taps" }.phrases) assertTrue(p, Regex("follow|behind another").containsMatchIn(p.lowercase()))
+        for (r in book.rules) for (p in r.phrases + r.praise) assertFalse(p, Regex("(off|let|ease up on) the brake").containsMatchIn(p.lowercase()))
+    }
+
+    @Test fun sixWaysToSayWhatComesUpMost() {
+        for (id in listOf("good-change", "riding-clutch", "accel-then-brake")) assertEquals(id, 6, book.rules.single { it.id == id }.phrases.toSet().size)
+    }
+
+    @Test fun everyHabitHasItsOwnWords() {
+        val habits = book.rules.mapNotNull { it.habit }
+        assertEquals(habits.size, habits.toSet().size)
+    }
+
+    /** Each lesson's own limits are limits the rule has, and the coach's are not touched by them. */
+    @Test fun lessonLimitsReplaceOnlyWhatIsThere() {
+        for (r in book.rules) assertTrue(r.id, r.limits.keys.containsAll(r.inLesson.keys))
+        val r = book.rules.single { it.id == "slowing-on-power" }
+        assertEquals(100f, r.forLesson().limits["lightPct"])
+        assertEquals(25f, r.limits["lightPct"])
+    }
 }

@@ -46,29 +46,42 @@ class CleanStretch(rule: Rule) : Detector(rule) {
 
 /**
  * Praise: a habit shows in a clearly smaller share of its chances than on the [last] drive, by `betterBy` or more, with
- * `chances` or more in both. Looked at each time one of its chances closes clean, and given again then until it is said.
+ * `chances` or more in both. Looked at each time one of its chances closes clean, and given again then until it is said;
+ * never within `quietS` of a fault of that habit.
  */
 class BetterThanLast(rule: Rule) : Detector(rule) {
     private val enough = limit("chances").toInt()
     private val betterBy = limit("betterBy")
-    private var better: String? = null
+    private val quietMs = limitMs("quietS")
+    private val faultAt = HashMap<String, Long>()
+    private var better: Detector? = null
 
     /** The last drive's tallies, by rule. */
     var last: Map<String, Tally> = emptyMap()
 
     override fun other(d: Detector, clean: Boolean, atMs: Long) {
-        val habit = d.rule.habit ?: return
-        if (!clean || d.chances < enough) return
+        if (d.rule.habit == null) return
+        if (!clean) {
+            faultAt[d.rule.id] = atMs
+            if (better === d) better = null
+            return
+        }
+        if (d.chances < enough || atMs - (faultAt[d.rule.id] ?: (atMs - quietMs)) < quietMs) return
         val before = last[d.rule.id]?.takeIf { it.chances >= enough } ?: return
-        if (before.found.toFloat() / before.chances - d.found.toFloat() / d.chances >= betterBy) better = habit
+        if (before.found.toFloat() / before.chances - d.found.toFloat() / d.chances >= betterBy) better = d
     }
 
     override fun step(m: Moment, recent: Recent): Finding? {
-        val habit = better ?: return null
+        val habit = better?.rule?.habit ?: return null
         better = null
         if (found == 0) decided(m, true)
         return Finding(rule.id, m.tMs, habit)
     }
 
     override fun forget() { better = null }
+
+    override fun reset() {
+        super.reset()
+        faultAt.clear()
+    }
 }

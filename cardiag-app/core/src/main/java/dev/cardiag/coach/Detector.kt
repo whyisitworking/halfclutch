@@ -1,7 +1,7 @@
 package dev.cardiag.coach
 
-/** A rule noticed once, at [tMs]. [habit] fills `{habit}` in the rule's phrases. */
-data class Finding(val ruleId: String, val tMs: Long, val habit: String? = null)
+/** A rule noticed once, at [tMs], during the events of [marks]. [habit] fills `{habit}` in the rule's phrases. */
+data class Finding(val ruleId: String, val tMs: Long, val habit: String? = null, val marks: Marks = Marks())
 
 /**
  * Watches the moments for one rule. [chances] counts the times the habit could have shown, and
@@ -93,7 +93,7 @@ internal inline fun List<Detector>.hear(m: Moment, recent: Recent, clean: (Strin
             tell(d, clean = true, m.tMs)
         }
         if (f != null) {
-            found(f)
+            found(f.copy(marks = recent.marks))
             tell(d, clean = false, m.tMs)
         }
     }
@@ -103,15 +103,20 @@ internal fun List<Detector>.tell(d: Detector, clean: Boolean, atMs: Long) {
     for (i in indices) if (this[i] !== d) this[i].other(d, clean, atMs)
 }
 
-/** The moments of the last [spanMs], oldest first. */
-class Recent(private val spanMs: Long = 10_000) {
+/** The moments of the last [spanMs], oldest first, and the events they belong to, counted on [from]. */
+class Recent(private val spanMs: Long = 10_000, from: Marks = Marks()) {
     private val ring = ArrayDeque<Moment>()
+    private val events = Events(from)
+
+    /** The events of the newest moment. */
+    val marks get() = events.marks
 
     /** When the car began standing (under 1 km/h), or null if it is not standing. */
     var standingSinceMs: Long? = null
         private set
 
     fun add(m: Moment) {
+        events.add(m)
         ring.addLast(m)
         while (ring.first().tMs < m.tMs - spanMs) ring.removeFirst()
         val kmh = m.kmh
