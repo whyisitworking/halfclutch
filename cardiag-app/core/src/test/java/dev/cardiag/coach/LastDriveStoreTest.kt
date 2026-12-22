@@ -26,9 +26,12 @@ class LastDriveStoreTest {
     @Test fun whatADriveKeeps() {
         val rules = RuleBook.load().rules
         fun outcome(runningMs: Long) = DriveOutcome(0, runningMs, "", emptyList(), rules.map { RuleTally(it, if (it.id == "straining") 0 else 12, 3, emptyMap()) })
-        val kept = outcome(3 * 60_000L).kept()!!
+        val kept = Trip(outcome(3 * 60_000L)).kept()!!
         assertEquals(rules.filter { it.habit != null && it.id != "straining" }.map { it.id }.toSet(), kept.keys)
         assertEquals(Tally(12, 3), kept["riding-clutch"])
-        assertNull(outcome(3 * 60_000L - 1).kept())
+        assertNull(Trip(outcome(3 * 60_000L - 1)).kept())
+        // two short halves make a trip long enough, counted together
+        val whole = Trip(outcome(2 * 60_000L), Trip(outcome(2 * 60_000L)))
+        assertEquals(Tally(24, 6), whole.kept()!!["riding-clutch"])
     }
 }

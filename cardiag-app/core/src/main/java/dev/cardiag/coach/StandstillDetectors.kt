@@ -122,7 +122,8 @@ class ColdIdle(rule: Rule) : Detector(rule) {
     private val chanceMs = limitMs("chanceS")
     private val belowC = limit("belowC")
     private val idle = Hold()
-    private var moved = false
+    /** The car has moved; carried over a short break in the trip. */
+    internal var moved = false
     private var counted = false
 
     override fun step(m: Moment, recent: Recent): Finding? {

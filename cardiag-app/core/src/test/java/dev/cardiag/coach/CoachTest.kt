@@ -316,7 +316,7 @@ class CoachTest {
     @Test fun lessonRulesOnlyRunInALesson() {
         coach.settings(on = true, level = Level.OFTEN)
         jabs()
-        silence(3_000)
+        silence(LONG_BREAK)
         val jab = RuleBook.load().rules.single { it.id == "pedal-jab" }.phrases
         val lift = RuleBook.load().rules.single { it.id == "sudden-lift" }.phrases
         // the sudden lifts between the jabs are said on any drive, the jabs only in the lesson
@@ -421,20 +421,20 @@ class CoachTest {
 
     /** The last drive's tallies are kept when it ends, read again at the next start of the app, and beaten once. */
     @Test fun aHabitBetterThanTheLastDriveIsPraisedOnce() {
+        coach.settings(on = true, level = Level.OFTEN)
         presses(20, heldMs = 5_000)
         assertEquals(emptyMap<String, Tally>(), lastDrive.read())
-        silence(3_000)
+        silence(LONG_BREAK)
         assertEquals(Tally(20, 20), lastDrive.read()["riding-clutch"])
 
-        coach.settings(on = true, level = Level.OFTEN)
         presses(60, heldMs = 1_000)
         val better = voice.said.filter { "clutch work" in it }
         assertEquals(voice.said.toString(), 1, better.size)
-        silence(3_000)
+        silence(LONG_BREAK)
         assertEquals(Tally(60, 0), lastDrive.read()["riding-clutch"])
         // a drive too short to go by leaves them alone
         presses(2, heldMs = 5_000)
-        silence(3_000)
+        silence(LONG_BREAK)
         assertEquals(Tally(60, 0), lastDrive.read()["riding-clutch"])
     }
 
@@ -525,5 +525,130 @@ class CoachTest {
         val phrases = RuleBook.load().rules.single { it.id == "pedal-jab" }.phrases
         assertTrue(voice.said.toString(), voice.said.any { it in phrases })
         assertTrue(state.lastSaid!!.second - praisedAt in 60_000..70_000)
+    }
+
+    private fun phrases(id: String) = RuleBook.load().rules.single { it.id == id }.phrases
+
+    /** The ways a drive breaks off for a moment, each ending the coach's drive. */
+    private val breaks = listOf<() -> Unit>(
+        { silence(3_000) },
+        { coach.inFront(false); silence(1_000); coach.inFront(true) },
+        { silence(9 * 60_000L) },
+    )
+
+    /** The clutch ridden at 50 km/h twice a minute for [minutes]. */
+    private fun ride(minutes: Int) = presses(minutes * 6, heldMs = 5_000)
+
+    /** A moment without the cable or the app must not let the coach say everything again. */
+    @Test fun aShortBreakKeepsTheGapTheWaitAndTheCaps() {
+        for (pause in breaks) {
+            silence(LONG_BREAK)
+            coach.settings(on = true, level = Level.OFTEN)
+            val from = voice.said.size
+            val at = mutableListOf<Long>()
+            repeat(20) {
+                val before = voice.said.size
+                ride(1)
+                if (voice.said.drop(before).any { it in phrases("riding-clutch") }) at += state.lastSaid!!.second
+                pause()
+                assertFalse(state.driving)
+            }
+            assertEquals("said ${voice.said.drop(from)} at $at", 3, voice.said.drop(from).count { it in phrases("riding-clutch") })
+            assertTrue("$at", at.zipWithNext().all { (a, b) -> b - a >= 4 * 60_000L })
+        }
+    }
+
+    @Test fun aLongBreakStartsAfresh() {
+        coach.settings(on = true, level = Level.OFTEN)
+        ride(1)
+        silence(LONG_BREAK)
+        ride(1)
+        assertEquals(2, voice.said.count { it in phrases("riding-clutch") })
+    }
+
+    /** Coolant reads as cold here. Idling before driving off is worth a word; a wait after a break in the drive is not. */
+    @Test fun aShortBreakRemembersThatTheCarHasMoved() {
+        coach.settings(on = true, level = Level.OFTEN)
+        run(40_000)
+        assertEquals(1, voice.said.count { it in phrases("cold-idle") })
+        silence(LONG_BREAK)
+        run(10_000) { 50 }
+        for (pause in breaks) {
+            pause()
+            run(50_000)
+        }
+        // a lesson's own rules make new detectors, which must know it too
+        silence(3_000)
+        coach.lesson("throttle")
+        run(50_000)
+        coach.stopLesson()
+        assertEquals(1, voice.said.count { it in phrases("cold-idle") })
+    }
+
+    /** One trip in two halves is kept whole, and compared with the trip before, not with its own first half. */
+    @Test fun aShortBreakDoesNotSplitTheTripKept() {
+        coach.settings(on = true, level = Level.OFTEN)
+        presses(20, heldMs = 5_000)
+        silence(LONG_BREAK)
+        presses(20, heldMs = 1_000)
+        silence(3_000)
+        assertEquals(Tally(20, 0), lastDrive.read()["riding-clutch"])
+        presses(3, heldMs = 5_000)
+        silence(3_000)
+        assertEquals("the whole trip, though its second half was short", Tally(23, 3), lastDrive.read()["riding-clutch"])
+        presses(30, heldMs = 1_000)
+        assertEquals("said once in the whole trip", 1, voice.said.count { "clutch work" in it })
+        silence(3_000)
+        assertEquals(Tally(53, 3), lastDrive.read()["riding-clutch"])
+    }
+
+    /** The summary is still of each part, as before: a short break shows one, and going on clears it. */
+    @Test fun aShortBreakStillEndsTheSummary() {
+        run(4 * 60_000L + 1_000)
+        silence(3_000)
+        assertEquals(4, state.summary!!.minutes)
+        run(5 * 60_000L + 1_000)
+        assertNull(state.summary)
+        silence(3_000)
+        assertEquals(5, state.summary!!.minutes)
+    }
+
+    /** As on a climb: the car loses speed though the accelerator is half way down. */
+    private fun climb() {
+        run(6_000, pedal = { 128 }) { 60 }
+        val from = clock
+        run(4_000, pedal = { 128 }) { t -> 60 - ((t - from) / 400).toInt() }
+        run(6_000, pedal = { 128 }) { 50 }
+    }
+
+    @Test fun onlyTheLessonSpeaksOfSlowingOnAHeavyAccelerator() {
+        fun said() = voice.said.count { it in phrases("slowing-on-power") }
+        coach.settings(on = true, level = Level.OFTEN)
+        climb()
+        assertEquals(0, said())
+        silence(LONG_BREAK)
+        coach.lesson("fuel")
+        climb()
+        assertEquals("as the lesson always has", 1, said())
+        coach.stopLesson()
+        run(60_000) { 50 }
+        climb()
+        assertEquals("the lesson let go of, the coach's own limits are back", 1, said())
+    }
+
+    /** A voice that never answers does not leave its words on the screen. */
+    @Test fun aStuckPhraseLeavesTheScreen() {
+        voice.atOnce = false
+        coach.settings(on = true, level = Level.OFTEN)
+        hardStop()
+        assertNotNull(state.speaking)
+        run(31_000)
+        assertNull(state.speaking)
+        assertEquals(1, voice.said.size)
+    }
+
+    private companion object {
+        /** Longer than what still counts as one trip. */
+        const val LONG_BREAK = 11 * 60_000L
     }
 }

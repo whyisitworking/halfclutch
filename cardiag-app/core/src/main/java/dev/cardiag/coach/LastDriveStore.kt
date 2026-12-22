@@ -6,11 +6,13 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import java.io.File
 
-/** How often one habit showed over a drive. */
+/** How often one habit showed over a trip. */
 @Serializable
-data class Tally(val chances: Int, val found: Int)
+data class Tally(val chances: Int, val found: Int) {
+    operator fun plus(other: Tally?) = if (other == null) this else Tally(chances + other.chances, found + other.found)
+}
 
-/** Keeps the last drive's tallies, by rule, in one file, for the next drive to be better than. */
+/** Keeps the last trip's tallies, by rule, in one file, for the next trip to be better than. */
 class LastDriveStore(file: File) {
     private val kept = AtomicJsonFile(file, MapSerializer(String.serializer(), Tally.serializer()))
 

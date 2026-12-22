@@ -296,7 +296,7 @@ class PointDetectorsTest {
     }
 
     private fun better(ms: List<Moment>, last: Map<String, Tally>): List<Finding> =
-        play(detectors("riding-clutch", "better-than-last").onEach { if (it is BetterThanLast) it.last = last }, ms)
+        play(detectors("riding-clutch", "better-than-last").onEach { if (it is BetterThanLast) it.compare(last) }, ms)
 
     @Test fun betterThanLast() {
         val was = mapOf("riding-clutch" to Tally(20, 10))
