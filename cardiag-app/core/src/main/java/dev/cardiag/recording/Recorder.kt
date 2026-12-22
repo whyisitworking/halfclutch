@@ -34,7 +34,7 @@ class Recorder internal constructor(
     /** Where scans are kept; without it the car is never asked anything. */
     scans: ScanStore?,
     /** Makes the scan clerk; tests may stand in their own. */
-    scanClerkFor: (ScanStore, MutableStateFlow<ScanState>) -> ScanClerk,
+    scanClerkFor: (ScanStore, ScanStates) -> ScanClerk,
 ) : LiveSource, BoardUser, ScanSource {
     constructor(store: DriveStore, profile: CarProfile, now: () -> Long, wallClock: () -> Long, scans: ScanStore? = null) :
         this(store, profile, now, wallClock, scans, { s, state -> ScanClerk(s, now, wallClock, state) })
@@ -46,13 +46,12 @@ class Recorder internal constructor(
     private val mutableState = MutableStateFlow(RecorderState())
     override val state: StateFlow<RecorderState> = mutableState.asStateFlow()
     private val clerk = DriveClerk(store, now, wallClock, mutableState)
-    private val scanState = MutableStateFlow(ScanState(why = ScanRefusal.NO_BOARD))
-    override val scan: StateFlow<ScanState> = scanState.asStateFlow()
+    private val scanState = ScanStates()
+    override val scan: StateFlow<ScanState> = scanState.flow
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
-    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState)
-    private val driveAsking = DriveAsking(
-        stats, scanClerk, clerk, { state.value.driveId?.takeIf { clerk.wantsFrames } }, { scanState.value.running }, { scanRun.asker }, now,
-    )
+    private val boardAsking = BoardAsking(now)
+    private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState, boardAsking)
+    private val driveAsking = DriveAsking(stats, scanClerk, clerk, { state.value.driveId?.takeIf { clerk.wantsFrames } }, boardAsking, now)
 
     private class Reader {
         @Volatile var session: BoardSession? = null
@@ -65,6 +64,9 @@ class Recorder internal constructor(
     private var lastThread: Thread? = null
 
     init {
+        // a scan first: while it runs, a drive does not ask
+        boardAsking.add(scanRun)
+        boardAsking.add(driveAsking)
         clerk.start()
         scanClerk?.start()
     }
@@ -180,15 +182,16 @@ class Recorder internal constructor(
         show(me, Link.SILENT, isDemo)
         clerk.plugged(opened.version, isDemo)
         val ear = Ear(me, isDemo)
+        boardAsking.attached(session)
         scanRun.attached(session, opened.version)
         driveAsking.attached(session)
         var end = LinkEnd.STOPPED
         try {
-            // the drive's asking first: a scan starting stops it before the scan opens the board to ask
-            end = session.run(ear, ear::onStatus) { driveAsking.tick(); scanRun.tick() }
+            end = session.run(ear, ear::onStatus, boardAsking::tick)
         } finally {
             driveAsking.detached()
             scanRun.detached(end)
+            boardAsking.detached()
         }
         clerk.unplugged()
         show(me, Link.NONE, demo = false)
@@ -201,8 +204,7 @@ class Recorder internal constructor(
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
             stats.onFrame(id, data, length, line, lineLength)
             if (!isDemo) coach?.onFrame(id, data, length, line, lineLength)
-            scanRun.onFrame(id, data, length, line, lineLength)
-            driveAsking.onFrame(id, data, length)
+            boardAsking.onFrame(id, data, length, line, lineLength)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return
             if (!clerk.frame(now(), line.copyOf(lineLength))) stats.onLost()
@@ -215,19 +217,18 @@ class Recorder internal constructor(
 
         /** "z": the board took a request. */
         override fun onReply(text: String) {
-            if (text == "z") scanRun.asker?.accepted()
+            if (text == "z") boardAsking.accepted()
             stats.onReply(text)
         }
 
         /** A request the board refused is settled by the asker as never sent, and is not an error. */
         override fun onRefused() {
-            if (scanRun.asker?.refused() != true) stats.onRefused()
+            if (!boardAsking.refused()) stats.onRefused()
         }
 
         fun onStatus(flags: Int) {
             stats.onStatus(flags)
-            scanRun.onStatus(flags)
-            driveAsking.onStatus(flags)
+            boardAsking.onStatus(flags)
             if (flags and BoardSession.DROPPED != 0) clerk.boardDroppedFrames()
             if (!silent && now() - stats.lastFrameAt > SILENT_AFTER_MS) {
                 silent = true

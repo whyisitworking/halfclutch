@@ -15,8 +15,6 @@ import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStatus
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.scan.ScanWriter
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -32,7 +30,7 @@ internal open class ScanClerk(
     private val store: ScanStore,
     private val now: () -> Long,
     private val wallClock: () -> Long,
-    private val state: MutableStateFlow<ScanState>,
+    private val state: ScanStates,
 ) {
     /** What a press of Scan knew, read from the car at that moment. */
     class Start(
@@ -220,7 +218,7 @@ internal open class ScanClerk(
         val chosen = s.scan?.let { id -> scans.firstOrNull { it.id == id } }
         if (s.scan != null && chosen == null) {
             // not among this car's scans: another car is plugged in (its car key differs), or the scan is gone
-            state.update { it.copy(running = false, why = ScanRefusal.OTHER_CAR) }
+            state.send(ScanEvent.OtherCar)
             return
         }
         val ready = try {
@@ -229,13 +227,12 @@ internal open class ScanClerk(
         } catch (_: ScanInUseException) {
             // being shared: it stays as it was on storage, and goes on when Continue is pressed again
             scanId = null
-            state.update { it.copy(running = false, status = ScanStatus.Paused(PauseWhy.SHARING)) }
+            state.send(ScanEvent.ClerkPaused(PauseWhy.SHARING))
             return
         }
         if (!toReader(ready)) {
-            val unplugged = ScanStatus.Paused(PauseWhy.UNPLUGGED)
-            end(unplugged, null, ready.plan.asked, ready.plan.modules)
-            state.update { it.copy(running = false, status = unplugged) }
+            end(ScanStatus.Paused(PauseWhy.UNPLUGGED), null, ready.plan.asked, ready.plan.modules)
+            state.send(ScanEvent.ClerkPaused(PauseWhy.UNPLUGGED))
         }
     }
 
@@ -250,7 +247,7 @@ internal open class ScanClerk(
         val w = store.create(info)
         writer = w
         scanId = w.id
-        state.update { it.copy(open = w.id) }
+        state.send(ScanEvent.Opened(w.id))
         zero = now()
         lost.set(0)
         return Ready(ScanPlan(needed, s.engineId), s.engine, 0, info.firstCheck, emptySet(), w.id)
@@ -279,7 +276,7 @@ internal open class ScanClerk(
         val w = store.reopen(info.id)
         writer = w
         scanId = info.id
-        state.update { it.copy(open = info.id) }
+        state.send(ScanEvent.Opened(info.id))
         // the scan's clock goes on from where it stopped: past the pause by the phone's clock, but never back if that clock was set back
         zero = now() - maxOf(wallClock() - info.startedAtMs, info.elapsedMs, kept.lastOrNull()?.atMs ?: 0, 0)
         lost.set(0)
@@ -310,7 +307,7 @@ internal open class ScanClerk(
             }
         } finally {
             w?.close()
-            state.update { it.copy(open = null) }
+            state.send(ScanEvent.Closed)
         }
         scanId = null
     }
@@ -318,15 +315,14 @@ internal open class ScanClerk(
     /** Storage refused: the scan pauses, and says why. The reader stops asking. */
     private fun failed() {
         closeQuietly()
-        val storage = ScanStatus.Paused(PauseWhy.STORAGE)
-        state.update { it.copy(running = false, status = storage) }
-        if (!pauseReader(PauseWhy.STORAGE, startNumber)) try { end(storage, null, null, null) } catch (_: Exception) { scanId = null }
+        state.send(ScanEvent.ClerkPaused(PauseWhy.STORAGE))
+        if (!pauseReader(PauseWhy.STORAGE, startNumber)) try { end(ScanStatus.Paused(PauseWhy.STORAGE), null, null, null) } catch (_: Exception) { scanId = null }
     }
 
     private fun closeQuietly() {
         try { writer?.close() } catch (_: Exception) { /* already failing */ }
         writer = null
-        state.update { it.copy(open = null) }
+        state.send(ScanEvent.Closed)
     }
 
     private fun hex(modules: List<Int>) = modules.map { "%03X".format(it) }

@@ -5,7 +5,7 @@ import dev.cardiag.scan.FirstCheck
 import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanStatus
 
-/** Everything the screens need to know about scanning the car, now. Set by the [Recorder]'s scan side and its clerk. */
+/** Everything the screens need to know about scanning the car, now. Changed only through [ScanStates], by [after]. */
 data class ScanState(
     val running: Boolean = false,
     /** A scan may be started (New scan session, Continue). */
