@@ -1108,3 +1108,23 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 - **What it decides:** nothing by itself. Its findings go to the user as proposals; the user decides, and the house rule (draw, then ask, then build) still holds.
 
 **Status:** decided. First study run 2026-12-22: [research/fresh-user-2026-12-22.md](research/fresh-user-2026-12-22.md).
+
+## D63. What the first fresh-user study changes (2026-12-22)
+
+**The user's, going through the proposals of the first fresh-user study (D62, [research/fresh-user-2026-12-22.md](research/fresh-user-2026-12-22.md)):**
+- **"Is my car fine?" in one line.** A plain health line ("No warning lights stored", "1 problem stored: <plain name>") on the home screen while connected and at the top of a finished scan, with codes, modules and counts behind Details. **Its answer comes from reading the trouble codes on connect:** while parked, on plugging in, the app asks the read-only code questions once (03, 07, and the manufacturer's 18/19 as the scan does). This changes D52's "Drives never ask these" for that one parked check; the allowed services are unchanged (D2, D52).
+- **Something to show the mechanic: one image** made on the phone and shared like a photo (to WhatsApp): the car, the date, stored problems in plain names, and the marked moments with the engine's numbers then. The zip stays as "raw data" for an LLM or an expert.
+- **A report on every Stop, no money.** Every recorded drive ends with a short report, the lesson's result first, then the habits; a short drive says it was too short. It is kept with the drive in History. No rupee figures until fuel use is measured, so it never guesses.
+- **Lessons are the coach.** One Coach with a focus, a lesson or "general"; off, quiet or speaking; one place to start and stop; one voice, with the lesson reader under the same speech gate. This settles D58's shape and the M3 question about a lesson read aloud over a coach phrase.
+- **Permissions on first launch, with reasons.** On first open, parked, one short screen says why the microphone and notifications are wanted ("So you can say what happened. Your voice stays on your phone."), then the system asks. Nothing pops up while recording.
+- **Advice from the focus while driving.** With a lesson or the coach on, the driving line says what to do or that it is going well, and shows that the coach is listening. The engine words (Cruising, Pulling, Working hard) stay only with the coach off.
+- **Voice notes: saved, and played at their flag.** After speaking, "Voice note saved (4 s)". In a replay a flag with words plays them; the coach's own flags are saved as marks too. Text waits for voice to text (M5). This answers the review's Q4.
+- **Scan screens plain, details folded.** Say first that a scan only reads and cannot change or clear anything, how long it takes, and whether the engine should run. Modes, ids, counts and the long sweep go under Details. The time-left estimate is fixed (it rose and stuck in the study). "Wake the engine" goes.
+- **Smaller:** one sentence on the home screen saying what the app does; a scan's module rows either open to show what that module said, or stop looking tappable; the other-car screen puts its plain sentence first and drops "messages/s, types, errors".
+- **Order:** the car first: the health line, codes on connect and the mechanic image (the study's two blockers); then the one Coach, the driving advice, the report on Stop, permissions, voice notes and the scan's wording.
+
+**Not decided:** the user found "Practise on the next drive" confusing; with lessons as the coach's focus, how a lesson is chosen is to be drawn again rather than confirmed as it is.
+
+**How:** each is drawn on the website and approved before it is built (house rule). The study was one role-played user: the changes are checked again by the next study (D62) and on the car.
+
+**Status:** decided 2026-12-22; nothing drawn or built.

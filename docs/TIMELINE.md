@@ -35,7 +35,7 @@ The milestones of [REVIEW-2026-12-22.md](REVIEW-2026-12-22.md), in order. Each s
 2. **From the user, before the car:**
    - read the six Learn texts as an expert (D48);
    - look at the board screen's two new lines (`docs/ui-preview/5-asking.png`, `6-tx-fault.png`) and the M0 app's new words (D61);
-   - Q4 of the review: save the coach's flags as marks and play a mark's words in a replay, or hide the "Hold to say what happened" hint until voice to text exists.
+   - ~~Q4 of the review~~ answered by D63: voice notes saved and played at their flag; the coach's flags saved as marks.
 3. **M2. The next car visit.** In order:
    - the board on the phone with no car (nothing is sent; the screen says the car is silent);
    - the scan with the engine off, then at idle; the engine module should give well over 40 answers;
@@ -47,6 +47,7 @@ The milestones of [REVIEW-2026-12-22.md](REVIEW-2026-12-22.md), in order. Each s
    - bring back the scan and drive shares; if the link drops again, save the phone's log at once.
 4. ~~**M3. One of each**~~ built 2026-12-22 (see that day), except the replay-stutter fix. Was: before any new feature: one asking owner, one decoder, one drive lifecycle, one speech gate, the shared storage pieces, the read-only list in one place, ELM Check archived (done 2026-12-22). Behaviour unchanged; an independent review after. With the storage pieces, the data and storage review: **a drive from History stutters in its first second of replay** (seen by the user, 2026-12-22); trace it on the phone with the benchmark build, time a 40-minute and a one-hour drive, and let the numbers decide D45.
 4a. **The fresh-user study (D62).** An agent playing a non-technical, busy driver uses the app on the emulator and says what is clear and what confuses. First run done 2026-12-22 ([report](research/fresh-user-2026-12-22.md)), on the app as it is; again after each milestone that changes what the user sees. Its proposals go to the user before M4 draws anything.
+4b. **D63, from the study, decided 2026-12-22:** draw, approve and build in this order: the car's health line with codes read on connect, and the mechanic image; then the one Coach with lessons as its focus, advice while driving, a report on every Stop, permissions on first launch, voice notes saved and played, the scan's plain words. Then the next fresh-user study.
 5. **M4 and M5, taking turns (D57).**
    - M4: D58 and D59 drawn on the website first and approved, then built; the website gains the screens it does not draw yet; the review's smaller questions.
    - M5: one drive's details, deleting a drive, D45 (decide first), phases and statistics, the file for an LLM, scan results in plain words, voice to text.
