@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         super.onCreate(savedInstanceState)
         spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
         // a level this version does not know, written by another, falls back to the default
-        val level = Level.entries.firstOrNull { it.name == coachSettings.getString(LEVEL, null) } ?: Level.RARE
+        val level = Level.entries.firstOrNull { it.name == coachSettings.getString(LEVEL, null) } ?: Level.OFTEN
         app.coach.settings(coachSettings.getBoolean(ON, false), level)
         inWindow = isInPictureInPictureMode
         setContent {

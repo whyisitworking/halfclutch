@@ -34,7 +34,7 @@ class CoachTextTest {
         assertEquals(names, sheet.names)
         assertEquals("Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road.", COACH_LEAD)
         assertEquals(listOf("Voice while driving", "It may speak about"), listOf(VOICE_LABEL, SPEAKS_LABEL))
-        assertEquals("Five more habits wait for the summary, because traffic often explains them.", COACH_FOOT)
+        assertEquals("It speaks about more than these. Quick pull-aways and fast bends wait for the summary.", COACH_FOOT)
     }
 
     @Test fun theSheetNamesTheChosenLesson() {
@@ -53,8 +53,8 @@ class CoachTextTest {
 
     @Test fun levelLines() {
         assertEquals("Silent: says nothing. Watches, and sums up after the drive.", levelLine(Level.SILENT))
-        assertEquals("Rare: only habits that harm the car right then, each at most once a drive, and never while braking, turning or changing gear.", levelLine(Level.RARE))
-        assertEquals("Often: may repeat, and mentions the rest when you stop.", levelLine(Level.OFTEN))
+        assertEquals("Rare: at most one remark in ten minutes, praise or advice, and never while braking, turning or changing gear.", levelLine(Level.RARE))
+        assertEquals("Often: at most one remark a minute, praise or advice, and never while braking, turning or changing gear.", levelLine(Level.OFTEN))
     }
 
     @Test fun summarySectionsSkipEmpty() {

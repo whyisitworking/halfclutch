@@ -13,6 +13,7 @@ import dev.cardiag.coach.Coach
 import dev.cardiag.coach.CoachFiling
 import dev.cardiag.coach.KeptLesson
 import dev.cardiag.coach.Kind
+import dev.cardiag.coach.LastDriveStore
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.LessonChoice
 import dev.cardiag.coach.LessonStore
@@ -82,8 +83,8 @@ class CardiagApp : Application() {
     val shares by lazy { DriveShares(this, store, profile, scanStore) }
     val engine by lazy { EngineState(recorder, isConnected = { recorder.state.value.connected }) }
     private val book by lazy { RuleBook.load() }
-    /** The names of the habits the coach may speak about, for its sheet. */
-    val spokenHabits by lazy { book.rules.filter { it.kind == Kind.SPOKEN && !it.lessonOnly }.map { it.name } }
+    /** The names of the habits the coach may speak about, for its sheet: the first five, which is what the sheet has room for. Its foot tells of the rest. */
+    val spokenHabits by lazy { book.rules.filter { it.kind == Kind.SPOKEN && !it.lessonOnly }.take(5).map { it.name } }
     val voice by lazy { PhononVoice(this, book.voiceFile) }
     val lessons by lazy { LessonBook.load() }
     /** The coach keeps each lesson's last practice here; the lessons list only reads it. */
@@ -92,7 +93,7 @@ class CardiagApp : Application() {
     val reader by lazy { Reader(voice) }
     val coach by lazy { Coach(
         profile, book, lessons, SummaryStore(File(filesDir, "coach-summary.json")), lessonStore,
-        voice, SystemClock::elapsedRealtime, Formats.phoneClock(this), System::currentTimeMillis,
+        LastDriveStore(File(filesDir, "last-drive.json")), voice, SystemClock::elapsedRealtime, Formats.phoneClock(this), System::currentTimeMillis,
     ) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
