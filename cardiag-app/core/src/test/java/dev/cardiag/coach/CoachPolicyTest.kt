@@ -190,6 +190,20 @@ class CoachPolicyTest {
         assertEquals(listOf("early-lift"), later.ids)
     }
 
+    /** "Nothing to correct" is not said once anything at all has been found, spoken or not. */
+    @Test fun anyFaultTakesBackThePraiseForACleanStretch() {
+        for (fault in book.rules.filter { it.kind.fault && !it.lessonOnly }) {
+            at = 0
+            val r = coach()
+            r.busyTo(5_000)
+            r.find("clean-stretch")
+            r.busyTo(8_000)
+            r.find(fault.id)
+            r.standTo(15_000)
+            assertTrue(fault.id, "clean-stretch" !in r.ids)
+        }
+    }
+
     @Test fun aReportOnlyFaultTakesBackPraiseToo() {
         val r = coach()
         r.busyTo(5_000)

@@ -240,6 +240,7 @@ internal class CoachPolicy(rules: List<Rule>, var level: Level, private val pick
         if (rule.kind == Kind.PRAISE && spoiled(rule, f.tMs)) return
         if (rule.kind.fault) {
             faultAt[rule.about ?: rule.id] = f.tMs
+            faultAt[EVERYTHING] = f.tMs
             waiting.values.removeAll { val w = rules.getValue(it.ruleId); w.kind == Kind.PRAISE && spoiled(w, it.tMs) }
             cleanAt.entries.removeAll { (id, at) -> spoiled(rules.getValue(id), at) }
         }
@@ -321,6 +322,8 @@ internal class CoachPolicy(rules: List<Rule>, var level: Level, private val pick
         const val PRAISE_LIFE_MS = 20_000L
         const val AFTER_LIFE_MS = 60_000L
         const val PRAISE_AFTER_CHANCES = 3
+        /** What a rule is about when any fault at all would make its praise untrue. */
+        const val EVERYTHING = "everything"
         /** A fault and something good about the same thing within this long are one event. */
         const val SAME_EVENT_MS = 10_000L
     }
