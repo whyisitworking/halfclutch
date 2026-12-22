@@ -44,6 +44,8 @@ data class Rule(
      * praise for every event they share. Praise about [EVERYTHING] is taken back by any fault.
      */
     val about: List<String> = emptyList(),
+    /** An AFTER rule whose clean chances show the habit mended, so it earns its [praise] as a SPOKEN one does. */
+    val mends: Boolean = false,
     /** It may also be said at a standstill. */
     val atStop: Boolean = false,
     /** It makes sense only while the engine runs. */

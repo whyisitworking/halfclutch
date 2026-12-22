@@ -43,10 +43,10 @@ class CoachTextTest {
         assertEquals("Stop the lesson", STOP_LESSON)
     }
 
-    @Test fun theSheetSaysTheLessonSpeaksWhateverTheCoach() {
+    @Test fun theSheetSaysWhenTheLessonSpeaks() {
         assertEquals(null, coachSheet(known, names).lessonNote)
         assertEquals(
-            "The lesson speaks on this drive even with the coach off or silent.",
+            "The lesson speaks on this drive even with the coach off, but not on Silent.",
             coachSheet(known.copy(on = false, level = Level.SILENT, lesson = "Throttle control", lessonId = "throttle"), names).lessonNote,
         )
     }

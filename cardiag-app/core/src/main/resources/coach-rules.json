@@ -33,7 +33,7 @@
       "needs": ["road_speed", "clutch_down"],
       "limits": { "holdS": 3, "movingKmh": 5, "nearStopKmh": 3 },
       "phrases": [
-        "Clutch up between gear changes.",
+        "Between gear changes, foot off the clutch.",
         "Keep your foot off the clutch while moving.",
         "Let the clutch up and let the engine help.",
         "After a gear change, bring the clutch fully up.",
@@ -114,7 +114,7 @@
       ],
       "praise": [
         "Gentle revs while warming, that helps.",
-        "Nice, the engine warmed up kindly."
+        "Nice, a gentle warm-up."
       ],
       "title": "Revs while cold",
       "wellTitle": "Gentle while warming up",
@@ -158,9 +158,9 @@
         "Easing off the accelerator sooner saves fuel.",
         "Off the accelerator sooner, and the car slows for free.",
         "Ease off the accelerator early, then brake gently.",
-        "The sooner you leave the accelerator, the less you brake.",
+        "Ease off sooner and you brake less.",
         "Coming off the accelerator earlier spares the brakes.",
-        "Try leaving the accelerator a little earlier."
+        "Try easing off the accelerator a little earlier."
       ],
       "praise": [
         "Nice, you eased off the accelerator before braking.",
@@ -172,6 +172,7 @@
       "well": "Eased off before braking, all {chances} times",
       "minChances": 10,
       "about": ["slowing"],
+      "mends": true,
       "atStop": true,
       "habit": "accelerator timing"
     },
@@ -222,6 +223,7 @@
       "well": "Smooth gear changes, all {chances} times",
       "minChances": 10,
       "about": ["shift"],
+      "mends": true,
       "atStop": true,
       "habit": "gear changing"
     },
@@ -398,7 +400,7 @@
       "phrases": [
         "Nice, off the accelerator in good time.",
         "Good, the car slowed itself first.",
-        "Lovely, you left the accelerator early there."
+        "Lovely, you eased off early there."
       ],
       "wellTitle": "Lifting off early",
       "well": "Rolled in gear before braking {n} of {chances} times",
@@ -591,7 +593,7 @@
       "phrases": [
         "When you're ready, gentle driving warms it.",
         "It warms up sooner on a gentle drive, when you're ready.",
-        "Ready to go? Gentle driving warms the engine faster."
+        "No rush. When you set off, gentle driving warms it."
       ],
       "title": "Idling to warm up",
       "improve": "The cold engine idled before driving off",

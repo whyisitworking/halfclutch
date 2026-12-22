@@ -303,9 +303,36 @@ class CoachPolicyTest {
         assertEquals(1, r.said.size)
     }
 
-    /** An after-drive rule's praise is for lessons alone. */
-    @Test fun anAfterRuleEarnsNoPraise() {
-        for (r in book.rules.filter { it.kind == Kind.AFTER }) assertEquals(r.id, listOf(Why.AFTER), mend(5, r.id).said.map { it.first.why })
+    /** Where a clean chance shows the habit mended, a "back there" remark earns praise too; elsewhere its praise is for lessons alone. */
+    @Test fun anAfterRuleEarnsPraiseOnlyWhereACleanChanceShowsIt() {
+        val earn = listOf("accel-then-brake", "rough-shift")
+        for (r in book.rules.filter { it.kind == Kind.AFTER }) {
+            val run = mend(3, r.id)
+            assertEquals(r.id, if (r.id in earn) listOf(Why.AFTER, Why.PRAISE) else listOf(Why.AFTER), run.said.map { it.first.why })
+            if (r.id !in earn) continue
+            assertTrue(run.said[1].first.text in r.praise)
+            run.cruiseTo(10 * minute)
+            repeat(3) { run.s.clean(r.id, Marks().next()) }
+            run.cruiseTo(at + 10_000)
+            assertEquals("${r.id}: once a drive", 2, run.said.size)
+            assertEquals("${r.id}: two are too few", 1, mend(2, r.id).said.size)
+        }
+    }
+
+    /** The three clean chances count from when the advice was said, not from when it was found. */
+    @Test fun cleanChancesBeforeTheAdviceDoNotCount() {
+        for (id in listOf("riding-clutch", "accel-then-brake", "rough-shift")) {
+            at = 0
+            val r = coach()
+            r.busyTo(5_000)
+            r.find(id)
+            repeat(2) { r.s.clean(id, Marks().next()) }
+            r.cruiseTo(70_000)
+            assertEquals(id, 1, r.said.size)
+            r.s.clean(id, Marks().next())
+            r.cruiseTo(80_000)
+            assertEquals(id, 1, r.said.size)
+        }
     }
 
     // the independent review of 22 December 2026

@@ -33,7 +33,7 @@ internal const val COACH_FOOT = "It speaks about more than these. Quick pull-awa
 internal const val NEEDS_CAR = "The coach needs a car Cardiag can read."
 
 internal const val STOP_LESSON = "Stop the lesson"
-internal const val LESSON_SPEAKS = "The lesson speaks on this drive even with the coach off or silent."
+internal const val LESSON_SPEAKS = "The lesson speaks on this drive even with the coach off, but not on Silent."
 
 /**
  * The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line.

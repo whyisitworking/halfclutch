@@ -404,11 +404,44 @@ class CoachTest {
         assertEquals(first.rows.map { it.thisDrive }, state.review!!.rows.map { it.lastTime })
     }
 
-    @Test fun lessonSpeaksWhenTheCoachIsSilent() {
-        coach.settings(on = true, level = Level.SILENT)
+    /** The speaker button mutes a lesson too; it still watches, and its review still comes. */
+    @Test fun silentSilencesALessonThatStillGivesItsReview() {
+        for (on in listOf(true, false)) {
+            coach.settings(on, Level.SILENT)
+            coach.lesson("brakes")
+            brakePractice()
+            assertTrue(voice.said.isEmpty())
+            assertEquals("brakes", state.review!!.lessonId)
+            assertTrue(state.review!!.rows.first().thisDrive.startsWith("6 of"))
+        }
+        assertNotNull(lessonStore.last("brakes"))
+    }
+
+    @Test fun mutingALessonCutsItsPhraseAndUnmutingBringsNothingStale() {
+        voice.atOnce = false
+        coach.settings(on = false, level = Level.OFTEN)
         coach.lesson("brakes")
         hardStopThenCruise()
-        assertEquals(1, voice.said.size)
+        assertNotNull(state.speaking)
+        coach.settings(on = false, level = Level.SILENT)
+        assertEquals(1, voice.stops)
+        assertNull(state.speaking)
+        run(40_000) { 50 }
+        coach.settings(on = false, level = Level.OFTEN)
+        run(40_000) { 50 }
+        assertEquals("nothing from before the mute", 1, voice.said.size)
+        hardStopThenCruise()
+        assertEquals("and the lesson speaks on", 2, voice.said.size)
+    }
+
+    @Test fun unmutingTheCoachBringsNothingStale() {
+        coach.settings(on = true, level = Level.SILENT)
+        hardStop()
+        run(60_000) { 50 }
+        coach.settings(on = true, level = Level.OFTEN)
+        run(10_000) { 50 }
+        val old = phrases("hard-braking") + phrases("jerky-stop")
+        assertTrue(voice.said.toString(), voice.said.none { it in old })
     }
 
     /** [n] presses of the clutch at 50 km/h, ten seconds apart, each held for [heldMs]. */

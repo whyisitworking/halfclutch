@@ -54,7 +54,7 @@ data class CoachState(
  *
  * A lesson chosen with [lesson] runs for one drive, from the next drive's start (one chosen mid-drive
  * waits for the next), with the coach on or off. It adds its lesson-only rules, speaks only about its
- * rules, on its own schedule whatever the level, and at the end gives a review; then the coach is
+ * rules, on its own schedule at Rare and Often alike, says nothing on Silent, and at the end gives a review; then the coach is
  * back to its settings. [stopLesson] lets go of it: a drive stopped mid-lesson gives no review and keeps
  * no record.
  */
@@ -210,8 +210,8 @@ class Coach(
 
     private fun watching() = on || chosen != null || practice != null
 
-    /** Nothing may be said: not in front, no voice, the driver being listened to, or the coach silent outside a lesson. */
-    private fun muted() = !front || voice == null || listen || practice == null && (!on || level == Level.SILENT)
+    /** Nothing may be said: not in front, no voice, the driver being listened to, the level Silent, or the coach off outside a lesson. */
+    private fun muted() = !front || voice == null || listen || level == Level.SILENT || practice == null && !on
 
     /** The coach's own way of speaking, at the level set; one set silent speaks at Rare once a level is chosen. */
     private fun coachPolicy(rules: List<Rule>) = CoachPolicy(rules, if (level == Level.SILENT) Level.RARE else level, pick = { it.random(random) }).also { talk = it }
@@ -282,7 +282,7 @@ class Coach(
             if (d is ColdIdle) d.moved = moved
             if (d is BetterThanLast) d.compare(last, trip?.tallies.orEmpty())
         }
-        // a lesson's schedule replaces the coach's level, on or off
+        // a lesson's schedule replaces the coach's, on or off
         talk = null
         gate.begin(rules, ids?.let { LessonPolicy(rules, it.toSet(), pick = { p -> p.random(random) }) } ?: coachPolicy(rules), resumed)
         recent = Recent(from = recent.marks.next())

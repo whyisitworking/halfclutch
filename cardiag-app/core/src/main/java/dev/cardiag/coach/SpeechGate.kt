@@ -156,11 +156,10 @@ internal class SpeechGate {
         if (u === speaking) speaking = null
         lastSaidMs = atMs
         when (u.why) {
-            Why.HABIT -> {
+            Why.HABIT, Why.AFTER -> {
                 habitSaid[u.ruleId] = atMs
                 cleanRuns[u.ruleId] = 0
             }
-            Why.AFTER -> Unit
             Why.PRAISE -> praisedIds += u.ruleId
         }
         words[u.text] = (words.remove(u.text) ?: 0) + 1
@@ -278,7 +277,7 @@ internal class CoachPolicy(rules: List<Rule>, var level: Level, private val pick
 
     override fun clean(ruleId: String, atMs: Long, marks: Marks, gate: SpeechGate) {
         val rule = rules[ruleId] ?: return
-        if (rule.kind != Kind.SPOKEN) return
+        if (rule.kind != Kind.SPOKEN && !rule.mends) return
         if (gate.spoiled(rule, marks)) clean.remove(ruleId) else clean[ruleId] = Finding(ruleId, atMs, marks = marks)
     }
 
@@ -348,7 +347,7 @@ internal class CoachPolicy(rules: List<Rule>, var level: Level, private val pick
 }
 
 /**
- * A lesson's way of speaking, about the rules in [ruleIds] only, whatever the coach's level: their findings all like
+ * A lesson's way of speaking, about the rules in [ruleIds] only, at the coach's Rare and Often alike: their findings all like
  * habits, a minute apart, and a clean chance earns praise, said when quiet or at a standstill. After three clean chances
  * in a row the lesson fades: no more praise, and a mistake is spoken only five minutes after the last thing said. The
  * fade lasts until such a mistake is spoken.
