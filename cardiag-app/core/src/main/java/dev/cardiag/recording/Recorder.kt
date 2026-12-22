@@ -211,7 +211,7 @@ class Recorder internal constructor(
             scanRun.detached(end)
             boardAsking.detached()
         }
-        clerk.unplugged()
+        clerk.unplugged(stats.lastFrameAt, gapWhy(end))
         show(me, Link.NONE, demo = false)
     }
 
@@ -274,5 +274,15 @@ class Recorder internal constructor(
         checkClerk?.quit()
     }
 
-    private companion object { const val SILENT_AFTER_MS = 2_000L }
+    private companion object {
+        const val SILENT_AFTER_MS = 2_000L
+
+        /** How a drive's gap names the end of the link ([dev.cardiag.drive.Gap]). */
+        fun gapWhy(end: LinkEnd) = when (end) {
+            LinkEnd.UNPLUGGED, LinkEnd.STOPPED -> "cable"
+            LinkEnd.READ_FAILED -> "read failed"
+            LinkEnd.SEND_FAILED -> "send failed"
+            LinkEnd.NOT_ANSWERING -> "not answering"
+        }
+    }
 }

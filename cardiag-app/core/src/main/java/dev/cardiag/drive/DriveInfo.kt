@@ -42,7 +42,10 @@ data class AskingSummary(
     val cutShort: Int = 0,
 )
 
-/** A stretch that was not recorded: "cable", "stopped", "full" or "lost". */
+/**
+ * A stretch that was not recorded: "cable" (pulled out; until 2026-12-23 any end of the link), "read failed",
+ * "send failed", "not answering", "stopped", "full" or "lost".
+ */
 @Serializable
 data class Gap(val fromMs: Long, val toMs: Long, val why: String)
 

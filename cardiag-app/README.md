@@ -34,7 +34,7 @@ In `:core` (`dev.cardiag.*`):
 
 | Package | Job |
 |---|---|
-| `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`, which returns how the link ended as `LinkEnd`), the port (`BoardPort`), a pretend board (`SimBoard`) |
+| `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`, which returns how the link ended as `LinkEnd`), the port (`BoardPort`; `QueuedPort` keeps reading while it sends, over a `Wire`), a pretend board (`SimBoard`) |
 | `car` | What the bytes of one car mean, and its engine's firing order (`CarProfile`, read from [`verna.json`](core/src/main/resources/verna.json)); which car this is (`CarCheck`) |
 | `asking` | Read-only questions: `Request`, `Replies` (answers from any module), `Asker`; what a scan asks (`ScanPlan`, `ModuleQuestions`, `LongSweep`); what a drive keeps asking (`DriveQuestions`, `Backoff`) |
 | `check` | What the engine says about problems (D63, D64): the questions and the verdict (`EngineQuestions`), codes out of replies (`CodeList`), their plain names (`CodeNames`, from `trouble-codes.json`; a code without a sure meaning has none), and the last check on storage (`CheckStore`) |
@@ -49,7 +49,7 @@ In `:core` (`dev.cardiag.*`):
 
 In `:ui` (`dev.cardiag.ui`): the screens named above, with `engine/` for the drawing (`EnginePainter`, `EngineCanvas`, `EngineMotion`, `GasDots`).
 
-In `:app`: `dev.cardiag.app` (`CardiagApp`, `MainActivity`, `RecordingService`, `DriveShares`), `dev.cardiag.usb` (`UsbBoards`, `UsbCdcPort`), `dev.cardiag.motion` (`MotionLog`), `dev.cardiag.words` (`PhoneMicrophone`) and `dev.cardiag.voice`. `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Lottie), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK. A new clone or worktree has neither `app/phonon/` nor `app/src/main/jniLibs/`; without both, `checkVoice` stops the build, because the app would only be silent.
+In `:app`: `dev.cardiag.app` (`CardiagApp`, `MainActivity`, `RecordingService`, `DriveShares`), `dev.cardiag.usb` (`UsbBoards`, `UsbCdcWire`), `dev.cardiag.motion` (`MotionLog`), `dev.cardiag.words` (`PhoneMicrophone`) and `dev.cardiag.voice`. `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Lottie), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK. A new clone or worktree has neither `app/phonon/` nor `app/src/main/jniLibs/`; without both, `checkVoice` stops the build, because the app would only be silent.
 
 ## How a message travels
 

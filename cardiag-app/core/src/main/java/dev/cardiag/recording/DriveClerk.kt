@@ -33,7 +33,7 @@ internal class DriveClerk(
     private sealed interface Job {
         class Frame(val line: ByteArray) : Job
         class Plugged(val version: Int, val source: Source) : Job
-        data object Unplugged : Job
+        class Unplugged(val heardMs: Long, val why: String) : Job
         data object Record : Job
         data object Stop : Job
         class MarkNow(val atMs: Long) : Job
@@ -76,6 +76,8 @@ internal class DriveClerk(
     /** When the current drive began; every stored time counts from here. */
     private var zero = 0L
     private var awayFrom = 0L
+    /** When the drive began, or last carried on. */
+    private var recordingFrom = 0L
     private var awayWhy = ""
     private var lastId: String? = null
     private var boardVersion = 0
@@ -99,7 +101,10 @@ internal class DriveClerk(
     fun mark(atMs: Long = now()) = clerk.put(Job.MarkNow(atMs))
     fun words(atMs: Long, samples: ShortArray) = clerk.put(Job.Words(atMs, samples))
     fun plugged(version: Int, demo: Boolean) = clerk.put(Job.Plugged(version, if (demo) Source.DEMO else Source.BOARD))
-    fun unplugged() = clerk.put(Job.Unplugged)
+
+    /** The link ended, and [why]; the last message was heard at [heardMs]. */
+    fun unplugged(heardMs: Long = now(), why: String = "cable") = clerk.put(Job.Unplugged(heardMs, why))
+
     fun damagedLine() { if (wantsFrames) clerk.put(Job.Damaged) }
     fun boardDroppedFrames() { if (wantsFrames) clerk.put(Job.DroppedByBoard) }
 
@@ -153,7 +158,13 @@ internal class DriveClerk(
                 if (writer == null) flags = emptyList() // a new connection, a clean paper
                 act(life.plugged(job.source, t), t)
             }
-            Job.Unplugged -> { source = null; act(life.unplugged(t), t) }
+            is Job.Unplugged -> {
+                source = null
+                // the link was dead before the phone knew; a longer quiet may be the car's own
+                val from = if (t - job.heardMs <= UNNOTICED_MS) maxOf(recordingFrom, minOf(job.heardMs, t)) else t
+                act(life.unplugged(from), from)
+                if (life.state is DriveLifecycle.State.Paused) awayWhy = job.why
+            }
             Job.Record -> source?.let { act(life.record(it, t), t) }
             Job.Stop -> act(life.stop(t), t)
             is Job.MarkNow -> writer?.let {
@@ -182,6 +193,7 @@ internal class DriveClerk(
         when (effect) {
             Effect.START -> {
                 zero = t
+                recordingFrom = t
                 lostFrom.set(-1)
                 writer = store.create(wallClock(), boardVersion, demo = source == Source.DEMO).also { lastId = it.id }
                 state.update { it.copy(marks = 0, words = 0, wordsLost = 0) }
@@ -190,11 +202,11 @@ internal class DriveClerk(
             Effect.CONTINUE -> {
                 val drive = writer ?: store.reopen(checkNotNull(lastId)).also { writer = it }
                 drive.gap(Gap(awayFrom - zero, t - zero, awayWhy))
+                recordingFrom = t
                 showRecording()
             }
             Effect.PAUSE -> {
                 awayFrom = t
-                awayWhy = "cable"
                 state.update { it.copy(paused = true) }
             }
             Effect.END -> {
@@ -241,5 +253,7 @@ internal class DriveClerk(
         const val GATHER_MS = 50L
         const val TICK_MS = 200L
         const val KEPT_FLAGS = 50
+        /** The longest a dead link goes unnoticed: four status checks a second apart, and some room. */
+        const val UNNOTICED_MS = 5_000L
     }
 }

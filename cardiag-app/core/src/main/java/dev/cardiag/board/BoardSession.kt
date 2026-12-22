@@ -78,7 +78,8 @@ class BoardSession(private val port: BoardPort, private val now: () -> Long) {
         while (now() < quietAt) read()
         val version = if (ask(Command.NAME) == NAME) ask(Command.VERSION)?.drop(1)?.toIntOrNull() else null
         when {
-            version == null -> OpenResult.NotOurBoard
+            // a board that has not even taken the question may still be ours: the link is stuck, and is tried again
+            version == null -> if (port.sendWaiting) OpenResult.Gone else OpenResult.NotOurBoard
             version < OLDEST_VERSION -> OpenResult.TooOld(version)
             else -> {
                 asks = version >= ASKING_VERSION

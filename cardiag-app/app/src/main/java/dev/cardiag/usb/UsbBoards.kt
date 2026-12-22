@@ -10,6 +10,7 @@ import android.hardware.usb.UsbManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import dev.cardiag.board.BoardPort
+import dev.cardiag.board.QueuedPort
 import dev.cardiag.recording.UsbDoor
 import java.io.IOException
 
@@ -18,7 +19,7 @@ class UsbBoards(private val context: Context) : UsbDoor {
     private val usb: UsbManager? = context.getSystemService(UsbManager::class.java)
     /** Pulled out, though Android's list may still show it for a moment. */
     private var pulled: String? = null
-    @Volatile private var open: Pair<String, UsbCdcPort>? = null
+    @Volatile private var open: Pair<String, QueuedPort>? = null
 
     /** Calls [changed] on the main thread whenever a board comes, goes, or is allowed. */
     fun watch(changed: () -> Unit) {
@@ -41,7 +42,7 @@ class UsbBoards(private val context: Context) : UsbDoor {
 
     private fun find(device: String) = usb?.deviceList?.get(device)
 
-    override fun device(): String? = usb?.deviceList?.values?.firstOrNull { UsbCdcPort.looksLikeABoard(it) && it.deviceName != pulled }?.deviceName
+    override fun device(): String? = usb?.deviceList?.values?.firstOrNull { UsbCdcWire.looksLikeABoard(it) && it.deviceName != pulled }?.deviceName
 
     override fun allowed(device: String) = find(device)?.let { usb?.hasPermission(it) } ?: false
 
@@ -53,7 +54,7 @@ class UsbBoards(private val context: Context) : UsbDoor {
     override fun open(device: String): BoardPort {
         val found = find(device) ?: throw IOException("the board is gone")
         return try {
-            UsbCdcPort.open(checkNotNull(usb), found).also { open = device to it }
+            UsbCdcWire.open(checkNotNull(usb), found).also { open = device to it }
         } catch (e: SecurityException) {
             throw IOException("Android no longer allows the board", e)
         }

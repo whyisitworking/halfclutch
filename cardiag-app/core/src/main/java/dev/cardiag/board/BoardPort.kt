@@ -13,6 +13,9 @@ interface BoardPort : Closeable {
     /** True once the phone's own system said the board was pulled out (D54), as opposed to a read or write that failed. */
     val unplugged: Boolean get() = false
 
+    /** A command written has not been taken by the board yet. */
+    val sendWaiting: Boolean get() = false
+
     /** A pretend board, for looking at the screens: what its car says of problems is shown while it is there, and never kept. */
     val pretend: Boolean get() = false
 }

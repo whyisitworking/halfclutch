@@ -129,6 +129,17 @@ class RecorderTest {
         assertTrue(info.lengthMs > 15_000)
     }
 
+    @Test fun aSendThatFailsIsNamedInTheDrive() {
+        val first = sim()
+        attach(first); record(); pass(3_000)
+        first.failWrites()
+        limit = clock.ms + 5_000
+        eventually("paused") { recorder.state.value.paused }
+        limit = clock.ms
+        attach(sim()); pass(2_000); stop()
+        assertEquals("send failed", store.list().single().gaps.single().why)
+    }
+
     @Test fun cableNeverReturned() {
         val board = sim()
         attach(board); record(); pass(1_000); board.unplug()

@@ -1,6 +1,7 @@
 package dev.cardiag.recording
 
 import dev.cardiag.board.FakeClock
+import dev.cardiag.drive.Gap
 import dev.cardiag.drive.DriveStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -182,5 +183,37 @@ class DriveClerkTest {
         eventually("ended") { !state.value.recording }
         assertEquals(3_000, store.list().single().lengthMs)
         assertEquals(3_000L, state.value.savedMs)
+    }
+
+    /** One link break: messages until [heardMs], noticed at [noticedMs], back at 10 s. */
+    private fun gapOf(heardMs: Long, noticedMs: Long): Gap {
+        start(); clerk.record(); clerk.settle()
+        val zero = clock.ms
+        clock.ms = zero + heardMs; clerk.frame(clock.ms, line); clerk.settle()
+        clock.ms = zero + noticedMs; clerk.unplugged(zero + heardMs, "send failed"); clerk.settle()
+        clock.ms = zero + 10_000; clerk.plugged(1015, demo = false); clerk.settle()
+        clerk.stop(); clerk.settle()
+        return store.list().single().gaps.single()
+    }
+
+    @Test fun aBreakIsAsLongAsNothingWasHeard() = assertEquals(Gap(3_000, 10_000, "send failed"), gapOf(3_000, 3_560))
+
+    /** A car that had long been quiet: that quiet was recorded, and is no gap. */
+    @Test fun aLongQuietBeforeABreakIsNotPartOfIt() = assertEquals(Gap(9_000, 10_000, "send failed"), gapOf(3_000, 9_000))
+
+    @Test fun aDriveStoppedDuringABreakEndsAtTheLastMessage() {
+        start(); clerk.record(); clerk.settle(); clock.ms += 3_000; clerk.frame(clock.ms, line); clerk.settle()
+        val heard = clock.ms
+        clock.ms += 4_000; clerk.unplugged(heard, "not answering"); clerk.settle()
+        clerk.stop(); clerk.settle()
+        assertEquals(3_000L, state.value.savedMs)
+    }
+
+    /** Heard before this drive began: the break is no longer than the drive. */
+    @Test fun aBreakDoesNotStartBeforeTheDrive() {
+        start(); clock.ms += 1_000; clerk.record(); clerk.settle()
+        clerk.unplugged(clock.ms - 500, "send failed"); clerk.settle()
+        clock.ms += 2_000; clerk.plugged(1015, demo = false); clerk.stop(); clerk.settle()
+        assertEquals(Gap(0, 2_000, "send failed"), store.list().single().gaps.single())
     }
 }
