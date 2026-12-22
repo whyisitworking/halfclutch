@@ -23,10 +23,9 @@ internal class CheckClerk(store: CheckStore, now: () -> Long) {
 
     fun start() = clerk.start()
 
-    /** Shows [check] as the last one, and keeps it on storage unless it is a [pretend] car's. */
-    fun keep(check: EngineCheck, pretend: Boolean) {
+    fun keep(check: EngineCheck) {
         mutableLast.value = check
-        if (!pretend) clerk.put(check)
+        clerk.put(check)
     }
 
     fun settle(): Boolean = clerk.settle()

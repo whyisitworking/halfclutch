@@ -69,14 +69,27 @@ class CheckRunTest {
         refuseTheRest(0x11)
     }
 
-    private fun board(stranger: Boolean = false, version: String = "V1015", openAfterMs: Long = 3_000) = SimBoard(
+    /** The car moves off as the answer to this service comes. */
+    @Volatile private var moveOn = 0
+    private fun moveOff(reply: List<TimedLine>): List<TimedLine> {
+        speed = 10
+        return reply + TimedLine(reply.last().tMs, "t%03X80000000000000A00".format(SPEED_ID))
+    }
+
+    /** The board fails to send the next request of this service. */
+    @Volatile private var faultOn = 0
+    private lateinit var current: SimBoard
+
+    private fun board(stranger: Boolean = false, version: String = "V1015", openAfterMs: Long = 3_000): SimBoard = SimBoard(
         Broadcast(stranger), clock, version = version, openAfterMs = openAfterMs,
-        car = { r ->
+        car = SimBoardCar@{ r ->
             askedAt += speed
+            if (r.service == moveOn) return@SimBoardCar moveOff(car.asBoardCar(r))
+            if (r.service == faultOn) { faultOn = 0; current.status = 0x80 }
             if (r.payload.joinToString("") { "%02X".format(it) } == lose) { lose = null; emptyList() } else car.asBoardCar(r)
         },
         wait = { if (clock.ms < limit && recorder.backlog < 10_000 && recorder.scanBacklog < 10_000) clock.ms += it else Thread.sleep(1) },
-    )
+    ).also { current = it }
     /** The road speed at each request. */
     private val askedAt = java.util.concurrent.CopyOnWriteArrayList<Int>()
     /** The next reply to this request is lost. */
@@ -175,7 +188,7 @@ class CheckRunTest {
         until("asked") { recorder.check.value == CheckState.Checking }
         until("no answer") { recorder.check.value == CheckState.NoAnswer }
         steps(10_000)
-        assertEquals("03 and 07 twice, then no more", listOf(0, 1, 1, 2, 2, 3, 4).map { CODES[it] }, requests(b))
+        assertEquals("03, 07 and 18 twice, then no more", listOf(0, 1, 1, 2, 2, 3, 4, 4).map { CODES[it] }, requests(b))
         assertEquals("the last finished one stays", before, recorder.lastCheck.value)
         assertEquals(before, kept.read())
     }
@@ -228,8 +241,84 @@ class CheckRunTest {
         engine.answer("03", 0x43, 0x00)
         speed = 0
         until("done") { done() != null }
-        assertEquals(CODES.take(2) + CODES, requests(b))
+        assertEquals("what was answered is kept", CODES.take(2) + CODES.drop(1), requests(b))
         assertTrue(askedAt.all { it == 0 })
+    }
+
+    @Test fun movingOffAsTheLastAnswerComesIsStillDone() {
+        moveOn = 0x18
+        val b = board()
+        attach(b)
+        until("the last question") { requests(b).size == CODES.size }
+        steps(500)
+        assertEquals(10, speed)
+        assertTrue("${recorder.check.value}", done()!!.check.complete)
+    }
+
+    /** Stop-and-go traffic: at most three goes, however many red lights. */
+    private fun threeInterruptedGoes(b: SimBoard, at: String) {
+        repeat(3) { go ->
+            until("go ${go + 1}") { requests(b).count { it == at } == go + 1 }
+            assertEquals(CheckState.Checking, recorder.check.value)
+            speed = 10
+            pass(300)
+            if (go < 2) assertEquals(CheckState.Waiting, recorder.check.value)
+            steps(2_000)
+            speed = 0
+        }
+    }
+
+    @Test fun afterThreeInterruptedGoesWhatWasFoundIsTold() {
+        engine.answer("03", 0x43, 0x01, 0x04, 0x01)
+        engine.silent("07")
+        val b = board()
+        attach(b)
+        threeInterruptedGoes(b, CODES[2])
+        val check = done()!!.check
+        assertEquals(listOf("P0401"), check.problems.map { it.code })
+        assertFalse(check.complete)
+        val sent = requests(b).size
+        steps(20_000)
+        assertEquals("not again", sent, requests(b).size)
+    }
+
+    @Test fun afterThreeInterruptedGoesWithNothingFoundThereIsNoAnswer() {
+        engine.silent("07")
+        val b = board()
+        attach(b)
+        threeInterruptedGoes(b, CODES[2])
+        assertEquals(CheckState.NoAnswer, recorder.check.value)
+    }
+
+    @Test fun itIsAskedOnlyOnceTheCarsIdsAreSettled() {
+        val b = board()
+        attach(b)
+        steps(8_500)
+        assertNull(recorder.broadcastIds())
+        assertTrue(requests(b).isEmpty() && "O" !in b.written)
+        until("done") { done() != null }
+    }
+
+    /** The phone powers the board, so the car's end of the cable can move to another car with no unplug seen. */
+    @Test fun aCarSilentForOverAMinuteIsANewOne() {
+        val b = board()
+        attach(b)
+        until("done") { done() != null }
+        val check = done()
+        b.silence(true)
+        steps(3_000)
+        assertEquals("nothing is said of a car not heard", CheckState.Waiting, recorder.check.value)
+        b.silence(false)
+        until("shown again") { recorder.check.value == check }
+        steps(12_000)
+        assertEquals("a short silence is the same car", CODES, requests(b))
+        b.silence(true)
+        steps(61_000)
+        b.silence(false)
+        steps(2_000)
+        assertEquals("not the old result", CheckState.Waiting, recorder.check.value)
+        until("asked again") { done() != null }
+        assertEquals(CODES + CODES, requests(b))
     }
 
     @Test fun aReplugWithinAMinuteIsNotAskedAgainALaterOneIs() {
@@ -282,7 +371,9 @@ class CheckRunTest {
         until("done") { done() != null }
         recorder.settle()
         assertEquals(real, kept.read())
+        assertEquals(real, recorder.lastCheck.value)
         unplug(stage)
+        assertEquals(real, recorder.lastCheck.value)
         val b = board()
         attach(b)
         until("asked") { done() != null }
@@ -301,7 +392,7 @@ class CheckRunTest {
     @Test fun aBoardNotReadyIsTriedAgainLater() {
         val b = board(openAfterMs = Long.MAX_VALUE / 4)
         attach(b)
-        steps(20_000)
+        steps(23_000)
         assertEquals("L", opensAndCloses(b).last())
         assertEquals(CheckState.Waiting, recorder.check.value)
         val opens = b.written.count { it == "O" }
@@ -365,7 +456,7 @@ class CheckRunTest {
         until("paused") { !recorder.scan.value.running }
         val scanned = requests(b).size
         until("done") { done() != null }
-        assertEquals(CODES, requests(b).drop(scanned))
+        assertEquals("what was answered is kept", CODES.drop(1), requests(b).drop(scanned))
     }
 
     @Test fun aDriveGoesOnAskingAfterTheCheckAndKeepsWhatWasAsked() {
@@ -399,6 +490,28 @@ class CheckRunTest {
         assertEquals(0, asking.missed)
         // the check's questions are not the drive's
         assertEquals(requests(b).count { it == DRIVE }, asking.sent)
+    }
+
+    @Test fun aFaultOfTheChecksIsNotTheDrives() {
+        scanned()
+        speed = 20
+        val b = board()
+        attach(b)
+        steps(11_000)
+        record()
+        until("the drive asks") { requests(b).size > 10 }
+        faultOn = 0x18
+        speed = 0
+        until("done") { done() != null }
+        val sent = requests(b).size
+        steps(5_000)
+        assertTrue("the drive goes on", requests(b).size > sent + 20)
+        recorder.stop()
+        eventually("stopped") { !recorder.state.value.recording }
+        steps(300)
+        val asking = checkNotNull(drives.list().first().asking)
+        assertTrue(asking.on)
+        assertNull(asking.stoppedWhy)
     }
 
     /** A check in the middle is not the end of a drive: the count of drives ended by faults is left alone until the drive ends. */
