@@ -11,8 +11,10 @@ import dev.cardiag.board.SimBoard
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Coach
 import dev.cardiag.coach.CoachFiling
+import dev.cardiag.coach.KeptLesson
 import dev.cardiag.coach.Kind
 import dev.cardiag.coach.LessonBook
+import dev.cardiag.coach.LessonChoice
 import dev.cardiag.coach.LessonStore
 import dev.cardiag.coach.Reader
 import dev.cardiag.coach.RuleBook
@@ -117,15 +119,14 @@ class CardiagApp : Application() {
             }
         }
         scope.launch {
-            // The chosen lesson is kept for the next start, until the coach lets go of it at the end of a drive.
-            // Nothing is forgotten before it is first chosen or restored, which is why null alone does not remove it.
             val prefs = getSharedPreferences("coach", Context.MODE_PRIVATE)
-            prefs.getString(LESSON, null)?.let(coach::lesson)
-            var kept = false
-            coach.state.map { it.lessonId }.distinctUntilChanged().collect { id ->
-                if (id != null) prefs.edit { putString(LESSON, id) } else if (kept) prefs.edit { remove(LESSON) }
-                kept = id != null
-            }
+            val choice = LessonChoice(object : KeptLesson {
+                override fun read() = prefs.getString(LESSON, null)
+                override fun keep(id: String) = prefs.edit { putString(LESSON, id) }
+                override fun forget() = prefs.edit { remove(LESSON) }
+            })
+            choice.restored()?.let(coach::lesson)
+            coach.state.map { it.lessonId }.distinctUntilChanged().collect(choice::chosen)
         }
         scope.launch {
             // the coach's drive and the recording may each end first; what the coach said goes to the drive recorded with it
