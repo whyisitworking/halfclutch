@@ -9,6 +9,7 @@ import dev.cardiag.live.Flag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.random.Random
 
 /** Speaks a phrase. [done] is called once, on any thread, when the sound ends (true) or fails (false). */
 interface CoachVoice {
@@ -25,7 +26,7 @@ interface CoachVoice {
  */
 data class CoachState(
     val on: Boolean = false,
-    val level: Level = Level.RARE,
+    val level: Level = Level.OFTEN,
     val known: Boolean? = null,
     val speaking: String? = null,
     val lastSaid: Pair<String, Long>? = null,
@@ -44,14 +45,16 @@ data class CoachState(
  * drive as a [DriveOutcome].
  *
  * One drive starts at the first moment with the engine turning, and ends when no message has come
- * for over 2 s ([EngineRun]). A stall does not end it. Off, or not [inFront], it does not watch.
+ * for over 2 s ([EngineRun]). A stall does not end it. Off, or not [inFront], it does not watch. Each drive has its own
+ * summary, but one that begins under ten minutes after the last is the same trip going on (the cable pulled, another app
+ * in front): what was said, that the car has moved, and the tallies kept for the next trip carry over.
  * Messages arrive on the board's thread and the rest from others, so everything here holds one lock,
  * except the voice, which is always called outside it. The summary's file is kept by [tick] and the
- * other calls from the owner, never on the board's thread, and so are the lessons' file.
+ * other calls from the owner, never on the board's thread, and so are the lessons' file and the last drive's tallies.
  *
  * A lesson chosen with [lesson] runs for one drive, from the next drive's start (one chosen mid-drive
  * waits for the next), with the coach on or off. It adds its lesson-only rules, speaks only about its
- * rules, on its own schedule whatever the level, and at the end gives a review; then the coach is
+ * rules, on its own schedule at Rare and Often alike, says nothing on Silent, and at the end gives a review; then the coach is
  * back to its settings. [stopLesson] lets go of it: a drive stopped mid-lesson gives no review and keeps
  * no record.
  */
@@ -61,10 +64,12 @@ class Coach(
     private val lessons: LessonBook,
     private val store: SummaryStore,
     private val lessonStore: LessonStore,
+    private val lastDriveStore: LastDriveStore,
     private val voice: CoachVoice?,
     private val now: () -> Long,
     private val clock: (Long) -> String,
     private val wallNow: () -> Long,
+    private val random: Random = Random.Default,
 ) : CarListener {
     /** This drive's rules: the active ones, and a lesson's lesson-only ones. The detectors are rebuilt when they change. */
     private var rules: List<Rule>? = null
@@ -84,7 +89,7 @@ class Coach(
     private var practice: Choice? = null
 
     private var on = false
-    private var level = Level.RARE
+    private var level = Level.OFTEN
     private var front = true
     private var listen = false
     private var known: Boolean? = null
@@ -102,12 +107,18 @@ class Coach(
     private var review: LessonReview? = lessonStore.review()
     /** The practice to keep, once [save] runs. */
     private var keep: Practice? = null
+    /** The last trip's tallies, for this one to be better than, and those to keep once [save] runs. */
+    private var last: Map<String, Tally> = lastDriveStore.read()
+    /** This trip's drives that have ended, and when the newest did; null before the first. */
+    private var trip: Trip? = null
+    private var endedAt: Long? = null
+    private var keepLast: Map<String, Tally>? = null
     /** [review] changed, so the lessons' file must show it. */
     private var reviewBehind = false
 
     /** Calls to the voice, made after the lock is let go. */
     private val later = ArrayList<() -> Unit>()
-    /** The files must be made to match [summary], [review] and [keep]; done off the board's thread, in [save]. */
+    /** The files must be made to match [summary], [review], [keep] and [keepLast]; done off the board's thread, in [save]. */
     private var storeBehind = false
     private val storeLock = Any()
     private var changed = false
@@ -143,6 +154,7 @@ class Coach(
             if (practice != null) {
                 practice = null
                 // what the lesson queued is not said; the coach speaks on, in its own way, if it is on
+                rules?.let(::letGoOfLimits)
                 rules?.let { gate.policy = coachPolicy(it) }
                 stopVoice()
             }
@@ -150,6 +162,13 @@ class Coach(
             changed = true
         }
         save()
+    }
+
+    /** The rules go back to the coach's own limits; one judged by the lesson's until now starts counting again. */
+    private fun letGoOfLimits(old: List<Rule>) {
+        val own = old.map { r -> book.rules.first { it.id == r.id } }
+        detectors = detectors.mapIndexed { i, d -> if (own[i] == old[i]) d else detectorFor(own[i]) }
+        rules = own
     }
 
     /** False when the app is not in front, as when the picture-in-picture window is closed: it stops watching. */
@@ -183,7 +202,7 @@ class Coach(
         run.heard(tMs)
         moment?.let { c ->
             phone.read(c.tMs, reading)
-            hear(Moment(c.tMs, c.rpm, c.kmh, c.effort, c.pedal, c.coolant, c.clutch, c.brake, reading.turning, reading.jolt))
+            hear(Moment(c.tMs, c.rpm, c.kmh, c.effort, c.pedal, c.coolant, c.clutch, c.brake, reading.turning, reading.jolt, reading.turnRate))
         }
         if (known != this.known) { this.known = known; changed = true }
     }
@@ -191,16 +210,16 @@ class Coach(
 
     private fun watching() = on || chosen != null || practice != null
 
-    /** Nothing may be said: not in front, no voice, the driver being listened to, or the coach silent outside a lesson. */
-    private fun muted() = !front || voice == null || listen || practice == null && (!on || level == Level.SILENT)
+    /** Nothing may be said: not in front, no voice, the driver being listened to, the level Silent, or the coach off outside a lesson. */
+    private fun muted() = !front || voice == null || listen || level == Level.SILENT || practice == null && !on
 
     /** The coach's own way of speaking, at the level set; one set silent speaks at Rare once a level is chosen. */
-    private fun coachPolicy(rules: List<Rule>) = CoachPolicy(rules, if (level == Level.SILENT) Level.RARE else level, pick = { it.random() }).also { talk = it }
+    private fun coachPolicy(rules: List<Rule>) = CoachPolicy(rules, if (level == Level.SILENT) Level.RARE else level, pick = { it.random(random) }).also { talk = it }
 
     /** One moment, under the lock. */
     private fun hear(m: Moment) {
         if (!watching()) return
-        if (run.starts(m.rpm)) start()
+        if (run.starts(m.rpm)) start(m.tMs)
         if (!run.running) return
         val rpm = m.rpm ?: 0f
         lastMomentAt?.let { if (rpm >= RUNNING_RPM) runningMs += minOf(m.tMs - it, MAX_GAP_MS) }
@@ -209,17 +228,12 @@ class Coach(
         if (kmh != null && m.tMs >= nextSpeedAt) { keepSpeed(kmh); nextSpeedAt = m.tMs + 1_000 }
 
         recent.add(m)
-        for (i in detectors.indices) {
-            val d = detectors[i]
-            val before = d.clean
-            val f = d.step(m, recent)
-            // told as each chance closes: clean, or on its finding
-            repeat(d.clean - before) { gate.clean(d.rule.id) }
-            if (f != null) gate.found(f)
-        }
-        // the gate gives one phrase at a time
+        detectors.hear(m, recent, clean = { id, shows -> gate.clean(id, recent.marks, shows) }, found = gate::found)
+        // the gate gives one phrase at a time, and lets go of one that never ended
         gate.muted = muted()
-        val u = gate.next(m, recent) ?: return
+        val before = gate.speaking
+        val u = gate.next(m, recent)
+        if (u == null) { if (before !== gate.speaking) changed = true; return }
         say(u, m.tMs)
     }
 
@@ -244,23 +258,34 @@ class Coach(
         voice?.let { v -> later += v::stop }
     }
 
-    private fun start() {
+    private fun start(tMs: Long) {
+        val resumed = endedAt?.let { tMs - it < SAME_TRIP_MS } == true
+        if (!resumed) {
+            trip?.kept()?.let { last = it }
+            trip = null
+        }
         summary = null
         if (review != null) { review = null; reviewBehind = true }
         storeBehind = true
         practice = chosen
         val ids = practice?.lesson?.rules
-        val rules = book.active(profile) + ids?.let { book.forLesson(profile, it).filter(Rule::lessonOnly) }.orEmpty()
+        val rules = (book.active(profile) + ids?.let { book.forLesson(profile, it).filter(Rule::lessonOnly) }.orEmpty())
+            .map { if (ids != null && it.id in ids) it.forLesson() else it }
+        val moved = resumed && detectors.any { it is ColdIdle && it.moved }
         if (rules == this.rules) {
             detectors.forEach(Detector::reset)
         } else {
             this.rules = rules
             detectors = rules.map(::detectorFor)
         }
-        // a lesson's schedule replaces the coach's level, on or off
+        for (d in detectors) {
+            if (d is ColdIdle) d.moved = moved
+            if (d is BetterThanLast) d.compare(last, trip?.tallies.orEmpty())
+        }
+        // a lesson's schedule replaces the coach's, on or off
         talk = null
-        gate.begin(rules, ids?.let { LessonPolicy(rules, it.toSet(), pick = { p -> p.random() }) } ?: coachPolicy(rules))
-        recent = Recent()
+        gate.begin(rules, ids?.let { LessonPolicy(rules, it.toSet(), pick = { p -> p.random(random) }) } ?: coachPolicy(rules), resumed)
+        recent = Recent(from = recent.marks.next())
         lastMomentAt = null
         runningMs = 0L
         speedCount = 0
@@ -274,7 +299,9 @@ class Coach(
     private fun end() {
         stopVoice()
         val outcome = DriveOutcome.of(detectors, gate.said, runningMs, speeds.copyOf(speedCount), run.lastHeardMs)
-        summary = summarise(outcome, clock)
+        summary = summarise(outcome, lesson = practice != null, clock = clock)
+        trip = Trip(outcome, trip).also { t -> t.kept()?.let { keepLast = it } }
+        endedAt = run.lastHeardMs
         practice?.let { p ->
             val l = p.lesson
             val (r, kept) = review(outcome, l, p.last, wallNow())
@@ -294,15 +321,19 @@ class Coach(
     private fun save() {
         synchronized(storeLock) {
             var show = false
+            var tallies: Map<String, Tally>? = null
             val (s, r, p) = synchronized(this) {
                 if (!storeBehind) return
                 storeBehind = false
                 show = reviewBehind
                 reviewBehind = false
+                tallies = keepLast
+                keepLast = null
                 Triple(summary, review, keep).also { keep = null }
             }
             if (s == null) store.clear() else store.write(s)
             p?.let(lessonStore::keep)
+            tallies?.let(lastDriveStore::write)
             if (show) lessonStore.show(r)
         }
     }
@@ -324,5 +355,10 @@ class Coach(
             if (later.isEmpty()) emptyList() else later.toList().also { later.clear() }
         }
         for (c in calls) c()
+    }
+
+    private companion object {
+        /** A drive that begins this soon after the last goes on with the same trip. */
+        const val SAME_TRIP_MS = 10 * 60_000L
     }
 }

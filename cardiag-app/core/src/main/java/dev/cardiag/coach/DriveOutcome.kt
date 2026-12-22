@@ -25,3 +25,16 @@ data class DriveOutcome(
         )
     }
 }
+
+/** The drives of one trip put together: how long the engine ran, and how often each habit that can be compared showed. */
+class Trip(outcome: DriveOutcome, before: Trip? = null) {
+    private val runningMs: Long = outcome.runningMs + (before?.runningMs ?: 0L)
+
+    val tallies: Map<String, Tally> = buildMap {
+        before?.let { putAll(it.tallies) }
+        for (t in outcome.tallies) if (t.rule.habit != null && t.chances > 0) put(t.rule.id, Tally(t.chances, t.found) + get(t.rule.id))
+    }
+
+    /** What the next trip is compared with; null when this one was too short to go by. */
+    fun kept(): Map<String, Tally>? = tallies.takeIf { runningMs >= MIN_RUNNING_MS }
+}

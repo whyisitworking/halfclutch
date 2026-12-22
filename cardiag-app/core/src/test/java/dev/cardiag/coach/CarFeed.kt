@@ -27,6 +27,6 @@ fun moments(motion: Motion, out: (Moment) -> Unit) = object : CarListener {
     override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) {
         val c = moment ?: return
         motion.read(c.tMs, reading)
-        out(Moment(c.tMs, c.rpm, c.kmh, c.effort, c.pedal, c.coolant, c.clutch, c.brake, reading.turning, reading.jolt))
+        out(Moment(c.tMs, c.rpm, c.kmh, c.effort, c.pedal, c.coolant, c.clutch, c.brake, reading.turning, reading.jolt, reading.turnRate))
     }
 }

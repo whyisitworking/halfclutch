@@ -1,7 +1,7 @@
 package dev.cardiag.coach
 
-/** A rule noticed once, at [tMs]. */
-data class Finding(val ruleId: String, val tMs: Long)
+/** A rule noticed once, at [tMs], during the events of [marks]. [habit] fills `{habit}` in the rule's phrases. */
+data class Finding(val ruleId: String, val tMs: Long, val habit: String? = null, val marks: Marks = Marks())
 
 /**
  * Watches the moments for one rule. [chances] counts the times the habit could have shown, and
@@ -21,6 +21,9 @@ abstract class Detector(val rule: Rule) {
     /** Chances that closed with no finding. */
     var clean: Int = 0
         private set
+    /** Of the [clean] ones, those in which the driver did it right, not merely had no occasion to do it wrong. */
+    var shown: Int = 0
+        private set
     private var open = false
 
     /** Figures for the summary, if the rule has any. */
@@ -29,11 +32,15 @@ abstract class Detector(val rule: Rule) {
     /** Called once per moment, after the moment has been added to [recent]. */
     abstract fun step(m: Moment, recent: Recent): Finding?
 
+    /** Another detector, [d], closed a chance at [atMs]: with a finding, or [clean]. Told before this one's step if [d] comes earlier in the rules. */
+    open fun other(d: Detector, clean: Boolean, atMs: Long) {}
+
     /** Clears everything, for a new drive. Detectors with more state than [forget] clears add to it. */
     open fun reset() {
         chances = 0
         found = 0
         clean = 0
+        shown = 0
         open = false
         forget()
     }
@@ -53,11 +60,12 @@ abstract class Detector(val rule: Rule) {
         open = true
     }
 
-    /** The open chance, if any, closes with no finding. */
-    protected fun closeChance() {
+    /** The open chance, if any, closes with no finding; [shows] if the driver did it right in it. */
+    protected fun closeChance(shows: Boolean = true) {
         if (!open) return
         open = false
         clean++
+        if (shows) shown++
     }
 
     /** The open chance, if any, closes neither way: its signals were lost. */
@@ -70,24 +78,52 @@ abstract class Detector(val rule: Rule) {
         return Finding(rule.id, m.tMs)
     }
 
-    /** A chance that opens and closes at once, with a finding or clean. */
-    protected fun decided(m: Moment, happened: Boolean): Finding? {
+    /** A chance that opens and closes at once, with a finding or clean, and then as [closeChance] says. */
+    protected fun decided(m: Moment, happened: Boolean, shows: Boolean = true): Finding? {
         openChance()
         if (happened) return finding(m)
-        closeChance()
+        closeChance(shows)
         return null
     }
 }
 
-/** The moments of the last [spanMs], oldest first. */
-class Recent(private val spanMs: Long = 10_000) {
+/** Steps every detector with [m], already in [recent]: [clean] for each chance that closed clean, with whether it shows the habit done right, [found] for each finding. */
+internal inline fun List<Detector>.hear(m: Moment, recent: Recent, clean: (String, Boolean) -> Unit, found: (Finding) -> Unit) {
+    for (i in indices) {
+        val d = this[i]
+        val before = d.clean
+        val shown = d.shown
+        val f = d.step(m, recent)
+        repeat(d.clean - before) {
+            clean(d.rule.id, it < d.shown - shown)
+            tell(d, clean = true, m.tMs)
+        }
+        if (f != null) {
+            // one that took time to judge has the events it happened in
+            found(if (f.marks == Marks()) f.copy(marks = recent.marks) else f)
+            tell(d, clean = false, m.tMs)
+        }
+    }
+}
+
+internal fun List<Detector>.tell(d: Detector, clean: Boolean, atMs: Long) {
+    for (i in indices) if (this[i] !== d) this[i].other(d, clean, atMs)
+}
+
+/** The moments of the last [spanMs], oldest first, and the events they belong to, counted on [from]. */
+class Recent(private val spanMs: Long = 10_000, from: Marks = Marks()) {
     private val ring = ArrayDeque<Moment>()
+    private val events = Events(from)
+
+    /** The events of the newest moment. */
+    val marks get() = events.marks
 
     /** When the car began standing (under 1 km/h), or null if it is not standing. */
     var standingSinceMs: Long? = null
         private set
 
     fun add(m: Moment) {
+        events.add(m)
         ring.addLast(m)
         while (ring.first().tMs < m.tMs - spanMs) ring.removeFirst()
         val kmh = m.kmh
@@ -123,6 +159,24 @@ fun detectorFor(rule: Rule): Detector = when (rule.id) {
     "sudden-lift" -> SuddenLift(rule)
     "slowing-on-power" -> SlowingOnPower(rule)
     "cold-effort" -> ColdEffort(rule)
+    "good-change" -> GoodChange(rule)
+    "late-upshift" -> LateUpshift(rule)
+    "early-lift" -> EarlyLift(rule)
+    "coasting" -> Coasting(rule)
+    "coasting-neutral" -> CoastingNeutral(rule)
+    "steady-speed" -> SteadySpeed(rule)
+    "restless-pedal" -> RestlessPedal(rule)
+    "brake-taps" -> BrakeTaps(rule)
+    "soft-stop" -> SoftStop(rule)
+    "jerky-stop" -> JerkyStop(rule)
+    "gentle-start" -> GentleStart(rule)
+    "quick-start" -> QuickStart(rule)
+    "cold-idle" -> ColdIdle(rule)
+    "turbo-rest" -> TurboRest(rule)
+    "fast-bend" -> FastBend(rule)
+    "brake-in-bend" -> BrakeInBend(rule)
+    "clean-stretch" -> CleanStretch(rule)
+    "better-than-last" -> BetterThanLast(rule)
     else -> throw IllegalArgumentException("no detector for rule ${rule.id}")
 }
 
@@ -137,6 +191,9 @@ internal const val STOP_MS = 2_000L
 
 /** The most time one moment is counted for; a longer silence is a gap. */
 internal const val MAX_GAP_MS = 1_000L
+
+/** The limit over which a rule praises nothing. */
+internal const val MOST_KMH = "mostKmh"
 
 /** At or over this the engine is running. */
 internal const val RUNNING_RPM = 400f

@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     }
 
     /** A level this version does not know, written by another, and none at all, fall back to the default. */
-    private fun keptLevel(key: String) = Level.entries.firstOrNull { it.name == coachSettings.getString(key, null) } ?: Level.RARE
+    private fun keptLevel(key: String) = Level.entries.firstOrNull { it.name == coachSettings.getString(key, null) } ?: Level.OFTEN
 
     override fun share(drive: DriveInfo) {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }
