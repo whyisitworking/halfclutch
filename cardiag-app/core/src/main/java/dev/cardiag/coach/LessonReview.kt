@@ -45,22 +45,6 @@ data class LessonReview(
 }
 
 /**
- * Reviews a practice drive of [lesson] against [last], the previous practice of it. Returns the review
- * and the practice to keep, which is null when the drive was too short or gave too few chances to judge.
- */
-fun review(
-    lesson: Lesson,
-    detectors: List<Detector>,
-    runningMs: Long,
-    description: String,
-    last: Practice?,
-    endedAtWallMs: Long,
-): Pair<LessonReview, Practice?> = review(
-    DriveOutcome(0L, runningMs, description, emptyList(), detectors.map { RuleTally(it.rule, it.chances, it.found, it.evidence.toMap()) }),
-    lesson, last, endedAtWallMs,
-)
-
-/**
  * Reviews [outcome] as a practice of [lesson] against [last], the previous practice of it. Returns the review and the
  * practice to keep, which is null when the drive was too short or gave too few chances to judge.
  */

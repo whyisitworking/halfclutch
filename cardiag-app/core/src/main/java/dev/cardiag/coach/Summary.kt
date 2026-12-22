@@ -36,20 +36,6 @@ data class CoachSummary(
 private val NUMBER_WORDS = listOf("no", "one", "two", "three", "four")
 
 /**
- * Sums up a drive from its detectors and what was said ([said]: utterance and when, from the
- * [SpeechGate]). [kmh] is one road speed a second. [clock] turns a time into the phone's clock, e.g.
- * "14:32". Null for under three minutes of engine running.
- */
-fun summarise(
-    detectors: List<Detector>,
-    said: List<Pair<Utterance, Long>>,
-    runningMs: Long,
-    kmh: FloatArray,
-    endedAtMs: Long,
-    clock: (Long) -> String,
-): CoachSummary? = summarise(DriveOutcome.of(detectors, said, runningMs, kmh, endedAtMs), clock)
-
-/**
  * The summary of a drive: its length, a plain description, and at most two things that went well and two to improve,
  * from the rules that are not lesson-only. [clock] turns a time into the phone's clock, e.g. "14:32". Null for under
  * three minutes of engine running.
