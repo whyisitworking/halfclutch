@@ -8,6 +8,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -26,7 +27,11 @@ class LessonsModelTest {
     /** Each read's thread; what it reads is the file's version at that moment. */
     private val reads: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val version = AtomicLong(1)
-    private val model = LessonsModel(book, { id -> reads += Thread.currentThread().name.substringBefore(" @"); Practice(id, version.get(), 20, emptyMap(), emptyMap()) }, chosen, scope, pool.asCoroutineDispatcher())
+    private val navigation = Navigation<String> { }
+    private val model = LessonsModel(
+        book, { id -> reads += Thread.currentThread().name.substringBefore(" @"); Practice(id, version.get(), 20, emptyMap(), emptyMap()) },
+        chosen, navigation.place.map { it == Place.Lessons }, scope, pool.asCoroutineDispatcher(),
+    )
 
     @After fun stop() { scope.cancel(); pool.shutdownNow() }
 
@@ -45,10 +50,18 @@ class LessonsModelTest {
         assertTrue(reads.toString(), reads.all { it == "io" })
     }
 
-    /** Opening the lessons reads again: a drive's practice is written just after its lesson is let go of. */
-    @Test fun aRefreshReadsAgain() {
+    /**
+     * Each time the list is shown it reads again, by whatever way it was reached: a drive's practice is written just
+     * after its lesson is let go of, so the read at that change may be too early.
+     */
+    @Test fun theListShownReadsAgainHoweverItIsReached() {
         shows(1)
-        version.set(2); model.refresh(); shows(2)
-        assertEquals(2 * book.lessons.size, reads.size)
+        version.set(2); navigation.showLessons(); shows(2)
+        navigation.openLesson(book.lessons.first().id)
+        version.set(3); navigation.back(); shows(3)
+        navigation.back()
+        version.set(4); navigation.showLessons(); shows(4)
+        assertEquals(4 * book.lessons.size, reads.size)
+        assertTrue(reads.toString(), reads.all { it == "io" })
     }
 }

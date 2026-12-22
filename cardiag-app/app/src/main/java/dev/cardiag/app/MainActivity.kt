@@ -213,10 +213,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         if (!app.navigation.back()) app.stopSample()
     }
 
-    override fun openLessons() {
-        app.navigation.showLessons()
-        app.practices.refresh()
-    }
+    override fun openLessons() = app.navigation.showLessons()
 
     override fun openLesson(id: String) = app.navigation.openLesson(id)
 
