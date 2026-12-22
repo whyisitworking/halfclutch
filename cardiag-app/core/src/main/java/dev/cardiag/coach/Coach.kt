@@ -2,6 +2,7 @@ package dev.cardiag.coach
 
 import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarProfile
+import dev.cardiag.drive.EngineRun
 import dev.cardiag.live.CarListener
 import dev.cardiag.live.CarMoment
 import dev.cardiag.live.CarState
@@ -43,7 +44,7 @@ data class CoachState(
  * runs the rules, decides when to speak, and sums up each drive.
  *
  * One drive starts at the first moment with the engine turning, and ends when no message has come
- * for over 2 s, or on [unplugged]. A stall does not end it. Off, or not [inFront], it does not watch.
+ * for over 2 s ([EngineRun]). A stall does not end it. Off, or not [inFront], it does not watch.
  * Messages arrive on the board's thread and the rest from others, so everything here holds one lock,
  * except the voice, which is always called outside it. The summary's file is kept by [tick] and the
  * other calls from the owner, never on the board's thread, and so are the lessons' file.
@@ -89,8 +90,7 @@ class Coach(
     private var listen = false
     private var known: Boolean? = null
 
-    private var driving = false
-    private var lastFrameAt = 0L
+    private val run = EngineRun(RUNNING_RPM)
     private var lastMomentAt: Long? = null
     private var runningMs = 0L
     private var speeds = FloatArray(1_024)
@@ -121,7 +121,7 @@ class Coach(
             this.on = on
             this.level = level
             changed = true
-            if (!watching()) end()
+            if (!watching()) run.stop()?.let { end() }
             if (voiceLevel() == Level.SILENT) stopVoice()
         }
         save()
@@ -147,7 +147,7 @@ class Coach(
                 speaker.leaveLesson()
                 stopVoice()
             }
-            if (!watching()) end()
+            if (!watching()) run.stop()?.let { end() }
             changed = true
         }
         save()
@@ -157,7 +157,7 @@ class Coach(
     fun inFront(yes: Boolean) {
         act {
             front = yes
-            if (!yes) end()
+            if (!yes) run.leftFront()?.let { end() }
         }
         save()
     }
@@ -171,14 +171,9 @@ class Coach(
     /** One phone reading. [Motion] has its own lock, so this does not wait for messages. */
     fun motion(tMs: Long, ax: Float, ay: Float, az: Float, gx: Float, gy: Float, gz: Float) = phone.hear(tMs, ax, ay, az, gx, gy, gz)
 
-    fun unplugged() {
-        act { end() }
-        save()
-    }
-
     /** Called every 250 ms by the owner, to see the messages stop, and to keep the summary's file. */
     fun tick() {
-        act { if (driving && now() - lastFrameAt > END_MS) end() }
+        act { run.silence(now())?.let { end() } }
         save()
     }
 
@@ -193,7 +188,7 @@ class Coach(
     override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) = act { if (front) heardLocked(tMs, known, moment) }
 
     private fun heardLocked(tMs: Long, known: Boolean?, moment: CarMoment?) {
-        lastFrameAt = tMs
+        run.heard(tMs)
         moment?.let { c ->
             phone.read(c.tMs, reading)
             hear(Moment(c.tMs, c.rpm, c.kmh, c.effort, c.pedal, c.coolant, c.clutch, c.brake, reading.turning, reading.jolt))
@@ -218,11 +213,9 @@ class Coach(
     /** One moment, under the lock. */
     private fun hear(m: Moment) {
         if (!watching()) return
+        if (run.moment(m.rpm) != null) start()
+        if (!run.running) return
         val rpm = m.rpm ?: 0f
-        if (!driving) {
-            if (rpm < RUNNING_RPM) return
-            start()
-        }
         lastMomentAt?.let { if (rpm >= RUNNING_RPM) runningMs += minOf(m.tMs - it, MAX_GAP_MS) }
         lastMomentAt = m.tMs
         val kmh = m.kmh
@@ -269,7 +262,6 @@ class Coach(
     }
 
     private fun start() {
-        driving = true
         summary = null
         if (review != null) { review = null; reviewBehind = true }
         storeBehind = true
@@ -296,12 +288,11 @@ class Coach(
         changed = true
     }
 
+    /** The drive has ended ([EngineRun] said so). */
     private fun end() {
-        if (!driving) return
-        driving = false
         stopVoice()
         val kmh = speeds.copyOf(speedCount)
-        summary = summarise(detectors.filterNot { it.rule.lessonOnly }, speaker.said, runningMs, kmh, lastFrameAt, clock)
+        summary = summarise(detectors.filterNot { it.rule.lessonOnly }, speaker.said, runningMs, kmh, run.lastHeardMs, clock)
         practice?.let { p ->
             val l = p.lesson
             val (r, kept) = review(l, detectors, runningMs, describe(runningMs, kmh), p.last, wallNow())
@@ -346,14 +337,10 @@ class Coach(
             if (changed) {
                 changed = false
                 val l = (practice ?: chosen)?.lesson
-                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, driving, l?.title, l?.id, practice != null, review)
+                mutableState.value = CoachState(on, level, known, inFlight?.text, lastSaid, flags, summary, run.running, l?.title, l?.id, practice != null, review)
             }
             if (later.isEmpty()) emptyList() else later.toList().also { later.clear() }
         }
         for (c in calls) c()
-    }
-
-    private companion object {
-        const val END_MS = 2_000L
     }
 }

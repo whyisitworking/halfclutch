@@ -58,7 +58,7 @@ class CoachOnSamplesTest {
                 phone.hear(tm, ax, ay, az, gx, gy, gz)
                 coach.motion(tm, ax, ay, az, gx, gy, gz)
             }, ticking(coach) { t = it })
-            coach.unplugged()
+            silence(coach, t) { t = it }
 
             val summary = store.read()
             println("$id: ${runningMs / 60_000} min running, said ${said.size}: $said; ${summary?.headline()} ${summary?.description}")
@@ -79,12 +79,17 @@ class CoachOnSamplesTest {
                 lessonStore, null, { t }, { "" }, { t })
             coach.lesson(lesson.id)
             SampleDrive.play(id, coach, coach::motion, ticking(coach) { t = it })
-            coach.unplugged()
+            silence(coach, t) { t = it }
             val r = checkNotNull(coach.state.value.review) { "$name: no review" }
             val counted = lessonStore.last(lesson.id) != null
             assertEquals("$name: counted", lesson.id != "warm-up", counted) // this drive started warm
             println("$name: counted $counted; ${r.description}; ${r.rows.joinToString { "${it.label}: ${it.thisDrive}" }}; ${r.change} Next time, ${r.next}")
         }
+    }
+
+    /** The car goes quiet: a few seconds of ticks with no message, as the cable is pulled. The drive ends on it. */
+    private fun silence(coach: Coach, from: Long, at: (Long) -> Unit) {
+        for (i in 1..12) { at(from + i * 250L); coach.tick() }
     }
 
     /** Moves the clock with [at], ticking [coach] every 250 ms as its owner does. */

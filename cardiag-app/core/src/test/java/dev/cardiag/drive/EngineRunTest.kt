@@ -9,15 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineRunTest {
-    private val run = EngineRun()
+    private val run = EngineRun(runningRpm = 400f)
 
     @Test fun startsWhenTheEngineTurns() {
         run.heard(0)
         assertNull(run.moment(null))
         assertNull(run.moment(0f))
-        assertNull(run.moment(39f))
+        assertNull(run.moment(399f))
         assertFalse(run.running)
-        assertEquals(START, run.moment(40f))
+        assertEquals(START, run.moment(400f))
         assertTrue(run.running)
         assertNull(run.moment(800f))
     }

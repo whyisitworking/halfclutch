@@ -124,9 +124,10 @@ class CoachTest {
         assertNull(state.summary)
     }
 
-    @Test fun unpluggedEndsAtOnce() {
+    /** Pulling the cable is silence: the drive ends on it, with its length up to the last message. */
+    @Test fun unpluggedEndsOnSilence() {
         run(4 * 60_000L + 1_000)
-        coach.unplugged()
+        silence(2_250)
         assertFalse(state.driving)
         assertEquals(4, store.read()!!.minutes)
     }
