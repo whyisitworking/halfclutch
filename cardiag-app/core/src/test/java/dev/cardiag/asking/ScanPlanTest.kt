@@ -228,6 +228,45 @@ class ScanPlanTest {
         }
     }
 
+    /**
+     * Requests never sent (the car uses the id, or the board refused) are not modules heard, are kept in results.csv
+     * like any answer, and a scan resumed from what was kept goes on exactly where it stopped.
+     */
+    @Test fun requestsNeverSentAreNotHeardAndResumeExactly() {
+        val car = engineOnly()
+        val plan = ScanPlan(true, ENGINE)
+        val answers = mutableListOf<Answer>()
+        val asked = mutableListOf<Request>()
+        while (true) {
+            val r = plan.next() ?: break
+            asked += r
+            val a = if (r.to in 0x700..0x70F) Answer(r, Outcome.NOT_SENT, if (r.to % 2 == 0) null else Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 0)
+            else car.answer(r)
+            answers += a
+            plan.answered(a)
+        }
+        assertEquals(listOf(ENGINE), plan.modules)
+        val kept = answers.map { dev.cardiag.scan.ScanFolder.answerOf(String(dev.cardiag.scan.ScanFolder.rowOf(it)).trimEnd('\n'))!! }
+        assertEquals(answers.map { it.outcome }, kept.map { it.outcome })
+        for (cut in listOf(10, 30, 49, 60)) {
+            val resumed = ScanPlan.resume(true, ENGINE, kept.take(cut))
+            assertEquals(cut, resumed.resumedAnswers)
+            val rest = mutableListOf<Request>()
+            while (true) { val r = resumed.next() ?: break; rest += r; resumed.answered(car.answer(r)) }
+            assertEquals("cut $cut", asked.drop(cut).map(::key), rest.map(::key))
+        }
+    }
+
+    @Test fun aModuleThatOnlyCutsShortIsFound() {
+        val plan = ScanPlan(false, ENGINE)
+        val r = plan.next()!!
+        plan.answered(Answer(r, Outcome.CUT_SHORT, null, 20, byteArrayOf(0x41, 0), 0, r.to + 8))
+        val s = plan.next()!!
+        plan.answered(Answer(s, Outcome.NOT_SENT, null, 0, ByteArray(0), 0))
+        repeat(400) { val q = plan.next() ?: return@repeat; plan.answered(Answer(q, Outcome.NO_REPLY, null, 0, ByteArray(0), 0)) }
+        assertEquals(listOf(r.to), plan.modules)
+    }
+
     @Test fun resumeOfSixtySixThousandAnswersIsFast() {
         val car = engineOnly()
         car.module(0x7E1, accept22 = true)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)

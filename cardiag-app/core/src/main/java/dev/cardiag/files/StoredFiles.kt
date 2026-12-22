@@ -27,8 +27,9 @@ internal const val FLUSH_MS = 5_000L
 internal const val BUFFER = 64 * 1024
 internal const val NEWLINE = '\n'.code.toByte()
 
-/** Writes [value] (not negative) in decimal digits, without making a string; [scratch] holds at least 20 bytes. */
+/** Writes [value], which must not be negative, in decimal digits, without making a string; [scratch] holds at least 20 bytes. */
 internal fun OutputStream.writeDecimal(value: Long, scratch: ByteArray) {
+    require(value >= 0) { "a stored time or count is never negative: $value" }
     var at = scratch.size
     var t = value
     do { scratch[--at] = ('0'.code + (t % 10).toInt()).toByte(); t /= 10 } while (t > 0)
@@ -55,17 +56,25 @@ internal fun writeAtomic(file: File, bytes: ByteArray) {
 
 /** The raw log's pieces in [folder], in order. */
 internal fun rawParts(folder: File): List<File> = folder.listFiles { f -> f.name.startsWith("raw-") }.orEmpty()
-    .sortedBy { it.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0 }
+    .sortedBy(::partNumber)
+
+private fun partNumber(f: File) = f.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0
 
 internal fun rawHeader(startedAtMs: Long, port: String) = "# start_epoch_ms=$startedAtMs port=$port\n".toByteArray(Charsets.US_ASCII)
 
-/** A new piece of the raw log in [folder], begun with [header]. Flushing it makes everything so far readable, even if it never gets its ending. */
+/**
+ * A new piece of the raw log in [folder], begun with [header], numbered after the highest there (a part lost from the
+ * middle leaves a gap, and the next part must not overwrite the last). Flushing it makes everything so far readable,
+ * even if it never gets its ending.
+ */
 internal fun newRawPart(folder: File, header: ByteArray): RawFile {
-    val file = FileOutputStream(File(folder, "raw-${rawParts(folder).size}.log.gz"))
+    val next = rawParts(folder).lastOrNull()?.let { partNumber(it) + 1 } ?: 0
+    val file = FileOutputStream(File(folder, "raw-$next.log.gz"))
     // the buffer comes before the compressor, which is slow to call for every few bytes
-    val out = BufferedOutputStream(GZIPOutputStream(file, BUFFER, true), BUFFER)
+    val gzip = GZIPOutputStream(file, BUFFER, true)
+    val out = BufferedOutputStream(gzip, BUFFER)
     out.write(header)
-    return RawFile(out, file)
+    return RawFile(out, gzip, file)
 }
 
 /**
@@ -91,7 +100,7 @@ internal fun readRawPart(part: File, limit: Long? = null, wanted: () -> Boolean 
 }
 
 /** One piece of the raw log being written: a line "<t> <text>" for each message. */
-internal class RawFile(private val out: OutputStream, private val file: FileOutputStream) {
+internal class RawFile(private val out: OutputStream, private val gzip: GZIPOutputStream, private val file: FileOutputStream) {
     private val time = ByteArray(20)
 
     fun write(tMs: Long, line: ByteArray, length: Int) {
@@ -103,7 +112,17 @@ internal class RawFile(private val out: OutputStream, private val file: FileOutp
 
     /** Survives the phone's power going, not only the app. */
     fun flush() { out.flush(); file.fd.sync() }
-    fun close() = out.close()
+
+    /** Ends the piece, and syncs it whole to storage first, so a drive or scan said to be closed has all of it. */
+    fun close() {
+        try {
+            out.flush()
+            gzip.finish()
+            file.fd.sync()
+        } finally {
+            out.close()
+        }
+    }
 }
 
 /** At most [left] bytes of [input]. */

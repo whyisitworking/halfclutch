@@ -50,7 +50,7 @@ class WordTaker(private val recorder: Recorder, private val microphone: Micropho
         mutableState.update { it.copy(listening = true, problem = null) }
         thread(name = "words") {
             val problem = take(atMs)
-            recorder.settle() // the mark and the words are on storage before anyone is told
+            recorder.settleDrive() // the mark and the words are on storage before anyone is told, unless storage hangs
             mutableState.update { Hearing(endings = it.endings + 1, problem = problem) }
         }
     }
@@ -74,7 +74,8 @@ class WordTaker(private val recorder: Recorder, private val microphone: Micropho
             microphone.open().use { sound ->
                 val piece = ShortArray(SAMPLE_RATE / 50)
                 while (hearing && recorder.state.value.recording && length < heard.size) {
-                    val n = sound.read(piece)
+                    // a microphone may hand over fewer samples than asked, and never more than fit
+                    val n = minOf(sound.read(piece), piece.size, heard.size - length)
                     if (n < 1) {
                         if (length == 0) return Hearing.Problem.NO_MICROPHONE
                         break // what was heard until now still counts

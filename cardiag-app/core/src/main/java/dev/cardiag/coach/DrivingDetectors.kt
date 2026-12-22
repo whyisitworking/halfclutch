@@ -18,10 +18,9 @@ class AccelThenBrake(rule: Rule) : Detector(rule) {
         val pressEdge = pressedEdge.update(pressed)
         if (pressed) liftAt = null else if (pressEdge == false) liftAt = m.tMs
         if (brakeEdge.update(brake) != true) return null
-        chances++
         val lift = liftAt
         liftAt = null
-        return if (lift != null && m.tMs - lift <= withinMs) finding(m) else null
+        return decided(m, lift != null && m.tMs - lift <= withinMs)
     }
 
     override fun forget() {
@@ -54,7 +53,8 @@ class HardBraking(rule: Rule) : Detector(rule) {
         if (top == null) { peak = kmh; low = kmh; return null }
         low = minOf(low, kmh)
         if (kmh >= low + riseKmh || kmh < STANDING_KMH) {
-            // a new rise, or standing: look for the next peak from here
+            // a new rise, or standing: look for the next peak from here; the episode's chance closes
+            closeChance()
             slowing = false
             peak = kmh
             low = kmh
@@ -64,7 +64,7 @@ class HardBraking(rule: Rule) : Detector(rule) {
         if (!slowing && top > peakKmh && top - kmh >= dropKmh) {
             slowing = true
             told = false
-            chances++
+            openChance()
         }
         if (!slowing || told) return null
         val before = recent.at(m.tMs - overMs) ?: return null
@@ -76,6 +76,7 @@ class HardBraking(rule: Rule) : Detector(rule) {
     }
 
     override fun forget() {
+        dropChance()
         peak = null
         slowing = false
     }
@@ -122,7 +123,8 @@ class RoughShift(rule: Rule) : Detector(rule) {
             releasedAt = null
             val earlier = recent.at(m.tMs - risingMs)?.kmh
             inUpshift = kmh > upshiftKmh && earlier != null && kmh > earlier
-            if (inUpshift) { chances++; upshiftRpms += rpm }
+            closeChance() // a press before the last release's window passed
+            if (inUpshift) { openChance(); upshiftRpms += rpm }
         }
         if (edge == false && inUpshift) {
             inUpshift = false
@@ -130,7 +132,7 @@ class RoughShift(rule: Rule) : Detector(rule) {
             releaseRpm = rpm
         }
         val at = releasedAt ?: return null
-        if (m.tMs - at > withinMs) { releasedAt = null; return null }
+        if (m.tMs - at > withinMs) { releasedAt = null; closeChance(); return null }
         val jolt = m.jolt
         if (abs(rpm - releaseRpm) <= rpmJump && (jolt == null || abs(jolt) <= joltLimit)) return null
         releasedAt = null
@@ -138,6 +140,7 @@ class RoughShift(rule: Rule) : Detector(rule) {
     }
 
     override fun forget() {
+        dropChance()
         down.clear()
         inUpshift = false
         releasedAt = null

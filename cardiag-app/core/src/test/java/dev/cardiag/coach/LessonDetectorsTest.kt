@@ -1,6 +1,7 @@
 package dev.cardiag.coach
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +37,29 @@ class LessonDetectorsTest {
         val slow = detector("pedal-jab")
         assertTrue(play(slow, ramp(5f, 45f, 1_000, 2_000, 4_000)).isEmpty())
         assertEquals(1, slow.chances)
+    }
+
+    /** A press opens its chance; it is clean only once its window passed with no jab, and a jab is never clean. */
+    @Test fun pedalJabChanceClosesAfterItsWindow() {
+        val d = detector("pedal-jab")
+        val recent = Recent()
+        fun at(t: Long, pedal: Float) = cruising(t).copy(pedal = pedal).also { recent.add(it) }
+        d.step(at(0, 0f), recent)
+        assertNull(d.step(at(100, 20f), recent)) // the press: a chance, not yet decided
+        assertEquals(1, d.chances)
+        assertEquals(0, d.clean)
+        assertEquals(Finding("pedal-jab", 200), d.step(at(200, 60f), recent)) // the jab, a step later
+        d.step(at(1_000, 60f), recent)
+        assertEquals(0, d.clean)
+
+        d.step(at(2_000, 0f), recent)
+        d.step(at(2_100, 20f), recent)
+        d.step(at(2_200, 20f), recent)
+        assertEquals(0, d.clean)
+        d.step(at(2_500, 30f), recent) // past the 0.3 s window: a gentle press
+        assertEquals(1, d.clean)
+        assertEquals(2, d.chances)
+        assertEquals(1, d.found)
     }
 
     @Test fun pedalJabEachPressIsAChance() {

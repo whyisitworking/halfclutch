@@ -118,6 +118,7 @@ class LiveTextTest {
         assertEquals("Connecting", text(RecorderState(Link.CONNECTING)).status)
         assertEquals("Less than 500 MB left.", text(recording.copy(storageLow = true)).readout.sentence)
         assertEquals("The drive could not be saved.", text(connected.copy(storageFailed = true)).readout.sentence)
+        assertEquals("The drive stopped because of a fault in the app.", text(connected.copy(appFault = true)).readout.sentence)
     }
 
     /** The cable is back but Android's question was dismissed: say so, instead of "The cable came out". */
@@ -197,9 +198,8 @@ class LiveTextTest {
 
     @Test fun engineOffLineFromSummary() {
         val done = CoachState(on = true, summary = summary)
-        assertEquals("Drive done: two things went well, one to improve.", text(RecorderState(), coach = done).driveDone)
-        assertEquals("Not connected", text(RecorderState(), coach = done).status)
-        assertEquals("also with the car there, engine off", "Drive done: two things went well, one to improve.", text(connected, car(rpm = 0f, speed = 0f), coach = done).driveDone)
+        assertEquals("Drive done: two things went well, one to improve.", text(connected, car(rpm = 0f, speed = 0f), coach = done).driveDone)
+        assertEquals("also once the car is quiet", "Drive done: two things went well, one to improve.", text(RecorderState(Link.SILENT), car(rpm = 0f, speed = 0f), coach = done).driveDone)
         assertEquals("not while recording", null, text(recording, coach = done).driveDone)
         assertEquals("not over the sample", null, text(connected.copy(demo = true), coach = done).driveDone)
     }
@@ -211,7 +211,28 @@ class LiveTextTest {
     }
 
     /** A drive under 3 minutes has no summary, so no line. */
-    @Test fun noLineWithoutSummary() = assertEquals(null, text(RecorderState(), coach = CoachState(on = true)).driveDone)
+    @Test fun noLineWithoutSummary() = assertEquals(null, text(connected, off, coach = CoachState(on = true)).driveDone)
+
+    private val off = car(rpm = 0f, speed = 0f)
+
+    /** The engine-off line never hides a problem with the adapter or the drive: the message wins (M0). */
+    @Test fun problemsWinOverTheEngineOffLine() {
+        val done = CoachState(on = true, summary = summary, review = review)
+        val problems = mapOf(
+            RecorderState() to "Plug in the adapter to wake the engine.",
+            RecorderState(Link.NEEDS_PERMISSION) to "Allow Cardiag to use the adapter.",
+            RecorderState(Link.NOT_OUR_BOARD) to "This isn’t a Cardiag adapter.",
+            RecorderState(Link.TOO_OLD) to "This adapter needs newer software.",
+            RecorderState(Link.CONNECTING) to "Meeting the adapter.",
+            connected.copy(storageFailed = true) to "The drive could not be saved.",
+            connected.copy(appFault = true) to "The drive stopped because of a fault in the app.",
+            connected.copy(storageLow = true) to "Less than 500 MB left.",
+        )
+        for ((state, sentence) in problems) text(state, off, coach = done).let {
+            assertEquals(sentence, null, it.driveDone)
+            assertEquals(sentence, it.readout.sentence)
+        }
+    }
 
     private val review = LessonReview("throttle", "Throttle control", "32 minutes, town and one open stretch", emptyList(), "About the same as last time.", "ease off over a second.")
 
@@ -224,8 +245,8 @@ class LiveTextTest {
     }
 
     @Test fun lessonDoneLineWinsOverDriveDone() {
-        assertEquals("Lesson done: throttle control.", text(RecorderState(), coach = CoachState(summary = summary, review = review)).driveDone)
-        assertEquals("also without a summary", "Lesson done: throttle control.", text(RecorderState(), coach = CoachState(review = review)).driveDone)
+        assertEquals("Lesson done: throttle control.", text(connected, off, coach = CoachState(summary = summary, review = review)).driveDone)
+        assertEquals("also without a summary", "Lesson done: throttle control.", text(connected, off, coach = CoachState(review = review)).driveDone)
     }
 
     @Test fun noLessonLineWhileTheEngineRuns() = text(connected, car(rpm = 780f, speed = 0f), coach = CoachState(review = review)).let {

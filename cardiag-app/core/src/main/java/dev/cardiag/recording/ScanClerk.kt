@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -46,6 +47,8 @@ internal open class ScanClerk(
         val scan: String? = null,
         /** Go on into the scan's optional long sweep (D54). */
         val longSweep: Boolean = false,
+        /** The reader's number for this start; a pause asked for from here carries it back ([pauseReader]). */
+        val number: Int = 0,
     )
 
     /**
@@ -82,7 +85,7 @@ internal open class ScanClerk(
     var toReader: (Ready) -> Boolean = { false }
 
     /** Asks the reader to pause the scan; false when there is no board. Set once, before [start]. */
-    var pauseReader: (PauseWhy) -> Boolean = { false }
+    var pauseReader: (why: PauseWhy, start: Int) -> Boolean = { _, _ -> false }
 
     /** Hands a drive's questions to the reader. Set once, before [start]. */
     var toDriveReader: (DriveReady) -> Unit = {}
@@ -99,12 +102,15 @@ internal open class ScanClerk(
     private var car: String? = null
     /** The monotonic time of the scan's start: raw times and answer times count from it, across resumes. */
     private var zero = 0L
+    /** [Start.number] of the scan in hand. */
+    private var startNumber = 0
 
     fun start() = thread.start()
 
     // ---- asked from other threads
 
-    fun begin(start: Start) = jobs.put(Job.Begin(start))
+    /** Open so a test can hold the clerk back, as a slow phone's storage does. */
+    open fun begin(start: Start) = jobs.put(Job.Begin(start))
 
     /** One message heard during a scan. Given up, and counted, if storage is far behind. */
     fun frame(tMs: Long, line: ByteArray) {
@@ -130,10 +136,11 @@ internal open class ScanClerk(
 
     val backlog: Int get() = framesWaiting.get()
 
-    fun settle() {
+    /** Waits until everything asked so far is done, at most [timeoutMs]; false if it was not done by then. */
+    fun settle(timeoutMs: Long = SETTLE_MS): Boolean {
         val done = CountDownLatch(1)
         jobs.put(Job.Settle(done))
-        done.await()
+        return done.await(timeoutMs, TimeUnit.MILLISECONDS)
     }
 
     /** Ends the thread. A scan still open keeps the status "running" on storage, so the next Scan goes on with it. */
@@ -150,12 +157,10 @@ internal open class ScanClerk(
             if (job is Job.Quit) break
             if (job is Job.Frame) framesWaiting.decrementAndGet()
             try {
-                handle(job)
-            } catch (_: Exception) {
-                // IOException from storage, or a scan folder that is not what it should be
-                failed()
+                clerkJob("a scan's job", storage = ::failed, fault = ::failed) { handle(job) }
+            } finally {
+                if (job is Job.Settle) job.done.countDown()
             }
-            if (job is Job.Settle) job.done.countDown()
         }
         closeQuietly()
     }
@@ -163,8 +168,8 @@ internal open class ScanClerk(
     private fun handle(job: Job) {
         when (job) {
             is Job.Begin -> open(job.start)
-            is Job.Frame -> writer?.frame(job.tMs - zero, job.line)
-            is Job.Answered -> writer?.answer(job.answer.let { Answer(it.request, it.outcome, it.code, it.declared, it.bytes, it.atMs - zero, it.from) })
+            is Job.Frame -> writer?.frame(since(job.tMs), job.line)
+            is Job.Answered -> writer?.answer(job.answer.let { Answer(it.request, it.outcome, it.code, it.declared, it.bytes, since(it.atMs), it.from) })
             is Job.Checked -> {
                 writer?.info { it.copy(firstCheck = job.result, asked = job.asked, modules = hex(job.modules)) }
                 // a scan whose first check passed turns asking during drives on again, if faults had turned it off
@@ -180,6 +185,9 @@ internal open class ScanClerk(
             is Job.Settle, Job.Quit -> Unit
         }
     }
+
+    /** A time on the scan's own clock; never negative. */
+    private fun since(tMs: Long) = (tMs - zero).coerceAtLeast(0)
 
     /** Storage failing for a drive's sake says nothing about the scan: it is not paused for it. */
     private inline fun <T> drivesOnly(block: () -> T): T? = try { block() } catch (_: Exception) { null }
@@ -203,6 +211,7 @@ internal open class ScanClerk(
 
     /** A new scan, or (D54) the stopped scan the user chose, only on the same car. */
     private fun open(s: Start) {
+        startNumber = s.number
         closeQuietly()
         val car = store.carFor(s.ids)
         this.car = car
@@ -271,7 +280,8 @@ internal open class ScanClerk(
         writer = w
         scanId = info.id
         state.update { it.copy(open = info.id) }
-        zero = now() - (wallClock() - info.startedAtMs)
+        // the scan's clock goes on from where it stopped: past the pause by the phone's clock, but never back if that clock was set back
+        zero = now() - maxOf(wallClock() - info.startedAtMs, info.elapsedMs, kept.lastOrNull()?.atMs ?: 0, 0)
         lost.set(0)
         val engineNow = if (s.rpm != null) "${s.engine.stored} (${s.rpm.toInt()} rpm)" else s.engine.stored
         notes += if (s.longSweep && !info.longSweep) "long sweep started after answer ${kept.size}, engine $engineNow, board ${s.boardVersion}"
@@ -293,7 +303,7 @@ internal open class ScanClerk(
         try {
             w?.info {
                 it.copy(
-                    status = status, asked = asked ?: it.asked, modules = modules?.let(::hex) ?: it.modules,
+                    status = status, asked = asked ?: it.asked, modules = modules?.let(::hex) ?: it.modules, elapsedMs = since(now()),
                     firstCheck = firstCheck ?: it.firstCheck,
                     notes = if (missed > 0) it.notes + "$missed messages not saved: storage was behind" else it.notes,
                 )
@@ -310,7 +320,7 @@ internal open class ScanClerk(
         closeQuietly()
         val storage = ScanStatus.Paused(PauseWhy.STORAGE)
         state.update { it.copy(running = false, status = storage) }
-        if (!pauseReader(PauseWhy.STORAGE)) try { end(storage, null, null, null) } catch (_: Exception) { scanId = null }
+        if (!pauseReader(PauseWhy.STORAGE, startNumber)) try { end(storage, null, null, null) } catch (_: Exception) { scanId = null }
     }
 
     private fun closeQuietly() {

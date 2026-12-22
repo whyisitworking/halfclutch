@@ -53,11 +53,46 @@ class RepliesTest {
         assertEquals(Outcome.ANSWERED, a.outcome)
     }
 
-    @Test fun pleaseWaitExtendsTheWaitTo5500() {
+    @Test fun pleaseWaitExtendsTheWaitTo5500FromIt() {
         val r = ask(0x7D1, 0x21, 0x01)
         r.send(5, 0x7D9, "03 7F 21 78 00 00 00 00")
-        assertNull(r.expire(5_499, 1_000))
-        assertEquals(Outcome.NO_REPLY, r.expire(5_500, 1_000)!!.outcome)
+        assertNull(r.expire(5_504, 1_000))
+        assertEquals(Outcome.NO_REPLY, r.expire(5_505, 1_000)!!.outcome)
+    }
+
+    /** Each "please wait" starts a new 5,500 ms window from its own frame (ISO 14229-2's P2* per 0x78). */
+    @Test fun eachPleaseWaitRestartsTheWait() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        r.send(5, 0x7D9, "03 7F 21 78 00 00 00 00")
+        r.send(4_005, 0x7D9, "03 7F 21 78 00 00 00 00")
+        assertNull(r.expire(5_600, 1_000))
+        assertNull(r.expire(9_504, 1_000))
+        val a = r.send(9_000, 0x7D9, "02 61 01 00 00 00 00 00")!!
+        assertEquals(Outcome.ANSWERED, a.outcome)
+    }
+
+    @Test fun aSecondPleaseWaitRunsOutFromItself() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        r.send(5, 0x7D9, "03 7F 21 78 00 00 00 00")
+        r.send(4_005, 0x7D9, "03 7F 21 78 00 00 00 00")
+        assertNull(r.expire(9_504, 1_000))
+        assertEquals(Outcome.NO_REPLY, r.expire(9_505, 1_000)!!.outcome)
+    }
+
+    /** A module that asks for patience for ever is given up 30 s after the request. */
+    @Test fun pleaseWaitsStopAfterThirtySeconds() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        var t = 5L
+        while (t < 29_000) { assertNull(r.send(t, 0x7D9, "03 7F 21 78 00 00 00 00")); assertNull(r.expire(t + 1, 1_000)); t += 4_000 }
+        assertNull(r.expire(29_999, 1_000))
+        assertEquals(Outcome.NO_REPLY, r.expire(30_000, 1_000)!!.outcome)
+    }
+
+    @Test fun pleaseWaitNeverShortensTheWait() {
+        val r = ask(0x7D1, 0x21, 0x01)
+        r.send(5, 0x7D9, "03 7F 21 78 00 00 00 00")
+        assertNull(r.expire(5_600, 8_000))
+        assertEquals(Outcome.NO_REPLY, r.expire(8_000, 8_000)!!.outcome)
     }
 
     @Test fun missingFrameIsAGap() {

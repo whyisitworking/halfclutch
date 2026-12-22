@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.recording.PastScan
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.recording.ScanSource
-import dev.cardiag.recording.ScanWish
+import dev.cardiag.recording.ScanPress
+import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 
 /** A disabled button: a flat grey slab with faint words, never mistaken for an outlined one (D54). */
@@ -91,12 +91,12 @@ internal fun ScansScreen(source: ScanSource, car: RecorderState, scans: List<Pas
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = MARGIN, end = MARGIN, top = 0.dp, bottom = 72.dp + MARGIN * 2)) {
                 listLead(car.connected, rows.isEmpty())?.let { lead -> item { Words(lead, Type.body, Modifier.padding(bottom = 4.dp)) { inks.soft } } }
                 if (rows.isNotEmpty()) item { Spacer(Modifier.height(8.dp)); Line(inks.range.awake.ink) }
-                items(rows, key = { it.id ?: "new" }) { v -> ScanRowView(v, today, inks) { actions.openScanSession(v.id, start = false) } }
+                items(rows, key = { it.id ?: "new" }) { v -> ScanRowView(v, today, inks) { actions.openScanSession(v.id) } }
             }
             BigButton(
                 "New scan session", car.connected, inks, Modifier.align(Alignment.BottomCenter).padding(horizontal = MARGIN).padding(bottom = MARGIN),
                 icon = R.drawable.ic_plus,
-            ) { actions.openScanSession(null, start = true) }
+            ) { actions.newScanSession() }
         }
     }
 }
@@ -130,29 +130,21 @@ private fun ScanRowView(v: ScanView, today: LocalDate, inks: Inks, onOpen: () ->
  * is not being asked. A car the app does not know is asked its two questions before anything is sent.
  */
 @Composable
-internal fun ScanScreen(place: Place.Session, source: ScanSource, car: RecorderState, scans: List<PastScan>, sharing: Sharing, actions: ScreenActions) {
+internal fun ScanScreen(place: Place.Session, source: ScanSource, asked: StateFlow<ScanPress.Wish?>, car: RecorderState, scans: List<PastScan>, sharing: Sharing, actions: ScreenActions) {
     val range = paperRange()
     val inks = remember(range) { Inks.awake(range) }
     val scan by source.scan.collectAsStateWithLifecycle()
+    val press by asked.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
-    // a tap that has not started its scan yet: a new one, play on this one, or its long sweep
-    var wanted by rememberSaveable(place) { mutableStateOf(place.start) }
-    var long by rememberSaveable(place) { mutableStateOf(false) }
+    // a press of this session's that has not started its scan yet; it is kept and met outside the screen (ScanPress)
+    val wanted = press.let { it != null && it.scan == place.scan }
     var parked by rememberSaveable(place) { mutableStateOf<Boolean?>(null) }
     var engine by rememberSaveable(place) { mutableStateOf<Boolean?>(null) }
-    // a new session is the scan in hand once the clerk has made it
-    var made by rememberSaveable(place) { mutableStateOf<String?>(null) }
-    val id = place.scan ?: made
-    LaunchedEffect(scan.id, scan.running) { if (place.scan == null && scan.running && scan.id != null) made = scan.id }
-    LaunchedEffect(wanted, scan) {
-        val step = ScanWish.step(scan, wanted)
-        wanted = step.wanted
-        if (step.start) actions.startScan(null, null, id, long)
-    }
+    val id = place.scan
     val past = scans.firstOrNull { it.info.id == id }
     val engineId = past?.engineId ?: past?.info?.engineId?.toIntOrNull(16)
     val view = when {
-        id == null -> if (scan.running && place.scan == null) ScanView.live(scan, engineId) else null
+        id == null -> if (scan.running) ScanView.live(scan, engineId) else null
         id == scan.id -> ScanView.live(scan, engineId).let { live -> if (!live.running && live.progress == null && past != null) ScanView.past(past) else live }
         past != null -> ScanView.past(past)
         else -> null
@@ -176,15 +168,14 @@ internal fun ScanScreen(place: Place.Session, source: ScanSource, car: RecorderS
             }
             if (questions) {
                 Questions(parked, engine, parked == true && engine != null, inks, { parked = it }, { engine = it }) {
-                    wanted = false
-                    actions.startScan(parked, engine, id, long)
+                    engine?.let { actions.answerScan(parked == true, it) }
                 }
                 return@Column
             }
             val canPlay = scan.canStart && !scan.running && view?.id != null
-            val onPlayPause = { if (view?.running == true) actions.pauseScan() else { long = view?.longSweep == true && view.mainDone; wanted = true } }
+            val onPlayPause = { if (view?.running == true) actions.pauseScan() else actions.askScan(view?.id, view?.longSweep == true && view.mainDone) }
             Steps(steps(view), view, canPlay, inks, onPlayPause)
-            LongSweep(longText(view, scan), view, canPlay, inks, onPlayPause) { long = true; wanted = true }
+            LongSweep(longText(view, scan), view, canPlay, inks, onPlayPause) { actions.askScan(view?.id, longSweep = true) }
         }
     }
 }

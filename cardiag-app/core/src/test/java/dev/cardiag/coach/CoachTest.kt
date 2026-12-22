@@ -437,4 +437,30 @@ class CoachTest {
         silence(3_000)
         assertEquals("Throttle control", state.lesson)
     }
+
+    /**
+     * The detectors feed the speaker in their real order: a chance is counted clean only when it closes clean. One gentle
+     * press (two clean chances: the press and its lift), then a jab, must not fade the lesson: the jab is said on the
+     * lesson's schedule, a minute after the praise, not five.
+     */
+    @Test fun aJabAfterCleanPressesIsSaidOnTheLessonsSchedule() {
+        coach.lesson("throttle")
+        val rpm = 2_000 // over straining's chance bar, so only the pedal's rules have chances
+        run(5_000, rpm) { 50 }
+        // a gentle press to about 23 %, held, and a gentle lift: clean for both pedal rules
+        val from = clock
+        run(9_000, rpm, pedal = { t -> val s = t - from; if (s < 2_000) (60 * s / 2_000).toInt() else if (s < 5_000) 60 else (60 - 60 * (s - 5_000) / 2_000).toInt().coerceAtLeast(0) }) { 50 }
+        run(6_000, rpm) { 50 }
+        val praise = RuleBook.load().rules.single { it.id == "pedal-jab" }.praise
+        assertEquals(voice.said.toString(), 1, voice.said.count { it in praise })
+        val praisedAt = state.lastSaid!!.second
+        // 40 s after the praise: a jab to 78 % in 0.2 s (its chance opens on the press, its finding comes a step later), then a gentle lift over 3 s
+        run(praisedAt + 40_000 - clock, rpm) { 50 }
+        val jab = clock
+        run(4_000, rpm, pedal = { t -> val s = t - jab; if (s < 100) 40 else if (s < 1_000) 200 else (200 - 200 * (s - 1_000) / 3_000).toInt().coerceAtLeast(0) }) { 50 }
+        run(30_000, rpm) { 50 }
+        val phrases = RuleBook.load().rules.single { it.id == "pedal-jab" }.phrases
+        assertTrue(voice.said.toString(), voice.said.any { it in phrases })
+        assertTrue(state.lastSaid!!.second - praisedAt in 60_000..70_000)
+    }
 }

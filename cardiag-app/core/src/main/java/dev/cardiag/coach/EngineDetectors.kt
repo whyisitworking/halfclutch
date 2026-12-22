@@ -18,7 +18,8 @@ class Straining(rule: Rule) : Detector(rule) {
         val kmh = m.kmh
         if (rpm == null || effort == null || kmh == null) { forget(); return null }
         val moving = kmh >= STANDING_KMH
-        if (clock.tick(m.tMs, moving && rpm < chanceBelowRpm && effort > 0f)) { chances++; strain.rearm() }
+        // each chance closes as the next opens
+        if (clock.tick(m.tMs, moving && rpm < chanceBelowRpm && effort > 0f)) { openChance(); strain.rearm() }
         return if (strain.held(m.tMs, moving && rpm < belowRpm && effort > effortLimit, holdMs)) finding(m) else null
     }
 
@@ -51,7 +52,7 @@ class ColdRevs(rule: Rule) : Detector(rule) {
         val coolant = m.coolant
         if (rpm == null || coolant == null) { forget(); return null }
         val cold = coolant < belowC
-        if (clock.tick(m.tMs, cold && rpm >= RUNNING_RPM)) { chances++; revving.rearm() }
+        if (clock.tick(m.tMs, cold && rpm >= RUNNING_RPM)) { openChance(); revving.rearm() }
         return if (revving.held(m.tMs, cold && rpm > aboveRpm, holdMs)) finding(m) else null
     }
 
@@ -79,15 +80,17 @@ class LongIdle(rule: Rule) : Detector(rule) {
         val rpm = m.rpm
         val kmh = m.kmh
         if (rpm == null || kmh == null) { forget(); return null }
-        if (stops.hear(m.tMs, kmh)) { chanceTaken = false; idle.rearm() }
+        if (stops.hear(m.tMs, kmh)) { closeChance(); chanceTaken = false; idle.rearm() }
+        if (!stops.stopped) closeChance() // the stop is over
         val on = kmh < STANDING_KMH && rpm >= RUNNING_RPM
         val idled = idle.track(m.tMs, on) ?: return null
         if (!stops.stopped) return null
-        if (!chanceTaken && idled >= chanceMs) { chances++; chanceTaken = true }
+        if (!chanceTaken && idled >= chanceMs) { openChance(); chanceTaken = true }
         return if (idle.claim(idled, idleMs + 1)) finding(m) else null // more than idleS
     }
 
     override fun forget() {
+        dropChance()
         stops.reset()
         idle.clear()
     }

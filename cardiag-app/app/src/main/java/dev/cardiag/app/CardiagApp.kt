@@ -29,8 +29,10 @@ import dev.cardiag.recording.DriveShapes
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.Recorder
 import dev.cardiag.recording.ScanLibrary
+import dev.cardiag.recording.ScanPress
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Navigation
+import dev.cardiag.ui.Place
 import dev.cardiag.ui.Replay
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.voice.PhononVoice
@@ -88,6 +90,8 @@ class CardiagApp : Application() {
     ) }
     /** The car, the list of past drives, or one being played; a drive let go of stops being read. */
     val navigation = Navigation<Replay> { it.player.close() }
+    /** A press of New scan session, play or Start long sweep waiting for the car; kept here so no screen asks twice (D49, D54). */
+    val scanPress by lazy { ScanPress({ recorder.scan.value }, SystemClock::elapsedRealtime, recorder::startScan) }
     private val usb by lazy { UsbBoards(this) }
     val boards by lazy { BoardKeeper(usb, recorder, { ms, then -> scope.launch { delay(ms); then() } }, scanning = { recorder.scan.value.running }) }
     private var leaving: Job? = null
@@ -131,6 +135,14 @@ class CardiagApp : Application() {
         scope.launch {
             recorder.state.distinctUntilChangedBy { it.demo }.collect {
                 if (!it.demo) navigation.exampleEnded(board = it.link != Link.NONE && it.link != Link.NEEDS_PERMISSION)
+            }
+        }
+        scope.launch {
+            // the press waiting for the car is met or dropped as the car changes, and dropped when the scan is left;
+            // a new session shown takes the id of the scan it began
+            combine(recorder.scan, navigation.place, ::Pair).collect { (s, place) ->
+                if (place is Place.Session) scanPress.step(s) else scanPress.drop()
+                if (s.running) s.id?.let(navigation::sessionStarted)
             }
         }
         scope.launch { recorder.state.collect { boards.check() } }

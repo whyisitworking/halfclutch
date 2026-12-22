@@ -134,4 +134,13 @@ class ScanTextTest {
         assertEquals("1,31,072", number(131_072))
         assertEquals("999", number(999))
     }
+
+    /** "No room" only when the phone ran out of space; any other failure is said plainly. */
+    @Test fun aShareThatFailedSaysWhy() {
+        assertEquals("No room to pack it", shareWord("1", Sharing(failed = "1", noRoom = true)))
+        assertEquals("Could not pack it", shareWord("1", Sharing(failed = "1")))
+        assertEquals("Share", shareWord("2", Sharing(failed = "1", noRoom = true)))
+        assertEquals("Packing…", shareWord("1", Sharing(packing = "1")))
+        assertEquals("Scan in use", shareWord("1", Sharing(inUse = "1")))
+    }
 }

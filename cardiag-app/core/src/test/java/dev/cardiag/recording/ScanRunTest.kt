@@ -27,7 +27,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.rules.Timeout
 import java.io.File
 
-/** A scan run end to end: the recorder, a pretend board at V1014 and a pretend car. */
+/** A scan run end to end: the recorder, a pretend board at V1015 and a pretend car. */
 class ScanRunTest {
     @get:Rule val folder = TemporaryFolder()
     @get:Rule val noHanging: Timeout = Timeout.seconds(180)
@@ -70,8 +70,8 @@ class ScanRunTest {
         refuseTheRest(0x12)
     }
 
-    private fun board(version: String = "V1014", lines: List<TimedLine> = broadcast) = SimBoard(
-        lines, clock, version = version, car = car.asBoardCar,
+    private fun board(version: String = "V1015", lines: List<TimedLine> = broadcast, openAfterMs: Long = 3_000) = SimBoard(
+        lines, clock, version = version, car = car.asBoardCar, openAfterMs = openAfterMs,
         wait = { if (clock.ms < limit && recorder.backlog < 10_000 && recorder.scanBacklog < 10_000) clock.ms += it else Thread.sleep(1) },
     )
 
@@ -148,7 +148,8 @@ class ScanRunTest {
         // every request the board was given has its row; the rest were never sent because the car uses their ids
         val sent = requests(b)
         assertTrue(sent.toSet().all { line -> rows.any { it.request.slcan() == line } })
-        assertTrue(rows.filter { it.request.slcan() !in sent }.all { it.outcome == Outcome.NO_REPLY })
+        assertTrue(rows.filter { it.request.slcan() !in sent }.all { it.outcome == Outcome.NOT_SENT })
+        assertTrue(rows.filter { it.request.slcan() in sent }.none { it.outcome == Outcome.NOT_SENT })
         assertEquals("t7E080201000000000000", sent.first())
         assertTrue(listeningAgain(b))
         assertEquals(info.id, s.id)
@@ -229,7 +230,7 @@ class ScanRunTest {
         val rows = scans.answers(theScan().id)
         val refused = rows.filter { it.request.to == 0x7A0 }
         assertTrue(refused.isNotEmpty())
-        for (r in refused) { assertEquals(Outcome.NO_REPLY, r.outcome); assertEquals(dev.cardiag.asking.Answer.REFUSED_BY_BOARD, r.code) }
+        for (r in refused) { assertEquals(Outcome.NOT_SENT, r.outcome); assertEquals(dev.cardiag.asking.Answer.REFUSED_BY_BOARD, r.code) }
         assertTrue(rows.filter { it.request.to != 0x7A0 }.none { it.code == dev.cardiag.asking.Answer.REFUSED_BY_BOARD })
         assertEquals(0, recorder.snapshot().errors)
     }
@@ -355,6 +356,33 @@ class ScanRunTest {
         assertEquals(FirstCheck.Passed, theScan().firstCheck)
     }
 
+    /** The phone's clock was set back while a scan was paused: the times it keeps go on from where they were, never back. */
+    @Test fun aContinueAfterTheWallClockMovedBackKeepsTimeGoingForward() {
+        var wallBack = 0L
+        current = Recorder(drives, verna, clock, { wall + clock.ms - wallBack }, scans)
+        val b = board()
+        attach(b)
+        recorder.startScan()
+        pass(20_000)
+        recorder.pauseScan()
+        until("paused") { recorder.scan.value.status == ScanStatus.Paused(PauseWhy.USER) }
+        wallBack = 3_600_000 // an hour back
+        pass(1_000)
+        recorder.startScan(scan = theScan().id)
+        until("going on") { recorder.scan.value.running && scans.answers(theScan().id).size > recorder.scan.value.asked - 5 }
+        pass(5_000)
+        recorder.pauseScan()
+        until("paused again") { recorder.scan.value.status == ScanStatus.Paused(PauseWhy.USER) }
+        val out = java.io.ByteArrayOutputStream()
+        dev.cardiag.scan.ScanFolder(File(folder.root, "scans/${theScan().id}")).copyRaw(out)
+        val times = out.toString(Charsets.US_ASCII).lines().filter { it.isNotEmpty() && it[0] != '#' }.map { it.substringBefore(' ').toLong() }
+        assertTrue(times.size > 100)
+        assertTrue(times.all { it >= 0 })
+        assertTrue("never back", times.zipWithNext().all { (x, y) -> y >= x })
+        val answers = scans.answers(theScan().id).map { it.atMs }
+        assertTrue("never back", answers.all { it >= 0 } && answers.zipWithNext().all { (x, y) -> y >= x })
+    }
+
     @Test fun aBoardFaultPauses() {
         val b = board()
         attach(b)
@@ -403,7 +431,41 @@ class ScanRunTest {
 
     @Test fun aV1013BoardCannotAsk() = anOldBoardCannotAsk("V1013")
 
-    /** V1013 listens and guards, but only V1014 lets 06, 0A, 18 and 19 through (D52), so it may not ask. */
+    @Test fun aV1014BoardCannotAsk() = anOldBoardCannotAsk("V1014")
+
+    /**
+     * A board that refuses `O` when the scan starts (V1015 does until it has heard the car steadily for 3 s, as just
+     * after it is plugged in): the scan waits, asks again, and runs once it is taken; nothing is sent meanwhile, and no
+     * question is lost to the refusal.
+     */
+    @Test fun aScanWaitsForTheBoardToTakeOpen() {
+        val b = board(openAfterMs = 20_000) // longer than attach() listens
+        attach(b)
+        recorder.startScan()
+        pass(3_000)
+        assertTrue(recorder.scan.value.running)
+        assertTrue(requests(b).isEmpty())
+        assertTrue(b.written.count { it == "O" } >= 2)
+        until("done") { recorder.scan.value.status == ScanStatus.Done }
+        assertEquals(FirstCheck.Passed, theScan().firstCheck)
+        val rows = scans.answers(theScan().id)
+        assertTrue(rows.none { it.code == dev.cardiag.asking.Answer.REFUSED_BY_BOARD })
+        assertEquals(0, recorder.snapshot().errors)
+    }
+
+    /** A board that never takes `O` (it has not heard the car steadily): after about 10 s the scan pauses, saying so. */
+    @Test fun aBoardThatNeverTakesOpenPausesTheScan() {
+        val b = board(openAfterMs = Long.MAX_VALUE / 4)
+        attach(b)
+        recorder.startScan()
+        until("paused", mostMs = 20_000) { recorder.scan.value.status == ScanStatus.Paused(PauseWhy.BOARD_NOT_READY) }
+        assertFalse(recorder.scan.value.running)
+        assertTrue(requests(b).isEmpty())
+        assertEquals("L", b.written.last { it == "L" || it == "O" })
+        assertEquals(ScanStatus.Paused(PauseWhy.BOARD_NOT_READY), theScan().status)
+    }
+
+    /** V1013 listens and guards, but lets none of D52's services through; V1014 can garble flow control. Only V1015 or newer asks. */
     private fun anOldBoardCannotAsk(version: String) {
         val b = board(version = version)
         attach(b)
@@ -603,6 +665,33 @@ class ScanRunTest {
         assertFalse(recorder.scan.value.running)
         assertEquals(ScanRefusal.OTHER_CAR, recorder.scan.value.why)
         assertTrue(requests(b).isEmpty())
+    }
+
+    /** A Pause pressed while the clerk got a scan ready that it then gave up (another car's): the next scan is not paused by it. */
+    @Test fun aPauseForAStartThatNeverBeganDoesNotPauseTheNext() {
+        val store = scans
+        val other = store.carFor(setOf(0x100, 0x200, 0x300))
+        val w = store.create(dev.cardiag.scan.ScanInfo("", other, wall, ScanEngine.OFF, firstCheck = FirstCheck.Passed, status = ScanStatus.Paused(PauseWhy.USER)))
+        w.close()
+        val gate = java.util.concurrent.CountDownLatch(1)
+        current = Recorder(drives, verna, clock, { wall + clock.ms }, scans) { s, state ->
+            // holds the clerk back, so that the Pause reaches the reader while the start is still being made ready
+            object : ScanClerk(s, clock, { wall + clock.ms }, state) {
+                override fun begin(start: Start) { kotlin.concurrent.thread { gate.await(); super.begin(start) } }
+            }
+        }
+        val b = board()
+        attach(b)
+        recorder.startScan(scan = w.id)
+        recorder.pauseScan()
+        pass(500)
+        gate.countDown()
+        until("refused") { !recorder.scan.value.running }
+        assertEquals(ScanRefusal.OTHER_CAR, recorder.scan.value.why)
+        recorder.startScan()
+        until("asking") { requests(b).isNotEmpty() }
+        assertTrue(recorder.scan.value.running)
+        assertEquals(ScanStatus.Running, recorder.scan.value.status)
     }
 
     @Test fun aKnownCarWhoseSpeedIsNoLongerHeardPauses() {

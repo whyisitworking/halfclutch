@@ -21,6 +21,8 @@ data class DriveInfo(
     val appVersion: String = "",
     /** How the drive asked the car for what its scans found (design §3); null when it did not try. */
     val asking: AskingSummary? = null,
+    /** Why the drive ended other than by its own end: "app fault" when a fault in the app stopped it; null otherwise. */
+    val endedBy: String? = null,
 )
 
 /**
@@ -36,6 +38,8 @@ data class AskingSummary(
     val answered: Int,
     val missed: Int,
     val perSecond: Float,
+    /** Of [answered], the replies that stopped part-way or had a gap: answers still, but a lost flow control shows here. */
+    val cutShort: Int = 0,
 )
 
 /** A stretch that was not recorded: "cable", "stopped", "full" or "lost". */

@@ -7,12 +7,21 @@ data class Finding(val ruleId: String, val tMs: Long)
  * Watches the moments for one rule. [chances] counts the times the habit could have shown, and
  * [found] the times it did. Each detector reads its figures from [Rule.limits], and returns null
  * while any signal it needs is unknown. Time comes only from [Moment.tMs].
+ *
+ * A chance opens ([openChance]) and later closes: on its finding, or clean when its window passes with none
+ * ([closeChance]), which [clean] counts. Many chances open before their finding can come (a press is a chance, and
+ * its jab comes a moment later), so only a closed chance says whether it was clean. A chance whose signals were lost
+ * ([dropChance]) closes neither way.
  */
 abstract class Detector(val rule: Rule) {
     var chances: Int = 0
         protected set
     var found: Int = 0
         protected set
+    /** Chances that closed with no finding. */
+    var clean: Int = 0
+        private set
+    private var open = false
 
     /** Figures for the summary, if the rule has any. */
     open val evidence: Map<String, Float> get() = emptyMap()
@@ -24,6 +33,8 @@ abstract class Detector(val rule: Rule) {
     open fun reset() {
         chances = 0
         found = 0
+        clean = 0
+        open = false
         forget()
     }
 
@@ -35,9 +46,36 @@ abstract class Detector(val rule: Rule) {
     /** A limit in seconds, as ms. */
     protected fun limitMs(key: String): Long = (limit(key) * 1_000).toLong()
 
+    /** A chance opens. One still open closes clean first. */
+    protected fun openChance() {
+        closeChance()
+        chances++
+        open = true
+    }
+
+    /** The open chance, if any, closes with no finding. */
+    protected fun closeChance() {
+        if (!open) return
+        open = false
+        clean++
+    }
+
+    /** The open chance, if any, closes neither way: its signals were lost. */
+    protected fun dropChance() { open = false }
+
+    /** A finding: it closes the open chance. */
     protected fun finding(m: Moment): Finding {
         found++
+        open = false
         return Finding(rule.id, m.tMs)
+    }
+
+    /** A chance that opens and closes at once, with a finding or clean. */
+    protected fun decided(m: Moment, happened: Boolean): Finding? {
+        openChance()
+        if (happened) return finding(m)
+        closeChance()
+        return null
     }
 }
 

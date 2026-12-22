@@ -3,6 +3,8 @@ package dev.cardiag.app
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import androidx.core.content.FileProvider
 import dev.cardiag.car.CarProfile
@@ -13,18 +15,50 @@ import dev.cardiag.scan.ScanInUseException
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Sharing
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/**
+ * Packs [id] with [pack] while [state] says so, one at a time, and leaves in [state] how it went. A scan being written is
+ * in use. Any other failure is kept as failed ([noRoom] says whether it was the phone's space) and [log]ged, never thrown
+ * at the screen; cancelling is no failure, so the packing is let go and the cancellation goes on.
+ */
+internal suspend fun packing(
+    id: String, state: MutableStateFlow<Sharing>, noRoom: (Exception) -> Boolean, log: (Exception) -> Unit, pack: suspend () -> File,
+): File? {
+    if (state.value.packing != null) return null
+    state.value = Sharing(packing = id)
+    return try {
+        pack().also { state.value = Sharing() }
+    } catch (_: ScanInUseException) {
+        state.value = Sharing(inUse = id)
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log(e)
+        state.value = Sharing(failed = id, noRoom = noRoom(e))
+        null
+    } finally {
+        // however it ended (an Error too), this packing no longer blocks the next
+        if (state.value.packing == id) state.value = Sharing()
+    }
+}
+
+/** The phone ran out of space: [enospc] somewhere in the causes, by default Android's ENOSPC. */
+internal fun noRoom(e: Throwable, enospc: (Throwable) -> Boolean = ::isEnospc): Boolean = generateSequence(e) { it.cause }.any(enospc)
+
+private fun isEnospc(t: Throwable) = t is ErrnoException && t.errno == OsConstants.ENOSPC
 
 /** Packs a drive into one file and hands it to Android's share menu, the only way anything leaves the phone. */
 class DriveShares(private val context: Context, private val store: DriveStore, private val profile: CarProfile, private val scans: ScanStore? = null) {
@@ -45,24 +79,10 @@ class DriveShares(private val context: Context, private val store: DriveStore, p
         return prepareFile(scan.id, "Cardiag scan", scan.startedAtMs) { store.export(scan.id, it) }
     }
 
-    private suspend fun prepareFile(id: String, prefix: String, startedAtMs: Long, write: (OutputStream) -> Unit): Intent? {
-        if (mutableState.value.packing != null) return null
-        mutableState.value = Sharing(packing = id)
-        val file = try {
+    private suspend fun prepareFile(id: String, prefix: String, startedAtMs: Long, write: (OutputStream) -> Unit): Intent? =
+        packing(id, mutableState, { noRoom(it) }, { Log.w(TAG, "could not pack $id", it) }) {
             withContext(Dispatchers.IO) { pack(prefix, startedAtMs, write) }
-        } catch (_: ScanInUseException) {
-            mutableState.value = Sharing(inUse = id)
-            return null
-        } catch (e: IOException) {
-            Log.w(TAG, "could not pack $id", e)
-            null
-        } catch (e: Throwable) {
-            mutableState.value = Sharing(failed = id)
-            throw e
-        }
-        mutableState.value = Sharing(failed = if (file == null) id else null)
-        return file?.let { share(it) }
-    }
+        }?.let { share(it) }
 
     private fun share(file: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)

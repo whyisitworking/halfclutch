@@ -32,6 +32,8 @@ data class RecorderState(
     val storageLow: Boolean = false,
     /** The last drive could not be written at all. */
     val storageFailed: Boolean = false,
+    /** The last drive was stopped by a fault in the app, not by storage. */
+    val appFault: Boolean = false,
     /** Goes up whenever the drives on storage have changed. */
     val drives: Int = 0,
 ) {

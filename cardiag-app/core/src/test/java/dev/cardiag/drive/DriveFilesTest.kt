@@ -28,6 +28,30 @@ class DriveFilesTest {
         assertEquals("# start_epoch_ms=1797616209055 port=usb\n0 t2C080100000000000000\n", text)
     }
 
+    /** A drive marked ended has all of its raw log and motion on storage: the last rows before close are there. */
+    @Test fun anEndedDriveHasEverythingItWasGiven() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false)
+        writer.frame(10)
+        writer.motion("10,1,2,3,4,5,6,1013")
+        writer.close()
+        assertTrue(store.list().single().ended)
+        assertTrue(File(folder.root, "${writer.id}/motion.csv").readText().endsWith("10,1,2,3,4,5,6,1013\n"))
+        val text = java.util.zip.GZIPInputStream(File(folder.root, "${writer.id}/raw-0.log.gz").inputStream()).reader().readText()
+        assertTrue(text.endsWith("10 t2C080100000000000000\n"))
+    }
+
+    /** A raw part lost from the middle of a drive: the drive goes on in a new part, and no part is written over. */
+    @Test fun aDriveWithAMissingPartGoesOnInANewOne() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false).apply { frame(0); close() }
+        store.reopen(writer.id).apply { frame(5_000); close() }
+        File(folder.root, "${writer.id}/raw-0.log.gz").delete()
+        store.reopen(writer.id).apply { frame(9_000); close() }
+        assertEquals(listOf("raw-1.log.gz", "raw-2.log.gz"), File(folder.root, writer.id).list()!!.filter { it.startsWith("raw-") }.sorted())
+        assertTrue(java.util.zip.GZIPInputStream(File(folder.root, "${writer.id}/raw-1.log.gz").inputStream()).reader().readText().contains("5000 "))
+    }
+
     @Test fun closedDriveIsListed() {
         val store = store()
         store.create(1_000, 1011, demo = false).apply { frame(0); frame(4_000); close() }

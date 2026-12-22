@@ -197,7 +197,7 @@ internal class ScanFolder(val path: File) {
         /** At most this many different VINs are looked for in one scan, as in a raw log (RawLogMask). */
         const val MAX_VINS = 16
 
-        /** The code is hex, or -1 for a request the board refused and never sent ([Answer.REFUSED_BY_BOARD]). */
+        /** The code is hex, or -1 for a request the board refused ([Answer.REFUSED_BY_BOARD]). See [Outcome.NOT_SENT]. */
         fun rowOf(a: Answer): ByteArray {
             val sb = StringBuilder()
             sb.append(a.atMs).append(',').append("%03X".format(a.request.to)).append(',').append(hex(a.request.payload)).append(',')
@@ -209,7 +209,7 @@ internal class ScanFolder(val path: File) {
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02X".format(it) }
 
-        /** Null for a row that does not rebuild. */
+        /** Null for a row that does not rebuild. A row written before [Outcome.NOT_SENT], NO_REPLY with code -1, reads as one. */
         fun answerOf(row: String): Answer? = try {
             val f = row.split(',')
             if (f.size != 8) null else {
@@ -218,7 +218,10 @@ internal class ScanFolder(val path: File) {
                 if (payload == null || bytes == null || payload.isEmpty()) null else {
                     val request = Request.of(f[1].toInt(16), *IntArray(payload.size) { payload[it].toInt() and 0xFF })
                     request?.let {
-                        Answer(it, Outcome.valueOf(f[3]), f[4].takeIf(String::isNotEmpty)?.toInt(16), f[5].toInt(), bytes, f[0].toLong(), f[7].takeIf(String::isNotEmpty)?.toInt(16) ?: -1)
+                        val code = f[4].takeIf(String::isNotEmpty)?.toInt(16)
+                        val stored = Outcome.valueOf(f[3])
+                        val outcome = if (stored == Outcome.NO_REPLY && code == Answer.REFUSED_BY_BOARD) Outcome.NOT_SENT else stored
+                        Answer(it, outcome, code, f[5].toInt(), bytes, f[0].toLong(), f[7].takeIf(String::isNotEmpty)?.toInt(16) ?: -1)
                     }
                 }
             }

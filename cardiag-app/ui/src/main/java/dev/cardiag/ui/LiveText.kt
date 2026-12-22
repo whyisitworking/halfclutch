@@ -75,11 +75,15 @@ internal fun liveText(state: RecorderState, s: LiveSnapshot, heat: Float, nowMs:
             MainAction.END_DRIVE -> "End the drive now"
         },
         action = action,
-        // only with the engine off, so it never hides the live sentence; a running drive has no summary.
-        // Not while recording either, so that "The cable came out." is never hidden.
-        driveDone = doneLine(coach.review, coach.summary)?.takeIf { !(awake && (s.engine ?: 0f) > RUNNING_RPM) && !state.recording && !state.demo },
+        // only when nothing more must be said: the adapter heard, no fault, the engine off (a running drive has no
+        // summary) and nothing recording, so that no problem ("The cable came out.", "Allow Cardiag…") is ever hidden
+        driveDone = doneLine(coach.review, coach.summary)?.takeIf { quiet(state) && (s.engine ?: 0f) <= RUNNING_RPM },
     )
 }
+
+/** The adapter is there and heard, with nothing wrong, nothing recording and no sample: the engine-off line may speak. */
+private fun quiet(state: RecorderState) =
+    state.connected && !state.recording && !state.demo && !state.storageFailed && !state.appFault && !state.storageLow
 
 /** How long the coach's words stay on the screen after it speaks. */
 private const val COACH_WORDS_MS = 15_000L
@@ -176,6 +180,7 @@ private fun words(state: RecorderState, s: LiveSnapshot, heat: Float): Pair<Stri
         state.link == Link.NEEDS_PERMISSION -> "Allow Cardiag to use the adapter." to "Tick “always” and Android asks only once."
         state.paused -> "The cable came out." to "Plug it back in within a minute to carry on."
         state.storageFailed -> "The drive could not be saved." to "Check the space on this phone, then record again."
+        state.appFault -> "The drive stopped because of a fault in the app." to "What came before it is saved. Record again to go on."
         state.storageLow -> "Less than 500 MB left." to "Marks are still saved, but no messages."
         else -> when (state.link) {
             Link.NONE, Link.NEEDS_PERMISSION -> "Plug in the adapter to wake the engine." to "Then switch on the ignition."

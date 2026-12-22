@@ -42,7 +42,8 @@ internal class ScanRun(
 ) {
     private sealed interface Command {
         class Begin(val ready: ScanClerk.Ready) : Command
-        class Pause(val why: PauseWhy) : Command
+        /** [start]: the start it was pressed for ([starts] then). */
+        class Pause(val why: PauseWhy, val start: Int) : Command
     }
 
     /** Guards [attached] against the clerk handing over a scan as the board goes. */
@@ -55,6 +56,8 @@ internal class ScanRun(
     @Volatile private var startedKnown = false
     /** A refused "parked?" is shown until the next press. */
     @Volatile private var parkRefused = false
+    /** Counts the starts handed to the clerk; a Pause held for a start that never began belongs to an older one. */
+    @Volatile private var starts = 0
 
     // ---- the reader thread only
     /** The one asker of the board, shared with a drive's asking ([DriveAsking]); the two never ask at once. */
@@ -62,14 +65,20 @@ internal class ScanRun(
         private set
     private var active: Active? = null
     private var checkAt = 0L
-    /** A pause pressed while the clerk was still getting the scan ready. */
+    /**
+     * A pause pressed while the clerk was still getting the scan ready, with the start it was pressed for ([starts]).
+     * The clerk may give that start up without a Begin (another car, a scan being shared, storage): a later start
+     * then ignores it.
+     */
     private var pauseOnBegin: PauseWhy? = null
+    private var pauseFor = 0
     /** When the scan last paused because the car went quiet. */
     private var silentAt = Long.MIN_VALUE / 2
 
     init {
         clerk?.toReader = { ready -> hand(Command.Begin(ready)) }
-        clerk?.pauseReader = { why -> hand(Command.Pause(why)) }
+        // the clerk's pause belongs to the start it was working on, not to one pressed since
+        clerk?.pauseReader = { why, start -> hand(Command.Pause(why, start)) }
     }
 
     private fun hand(command: Command): Boolean = synchronized(lock) {
@@ -102,6 +111,7 @@ internal class ScanRun(
             parkRefused = false
             startedKnown = known
             stopDrive()
+            starts++
             // The progress shown, and [ScanState.open] (a scan just paused may still be closing), stay until the clerk has
             // the scan ready, so a refused Continue still says where it was. What the press settled goes: the questions
             // asked first of a car the app does not know, and a refusal.
@@ -119,14 +129,14 @@ internal class ScanRun(
             clerk.begin(
                 ScanClerk.Start(
                     ids, engine, if (known) snap.engine else null, if (known) snap.coolant else null, boardVersion,
-                    if (known) engineId else null, scan, longSweep,
+                    if (known) engineId else null, scan, longSweep, starts,
                 ),
             )
         }
     }
 
     /** See [Recorder.pauseScan]. */
-    fun pause() { hand(Command.Pause(PauseWhy.USER)) }
+    fun pause() { hand(Command.Pause(PauseWhy.USER, starts)) }
 
     /** Why a scan cannot be started now, or null. */
     private fun refusal(): ScanRefusal? {
@@ -204,7 +214,7 @@ internal class ScanRun(
             is Command.Begin -> begin(c.ready)
             is Command.Pause -> {
                 val a = active
-                if (a == null) { if (state.value.running) pauseOnBegin = c.why }
+                if (a == null) { if (state.value.running) { pauseOnBegin = c.why; pauseFor = c.start } }
                 else if (c.why == PauseWhy.USER) a.draining = true
                 else pause(c.why)
             }
@@ -240,7 +250,13 @@ internal class ScanRun(
         }
         val k = asker ?: return
         // let go of, or going: nothing more is sent; detached() pauses the scan
-        if (session?.stopping != false) return
+        val s = session ?: return
+        if (s.stopping) return
+        // until the board takes `O` (it may refuse it just after it is plugged in, and is asked again), nothing is sent
+        if (!s.readyToAsk()) {
+            if (s.waitingToAskMs() >= NOT_READY_MS) pause(PauseWhy.BOARD_NOT_READY)
+            return
+        }
         k.tick()
         if (active !== a) return
         a.ending?.let { finish(it); return }
@@ -253,7 +269,8 @@ internal class ScanRun(
     private fun begin(ready: ScanClerk.Ready) {
         val s = session
         val k = asker
-        val why = pauseOnBegin
+        // a pause pressed for an earlier start that the clerk gave up is stale: the clerk hands over starts in order
+        val why = pauseOnBegin?.takeIf { pauseFor == starts }
         pauseOnBegin = null
         if (s == null || k == null || !s.asks || why != null) {
             paused(why ?: PauseWhy.BOARD_CANNOT_ASK, ready.plan, ready.id)
@@ -449,6 +466,8 @@ internal class ScanRun(
         }
 
         private const val CHECK_MS = 100L
+        /** A board that has not taken `O` in this long is not ready to ask: the scan pauses. */
+        internal const val NOT_READY_MS = 10_000L
         private const val WINDOW_MS = 2_000
         private const val SILENT_AFTER_MS = 2_000L
         /** A message this recent means the bus is talking. */

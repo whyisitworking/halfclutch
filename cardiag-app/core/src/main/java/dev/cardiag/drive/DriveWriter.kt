@@ -52,6 +52,9 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
 
     fun boardDroppedFrames() { info = info.copy(droppedByBoard = true) }
 
+    /** A fault in the app ends the drive: said in its notes, saved on [close]. */
+    fun endedByFault() { info = info.copy(endedBy = "app fault") }
+
     /** The newest asking summary; saved with the rest of the notes. */
     fun asking(summary: AskingSummary) { info = info.copy(asking = summary) }
 
@@ -80,11 +83,23 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
         saveInfo()
     }
 
-    /** Closes every file even if one of them refuses. */
+    /**
+     * Closes every file even if one of them refuses. The raw log and motion.csv reach storage (synced) before the notes
+     * say the drive ended, so an ended drive never lacks its last seconds after the power goes.
+     */
     override fun close() {
         if (closed) return
         closed = true
-        marks.use { motion.use { closeRaw() } }
+        marks.use {
+            motion.use {
+                try {
+                    motion.flush()
+                    motionFile.fd.sync()
+                } finally {
+                    closeRaw()
+                }
+            }
+        }
         info = info.copy(ended = true)
         saveInfo()
     }

@@ -282,6 +282,77 @@ class EndToEndTest(unittest.TestCase):
                           ["7E0", "2199", "refused", "3", "3"]])
         self.assertIn("1 complete passes over 3 requests", out.getvalue())
 
+    def test_ask_waits_until_the_adapter_accepts_open(self):
+        """V1015 refuses O (BEL) for its first 3 s; canlog sends O again and asks nothing until one is accepted."""
+        import pty, threading, tempfile, io, contextlib
+        m, s = pty.openpty()
+        written, stop, opens = [], threading.Event(), [0]
+
+        def adapter():
+            buf = b""
+            while not stop.is_set():
+                try:
+                    buf += os.read(m, 256)
+                except OSError:
+                    return
+                while b"\r" in buf:
+                    cmd, buf = buf.split(b"\r", 1)
+                    cmd = cmd.decode()
+                    written.append(cmd)
+                    if cmd == "O":
+                        opens[0] += 1
+                        os.write(m, b"\a" if opens[0] <= 2 else b"\r")
+                    elif cmd == "F":
+                        os.write(m, b"F00\r")
+                    elif cmd.startswith("t"):
+                        os.write(m, ("z\r" + cmd + "\rt7E8804410C0C80000000\r").encode())
+                    else:
+                        os.write(m, b"\r")
+
+        threading.Thread(target=adapter, daemon=True).start()
+        with tempfile.TemporaryDirectory() as d:
+            with contextlib.redirect_stdout(io.StringIO()):
+                canlog.main(["ask", "010C", "--port", os.ttyname(s), "--out", d, "--seconds", "4", "--passes", "1"])
+            stop.set()
+        self.assertEqual(opens[0], 3)
+        first_t = next(i for i, w in enumerate(written) if w.startswith("t"))
+        self.assertEqual([w for w in written[:first_t] if w == "O"], ["O", "O", "O"])
+        self.assertIn("t7E0802010C0000000000", written)
+
+    def test_ask_gives_up_when_the_adapter_never_accepts_open(self):
+        """An adapter that refuses every O: canlog asks nothing, says why, and leaves the adapter silent."""
+        import pty, threading, tempfile, io, contextlib
+        m, s = pty.openpty()
+        written, stop = [], threading.Event()
+
+        def adapter():
+            buf = b""
+            while not stop.is_set():
+                try:
+                    buf += os.read(m, 256)
+                except OSError:
+                    return
+                while b"\r" in buf:
+                    cmd, buf = buf.split(b"\r", 1)
+                    written.append(cmd.decode())
+                    os.write(m, b"\a" if cmd == b"O" else (b"F00\r" if cmd == b"F" else b"\r"))
+
+        threading.Thread(target=adapter, daemon=True).start()
+        old = canlog.OPEN_GIVE_UP_S
+        canlog.OPEN_GIVE_UP_S = 2.5
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    canlog.main(["ask", "010C", "--port", os.ttyname(s), "--out", d, "--seconds", "8"])
+                stop.set()
+        finally:
+            canlog.OPEN_GIVE_UP_S = old
+        self.assertFalse(any(w.startswith("t") for w in written))
+        self.assertGreaterEqual(written.count("O"), 2)
+        self.assertEqual(written[-1], "L")
+        self.assertIn("would not start asking", out.getvalue())
+
     def test_replay_writes_blocks(self):
         with tempfile.TemporaryDirectory() as d:
             log, csv = os.path.join(d, "can.log"), os.path.join(d, "blocks.csv")

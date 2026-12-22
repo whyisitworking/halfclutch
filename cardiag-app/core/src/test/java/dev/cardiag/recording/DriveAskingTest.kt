@@ -27,7 +27,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.rules.Timeout
 import java.io.File
 
-/** Drives that keep asking for what a scan found (design §3): the recorder, a pretend board at V1014 and a pretend car. */
+/** Drives that keep asking for what a scan found (design §3): the recorder, a pretend board at V1015 and a pretend car. */
 class DriveAskingTest {
     @get:Rule val folder = TemporaryFolder()
     @get:Rule val noHanging: Timeout = Timeout.seconds(180)
@@ -64,8 +64,8 @@ class DriveAskingTest {
         }
     }
 
-    private fun board() = SimBoard(
-        broadcast, clock, version = "V1014", car = car.asBoardCar,
+    private fun board(openAfterMs: Long = 3_000) = SimBoard(
+        broadcast, clock, version = "V1015", car = car.asBoardCar, openAfterMs = openAfterMs,
         wait = { if (clock.ms < limit && recorder.backlog < 10_000) clock.ms += it else Thread.sleep(1) },
     )
 
@@ -230,7 +230,8 @@ class DriveAskingTest {
         steps(1_500)
         b.silence(false)
         steps(5_000)
-        assertEquals("opened again after the fault", 2, b.written.count { it == "O" })
+        // the board takes `O` again only once it has heard the car steadily for 3 s after the quiet: asked until it does
+        assertTrue("opened again after the fault", b.written.count { it == "O" } >= 2)
         val afterFault = b.written.lastIndexOf("O")
         assertTrue("listening only in between", "L" in b.written.subList(b.written.indexOf("O"), afterFault))
         assertTrue("asked again after the quiet", b.written.drop(afterFault).count { it.startsWith("t") } > 10)
@@ -250,7 +251,8 @@ class DriveAskingTest {
         rpm = 800
         b.status = 0x80
         steps(5_000)
-        assertEquals("opened again after the fault", 2, b.written.count { it == "O" })
+        // the board takes `O` again only once it has heard the car steadily for 3 s after the quiet: asked until it does
+        assertTrue("opened again after the fault", b.written.count { it == "O" } >= 2)
         val afterFault = b.written.lastIndexOf("O")
         assertTrue("asked again", b.written.drop(afterFault).count { it.startsWith("t") } > 10)
         stop()
@@ -277,6 +279,49 @@ class DriveAskingTest {
         assertTrue("$asking", asking.on)
         assertTrue("$asking", asking.answered >= asking.sent - 1)
     }
+
+    /** A module whose replies always stop part-way still answers: never a miss, so asking does not back off. */
+    @Test fun aModuleThatAlwaysCutsShortIsNotMissed() {
+        car.module(0x7D0).cutShort("2104", 0x61, 0x04, *IntArray(20) { 0x80 + it })
+        val store = scans
+        val w = store.create(ScanInfo("", store.carFor(verna.ids.toSet()), wall, ScanEngine.OFF, firstCheck = FirstCheck.Passed, status = ScanStatus.Done))
+        w.answer(Answer(Request.of(0x7D0, 0x21, 0x04)!!, Outcome.ANSWERED, null, 22, ByteArray(22) { it.toByte() }, 10, 0x7D8))
+        w.close()
+        val b = board()
+        attach(b)
+        record()
+        until("asking") { "O" in b.written }
+        steps(30_000)
+        stop()
+        val asking = newestDrive().asking!!
+        assertTrue("$asking", asking.sent >= 12)
+        assertEquals("$asking", 0, asking.missed)
+        assertTrue("$asking", asking.on)
+        assertNull("$asking", asking.stoppedWhy)
+        // answered, but each cut short: counted apart, so a lost flow control stays visible
+        assertTrue("$asking", asking.cutShort >= asking.answered - 1 && asking.cutShort > 0)
+    }
+
+    /** A board that does not take `O` for 10 s: the drive stops asking for now, listens only, and tries again later. */
+    @Test fun aBoardNotReadyToAskIsTriedAgainLater() {
+        scanned()
+        val b = board(openAfterMs = Long.MAX_VALUE / 4)
+        attach(b)
+        record()
+        until("asking") { "O" in b.written }
+        steps(12_000)
+        assertEquals("L", b.written.last { it == "L" || it == "O" })
+        val opens = b.written.count { it == "O" }
+        steps(30_000)
+        assertEquals("not tried meanwhile", opens, b.written.count { it == "O" })
+        assertEquals("paused: board not ready", newestDriveAsking()?.stoppedWhy) // the notes are saved every 5 s
+        steps(35_000)
+        assertTrue("tried again", b.written.count { it == "O" } > opens)
+        assertTrue(requests(b).isEmpty())
+        stop()
+    }
+
+    private fun newestDriveAsking() = drives.list().first().asking
 
     /** A drive whose cable came out and never came back still ends the run of faulted drives if it was still asking. */
     @Test fun aGoodDriveEndingByUnplugBreaksTheRunOfFaults() {

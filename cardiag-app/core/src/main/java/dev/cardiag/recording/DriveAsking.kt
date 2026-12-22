@@ -43,6 +43,7 @@ internal class DriveAsking(
         var sent = 0
         var answered = 0
         var missed = 0
+        var cutShort = 0
         var onMs = 0L
         var since = 0L
     }
@@ -69,9 +70,8 @@ internal class DriveAsking(
     private var backoff: Backoff? = null
     private var tally: Tally? = null
     private var lastSends = 0
-    /** The request last given to the asker, and its send count then: an answer before it changed means never sent. */
-    private var offered: Request? = null
-    private var offeredAt = 0
+    /** Before this, a drive whose board was not ready to ask does not try again. */
+    private var retryAt = Long.MIN_VALUE
     /** When a board fault was heard, or -1; it is judged [FAULT_WINDOW_MS] later. */
     private var faultAt = -1L
     private var quietSeen = false
@@ -146,7 +146,7 @@ internal class DriveAsking(
         when (phase) {
             Phase.IDLE -> {
                 val clerk = scans ?: return
-                if (d == null || d == doneFor || !s.asks || s.stopping || scanning()) return
+                if (d == null || d == doneFor || !s.asks || s.stopping || scanning() || now() < retryAt) return
                 val ids = stats.broadcastIds() ?: return
                 forDrive = d
                 phase = Phase.WAITING
@@ -211,6 +211,11 @@ internal class DriveAsking(
         }
         if (b.off) { off(b); return }
         if (s.stopping) return
+        // until the board takes `O` (it may refuse it just after it is plugged in, and is asked again), nothing is sent
+        if (!s.readyToAsk()) {
+            if (s.waitingToAskMs() >= ScanRun.NOT_READY_MS) notReady()
+            return
+        }
         k.tick()
         if (k.sends != lastSends) {
             tally?.let { it.sent += k.sends - lastSends }
@@ -218,6 +223,13 @@ internal class DriveAsking(
             report()
         }
         if (b.off) off(b)
+    }
+
+    /** The board has not taken `O`: asking stops for now, and is tried again [NOT_READY_RETRY_MS] later in the drive. */
+    private fun notReady() {
+        quiet()
+        retryAt = now() + NOT_READY_RETRY_MS
+        report(why = NOT_READY)
     }
 
     /** Off for the rest of the drive. */
@@ -249,7 +261,7 @@ internal class DriveAsking(
         tl ?: return
         val onMs = tl.onMs + if (phase == Phase.ASKING) now() - tl.since else 0
         val perSecond = if (onMs > 0) tl.sent * 1_000f / onMs else 0f
-        drives.asking(tl.drive, AskingSummary(on, why, tl.sent, tl.answered, tl.missed, perSecond))
+        drives.asking(tl.drive, AskingSummary(on, why, tl.sent, tl.answered, tl.missed, perSecond, tl.cutShort))
     }
 
     private fun busAlive(t: Long) = t - lastCarAt <= QUIET_MS
@@ -271,21 +283,18 @@ internal class DriveAsking(
             val q = questions ?: return null
             val b = backoff ?: return null
             if (!b.asking || faultAt >= 0 || !busAlive(now())) return null
-            return q.next()?.also { offered = it; offeredAt = asker()?.sends ?: 0 }
+            return q.next()
         }
 
         override fun answered(answer: Answer) {
             val q = questions ?: return
-            // never sent: the car uses that id itself
-            if (answer.request === offered && asker()?.sends == offeredAt) { q.drop(answer.request); return }
-            // refused by the board, so never sent either: it hears the car use that id
-            if (answer.code == Answer.REFUSED_BY_BOARD) { q.drop(answer.request); return }
+            // never sent (the car uses that id, or the board refused it): the questions drop it; neither answered nor missed
             q.answered(answer)
+            if (answer.outcome == Outcome.NOT_SENT) return
             val tl = tally ?: return
-            when (answer.outcome) {
-                Outcome.ANSWERED, Outcome.REFUSED, Outcome.OTHER_ID -> { tl.answered++; backoff?.answered() }
-                Outcome.NO_REPLY, Outcome.CUT_SHORT, Outcome.GAP -> { tl.missed++; if (busAlive(now())) backoff?.missed() }
-            }
+            if (answer.outcome == Outcome.CUT_SHORT || answer.outcome == Outcome.GAP) tl.cutShort++
+            if (answer.outcome.replyCame) { tl.answered++; backoff?.answered() }
+            else { tl.missed++; if (busAlive(now())) backoff?.missed() }
             report()
         }
     }
@@ -293,6 +302,8 @@ internal class DriveAsking(
     private companion object {
         const val OFF_FOR_CAR = "off for this car"
         const val BOARD_ERROR = "board error"
+        const val NOT_READY = "paused: board not ready"
+        const val NOT_READY_RETRY_MS = 60_000L
         /** A car message this recent means the bus is alive. */
         const val QUIET_MS = 500L
         /** A fault is judged this long after it: a bus gone quiet in it is key-off or cranking. */

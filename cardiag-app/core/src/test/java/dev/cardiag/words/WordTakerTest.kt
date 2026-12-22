@@ -83,6 +83,23 @@ class WordTakerTest {
         assertEquals(20 * 16_000, voice.given)
     }
 
+    /** A microphone that hands over fewer samples than asked, an odd number each time: never more than twenty seconds kept. */
+    @Test fun shortReadsNeverOverflowTheTwentySeconds() {
+        val voice = Voice(speaksMs = 60_000)
+        val odd = object : Sound by voice {
+            override fun read(into: ShortArray): Int {
+                val n = voice.read(into)
+                return minOf(n, 317)
+            }
+        }
+        val taker = WordTaker(recorder) { odd }
+        taker.listen(now())
+        eventually("saved") { recorder.state.value.words == 1 }
+        eventually("idle") { !taker.state.value.listening }
+        val wav = sounds().single()
+        assertEquals(44L + 20 * 16_000 * 2, wav.length())
+    }
+
     /** Pressing the button again says "done", which counts for more than what the app thinks it heard. */
     @Test fun endingItByHandKeepsTheSound() {
         val voice = Voice(speaksMs = 0, endless = true)

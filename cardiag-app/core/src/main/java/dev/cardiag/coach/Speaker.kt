@@ -10,7 +10,7 @@ data class Utterance(val ruleId: String, val text: String, val why: Why, val fin
 
 /**
  * Decides when the coach may speak. It only decides: the caller plays the sound, then calls
- * [spoken]. Call [found] and [chance] as the detectors report, and [next] on every moment, after
+ * [spoken]. Call [found] and [clean] as the detectors' chances close, and [next] on every moment, after
  * the moment is in `recent`. One drive's state lives here; [reset] starts a new drive.
  *
  * While [lesson] returns a set of rule ids, the speaker teaches those rules: only their findings
@@ -45,11 +45,12 @@ class Speaker(
 
     fun found(f: Finding) {
         val rule = rules[f.ruleId] ?: return
+        // a finding breaks the run of clean chances, whether or not it is spoken now
+        clean[f.ruleId] = 0
         val set = lesson()
         if (if (set == null) rule.lessonOnly else f.ruleId !in set) return
         if (set != null || rule.kind == Kind.SPOKEN) {
             habits[f.ruleId] = f.tMs
-            clean[f.ruleId] = 0
             run = 0
             lessonPraise.clear()
         } else if (f.ruleId !in afterSaid) {
@@ -57,11 +58,14 @@ class Speaker(
         }
     }
 
-    /** A chance for the habit to show. Clean chances after a spoken habit earn praise. */
-    fun chance(ruleId: String, happened: Boolean) {
-        clean[ruleId] = if (happened) 0 else (clean[ruleId] ?: 0) + 1
+    /**
+     * A chance for the habit to show closed clean: its window passed with no finding (a chance that had one is told
+     * through [found] alone). Clean chances after a spoken habit earn praise.
+     */
+    fun clean(ruleId: String) {
+        clean[ruleId] = (clean[ruleId] ?: 0) + 1
         val set = lesson() ?: return
-        if (happened || ruleId !in set) return
+        if (ruleId !in set) return
         run++
         if (run >= FADE_AFTER_CLEAN) {
             faded = true

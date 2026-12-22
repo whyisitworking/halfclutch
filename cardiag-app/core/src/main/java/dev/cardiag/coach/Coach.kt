@@ -217,9 +217,10 @@ class Coach(
         recent.add(m)
         for (i in detectors.indices) {
             val d = detectors[i]
-            val before = d.chances
+            val before = d.clean
             val f = d.step(m, recent)
-            if (d.chances > before) speaker.chance(d.rule.id, happened = f != null)
+            // told as each chance closes: clean, or on its finding
+            repeat(d.clean - before) { speaker.clean(d.rule.id) }
             if (f != null) speaker.found(f)
         }
         // the speaker gives one phrase at a time

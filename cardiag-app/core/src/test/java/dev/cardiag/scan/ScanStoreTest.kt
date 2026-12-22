@@ -5,6 +5,7 @@ import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,12 +36,25 @@ class ScanStoreTest {
             answer(1),
             Answer(Request.of(0x7A0, 0x22, 0, 2)!!, Outcome.REFUSED, 0x11, 3, byteArrayOf(0x7F, 0x22, 0x11), 200, 0x7A8),
             Answer(Request.of(0x7B0, 0x01, 0)!!, Outcome.NO_REPLY, null, 0, ByteArray(0), 300),
-            Answer(Request.of(0x7B8, 0x01, 0)!!, Outcome.NO_REPLY, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 400),
+            Answer(Request.of(0x7B8, 0x01, 0)!!, Outcome.NOT_SENT, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 400),
+            Answer(Request.of(0x7C0, 0x01, 0)!!, Outcome.NOT_SENT, null, 0, ByteArray(0), 500),
         )
         given.forEach(w::answer); w.close()
         val back = store.answers(w.id)
-        assertEquals(4, back.size)
+        assertEquals(5, back.size)
         given.zip(back).forEach { (a, b) -> same(a, b) }
+    }
+
+    /** Before NOT_SENT, a request the board refused was kept as NO_REPLY with code -1: it reads as not sent. */
+    @Test fun anOldRowOfARefusedRequestReadsAsNotSent() {
+        val w = store.create(info())
+        w.close()
+        File(tmp.root, "scans/${w.id}/results.csv").appendText("400,7B8,0100,NO_REPLY,-1,0,,\n300,7B0,0100,NO_REPLY,,0,,\n")
+        val back = store.answers(w.id)
+        assertEquals(Outcome.NOT_SENT, back[0].outcome)
+        assertEquals(Answer.REFUSED_BY_BOARD, back[0].code)
+        assertEquals(Outcome.NO_REPLY, back[1].outcome)
+        assertNull(back[1].code)
     }
 
     @Test fun aCrashMidRowDropsThatRowAndResumeHasNoDuplicate() {

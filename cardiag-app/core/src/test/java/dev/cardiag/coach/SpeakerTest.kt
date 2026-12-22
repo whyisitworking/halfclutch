@@ -158,17 +158,17 @@ class SpeakerTest {
         r.s.found(Finding(habit.id, 5_000))
         r.play(5_000, 10_000, shape = ::cruise)
         assertEquals(1, r.said.size)
-        r.s.chance(habit.id, false)
-        r.s.chance(habit.id, false)
+        r.s.clean(habit.id)
+        r.s.clean(habit.id)
         r.play(10_000, 100_000, shape = ::stand)
         assertEquals(1, r.said.size)
-        r.s.chance(habit.id, false)
+        r.s.clean(habit.id)
         r.play(100_000, 104_000, shape = ::stand)
         assertEquals(2, r.said.size)
         assertEquals(Why.PRAISE, r.said[1].first.why)
         assertEquals(habit.praise.first(), r.said[1].first.text)
         // once per drive
-        repeat(3) { r.s.chance(habit.id, false) }
+        repeat(3) { r.s.clean(habit.id) }
         r.play(104_000, 300_000, shape = ::stand)
         assertEquals(2, r.said.size)
     }
@@ -182,10 +182,28 @@ class SpeakerTest {
             r.s.found(Finding(rule.id, 5_000))
             r.play(5_000, 24_000, shape = ::stand)
             assertEquals(listOf(Why.AFTER), r.said.map { it.first.why })
-            repeat(5) { r.s.chance(rule.id, false) }
+            repeat(5) { r.s.clean(rule.id) }
             r.play(24_000, 300_000, shape = ::stand)
             assertEquals(rule.id, listOf(Why.AFTER), r.said.map { it.first.why })
         }
+    }
+
+    /** A finding not spoken now (a lesson about other rules) still breaks the run of clean chances for its praise. */
+    @Test fun aFindingNotSpokenStillRestartsTheCount() {
+        var lesson: Set<String>? = null
+        val r = Run(Speaker(book.rules, { Level.OFTEN }, lesson = { lesson }))
+        r.play(0, 5_000, shape = ::cruise)
+        r.s.found(Finding(habit.id, 5_000))
+        r.play(5_000, 10_000, shape = ::cruise)
+        assertEquals(1, r.said.size)
+        r.s.clean(habit.id)
+        r.s.clean(habit.id)
+        lesson = setOf("pedal-jab")
+        r.s.found(Finding(habit.id, 10_000))
+        lesson = null
+        r.s.clean(habit.id)
+        r.play(10_000, 100_000, shape = ::stand)
+        assertEquals(1, r.said.size)
     }
 
     @Test fun aHabitAgainRestartsTheCount() {
@@ -193,10 +211,10 @@ class SpeakerTest {
         r.play(0, 5_000, shape = ::cruise)
         r.s.found(Finding(habit.id, 5_000))
         r.play(5_000, 10_000, shape = ::cruise)
-        r.s.chance(habit.id, false)
-        r.s.chance(habit.id, false)
-        r.s.chance(habit.id, true)
-        r.s.chance(habit.id, false)
+        r.s.clean(habit.id)
+        r.s.clean(habit.id)
+        r.s.found(Finding(habit.id, 10_000)) // a chance that closed on its finding
+        r.s.clean(habit.id)
         r.play(10_000, 100_000, shape = ::stand)
         assertEquals(1, r.said.size)
     }
@@ -297,7 +315,7 @@ class SpeakerTest {
     @Test fun lessonPraisesACleanChance() {
         val r = lessonRun()
         r.play(0, 5_000, shape = ::cruise)
-        r.s.chance(mine, false)
+        r.s.clean(mine)
         r.play(5_000, 10_000, shape = ::cruise)
         assertEquals(1, r.said.size)
         assertEquals(Why.PRAISE, r.said[0].first.why)
@@ -307,7 +325,7 @@ class SpeakerTest {
     @Test fun lessonPraisesAnAfterRule() {
         val r = Run(Speaker(book.rules, { Level.RARE }, lesson = { setOf(after.id) }))
         r.play(0, 5_000, shape = ::cruise)
-        r.s.chance(after.id, false)
+        r.s.clean(after.id)
         r.play(5_000, 10_000, shape = ::cruise)
         assertEquals(listOf(Why.PRAISE), r.said.map { it.first.why })
         assertEquals(after.praise.first(), r.said[0].first.text)
@@ -327,7 +345,7 @@ class SpeakerTest {
         val r = Run(Speaker(book.rules, { Level.OFTEN }, lesson = { set }))
         r.play(0, 5_000) { cruise(it).copy(brake = true) }
         r.s.found(Finding(mine, 5_000))
-        r.s.chance(mine2, false)
+        r.s.clean(mine2)
         set = null
         r.s.leaveLesson()
         r.play(5_000, 30_000, shape = ::cruise)
@@ -351,10 +369,10 @@ class SpeakerTest {
     /** Two clean chances earn one praise; the third fades the lesson. Returns when the praise was said. */
     private fun fade(r: Run): Long {
         r.play(0, 5_000, shape = ::cruise)
-        repeat(2) { r.s.chance(mine, false) }
+        repeat(2) { r.s.clean(mine) }
         r.play(5_000, 10_000, shape = ::cruise)
         assertEquals(1, r.said.size)
-        r.s.chance(mine, false)
+        r.s.clean(mine)
         return r.said[0].second
     }
 
@@ -396,7 +414,7 @@ class SpeakerTest {
     @Test fun lessonPraiseGoesStale() {
         val r = lessonRun()
         r.play(0, 5_000, shape = ::cruise)
-        r.s.chance(mine, false)
+        r.s.clean(mine)
         r.play(5_000, 45_000, listening = true, shape = ::cruise)
         r.play(45_000, 60_000, shape = ::cruise)
         assertTrue(r.said.isEmpty())
@@ -405,7 +423,7 @@ class SpeakerTest {
     @Test fun aMistakeClearsEarlierPraise() {
         val r = lessonRun()
         r.play(0, 5_000, listening = true, shape = ::cruise)
-        r.s.chance(mine, false)
+        r.s.clean(mine)
         r.s.found(Finding(mine2, 5_000))
         r.play(5_000, 100_000, shape = ::cruise)
         assertEquals(listOf(Why.HABIT), r.said.map { it.first.why })
@@ -414,9 +432,9 @@ class SpeakerTest {
     @Test fun aFindingResetsTheRun() {
         val r = lessonRun()
         r.play(0, 5_000, shape = ::cruise)
-        repeat(2) { r.s.chance(mine, false) }
+        repeat(2) { r.s.clean(mine) }
         r.s.found(Finding(mine2, 5_000))
-        r.s.chance(mine, false)
+        r.s.clean(mine)
         r.play(5_000, 10_000, shape = ::cruise)
         // not faded: a later mistake is said a minute after, not five
         val at = r.said.last().second
@@ -429,7 +447,7 @@ class SpeakerTest {
     @Test fun noPraiseOnceFaded() {
         val r = lessonRun()
         fade(r)
-        repeat(3) { r.s.chance(mine, false) }
+        repeat(3) { r.s.clean(mine) }
         r.play(10_000, 200_000, shape = ::cruise)
         assertEquals(1, r.said.size)
     }
@@ -438,8 +456,8 @@ class SpeakerTest {
         val other = book.rules.first { it.kind == Kind.SPOKEN && it.id !in lessonIds }
         val r = lessonRun()
         r.play(0, 5_000, shape = ::cruise)
-        repeat(3) { r.s.chance(other.id, false) }
-        r.s.chance(mine, false)
+        repeat(3) { r.s.clean(other.id) }
+        r.s.clean(mine)
         r.play(5_000, 10_000, shape = ::cruise)
         assertEquals(listOf(Why.PRAISE), r.said.map { it.first.why })
     }
@@ -447,7 +465,7 @@ class SpeakerTest {
     @Test fun lessonPraiseAtAStandstill() {
         val r = lessonRun()
         r.play(0, 5_000, shape = ::stand)
-        r.s.chance(mine, false)
+        r.s.clean(mine)
         r.play(5_000, 9_000, shape = ::stand)
         assertEquals(listOf(Why.PRAISE), r.said.map { it.first.why })
     }
@@ -455,7 +473,7 @@ class SpeakerTest {
     @Test fun lessonStillSilentWhenTheCoachIs() {
         val r = Run(Speaker(book.rules, { Level.SILENT }, lesson = { setOf(mine) }))
         r.s.found(Finding(mine, 1_000))
-        r.s.chance(mine, false)
+        r.s.clean(mine)
         r.play(0, 20_000, shape = ::cruise)
         assertTrue(r.said.isEmpty())
     }

@@ -16,14 +16,16 @@ class ClutchWaiting(rule: Rule) : Detector(rule) {
         val kmh = m.kmh
         val clutch = m.clutch
         if (rpm == null || kmh == null || clutch == null) { forget(); return null }
-        if (stops.hear(m.tMs, kmh)) { chanceTaken = false; down.rearm() }
+        if (stops.hear(m.tMs, kmh)) { closeChance(); chanceTaken = false; down.rearm() }
+        if (!stops.stopped) closeChance() // the stop is over
         val waiting = kmh < STANDING_KMH && rpm >= RUNNING_RPM
         val idled = idle.track(m.tMs, waiting)
-        if (idled != null && stops.stopped && !chanceTaken && idled >= holdMs) { chances++; chanceTaken = true }
+        if (idled != null && stops.stopped && !chanceTaken && idled >= holdMs) { openChance(); chanceTaken = true }
         return if (down.held(m.tMs, waiting && clutch, holdMs, stops.stopped)) finding(m) else null
     }
 
     override fun forget() {
+        dropChance()
         stops.reset()
         idle.clear()
         down.clear()
@@ -59,8 +61,7 @@ class RidingClutch(rule: Rule) : Detector(rule) {
         if (clutch) return null
         pressAt = null
         if (stood) return null
-        chances++
-        return if (m.tMs - at > holdMs) finding(m) else null
+        return decided(m, m.tMs - at > holdMs)
     }
 
     override fun forget() {
@@ -99,13 +100,14 @@ class SlippingClutch(rule: Rule) : Detector(rule) {
             chanceTaken = false
             together.reset()
         }
-        if (!clutch || !counting) { counting = false; return null }
+        if (!clutch || !counting) { counting = false; closeChance(); return null }
         val on = pedal > pedalPct
-        if (on && !chanceTaken) { chances++; chanceTaken = true }
+        if (on && !chanceTaken) { openChance(); chanceTaken = true }
         return if (together.held(m.tMs, on, holdMs + 1)) finding(m) else null // more than holdS
     }
 
     override fun forget() {
+        dropChance()
         down.clear()
         standingEdge.clear()
         leftStandstillAt = null
@@ -147,8 +149,7 @@ class EarlyClutch(rule: Rule) : Detector(rule) {
         if (!stop) return null
         val above = lastAboveAt ?: return null
         if (standAt - above > withinMs) return null
-        chances++
-        return if (earlyAtStand) finding(m) else null
+        return decided(m, earlyAtStand)
     }
 
     override fun forget() {

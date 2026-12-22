@@ -23,6 +23,11 @@ data class ScanInfo(
     val longSweep: Boolean = false,
     /** The engine computer's request id the first check was sent to ("7E0"), or null for the broadcast; null in scans before D54. */
     val engineId: String? = null,
+    /**
+     * How far the scan's own clock had come when it last paused or ended: the times in its raw log and results count
+     * from its start on this clock, which only goes forward, even if the phone's clock is set back (0 before 2026-12-22).
+     */
+    val elapsedMs: Long = 0,
 )
 
 /**

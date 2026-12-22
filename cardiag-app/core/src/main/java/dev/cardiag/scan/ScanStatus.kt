@@ -48,6 +48,8 @@ enum class PauseWhy(internal val stored: String) {
     VIN_UNREAD("vin unread"),
     /** The long sweep needs the engine running (D54), and it stopped. */
     ENGINE_STOPPED("engine stopped"),
+    /** The board did not take `O` for about 10 s: it has not heard the car steadily yet (firmware V1015). */
+    BOARD_NOT_READY("board not ready"),
 }
 
 /** Where a scan stands. A paused scan's [Paused.why] is null when scan.json gives a reason this app does not know. */

@@ -236,11 +236,14 @@ class Recorder internal constructor(
         }
     }
 
-    /** Waits until everything asked so far is done. */
-    internal fun settle() {
-        clerk.settle()
-        scanClerk?.settle()
+    /** Waits until everything asked so far is done, at most [SETTLE_MS] for each clerk; false if either was not done. */
+    internal fun settle(): Boolean {
+        val drive = clerk.settle()
+        return scanClerk?.settle()?.and(drive) ?: drive
     }
+
+    /** As [settle], for the drive's clerk alone: what the driver said is the drive's. */
+    internal fun settleDrive(): Boolean = clerk.settle()
 
     internal fun shutdown() {
         val reading = synchronized(this) { lastThread }

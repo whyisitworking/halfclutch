@@ -172,6 +172,7 @@ internal fun pauseWords(why: PauseWhy?): Pair<String, String> = when (why) {
     PauseWhy.OTHER_CAR -> "A different car is plugged in" to "Its VIN is not this scan's. This scan continues only on the car it started on"
     PauseWhy.VIN_UNREAD -> "The car did not give its VIN" to "This scan continues only once the car shows it is the same one"
     PauseWhy.ENGINE_STOPPED -> "The engine stopped" to "The long sweep needs the engine running. Start it, then press play"
+    PauseWhy.BOARD_NOT_READY -> "The adapter was not ready to ask" to "It has not heard the car steadily yet. Press play to try again"
     PauseWhy.SHARING -> "It was being shared" to "Press play once that is done"
     PauseWhy.MOVING -> "The car moved" to "Park the car, then press play"
     PauseWhy.SPEED_UNKNOWN -> "The car's speed was no longer heard" to "Press play once the car is heard again"
@@ -368,6 +369,6 @@ internal fun number(n: Int): String {
 internal fun shareWord(id: String, sharing: Sharing, idle: String = "Share"): String = when (id) {
     sharing.packing -> "Packing…"
     sharing.inUse -> "Scan in use"
-    sharing.failed -> "No room to pack it"
+    sharing.failed -> if (sharing.noRoom) "No room to pack it" else "Could not pack it"
     else -> idle
 }

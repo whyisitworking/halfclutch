@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -59,14 +60,23 @@ class MainActivity : ComponentActivity(), ScreenActions {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
-        app.coach.settings(coachSettings.getBoolean(ON, false), Level.valueOf(coachSettings.getString(LEVEL, null) ?: Level.RARE.name))
+        // a level this version does not know, written by another, falls back to the default
+        val level = Level.entries.firstOrNull { it.name == coachSettings.getString(LEVEL, null) } ?: Level.RARE
+        app.coach.settings(coachSettings.getBoolean(ON, false), level)
         inWindow = isInPictureInPictureMode
-        setContent { if (inWindow) PipScreen(app.engine, app.coach.state) else Screen() }
+        setContent {
+            // the screen's kept state (open sheets, where a list was scrolled) outlives the small window
+            val kept = rememberSaveableStateHolder()
+            if (inWindow) PipScreen(app.engine, app.coach.state) else kept.SaveableStateProvider(SCREEN) { Screen() }
+        }
         // from Android 12 the window opens by itself on leaving, so it is told beforehand whether it may
-        if (Build.VERSION.SDK_INT >= 31) lifecycleScope.launch {
+        if (Build.VERSION.SDK_INT >= 31 && hasWindow) lifecycleScope.launch {
             combine(app.recorder.state, app.coach.state, ::knownCar).distinctUntilChanged().collect { setPictureInPictureParams(windowParams(it)) }
         }
     }
+
+    /** Some phones have no small window at all; then it is never asked for. */
+    private val hasWindow by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
 
     /** Only the known car, connected, keeps Cardiag going in a small window; never the sample drive. */
     private fun knownCar(r: RecorderState, c: CoachState) = r.connected && !r.demo && c.known == true
@@ -82,7 +92,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     /** Before Android 12 the window is opened by hand, as the user leaves. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < 31 && knownCar(app.recorder.state.value, app.coach.state.value)) enterPictureInPictureMode(windowParams(true))
+        if (Build.VERSION.SDK_INT < 31 && hasWindow && knownCar(app.recorder.state.value, app.coach.state.value)) enterPictureInPictureMode(windowParams(true))
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -137,7 +147,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded,
         // and returns to the lesson whose example it was
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
-        CardiagScreen(app.recorder, app.recorder, hearing, app.engine, SystemClock::elapsedRealtime, drives, scans, sharing, place, app.coach.state, app.spokenHabits,
+        CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, drives, scans, sharing, place, app.coach.state, app.spokenHabits,
             app.lessons, app.lessonStore::last, app.reader.reading, actions = this)
     }
 
@@ -171,10 +181,22 @@ class MainActivity : ComponentActivity(), ScreenActions {
         app.scans.refresh()
     }
 
-    override fun openScanSession(scan: String?, start: Boolean) = app.navigation.showSession(scan, start)
+    override fun openScanSession(scan: String?) {
+        app.navigation.showSession(scan)
+    }
 
-    override fun startScan(parked: Boolean?, engineRunning: Boolean?, scan: String?, longSweep: Boolean) =
-        app.recorder.startScan(parked, engineRunning, scan, longSweep)
+    /** The press is kept outside the screen (ScanPress), so the screen shown again never asks a second time. */
+    override fun newScanSession() {
+        // pressed only where the new session is shown: a tap that arrives elsewhere (with Back) asks for nothing
+        if (app.navigation.showSession(null)) app.scanPress.press(null)
+    }
+
+    /** Play or the long sweep, pressed only while a session is shown: a click that lands after leaving it asks for nothing. */
+    override fun askScan(scan: String?, longSweep: Boolean) {
+        if (app.navigation.place.value is Place.Session) app.scanPress.press(scan, longSweep)
+    }
+
+    override fun answerScan(parked: Boolean, engineRunning: Boolean) = app.scanPress.answer(parked, engineRunning)
 
     override fun pauseScan() = app.recorder.pauseScan()
 
@@ -233,6 +255,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         const val SPOKEN_MARK = "spoken_mark"
         const val ON = "on"
         const val LEVEL = "level"
+        const val SCREEN = "screen"
     }
 }
 

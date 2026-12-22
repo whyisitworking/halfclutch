@@ -10,6 +10,15 @@ class NavigationTest {
     private val left = mutableListOf<String>()
     private val navigation = Navigation<String> { left += it }
 
+    /** A new session is shown only from the scans: elsewhere (a tap that came with Back) it is not, and says so, so nothing is pressed. */
+    @Test fun aSessionIsShownOnlyFromTheScans() {
+        assertFalse(navigation.showSession(null))
+        assertEquals(Place.Live, navigation.place.value)
+        navigation.showScan()
+        assertTrue(navigation.showSession(null))
+        assertEquals(Place.Session(null), navigation.place.value)
+    }
+
     @Test fun backGoesOneStepAtATime() {
         navigation.showDrives(); navigation.play("drive 1")
         assertEquals(Place.Playing("drive 1"), navigation.place.value)
@@ -122,12 +131,23 @@ class NavigationTest {
         navigation.showSession("s1")
         assertEquals("only from the list", Place.Live, navigation.place.value)
         navigation.showScan()
-        navigation.showSession(null, start = true)
-        assertEquals(Place.Session(null, start = true), navigation.place.value)
+        navigation.showSession(null)
+        assertEquals(Place.Session(null), navigation.place.value)
         assertEquals(2, navigation.place.value.depth)
         assertTrue(navigation.back())
         assertEquals(Place.Scan, navigation.place.value)
         assertTrue(navigation.back())
         assertEquals(Place.Live, navigation.place.value)
+    }
+
+    /** A new session becomes the scan the clerk made for it, so coming back to it shows that scan, not a new page. */
+    @Test fun aNewSessionTakesItsScansId() {
+        navigation.showScan(); navigation.showSession(null)
+        navigation.sessionStarted("s2")
+        assertEquals(Place.Session("s2"), navigation.place.value)
+        navigation.sessionStarted("s3")
+        assertEquals("a session with its scan keeps it", Place.Session("s2"), navigation.place.value)
+        navigation.back(); navigation.sessionStarted("s4")
+        assertEquals("nowhere else", Place.Scan, navigation.place.value)
     }
 }

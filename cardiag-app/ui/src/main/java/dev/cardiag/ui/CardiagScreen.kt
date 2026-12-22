@@ -22,6 +22,7 @@ import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.PastDrive
 import dev.cardiag.recording.PastScan
+import dev.cardiag.recording.ScanPress
 import dev.cardiag.recording.ScanSource
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.ui.engine.EngineState
@@ -44,13 +45,14 @@ interface ScreenActions {
     fun back()
     /** The list of scans, one step deeper than the car (D54). Opening it sends nothing. */
     fun openScan()
-    /** One scan session from the list: [scan] null for a new one, which is started at once when [start] (D54). */
-    fun openScanSession(scan: String?, start: Boolean)
-    /**
-     * A new scan (scan null), or the stopped scan [scan] goes on, or with [longSweep] it goes on into its long sweep (D54);
-     * [parked] and [engineRunning] only for a car the app does not know.
-     */
-    fun startScan(parked: Boolean?, engineRunning: Boolean?, scan: String?, longSweep: Boolean)
+    /** One scan session from the list (D54). Opening it sends nothing. */
+    fun openScanSession(scan: String?)
+    /** New scan session: asks for a new scan, which starts once the car allows (D49, D54), and shows it. */
+    fun newScanSession()
+    /** Play on the stopped scan [scan], or with [longSweep] its long sweep: asks for it, as [newScanSession] does. */
+    fun askScan(scan: String?, longSweep: Boolean)
+    /** The two answers of a car the app does not know, which start the scan asked for. */
+    fun answerScan(parked: Boolean, engineRunning: Boolean)
     fun pauseScan()
     fun shareScan(scan: ScanInfo)
     /** The coach's switch and how often it may speak; kept between drives. */
@@ -77,7 +79,7 @@ interface ScreenActions {
  */
 @Composable
 fun CardiagScreen(
-    car: LiveSource, scanning: ScanSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long,
+    car: LiveSource, scanning: ScanSource, asked: StateFlow<ScanPress.Wish?>, hearing: Hearing, engine: EngineState, nowMs: () -> Long,
     drives: List<PastDrive>, scans: List<PastScan>, sharing: Sharing, place: Place<Replay>, coach: StateFlow<CoachState>, habits: List<String>,
     lessons: LessonBook, last: (String) -> Practice?, reading: StateFlow<Boolean>, actions: ScreenActions,
 ) {
@@ -100,7 +102,7 @@ fun CardiagScreen(
             Place.Live -> LiveScreen(car, hearing, engine, nowMs, coach, habits, reading, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
             Place.Scan -> kept.SaveableStateProvider("scans") { ScansScreen(scanning, state, scans, actions) }
-            is Place.Session -> ScanScreen(shown, scanning, state, scans, sharing, actions)
+            is Place.Session -> ScanScreen(shown, scanning, asked, state, scans, sharing, actions)
             Place.Lessons -> {
                 val c = coach.collectAsStateWithLifecycle().value
                 kept.SaveableStateProvider("lessons") { LessonsScreen(lessons, last, { car.snapshot().coolant }, c.lessonId, c.practising, actions) }

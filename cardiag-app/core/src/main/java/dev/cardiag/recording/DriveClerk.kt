@@ -19,10 +19,34 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.concurrent.thread
 
 /** Messages a clerk holds for storage before it gives more up: about twenty seconds of a busy bus. */
 internal const val MOST_WAITING = 20_000
+
+/** How long [DriveClerk.settle] and [ScanClerk.settle] wait at most. */
+internal const val SETTLE_MS = 10_000L
+
+private val log: Logger = Logger.getLogger("dev.cardiag.recording")
+
+/**
+ * How both clerks do one job. Storage refusing (IOException) is a storage failure: [storage] ends what is being
+ * written, and the screens say so. Anything else is a fault in the app, not in storage; it is logged, and [fault] ends
+ * what is being written too, since its files can no longer be trusted. Either way the clerk's thread goes on, so nobody
+ * waiting on it ([DriveClerk.settle], [ScanClerk.settle]) is left waiting.
+ */
+internal inline fun clerkJob(what: String, storage: () -> Unit, fault: () -> Unit, job: () -> Unit) {
+    try {
+        job()
+    } catch (_: IOException) {
+        storage()
+    } catch (e: Exception) {
+        log.log(Level.WARNING, "$what failed", e)
+        fault()
+    }
+}
 
 /**
  * Owns the drive being recorded: when it starts and ends, and everything written to storage. It has
@@ -112,11 +136,11 @@ internal class DriveClerk(
         return true
     }
 
-    /** Waits until everything asked so far is done. */
-    fun settle() {
+    /** Waits until everything asked so far is done, at most [timeoutMs]; false if it was not done by then. */
+    fun settle(timeoutMs: Long = SETTLE_MS): Boolean {
         val done = CountDownLatch(1)
         jobs.put(Job.Settle(now(), done))
-        done.await()
+        return done.await(timeoutMs, TimeUnit.MILLISECONDS)
     }
 
     /** Saves what is being recorded and ends the thread. */
@@ -141,13 +165,14 @@ internal class DriveClerk(
             if (job is Job.Frame) framesWaiting.decrementAndGet()
             val t = job?.tMs ?: now()
             try {
-                if (job != null) handle(job, t)
-                act(life.tick(t), t)
-                writer?.let { keep(it, t) }
-            } catch (_: IOException) {
-                giveUp()
+                clerkJob("a drive's job", storage = { giveUp(fault = false) }, fault = { giveUp(fault = true) }) {
+                    if (job != null) handle(job, t)
+                    act(life.tick(t), t)
+                    writer?.let { keep(it, t) }
+                }
+            } finally {
+                if (job is Job.Settle) job.done.countDown()
             }
-            if (job is Job.Settle) job.done.countDown()
         }
         closeQuietly()
     }
@@ -241,19 +266,26 @@ internal class DriveClerk(
 
     private fun showRecording() {
         wantsFrames = true
-        state.update { it.copy(recording = true, demoDrive = source == Source.DEMO, driveId = lastId, paused = false, sinceMs = zero, savedMs = null, storageFailed = false) }
+        state.update { it.copy(recording = true, demoDrive = source == Source.DEMO, driveId = lastId, paused = false, sinceMs = zero, savedMs = null, storageFailed = false, appFault = false) }
     }
 
-    /** Storage refused: end the drive and say so. */
-    private fun giveUp() {
+    /**
+     * Storage refused, or ([fault]) the app failed: end the drive and say which; a fault is also written in its notes.
+     * Nothing to end (no drive), nothing is said.
+     */
+    private fun giveUp(fault: Boolean) {
+        if (writer == null && life.state == DriveLifecycle.State.Idle) return
         wantsFrames = false
         life.abandon()
+        if (fault) try { writer?.endedByFault() } catch (_: Exception) { /* closed as it is */ }
         closeQuietly()
-        state.update { it.copy(recording = false, paused = false, driveId = null, drives = it.drives + 1, storageLow = false, storageFailed = true) }
+        state.update {
+            it.copy(recording = false, paused = false, driveId = null, drives = it.drives + 1, storageLow = false, storageFailed = !fault, appFault = fault)
+        }
     }
 
     private fun closeQuietly() {
-        try { writer?.close() } catch (_: IOException) { /* already being reported, or quitting */ }
+        try { writer?.close() } catch (_: Exception) { /* already being reported, or quitting */ }
         writer = null
     }
 

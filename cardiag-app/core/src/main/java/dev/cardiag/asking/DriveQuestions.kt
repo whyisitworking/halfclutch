@@ -8,7 +8,7 @@ import java.util.IdentityHashMap
  * (or [VinMask.MIN_RUN]+ characters of it); and every Mode 01 PID that answered, except the support lists. Never
  * 02, 03, 06, 07, 09, 0A, 18, 19 or 1A (D52). Round-robin, one request at a time: a block whose bytes were identical in every scan that had it
  * (two at least) is probably fixed and is asked one round in ten; Mode 01 PIDs every round. A request that has had no
- * reply at all (not even one cut short) in this drive is dropped after [DROP_AFTER] misses. Not thread-safe: the reader thread's alone.
+ * reply at all (not even one cut short) in this drive is dropped after [DROP_AFTER] misses, and one never sent at once. Not thread-safe: the reader thread's alone.
  */
 class DriveQuestions(scans: List<List<Answer>>) : Questions {
     private class Entry(val request: Request, val rare: Boolean) {
@@ -66,10 +66,12 @@ class DriveQuestions(scans: List<List<Answer>>) : Questions {
 
     override fun answered(answer: Answer) {
         val e = byRequest[answer.request] ?: return
-        when (answer.outcome) {
+        when {
             // a reply that stopped part-way still came: the module answers that request
-            Outcome.ANSWERED, Outcome.REFUSED, Outcome.OTHER_ID, Outcome.CUT_SHORT, Outcome.GAP -> { e.answeredOnce = true; e.misses = 0 }
-            Outcome.NO_REPLY -> if (!e.answeredOnce && ++e.misses >= DROP_AFTER) drop(answer.request)
+            answer.outcome.replyCame -> { e.answeredOnce = true; e.misses = 0 }
+            // never sent: the car uses that id itself, or the board refuses it; it would never be sent
+            answer.outcome == Outcome.NOT_SENT -> drop(answer.request)
+            !e.answeredOnce && ++e.misses >= DROP_AFTER -> drop(answer.request)
         }
     }
 

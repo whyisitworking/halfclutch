@@ -170,7 +170,8 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?, priv
                 startSweep()
             }
             Phase.SWEEP -> {
-                if (a.outcome in HEARD) { val id = a.request.to; if (id !in found) found += id }
+                // a module "answered anything" if something of a reply came back, even a refusal or a short or odd one
+                if (a.outcome.replyCame) { val id = a.request.to; if (id !in found) found += id }
                 sweepAt++
             }
             Phase.MODULES -> current?.answered(a)
@@ -197,9 +198,6 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?, priv
         /** 01 00, 1A 80 and 22 F190 at each id. */
         private const val SWEEP_QUESTIONS = 3
         private const val WAIT_MS = 1_500
-
-        /** A module "answered anything" if something of a reply came back, even a refusal or a short or odd one. */
-        private val HEARD = setOf(Outcome.ANSWERED, Outcome.REFUSED, Outcome.OTHER_ID, Outcome.CUT_SHORT, Outcome.GAP)
 
         /**
          * The plan as it was after [done] (answers in the order they were taken). The answers are replayed through

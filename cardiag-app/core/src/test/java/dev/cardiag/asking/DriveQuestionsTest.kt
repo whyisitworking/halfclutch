@@ -18,6 +18,22 @@ class DriveQuestionsTest {
     /** Everything asked in [n] calls, as "to:payload". */
     private fun DriveQuestions.ask(n: Int) = List(n) { next()!!.let { "%03X:%s".format(it.to, text(it)) } }
 
+    /** A request never sent (the car uses its id, or the board refused it) is dropped at once: it would never be sent. */
+    @Test fun aRequestNeverSentIsDropped() {
+        val q = DriveQuestions(listOf(listOf(answered(req(0x7E0, 0x21, 0x01), 0x61, 0x01), answered(req(0x7D0, 0x21, 0x01), 0x61, 0x01))))
+        val first = q.next()!!
+        q.answered(Answer(first, Outcome.NOT_SENT, null, 0, ByteArray(0), 0))
+        assertEquals(List(3) { "7D0:2101" }, q.ask(3))
+    }
+
+    /** A module that always cuts its reply short still answers: its request is never dropped. */
+    @Test fun aModuleThatAlwaysCutsShortIsKept() {
+        val r = req(0x7E0, 0x21, 0x01)
+        val q = DriveQuestions(listOf(listOf(answered(r, 0x61, 0x01))))
+        repeat(10) { q.answered(Answer(q.next()!!, Outcome.CUT_SHORT, null, 40, byteArrayOf(0x61, 0x01), 0, 0x7E8)) }
+        assertEquals(List(2) { "7E0:2101" }, q.ask(2))
+    }
+
     @Test fun onlyWhatMayBeAskedWhileDriving() {
         val scan = listOf(
             answered(req(0x7E0, 0x01, 0x00), 0x41, 0x00, 0x80, 0, 0, 1),

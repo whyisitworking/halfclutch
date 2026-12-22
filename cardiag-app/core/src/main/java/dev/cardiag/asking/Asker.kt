@@ -9,9 +9,9 @@ interface Questions {
 
 /**
  * Asks one question at a time, at most one every 50 ms, and turns a wait that ran out into NO_REPLY.
- * A request whose id the car has been heard using itself ([heard]) is never sent: it is reported as NO_REPLY
- * with no code. The functional broadcast (0x7DF) is never skipped. A request the board refuses (BEL, [refused]) was
- * not sent either: it is reported at once as NO_REPLY with code [Answer.REFUSED_BY_BOARD].
+ * A request whose id the car has been heard using itself ([heard]) is never sent: it is reported as
+ * [Outcome.NOT_SENT] with no code. The functional broadcast (0x7DF) is never skipped. A request the board refuses
+ * (BEL, [refused]) was not sent either: it is reported at once as NOT_SENT with code [Answer.REFUSED_BY_BOARD].
  * Confined to the board session's reader thread: [heard], [onFrame] and [tick] are all called there. No locks.
  */
 class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
@@ -23,7 +23,7 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
         }
     val busy: Boolean get() = replies.pending(now())
 
-    /** Requests sent so far. A request [Questions.next] gave that was reported NO_REPLY without this changing was never sent. */
+    /** Requests sent so far. */
     var sends = 0
         private set
 
@@ -64,7 +64,7 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
         if (r !== current || q == null || !replies.pending(now())) return false
         replies.cancel()
         current = null
-        q.answered(Answer(r, Outcome.NO_REPLY, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), now()))
+        q.answered(Answer(r, Outcome.NOT_SENT, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), now()))
         return true
     }
 
@@ -91,7 +91,7 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
         while (skips++ < MAX_SKIPS) {
             val r = q.next() ?: return
             if (r.to != BROADCAST && r.to in heardIds) {
-                q.answered(Answer(r, Outcome.NO_REPLY, null, 0, ByteArray(0), t))
+                q.answered(Answer(r, Outcome.NOT_SENT, null, 0, ByteArray(0), t))
                 continue
             }
             askedIds.add(r.to)

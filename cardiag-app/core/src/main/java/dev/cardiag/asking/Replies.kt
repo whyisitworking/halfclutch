@@ -1,7 +1,27 @@
 package dev.cardiag.asking
 
-/** How the one request in flight ended. */
-enum class Outcome { ANSWERED, REFUSED, NO_REPLY, CUT_SHORT, GAP, OTHER_ID }
+/**
+ * How the one request in flight ended. [replyCame] is the one meaning a scan and a drive give it: something of the asked
+ * module's reply came, even a refusal, a reply cut short or one with a gap, or one on another id.
+ */
+enum class Outcome(val replyCame: Boolean) {
+    ANSWERED(true),
+    REFUSED(true),
+    /** Nothing came in the wait. */
+    NO_REPLY(false),
+    CUT_SHORT(true),
+    GAP(true),
+    /** A single frame echoing the request came from an id that is not the asked one's reply id. */
+    OTHER_ID(true),
+    /**
+     * Never put on the bus: the car uses the id itself, so the asker skipped it (code null), or the board refused it
+     * (BEL, code [Answer.REFUSED_BY_BOARD]). Kept in a scan's results.csv like any answer, so that a stopped scan resumes
+     * exactly where it was; results.csv written before NOT_SENT kept a refused request as NO_REPLY with code -1, which
+     * reads back as NOT_SENT ([dev.cardiag.scan.ScanFolder.answerOf]). A skipped request was kept as NO_REPLY with no
+     * code, and stays one. Neither an answer, nor a miss for a drive's back-off, nor a module heard.
+     */
+    NOT_SENT(false),
+}
 
 /** What came back. [code] is the negative response code for [Outcome.REFUSED]; [declared] the length the reply announced. */
 class Answer(
@@ -15,7 +35,7 @@ class Answer(
     val from: Int = -1,
 ) {
     companion object {
-        /** [code] of a NO_REPLY the board refused (BEL): the request was never sent. */
+        /** [code] of a [Outcome.NOT_SENT] the board refused (BEL). */
         const val REFUSED_BY_BOARD = -1
     }
 }
@@ -29,7 +49,8 @@ class Answer(
 class Replies {
     private var request: Request? = null
     private var startedAt = 0L
-    private var pleaseWait = false
+    /** When the latest "please wait" (7F xx 78) came, or -1 if none did. */
+    private var pleaseWaitAt = -1L
     private var buf: ByteArray? = null
     private var have = 0
     private var declared = 0
@@ -41,7 +62,7 @@ class Replies {
     fun expect(request: Request, atMs: Long) {
         this.request = request
         startedAt = atMs
-        pleaseWait = false
+        pleaseWaitAt = -1
         clearReply()
     }
 
@@ -62,13 +83,14 @@ class Replies {
 
     /**
      * Called when the wait may be over; the wait is measured from the request start (expect). Result: NO_REPLY if nothing
-     * came, CUT_SHORT if a long reply stopped. "Please wait" extends the wait to 5,500 ms. A long reply still arriving is
-     * not cut: once its first frame has come, the wait lasts at least [TRICKLE_MS] past its latest frame.
+     * came, CUT_SHORT if a long reply stopped. Each "please wait" also waits [PLEASE_WAIT_MS] from its own frame, so a
+     * module that asks for patience again and again is waited for each time, up to [MOST_WAIT_MS] from the request. A long reply still arriving is not cut: once
+     * its first frame has come, the wait lasts at least [TRICKLE_MS] past its latest frame.
      */
     fun expire(atMs: Long, waitMs: Int): Answer? {
         if (request == null) return null
-        val limit = if (pleaseWait) maxOf(waitMs, PLEASE_WAIT_MS) else waitMs
-        if (atMs - startedAt < limit) return null
+        if (atMs - startedAt < waitMs) return null
+        if (pleaseWaitAt >= 0 && atMs - pleaseWaitAt < PLEASE_WAIT_MS && atMs - startedAt < MOST_WAIT_MS) return null
         if (buf != null && atMs - lastFrameAt < TRICKLE_MS) return null
         val b = buf
         return if (b == null) settle(atMs, Outcome.NO_REPLY, null, ByteArray(0), 0)
@@ -159,7 +181,7 @@ class Replies {
     private fun finish(req: Request, atMs: Long, b: ByteArray, declared: Int): Answer? {
         if (b[0] == NEGATIVE) {
             val code = b[2].toInt() and 0xFF
-            if (code == WAIT) { pleaseWait = true; clearReply(); return null }
+            if (code == WAIT) { pleaseWaitAt = atMs; clearReply(); return null }
             return settle(atMs, Outcome.REFUSED, code, b, declared)
         }
         return settle(atMs, Outcome.ANSWERED, null, b, declared)
@@ -168,6 +190,8 @@ class Replies {
     private companion object {
         const val FUNCTIONAL = 0x7DF
         const val PLEASE_WAIT_MS = 5_500
+        /** "Please wait" again and again is given up this long after the request. */
+        const val MOST_WAIT_MS = 30_000
         /** A long reply whose frames keep coming this often is still arriving. */
         const val TRICKLE_MS = 300
         const val NEGATIVE: Byte = 0x7F

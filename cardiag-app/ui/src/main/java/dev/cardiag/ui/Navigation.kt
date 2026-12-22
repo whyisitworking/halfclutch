@@ -23,8 +23,11 @@ sealed interface Place<out T> {
 
     data class Lesson(val id: String) : Place<Nothing> { override val depth = 2 }
 
-    /** One scan session (D54): [scan] is its id, or null for the new one being started; [start] asks for a new scan on arrival. */
-    data class Session(val scan: String?, val start: Boolean = false) : Place<Nothing> { override val depth = 2 }
+    /**
+     * One scan session (D54): [scan] is its id, or null for the new one being started. Where the user is, and nothing
+     * more: the press that asks for a scan is kept apart from it (ScanPress), so coming back here never asks again.
+     */
+    data class Session(val scan: String?) : Place<Nothing> { override val depth = 2 }
 
     data class Playing<T>(val drive: T) : Place<T> { override val depth = 2 }
 }
@@ -52,9 +55,16 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         if (place.value == Place.Live) mutablePlace.value = Place.Scan
     }
 
-    /** One scan, from the list of scans; [scan] null for a new session, which starts at once when [start]. */
-    fun showSession(scan: String?, start: Boolean = false) {
-        if (place.value == Place.Scan || place.value is Place.Session) mutablePlace.value = Place.Session(scan, start)
+    /** One scan, from the list of scans; [scan] null for a new session. False when not shown: the user is elsewhere. */
+    fun showSession(scan: String?): Boolean {
+        if (place.value != Place.Scan && place.value !is Place.Session) return false
+        mutablePlace.value = Place.Session(scan)
+        return true
+    }
+
+    /** The scan [scan] has begun: a new session being shown becomes that scan's. */
+    fun sessionStarted(scan: String) {
+        if (place.value == Place.Session(null)) mutablePlace.value = Place.Session(scan)
     }
 
     fun showLessons() {

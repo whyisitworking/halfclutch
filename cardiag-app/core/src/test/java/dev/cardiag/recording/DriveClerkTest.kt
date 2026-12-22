@@ -24,7 +24,11 @@ class DriveClerkTest {
     /** Holds storage up, as a slow phone does. */
     private val gate = CountDownLatch(1)
     @Volatile private var slow = false
-    private val clerk by lazy { DriveClerk(DriveStore(folder.root, "0.1") { if (slow) gate.await(); Long.MAX_VALUE }, clock, { 1L }, state) }
+    /** Storage fails with something other than an IOException. */
+    @Volatile private var broken = false
+    private val clerk by lazy {
+        DriveClerk(DriveStore(folder.root, "0.1") { if (slow) gate.await(); if (broken) throw IllegalStateException("broken"); Long.MAX_VALUE }, clock, { 1L }, state)
+    }
 
     private fun start() { clerk.start(); started = true; clerk.plugged(1011, demo = false); clerk.settle() }
     private fun eventually(what: String, test: () -> Boolean) {
@@ -33,6 +37,50 @@ class DriveClerkTest {
     }
 
     @After fun end() { gate.countDown(); if (started) clerk.quit() }
+
+    /** Anything but an IOException ends the drive too, and is logged; the clerk lives on and nobody waits for ever. */
+    @Test fun anUnexpectedErrorEndsTheDriveButNotTheClerk() {
+        start()
+        broken = true
+        clerk.record()
+        assertTrue(clerk.settle())
+        assertFalse(state.value.recording)
+        assertTrue(state.value.appFault)
+        assertFalse("not storage", state.value.storageFailed)
+        broken = false
+        clerk.record()
+        assertTrue(clerk.settle())
+        assertTrue(state.value.recording)
+        assertFalse(state.value.appFault)
+    }
+
+    /** A fault mid-drive ends it, says so in its notes, and counts as one drive ended. */
+    @Test fun aFaultMidDriveIsWrittenInTheDrive() {
+        start()
+        clerk.record()
+        clerk.settle()
+        val before = state.value.drives
+        broken = true
+        clock.ms += 6_000 // the next flush asks for the free space
+        clerk.frame(clock.ms, line)
+        clerk.frame(clock.ms + 10, line)
+        assertTrue(clerk.settle())
+        assertFalse(state.value.recording)
+        assertTrue(state.value.appFault)
+        assertEquals(before + 1, state.value.drives)
+        val info = store.list().single()
+        assertTrue(info.ended)
+        assertEquals("app fault", info.endedBy)
+    }
+
+    @Test fun settleGivesUpWaitingAfterItsTime() {
+        start()
+        slow = true
+        clerk.record()
+        assertFalse(clerk.settle(timeoutMs = 50))
+        gate.countDown()
+        assertTrue(clerk.settle())
+    }
 
     /** It once ran before it was fully built, and now and then died at birth. */
     @Test fun doesNothingUntilStarted() {

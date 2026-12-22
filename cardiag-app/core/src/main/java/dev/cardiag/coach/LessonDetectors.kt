@@ -17,14 +17,18 @@ class PedalJab(rule: Rule) : Detector(rule) {
         val kmh = m.kmh
         if (pedal == null || kmh == null) { forget(); return null }
         val down = pedal > restPct
-        if (!down) { restAt = m.tMs; open = false }
-        if (pressed.update(down) == true && kmh >= STANDING_KMH) { chances++; open = true }
-        if (!open || pedal < jabPct || m.tMs - restAt > withinMs) return null
+        if (!down) { restAt = m.tMs; open = false; closeChance() }
+        if (pressed.update(down) == true && kmh >= STANDING_KMH) { openChance(); open = true }
+        if (!open) return null
+        // past its window the press was not a jab: its chance closes clean
+        if (m.tMs - restAt > withinMs) { open = false; closeChance(); return null }
+        if (pedal < jabPct) return null
         open = false
         return finding(m)
     }
 
     override fun forget() {
+        dropChance()
         pressed.clear()
         open = false
     }
@@ -51,9 +55,8 @@ class SuddenLift(rule: Rule) : Detector(rule) {
         val kmh = m.kmh
         if (pedal == null || kmh == null) { forget(); return null }
         if (pressed.update(pedal > restPct) != false || kmh <= movingKmh) return null
-        chances++
-        val before = recent.at(m.tMs - withinMs)?.pedal ?: return null
-        return if (before >= liftPct) finding(m) else null
+        val before = recent.at(m.tMs - withinMs)?.pedal
+        return decided(m, before != null && before >= liftPct)
     }
 
     override fun forget() = pressed.clear()
@@ -85,8 +88,7 @@ class SlowingOnPower(rule: Rule) : Detector(rule) {
         val before = recent.at(m.tMs - overMs)?.kmh
         if (slowing.update(before != null && before - kmh >= dropKmh) != true) return null
         if (unbraked == null || unbraked < overMs) return null
-        chances++
-        return if (powered != null && powered >= overMs) finding(m) else null
+        return decided(m, powered != null && powered >= overMs)
     }
 
     override fun forget() {
@@ -112,7 +114,7 @@ class ColdEffort(rule: Rule) : Detector(rule) {
         val coolant = m.coolant
         if (effort == null || coolant == null) { forget(); return null }
         val cold = coolant < belowC
-        if (clock.tick(m.tMs, cold)) { chances++; working.rearm() }
+        if (clock.tick(m.tMs, cold)) { openChance(); working.rearm() }
         return if (working.held(m.tMs, cold && effort >= effortLimit, holdMs)) finding(m) else null
     }
 

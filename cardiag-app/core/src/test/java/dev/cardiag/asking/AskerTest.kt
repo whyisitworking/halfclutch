@@ -60,7 +60,7 @@ class AskerTest {
         asker.heard(0x7E0); asker.heard(0x7DF)
         asker.tick()
         assertEquals(listOf(0x7DF), sent.map { it.to })
-        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+        assertEquals(Outcome.NOT_SENT, q.answers[0].outcome)
         assertNull(q.answers[0].code)
         assertEquals(0x7E0, q.answers[0].request.to)
     }
@@ -75,14 +75,14 @@ class AskerTest {
         assertEquals(2, sent.size)
     }
 
-    @Test fun pleaseWaitExtendsTo5500() {
+    @Test fun pleaseWaitExtendsTo5500FromIt() {
         val q = Qs(mutableListOf(req(0x7D2, 0x21, 1)))
         asker.questions = q
         asker.tick()
         t = 10; frame(0x7DA, 3, 0x7F, 0x21, 0x78)
-        t = 5_499; asker.tick()
+        t = 5_509; asker.tick()
         assertTrue(q.answers.isEmpty())
-        t = 5_500; asker.tick()
+        t = 5_510; asker.tick()
         assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
     }
 
@@ -110,7 +110,7 @@ class AskerTest {
         asker.heard(0x7D2)                 // the car's own use of the id
         t = 100; asker.tick()
         assertEquals(1, sent.size)
-        assertEquals(Outcome.NO_REPLY, q.answers[1].outcome)
+        assertEquals(Outcome.NOT_SENT, q.answers[1].outcome)
     }
 
     @Test fun skipsAreBoundedPerTick() {
@@ -165,7 +165,7 @@ class AskerTest {
         t = 10; asker.heard(0x7DA); frame(0x7DA, 3, 0x61, 1, 5)   // the module's reply is car traffic
         t = 100; asker.tick()
         assertEquals(1, sent.size)
-        assertEquals(Outcome.NO_REPLY, q.answers[1].outcome)
+        assertEquals(Outcome.NOT_SENT, q.answers[1].outcome)
         assertEquals(0x7DA, q.answers[1].request.to)
     }
 
@@ -207,7 +207,7 @@ class AskerTest {
         asker.tick()
         t = 2; assertTrue(asker.refused())
         assertEquals(1, q.answers.size)
-        assertEquals(Outcome.NO_REPLY, q.answers[0].outcome)
+        assertEquals(Outcome.NOT_SENT, q.answers[0].outcome)
         assertEquals(Answer.REFUSED_BY_BOARD, q.answers[0].code)
         assertTrue(!asker.busy)
         // no echo comes for a refused request: the car's next frame on that id is the car's

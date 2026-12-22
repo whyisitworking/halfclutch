@@ -35,6 +35,8 @@ READ_SERVICES = (0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x2
 DEFAULT_REQUESTS = ("010C 2101 2102 2103 2104 2105 2106 2107 2108 210C 210E 2126 2127 219F 21F1 "
                     "1A80 1A8C 1A90").split()
 REPLY_TIMEOUT_S = 3.0
+OPEN_SETTLE_S = 1.5  # an O with no BEL by then was accepted; a BEL can lag behind a busy bus's frames
+OPEN_GIVE_UP_S = 10  # the board allows O after 3 s of steady bus
 
 CSV_HEADER = "epoch_ms,t_ms,module,request,status,declared,read,data"
 FUNCTIONAL_ID = 0x7DF  # asks every module at once
@@ -303,6 +305,9 @@ def capture(args):
     next_i, waiting_since, replies_seen, passes, refused, tx_fault = 0, None, 0, 0, 0, False
     epoch0 = int(time.time() * 1000)
     t0 = time.monotonic()
+    # From V1015 the board refuses O (BEL) until it has heard the car steadily for 3 s.
+    # Nothing is asked until an O went unrefused; it is sent again each second until then.
+    opened, opened_at, open_refused = not queue, 0.0, False
     print(f"{'Asking' if queue else 'Listening'} on {port}. Ctrl-C to stop.\n  frames: {raw_path}\n  blocks: {csv_path}")
     pending, dropped, last_status, last_flag = b"", False, 0.0, 0.0
     with open(raw_path, "w") as raw, open(csv_path, "w") as blocks:
@@ -336,7 +341,17 @@ def capture(args):
                             tx_fault = tx_fault or bool(flags & 0x80)
                         if session.line(t_ms, text):
                             raw.write(f"{t_ms} {text}\n")
-                if queue:
+                if queue and not opened:
+                    if refused:
+                        refused, open_refused = 0, True
+                    if open_refused and now > OPEN_GIVE_UP_S:
+                        print("\nThe adapter would not start asking: has it heard the car for 3 s?")
+                        break
+                    if open_refused and now - opened_at >= 1:
+                        os.write(fd, b"O\r"); opened_at, open_refused = now, False
+                    elif not open_refused and now - opened_at > OPEN_SETTLE_S:
+                        opened = True
+                elif queue:
                     if refused or tx_fault:
                         break
                     if waiting_since is not None and session.replies > replies_seen:
@@ -380,7 +395,7 @@ def capture(args):
     if queue:
         print(f"{passes} complete passes over {len(queue)} requests")
     if refused:
-        print("The adapter refused a command. Is it running the firmware with requests to any module (V1012)?")
+        print("The adapter refused a command. Is it running V1015 or newer, and was the request read-only?")
     if tx_fault:
         print("The adapter could not send a frame, went silent and reported a transmit fault.")
 
