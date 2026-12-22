@@ -33,7 +33,7 @@ class PointDetectorsTest {
     private fun unknown(id: String, ms: List<Moment>, vararg hide: Moment.() -> Moment) {
         for (h in hide) {
             val d = detectors("rough-shift", id)
-            assertTrue(id, play(d, ms.map { it.h() }).isEmpty())
+            assertTrue(id, play(d, ms.map { m -> h(m) }).isEmpty())
             assertEquals(id, 0, d.last().clean)
         }
     }
