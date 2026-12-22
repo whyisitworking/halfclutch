@@ -65,6 +65,12 @@ Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are
 
 ## 2026-12-23
 
+- **Why the link broke 15 times in those drives: a stuck send, not the cable.** Not fixed yet.
+  - *Measured.* Each break is really 1.18–1.20 s of silence (17.8 s in all); the drive notes only the last 0.6 s, because the gap starts when the app gives up. The silence begins about 560 ms before that, which fits `UsbCdcPort.write`'s 500 ms timeout. It begins as the next question is due, and all 12 breaks that follow an earlier reconnection fall a whole number of seconds after it (plus about 0.3 ms a second of drift): the moment of the once-a-second `F`. The six listen-only drives on this Mac, up to 40 min, have none.
+  - *So:* a break comes when `F` goes out right behind a question. `BoardSession.run` reads and writes on one thread, so while a write waits, nothing is read.
+  - *Inferred from the code, not seen:* the adapter takes the second command only once it has read the first (64-byte receive buffer, `CFG_TUD_CDC_RX_BUFSIZE`), and it reads commands only between bursts of messages. If the phone's 16 queued reads fill meanwhile, each side waits for the other until the timeouts.
+  - *Proposed, for the user to decide:* keep reading while a write waits, in the app alone; no new firmware. Also note a gap from the last message heard, and log how the link ended.
+
 - **Five drives fetched from the phone; the first with the new look and `V1015` on the road.** Shared from History into the phone's Downloads, copied to `captures/phone-drives/shared-2026-12-23/` (never in git), byte-identical. No text VIN in them.
 
   | Started | Length | Frames | Questions answered | Breaks ("cable") | Marks |
@@ -75,7 +81,7 @@ Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are
   | 22 Dec 23:30 | 19:45 | 1,335,077 | 22,911 of 22,924 | 5 | 1 |
   | 23 Dec 00:05 | 39:01 | 2,648,517 | 45,591 of 45,604 | 7 | 0 |
 
-  The last three are on the 22:43 build. Asking ran at about 19 a second and never stopped itself. **To look into:** 15 breaks of about 0.6 s in 82 minutes, each noted as "cable"; the cause is not known. What the engine check said is not in a drive's file.
+  The last three are on the 22:43 build. Asking ran at about 19 a second and never stopped itself. What the engine check said is not in a drive's file.
 
 ## 2026-12-22
 
