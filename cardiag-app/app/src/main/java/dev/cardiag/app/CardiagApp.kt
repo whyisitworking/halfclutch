@@ -29,6 +29,7 @@ import dev.cardiag.recording.Link
 import dev.cardiag.recording.Recorder
 import dev.cardiag.recording.ScanLibrary
 import dev.cardiag.recording.ScanPress
+import dev.cardiag.recording.Wanted
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.ui.Formats
 import dev.cardiag.ui.LessonsModel
@@ -111,9 +112,7 @@ class CardiagApp : Application() {
         }
         scope.launch { words.state.map { it.listening }.distinctUntilChanged().collect(coach::listening) }
         scope.launch(Dispatchers.IO) {
-            // The coach sees the messages stop, and keeps its file, while a board is there or a drive has not ended.
-            // A cable pulled out is only silence to it, so plugging back in at once is the same drive.
-            combine(recorder.state, coach.state) { r, c -> r.connected || c.driving }.distinctUntilChanged().collectLatest {
+            combine(recorder.state, coach.state, Wanted::coachClock).distinctUntilChanged().collectLatest {
                 while (it) { coach.tick(); delay(TICK_MS) }
             }
         }
@@ -153,14 +152,10 @@ class CardiagApp : Application() {
         // a scan keeps the board open in the background, as a drive does
         scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
         scope.launch {
-            // the coach watches the phone while it is on, or a lesson is chosen, and the car is there; rows are saved only while recording
-            combine(recorder.state, coach.state) { r, c -> r.recording || ((c.on || c.lessonId != null) && r.connected && !r.demo) }
-                .distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
+            combine(recorder.state, coach.state, Wanted::motion).distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
         scope.launch {
-            // Android allows this kind of service only with a real device, so a sample records only while the app is open
-            combine(recorder.state, recorder.scan) { r, s -> (r.recording && !r.demoDrive) || (s.running && !r.demo) }
-                .distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
+            combine(recorder.state, recorder.scan, Wanted::service).distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
         }
     }
 
