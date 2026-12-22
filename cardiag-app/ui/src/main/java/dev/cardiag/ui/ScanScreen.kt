@@ -22,11 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.recording.PastScan
@@ -46,25 +45,6 @@ import dev.cardiag.recording.ScanSource
 import dev.cardiag.recording.ScanPress
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
-
-/** A disabled button: a flat grey slab with faint words, never mistaken for an outlined one (D54). */
-private fun Modifier.slab(inks: Inks) = drawBehind { drawRoundRect(inks.rule.copy(alpha = .45f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())) }
-
-/** The faint words on a [slab]. */
-private fun faint(inks: Inks) = inks.soft.copy(alpha = .55f)
-
-/** The big button of the reference page, 72 dp: filled ink when it may be pressed, a grey slab when not. */
-@Composable
-private fun BigButton(words: String, enabled: Boolean, inks: Inks, modifier: Modifier = Modifier, icon: Int? = null, onClick: () -> Unit) {
-    Row(
-        modifier.fillMaxWidth().height(72.dp).pressable(enabled = enabled, onClick = onClick)
-            .then(if (enabled) Modifier.buttonFace(true) { inks.ink } else Modifier.slab(inks)),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        icon?.let { Image(painterResource(it), null, colorFilter = ColorFilter.tint(if (enabled) inks.paper else faint(inks))) }
-        Words(words, Type.button.copy(textAlign = TextAlign.Center)) { if (enabled) inks.paper else faint(inks) }
-    }
-}
 
 /**
  * The list of scans (D54): newest first, each saying how far it got and whether it was completed, with three bars for
@@ -93,8 +73,8 @@ internal fun ScansScreen(source: ScanSource, car: RecorderState, scans: List<Pas
                 items(rows, key = { it.id ?: "new" }) { v -> ScanRowView(v, today, inks) { actions.openScanSession(v.id) } }
             }
             BigButton(
-                "New scan session", car.connected, inks, Modifier.align(Alignment.BottomCenter).padding(horizontal = MARGIN).padding(bottom = MARGIN),
-                icon = R.drawable.ic_plus,
+                "New scan session", Face.FILLED, inks, Modifier.align(Alignment.BottomCenter).padding(horizontal = MARGIN).padding(bottom = MARGIN).fillMaxWidth().height(72.dp),
+                enabled = car.connected, icon = R.drawable.ic_plus,
             ) { actions.newScanSession() }
         }
     }
@@ -264,15 +244,7 @@ private fun LongSweep(t: LongText, view: ScanView?, canPlay: Boolean, inks: Inks
         }
         Words(t.text, Type.lead, Modifier.padding(top = 4.dp)) { inks.soft }
         t.fraction?.let { Bar(it, view.running, inks, Modifier.padding(top = 9.dp)) }
-        if (t.button) {
-            Box(
-                Modifier.padding(top = 16.dp).fillMaxWidth().height(72.dp).pressable(enabled = t.startable, onClick = onStart)
-                    .then(if (t.startable) Modifier.buttonFace(false) { inks.ink } else Modifier.slab(inks)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Words("Start long sweep", Type.button.copy(textAlign = TextAlign.Center)) { if (t.startable) inks.ink else faint(inks) }
-            }
-        }
+        if (t.button) BigButton("Start long sweep", Face.OUTLINED, inks, Modifier.padding(top = 16.dp).fillMaxWidth().height(72.dp), enabled = t.startable, onClick = onStart)
     }
 }
 
@@ -284,7 +256,7 @@ private fun Questions(parked: Boolean?, engine: Boolean?, startable: Boolean, in
         Question("Is the car parked?", parked, inks, onParked)
         Question("Is the engine running?", engine, inks, onEngine)
         Words("Nothing is sent to the car until you start.", Type.body, Modifier.padding(top = 12.dp)) { inks.soft }
-        BigButton("Start scan", startable, inks, Modifier.padding(top = 22.dp), onClick = onStart)
+        BigButton("Start scan", Face.FILLED, inks, Modifier.padding(top = 22.dp).fillMaxWidth().height(72.dp), enabled = startable, onClick = onStart)
     }
 }
 

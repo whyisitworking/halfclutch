@@ -3,8 +3,6 @@ package dev.cardiag.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +28,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
@@ -117,23 +114,12 @@ private fun Buttons(text: State<LiveText>, kept: Kept, live: LiveModel, inks: In
     val hold = if (marking) ({ actions.markAndListen(heldMs) }) else null
 
     Row(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 16.dp).height(IntrinsicSize.Min)) {
-        Row(
-            Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).pressable(
-                enabled = action != MainAction.WAIT,
-                holdLabel = if (listening) "finish speaking" else "mark it and say what happened",
-                onHold = hold,
-            ) { actions.press(action) }.buttonFace(awake) { if (awake) inks.ink else inks.soft },
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (action == MainAction.RECORD) Spacer(Modifier.size(18.dp).drawBehind { drawCircle(inks.red) })
-            val words = buttonWords(label, marking, listening, told)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Words(words.label, Type.button.copy(textAlign = TextAlign.Center), Modifier.semantics { if (told != null) liveRegion = LiveRegionMode.Polite }) {
-                    if (awake) inks.paper else inks.soft
-                }
-                words.hint?.let { Words(it, Type.hint) { if (awake) inks.paper else inks.soft } }
-            }
-        }
+        val words = buttonWords(label, marking, listening, told)
+        BigButton(
+            words.label, Face.FILLED, inks, Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp), enabled = action != MainAction.WAIT, lit = awake, off = Off.ASLEEP,
+            dot = action == MainAction.RECORD, hint = words.hint, announce = told != null,
+            holdLabel = if (listening) "finish speaking" else "mark it and say what happened", onHold = hold,
+        ) { actions.press(action) }
         AnimatedVisibility(marking, enter = expandHorizontally(settle()), exit = shrinkHorizontally(settle())) {
             Spacer(
                 Modifier.padding(start = 12.dp).width(72.dp).fillMaxHeight().heightIn(min = 72.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" }.buttonFace(false) { inks.ink }.drawBehind {

@@ -1,7 +1,6 @@
 package dev.cardiag.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.Example
@@ -57,12 +55,8 @@ internal fun LessonScreen(lesson: Lesson, chosen: String?, car: RecorderState, r
             Bullets(lesson.listensFor) { inks.ink }
         }
         val stops = chosen == lesson.id
-        Box(
-            Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp).fillMaxWidth().height(72.dp)
-                .pressable { if (stops) actions.stopLesson() else actions.practise(lesson.id) }.buttonFace(!stops) { inks.ink },
-            contentAlignment = Alignment.Center,
-        ) {
-            Words(lessonFoot(stops), Type.button.copy(textAlign = TextAlign.Center)) { if (stops) inks.ink else inks.paper }
+        BigButton(lessonFoot(stops), if (stops) Face.OUTLINED else Face.FILLED, inks, Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp).fillMaxWidth().height(72.dp)) {
+            if (stops) actions.stopLesson() else actions.practise(lesson.id)
         }
     }
 }
