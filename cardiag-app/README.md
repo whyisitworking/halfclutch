@@ -36,14 +36,15 @@ In `:core` (`dev.cardiag.*`):
 |---|---|
 | `board` | Bytes to messages (`SlcanParser`), identifying and reading an adapter (`BoardSession`, which returns how the link ended as `LinkEnd`), the port (`BoardPort`), a pretend board (`SimBoard`) |
 | `car` | What the bytes of one car mean, and its engine's firing order (`CarProfile`, read from [`verna.json`](core/src/main/resources/verna.json)); which car this is (`CarCheck`) |
-| `asking` | Read-only questions: `Request`, `Replies` (answers from any module), `Asker`; what a scan asks (`ScanPlan`, `ModuleQuestions`, `LongSweep`); what a drive keeps asking (`DriveQuestions`, `Backoff`); the VIN blanked in shares (`VinMask`, `RawLogMask`) |
+| `asking` | Read-only questions: `Request`, `Replies` (answers from any module), `Asker`; what a scan asks (`ScanPlan`, `ModuleQuestions`, `LongSweep`); what a drive keeps asking (`DriveQuestions`, `Backoff`) |
 | `scan` | Scans on storage in `scans/`: `ScanStore`, `ScanFolder`, `ScanInfo`, `ScanStatus` |
 | `drive` | When a recording starts and ends (`DriveLifecycle`), when the coach's drive does (`EngineRun`), and its files (`DriveStore` for all, `DriveWriter` for the one being recorded, `DriveFolder` for their format, `DriveInfo` for `drive.json`) |
-| `files` | What drives and scans keep alike: one JSON setup for the notes, atomic writes, and the raw log in parts (top-level functions in `StoredFiles.kt`) |
+| `files` | What drives and scans keep alike: the notes (`InfoFile` for `drive.json` and `scan.json`), atomic writes, the raw log's format (`Canlog`) and the raw log being written in parts (`RawLog`, over the functions in `StoredFiles.kt`) |
+| `share` | What goes into a share: the VIN blanked (`VinMask`, `RawLogMask`), the drive and scan zips (`Zips.kt`), a drive shared with its car's meanings (`DriveStore.share`) and the file's name (`ShareName`) |
 | `live` | The car as its messages tell it (`CarState`: is it the car in the profile, and its seven values), the counts and the newest values the screen shows (`LiveStats`), the engine line (`LineHistory`) and its flags: together the `Instruments` the screen is drawn from |
 | `coach` | Judges the driving (D47): moments from the car (`CarState`, heard as a `CarListener`) and the phone (`Motion`), the detectors, fourteen rules from [`coach-rules.json`](core/src/main/resources/coach-rules.json) (`RuleBook`; four are lesson-only), when it may speak (`SpeechGate`, with a `CoachPolicy` or a `LessonPolicy`), what a drive came to (`DriveOutcome`), the summary (`CoachSummary`, `SummaryStore`) and what a drive keeps (`DriveCoach`). Lessons (D48): `LessonBook` from [`lessons.json`](core/src/main/resources/lessons.json), `LessonReview`, `LessonStore`. `Coach` joins them |
 | `words` | What the driver says after a long press: one listening from start to end (`WordTaker`), and telling from the sound alone when they have finished (`SpeechEnd`) |
-| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes, `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and `DrivePlayer` plays one; `ScanRun` asks and `ScanClerk` writes a scan, `ScanState` is what the screen shows, `ScanPress` holds a press of Scan until it is used or dropped, `ScanLibrary` lists scans; `DriveAsking` asks during a drive |
+| `recording` | Joins them: `Recorder` reads, `DriveClerk` writes (on a `ClerkThread`, as `ScanClerk` does), `BoardKeeper` decides when the adapter is open, `DriveLibrary` lists past drives and `DrivePlayer` plays one; `ScanRun` asks and `ScanClerk` writes a scan, `ScanState` is what the screen shows, `ScanPress` holds a press of Scan until it is used or dropped, `ScanLibrary` lists scans; `DriveAsking` asks during a drive |
 
 In `:ui` (`dev.cardiag.ui`): the screens named above, with `engine/` for the drawing (`EnginePainter`, `EngineCanvas`, `EngineMotion`, `GasDots`).
 
@@ -87,7 +88,7 @@ All under the app's private files: `drives/`, `scans/`, `lessons.json` and `coac
 
 ## Sharing
 
-Android's share menu is the only way anything leaves the phone (`DriveShares`). Each share is one zip, with the VIN blanked wherever it appears (`VinMask`, `RawLogMask`, which also catch a VIN split over several frames).
+Android's share menu is the only way anything leaves the phone (`DriveShares`, which keeps only Android's part: the cache folder, `FileProvider` and the intent). Each share is one zip, made in core's `share` package, with the VIN blanked wherever it appears (`VinMask`, `RawLogMask`, which also catch a VIN split over several frames).
 
 | Share | Contains | Left out |
 |---|---|---|
