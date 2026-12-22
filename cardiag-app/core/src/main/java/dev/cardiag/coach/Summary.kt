@@ -37,19 +37,24 @@ private val NUMBER_WORDS = listOf("no", "one", "two", "three", "four")
 
 /**
  * The summary of a drive: its length, a plain description, and at most two things that went well and two to improve,
- * from the rules that are not lesson-only. [clock] turns a time into the phone's clock, e.g. "14:32". Null for under
+ * from the rules that are not lesson-only. Good findings fill "went well" after the habits that never showed, and only a
+ * fault is to improve. [clock] turns a time into the phone's clock, e.g. "14:32". Null for under
  * three minutes of engine running.
  */
 fun summarise(outcome: DriveOutcome, clock: (Long) -> String): CoachSummary? {
     if (outcome.runningMs < MIN_RUNNING_MS) return null
     val tallies = outcome.tallies.filterNot { it.lessonOnly }
     val well = buildList {
-        for (d in tallies) if (d.chances >= d.rule.minChances && d.found == 0) add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
+        fun add(d: RuleTally) = add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
+        for (d in tallies) if (d.rule.kind.fault && d.rule.well.isNotEmpty() && d.chances >= d.rule.minChances && d.found == 0) add(d)
         // a rule with upshift figures but too few clean chances may still show its easy upshifts
         addAll(tallies.filter { d -> none { it.ruleId == d.rule.id } }.mapNotNull(::easyUpshifts))
+        // something good is left out if one about the same thing is already there
+        val about = tallies.associate { it.rule.id to it.rule.about }
+        for (d in tallies) if (d.rule.kind == Kind.PRAISE && d.rule.well.isNotEmpty() && d.found >= d.rule.minChances && none { about[it.ruleId] == d.rule.about }) add(d)
     }.take(2)
 
-    val improve = tallies.filter { it.found > 0 }.sortedByDescending { it.found }.take(2).map { d ->
+    val improve = tallies.filter { it.rule.kind.fault && it.found > 0 }.sortedByDescending { it.found }.take(2).map { d ->
         val first = outcome.said.firstOrNull { (u, _) -> u.ruleId == d.rule.id && u.why != Why.PRAISE }
         CoachSummary.Item(d.rule.id, d.rule.title, fill(d.rule.improve, d), d.rule.reason, first?.let { clock(it.second) } ?: "Not said aloud")
     }
@@ -91,7 +96,7 @@ private fun traffic(kmh: FloatArray): String {
     }
 }
 
-private const val MIN_RUNNING_MS = 3 * 60_000L
+internal const val MIN_RUNNING_MS = 3 * 60_000L
 private const val EASY_UPSHIFTS = 10
 private const val SLOW_KMH = 25f
 private const val OPEN_KMH = 60f

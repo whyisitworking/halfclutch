@@ -4,12 +4,17 @@ import dev.cardiag.car.CarProfile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** SPOKEN rules may be said while driving. AFTER rules go to the summary, and at a standstill in Often. */
-enum class Kind { SPOKEN, AFTER }
+/**
+ * What a finding of a rule means. SPOKEN is advice about something just happening. AFTER is advice about something a
+ * little while back. PRAISE finds something good. REMINDER is advice when nothing was done wrong. REPORT is never said,
+ * only summed up after the drive. Only a [fault] is ever "to improve".
+ */
+enum class Kind(val fault: Boolean) { SPOKEN(true), AFTER(true), PRAISE(false), REMINDER(false), REPORT(true) }
 
 /**
- * One habit the coach watches for. [improve] and [well] are on-screen texts with `{n}` (times it happened)
- * and `{chances}`. Phrases are said aloud, so they carry no numbers.
+ * One point the coach watches for, a habit or something good. [improve] and [well] are on-screen texts with `{n}`
+ * (times it happened) and `{chances}`; a rule with no [well] never goes under "Went well". Phrases are said aloud on a
+ * finding, so they carry no numbers, and [praise] once a habit is mended. A PRAISE rule's words are its phrases.
  */
 @Serializable
 data class Rule(
@@ -21,14 +26,25 @@ data class Rule(
     val limits: Map<String, Float>,
     val phrases: List<String> = emptyList(),
     val praise: List<String> = emptyList(),
-    val title: String,
+    val title: String = "",
     /** The title under "Went well": positive, e.g. "Neutral at stops". */
-    val wellTitle: String,
-    val improve: String,
-    val well: String,
+    val wellTitle: String = "",
+    val improve: String = "",
+    val well: String = "",
+    /** Chances it takes to go under "Went well"; for a PRAISE rule, findings. */
     val minChances: Int,
     /** Only a lesson uses this rule: the coach leaves it out. */
     val lessonOnly: Boolean = false,
+    /** What it judges. One event is never both praised and advised on, so rules about the same thing share this. */
+    val about: String? = null,
+    /** It may also be said at a standstill. */
+    val atStop: Boolean = false,
+    /** The most times it is said in one drive. */
+    val mostADrive: Int = 3,
+    /** Rules whose advice this one would contradict: it is not said soon after them. */
+    val notAfter: List<String> = emptyList(),
+    /** The habit in words that fit "Your … is better than last drive"; none, and it is not compared. */
+    val habit: String? = null,
 )
 
 @Serializable

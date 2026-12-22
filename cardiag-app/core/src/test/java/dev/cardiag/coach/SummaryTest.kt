@@ -79,6 +79,27 @@ class SummaryTest {
         assertEquals("Not said aloud", s.improve[1].saidAt)
     }
 
+    /** Something good fills "went well" after the habits that never showed, and is never to improve. */
+    @Test fun goodFindings() {
+        val s = summarise(detectors("good-change" to (40 to 33), "soft-stop" to (3 to 3), "coasting" to (9 to 2)))!!
+        assertEquals(listOf("good-change", "soft-stop"), s.well.map { it.ruleId })
+        assertEquals("33 of 40 changes up were smooth and at easy revs", s.well[0].line)
+        assertEquals(emptyList<String>(), s.improve.map { it.ruleId })
+
+        val clean = summarise(detectors("straining" to (59 to 0), "good-change" to (40 to 33), "soft-stop" to (3 to 3)))!!
+        assertEquals(listOf("straining", "good-change"), clean.well.map { it.ruleId })
+        // easy upshifts already tell of the gear changes
+        val easy = summarise(detectors("rough-shift" to (40 to 1), "good-change" to (40 to 33), evidence = mapOf("upshifts" to 40f, "medianUpshiftRpm" to 1_900f)))!!
+        assertEquals(listOf("rough-shift"), easy.well.map { it.ruleId })
+    }
+
+    @Test fun reportedFaultsAreToImproveAndRemindersAreNot() {
+        val s = summarise(detectors("quick-start" to (6 to 3), "turbo-rest" to (4 to 4), "better-than-last" to (1 to 1)))!!
+        assertEquals(listOf("quick-start"), s.improve.map { it.ruleId })
+        assertEquals("Not said aloud", s.improve.single().saidAt)
+        assertEquals(emptyList<String>(), s.well.map { it.ruleId })
+    }
+
     @Test fun headlineWords() {
         fun item(id: String) = CoachSummary.Item(id, "T", "L")
         fun headline(well: Int, improve: Int) =

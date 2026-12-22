@@ -1,5 +1,7 @@
 package dev.cardiag.coach
 
+import kotlin.math.abs
+
 /** How much the coach may say aloud. */
 enum class Level { SILENT, RARE, OFTEN }
 
@@ -209,77 +211,118 @@ internal class SpeechGate {
 internal const val HABIT_LIFE_MS = 30_000L
 
 /**
- * The coach's own way of speaking, at [level] (Rare or Often; Silent is the gate's muting). Spoken habits are said when
- * the road is quiet: at Rare each rule once a drive, ten minutes apart; at Often a rule again after two minutes, a
- * minute apart. At Often, after-drive rules are said at a standstill, once a drive, and a habit said earns praise after
- * three clean chances. Lesson-only rules are never spoken.
+ * The coach's own way of speaking, at [level]: a minute apart at Often, ten at Rare (Silent is the gate's muting). It
+ * says advice and praise at a quiet moment, and what its rule allows at a standstill too, each only while fresh. The same
+ * point waits five minutes and is said `mostADrive` times at most; after that it is only in the summary. When both kinds
+ * wait it takes the one not said last, then the point said least, then the newest. A habit once said earns praise after
+ * three clean chances, once a drive. Lesson-only rules are never spoken.
+ *
+ * What was said, and when, is read from the gate's log, so it outlives a lesson let go of mid-drive.
  */
 internal class CoachPolicy(rules: List<Rule>, var level: Level, private val pick: (List<String>) -> String = { it.first() }) : SpeechPolicy {
     private val rules = rules.associateBy { it.id }
-    private val habits = LinkedHashMap<String, Long>()
-    private val afters = LinkedHashMap<String, Long>()
-    private val afterSaid = mutableSetOf<String>()
+    /** The newest finding of each rule not yet said. */
+    private val waiting = LinkedHashMap<String, Finding>()
+    /** When each rule's last clean chance closed, for the praise a habit earns. */
+    private val cleanAt = LinkedHashMap<String, Long>()
+    /** When a fault was last found, by what it is about, or by its rule. */
+    private val faultAt = HashMap<String, Long>()
+
+    /** Something that may be said now: a finding, or with [mended] the praise for a habit once said. */
+    private class Choice(val rule: Rule, val finding: Finding, val mended: Boolean) {
+        val good = mended || rule.kind == Kind.PRAISE
+        fun isIn(u: Utterance) = u.ruleId == rule.id && (u.why == Why.PRAISE) == good
+    }
 
     override fun found(f: Finding) {
         val rule = rules[f.ruleId] ?: return
         if (rule.lessonOnly) return
-        if (rule.kind == Kind.SPOKEN) habits[f.ruleId] = f.tMs
-        else if (f.ruleId !in afterSaid) afters.putIfAbsent(f.ruleId, f.tMs)
+        if (rule.kind == Kind.PRAISE && spoiled(rule, f.tMs)) return
+        if (rule.kind.fault) {
+            faultAt[rule.about ?: rule.id] = f.tMs
+            waiting.values.removeAll { val w = rules.getValue(it.ruleId); w.kind == Kind.PRAISE && spoiled(w, it.tMs) }
+            cleanAt.entries.removeAll { (id, at) -> spoiled(rules.getValue(id), at) }
+        }
+        if (rule.kind != Kind.REPORT) waiting[f.ruleId] = f
     }
 
-    override fun clean(ruleId: String, atMs: Long) = Unit
+    override fun clean(ruleId: String, atMs: Long) {
+        val rule = rules[ruleId] ?: return
+        if (rule.kind != Kind.SPOKEN) return
+        if (spoiled(rule, atMs)) cleanAt.remove(ruleId) else cleanAt[ruleId] = atMs
+    }
+
+    /** A fault about the same thing as [rule] was found close to [atMs]: praise would be about the same event. */
+    private fun spoiled(rule: Rule, atMs: Long): Boolean {
+        val fault = faultAt[rule.about ?: rule.id] ?: return false
+        return abs(atMs - fault) <= SAME_EVENT_MS
+    }
 
     override fun age(nowMs: Long) {
-        if (habits.isNotEmpty()) habits.values.removeAll { nowMs - it > HABIT_LIFE_MS }
+        if (waiting.isNotEmpty()) waiting.values.removeAll { nowMs - it.tMs > life(rules.getValue(it.ruleId).kind) }
+        if (cleanAt.isNotEmpty()) cleanAt.values.removeAll { nowMs - it > PRAISE_LIFE_MS }
+    }
+
+    private fun life(kind: Kind) = when (kind) {
+        Kind.PRAISE -> PRAISE_LIFE_MS
+        Kind.AFTER -> AFTER_LIFE_MS
+        else -> HABIT_LIFE_MS
     }
 
     override fun gapMs() = if (level == Level.RARE) RARE_GAP_MS else OFTEN_GAP_MS
 
-    override fun pick(m: Moment, recent: Recent, gate: SpeechGate): Utterance? =
-        (if (habits.isNotEmpty() && gate.quiet(m)) habit(m.tMs, gate) else null)
-            ?: (if (gate.standstill(m, recent)) afterOrPraise(gate) else null)
+    override fun pick(m: Moment, recent: Recent, gate: SpeechGate): Utterance? {
+        if (waiting.isEmpty() && cleanAt.isEmpty()) return null
+        val quiet = gate.quiet(m)
+        if (!quiet && !gate.standstill(m, recent)) return null
+        val choices = (waiting.values.map { Choice(rules.getValue(it.ruleId), it, mended = false) } + mended(gate))
+            .filter { (quiet || it.rule.atStop) && allowed(it, m.tMs, gate.said) }
+        val turn = gate.said.lastOrNull()?.first?.why != Why.PRAISE
+        val c = choices.filter { it.good == turn }.ifEmpty { choices }
+            .minWithOrNull(compareBy<Choice> { c -> gate.said.count { c.isIn(it.first) } }.thenByDescending { it.finding.tMs }) ?: return null
+        return Utterance(c.rule.id, words(c, gate.said), why(c), c.finding.tMs)
+    }
+
+    /** The praise earned by habits once said, with three clean chances in a row since. */
+    private fun mended(gate: SpeechGate) = cleanAt.mapNotNull { (id, at) ->
+        val rule = rules.getValue(id)
+        if (id !in gate.habitsSaid || gate.praised(id) || rule.praise.isEmpty() || gate.cleanRun(id) < PRAISE_AFTER_CHANCES) null
+        else Choice(rule, Finding(id, at), mended = true)
+    }
+
+    private fun allowed(c: Choice, now: Long, said: List<Pair<Utterance, Long>>): Boolean {
+        val times = said.filter { c.isIn(it.first) }
+        if (times.size >= c.rule.mostADrive || times.isNotEmpty() && now - times.last().second < REPEAT_MS) return false
+        return said.none { (u, at) -> u.ruleId in c.rule.notAfter && now - at < REPEAT_MS }
+    }
+
+    /** Any of the point's phrases but the one it was last said with. */
+    private fun words(c: Choice, said: List<Pair<Utterance, Long>>): String {
+        val all = (if (c.mended) c.rule.praise else c.rule.phrases).map { it.replace("{habit}", c.finding.habit.orEmpty()) }
+        val last = said.lastOrNull { c.isIn(it.first) }?.first?.text
+        return pick(all.filter { it != last }.ifEmpty { all })
+    }
+
+    private fun why(c: Choice) = when {
+        c.good -> Why.PRAISE
+        c.rule.kind == Kind.AFTER -> Why.AFTER
+        else -> Why.HABIT
+    }
 
     override fun spoken(u: Utterance, atMs: Long) {
-        when (u.why) {
-            Why.HABIT -> habits.remove(u.ruleId)
-            Why.AFTER -> {
-                afters.remove(u.ruleId)
-                afterSaid += u.ruleId
-            }
-            Why.PRAISE -> Unit
-        }
-    }
-
-    private fun habit(now: Long, gate: SpeechGate): Utterance? {
-        for ((id, at) in habits) {
-            val rule = rules.getValue(id)
-            if (rule.phrases.isEmpty()) continue
-            val before = gate.habitsSaid[id]
-            if (before != null && (level == Level.RARE || now - before < HABIT_REPEAT_MS)) continue
-            return Utterance(id, pick(rule.phrases), Why.HABIT, at)
-        }
-        return null
-    }
-
-    private fun afterOrPraise(gate: SpeechGate): Utterance? {
-        if (level != Level.OFTEN) return null
-        for ((id, at) in afters) {
-            val rule = rules.getValue(id)
-            if (rule.phrases.isNotEmpty()) return Utterance(id, pick(rule.phrases), Why.AFTER, at)
-        }
-        for ((id, at) in gate.habitsSaid) {
-            val rule = rules.getValue(id)
-            if (gate.praised(id) || rule.praise.isEmpty() || gate.cleanRun(id) < PRAISE_AFTER_CHANCES) continue
-            return Utterance(id, pick(rule.praise), Why.PRAISE, at)
-        }
-        return null
+        if (u.why == Why.PRAISE) cleanAt.remove(u.ruleId)
+        if (u.why != Why.PRAISE || rules[u.ruleId]?.kind == Kind.PRAISE) waiting.remove(u.ruleId)
     }
 
     private companion object {
         const val RARE_GAP_MS = 10 * 60_000L
         const val OFTEN_GAP_MS = 60_000L
-        const val HABIT_REPEAT_MS = 2 * 60_000L
+        const val REPEAT_MS = 5 * 60_000L
+        const val PRAISE_LIFE_MS = 20_000L
+        const val AFTER_LIFE_MS = 60_000L
         const val PRAISE_AFTER_CHANCES = 3
+        /** A fault and something good about the same thing within this long are one event. */
+        const val SAME_EVENT_MS = 10_000L
     }
 }
 

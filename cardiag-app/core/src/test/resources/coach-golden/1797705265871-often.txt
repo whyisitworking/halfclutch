@@ -1,12 +1,17 @@
 driving false known true
-said 7
-22762 riding-clutch
+said 12
+22762 good-change
+116745 sudden-lift
 193310 riding-clutch
-313312 riding-clutch
-434502 riding-clutch
-573707 riding-clutch
-699503 riding-clutch
-825574 riding-clutch
-flags 22762 riding-clutch, 193310 riding-clutch, 313312 riding-clutch, 434502 riding-clutch, 573707 riding-clutch, 699503 riding-clutch, 825574 riding-clutch
-summary {"endedAtMs":880332,"minutes":14,"description":"14 minutes, town and open road","well":[{"ruleId":"slipping-clutch","title":"Clean clutch on pull-aways","line":"Clutch fully up before power, all 45 times"},{"ruleId":"straining","title":"No straining at low revs","line":"No straining in 59 pulls"}],"improve":[{"ruleId":"riding-clutch","title":"Clutch held while moving","line":"Clutch held down for long spells 24 of 66 times","reason":"less control, no engine braking","saidAt":"c22762"},{"ruleId":"accel-then-brake","title":"Power, then brake","line":"Brake straight after power 15 of 34 times","reason":"wastes fuel and brakes","saidAt":"Not said aloud"}]}
+253315 sudden-lift praise
+313320 hard-braking
+376756 good-change
+464372 accel-then-brake
+544434 riding-clutch
+617309 rough-shift
+699503 good-change
+796296 steady-speed
+860402 early-clutch
+flags 22762 good-change, 116745 sudden-lift, 193310 riding-clutch, 253315 sudden-lift praise, 313320 hard-braking, 376756 good-change, 464372 accel-then-brake, 544434 riding-clutch, 617309 rough-shift, 699503 good-change, 796296 steady-speed, 860402 early-clutch
+summary {"endedAtMs":880332,"minutes":14,"description":"14 minutes, town and open road","well":[{"ruleId":"slipping-clutch","title":"Clean clutch on pull-aways","line":"Clutch fully up before power, all 45 times"},{"ruleId":"straining","title":"No straining at low revs","line":"No straining in 59 pulls"}],"improve":[{"ruleId":"riding-clutch","title":"Clutch held while moving","line":"Clutch held down for long spells 24 of 66 times","reason":"less control, no engine braking","saidAt":"c193310"},{"ruleId":"accel-then-brake","title":"Power, then brake","line":"Brake straight after power 15 of 34 times","reason":"wastes fuel and brakes","saidAt":"c464372"}]}
 lessons null

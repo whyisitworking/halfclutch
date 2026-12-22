@@ -1,7 +1,7 @@
 package dev.cardiag.coach
 
-/** A rule noticed once, at [tMs]. */
-data class Finding(val ruleId: String, val tMs: Long)
+/** A rule noticed once, at [tMs]. [habit] fills `{habit}` in the rule's phrases. */
+data class Finding(val ruleId: String, val tMs: Long, val habit: String? = null)
 
 /**
  * Watches the moments for one rule. [chances] counts the times the habit could have shown, and
@@ -28,6 +28,9 @@ abstract class Detector(val rule: Rule) {
 
     /** Called once per moment, after the moment has been added to [recent]. */
     abstract fun step(m: Moment, recent: Recent): Finding?
+
+    /** Another detector, [d], closed a chance: with a finding, or [clean]. Told before this one's step if [d] comes earlier in the rules. */
+    open fun other(d: Detector, clean: Boolean) {}
 
     /** Clears everything, for a new drive. Detectors with more state than [forget] clears add to it. */
     open fun reset() {
@@ -79,6 +82,27 @@ abstract class Detector(val rule: Rule) {
     }
 }
 
+/** Steps every detector with [m], already in [recent]: [clean] for each chance that closed clean, [found] for each finding. */
+internal inline fun List<Detector>.hear(m: Moment, recent: Recent, clean: (String) -> Unit, found: (Finding) -> Unit) {
+    for (i in indices) {
+        val d = this[i]
+        val before = d.clean
+        val f = d.step(m, recent)
+        repeat(d.clean - before) {
+            clean(d.rule.id)
+            tell(d, clean = true)
+        }
+        if (f != null) {
+            found(f)
+            tell(d, clean = false)
+        }
+    }
+}
+
+internal fun List<Detector>.tell(d: Detector, clean: Boolean) {
+    for (i in indices) if (this[i] !== d) this[i].other(d, clean)
+}
+
 /** The moments of the last [spanMs], oldest first. */
 class Recent(private val spanMs: Long = 10_000) {
     private val ring = ArrayDeque<Moment>()
@@ -123,6 +147,24 @@ fun detectorFor(rule: Rule): Detector = when (rule.id) {
     "sudden-lift" -> SuddenLift(rule)
     "slowing-on-power" -> SlowingOnPower(rule)
     "cold-effort" -> ColdEffort(rule)
+    "good-change" -> GoodChange(rule)
+    "late-upshift" -> LateUpshift(rule)
+    "early-lift" -> EarlyLift(rule)
+    "coasting" -> Coasting(rule)
+    "coasting-neutral" -> CoastingNeutral(rule)
+    "steady-speed" -> SteadySpeed(rule)
+    "restless-pedal" -> RestlessPedal(rule)
+    "brake-taps" -> BrakeTaps(rule)
+    "soft-stop" -> SoftStop(rule)
+    "jerky-stop" -> JerkyStop(rule)
+    "gentle-start" -> GentleStart(rule)
+    "quick-start" -> QuickStart(rule)
+    "cold-idle" -> ColdIdle(rule)
+    "turbo-rest" -> TurboRest(rule)
+    "fast-bend" -> FastBend(rule)
+    "brake-in-bend" -> BrakeInBend(rule)
+    "clean-stretch" -> CleanStretch(rule)
+    "better-than-last" -> BetterThanLast(rule)
     else -> throw IllegalArgumentException("no detector for rule ${rule.id}")
 }
 

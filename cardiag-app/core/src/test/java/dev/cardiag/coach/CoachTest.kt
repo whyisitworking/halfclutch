@@ -18,6 +18,7 @@ class CoachTest {
     private val profile = CarProfile.verna()
     private var clock = 0L
     private val store by lazy { SummaryStore(folder.root.resolve("coach-summary.json")) }
+    private val lastDrive by lazy { LastDriveStore(folder.root.resolve("last-drive.json")) }
     private val voice = FakeVoice()
     /** True while a message is being handled, as on the board's thread. */
     private var onBoard = false
@@ -37,7 +38,7 @@ class CoachTest {
     private val engineId = profile.engineSpeed!!.id
     private val pedalId = profile.pedal!!.id
 
-    private fun coach() = Coach(profile, RuleBook.load(), LessonBook.load(), store, lessonStore, voice, { clock }, { "at$it" }, { 1_000_000 + clock })
+    private fun coach() = Coach(profile, RuleBook.load(), LessonBook.load(), store, lessonStore, lastDrive, voice, { clock }, { "at$it" }, { 1_000_000 + clock })
     private val state get() = coach.state.value
 
     /** Finishes every phrase at once, or, when not [atOnce], when [finish] is called. */
@@ -56,16 +57,18 @@ class CoachTest {
         try { parser.feed(text.toByteArray(), text.length) } finally { onBoard = false }
     }
 
-    /** Every 100 ms for [ms]: one message of each type, the engine's last, and a tick. [pedal] is the raw accelerator byte. */
-    private fun run(ms: Long, rpm: Int = 800, pedal: (Long) -> Int = { 0 }, kmh: (Long) -> Int = { 0 }) {
+    private var clutchDown: (Long) -> Boolean = { false }
+
+    /** Every 100 ms for [ms]: one message of each type, the engine's last, and a tick. [pedal] is the raw accelerator byte. With no [rpm] the engine idles, or turns as in gear. */
+    private fun run(ms: Long, rpm: Int? = null, pedal: (Long) -> Int = { 0 }, kmh: (Long) -> Int = { 0 }) {
         val end = clock + ms
         while (clock < end) {
             for (id in profile.ids) when (id) {
                 engineId -> Unit
-                pedalId -> frame(id, "000000000000%02X00".format(pedal(clock)))
+                pedalId -> frame(id, "000000%s0000%02X00".format(if (clutchDown(clock)) "80" else "00", pedal(clock)))
                 else -> frame(id)
             }
-            val raw = rpm * 4
+            val raw = (rpm ?: maxOf(800, kmh(clock) * 32)) * 4
             frame(engineId, "0000%02X%02X0000%02X00".format(raw and 0xFF, raw shr 8, kmh(clock)))
             coach.tick()
             clock += 100
@@ -155,7 +158,7 @@ class CoachTest {
         assertEquals(store.read(), again.state.value.summary)
     }
 
-    /** Cruise at 50 km/h, brake hard to a stop, and stand: hard braking is said at the standstill. */
+    /** Cruise at 50 km/h, brake hard to a stop, and stand: it is said at the standstill. */
     private fun hardStop() {
         run(10_000) { 50 }
         val braking = clock
@@ -167,7 +170,8 @@ class CoachTest {
         coach.settings(on = true, level = Level.OFTEN)
         hardStop()
         assertEquals(1, voice.said.size)
-        assertTrue(voice.said.single() in RuleBook.load().rules.single { it.id == "hard-braking" }.phrases)
+        // a stop from 50 km/h in two seconds is braked hard, and jerky at the end
+        assertTrue(voice.said.toString(), voice.said.single() in RuleBook.load().rules.filter { it.id == "hard-braking" || it.id == "jerky-stop" }.flatMap { it.phrases })
         assertTrue("phrases end with a full stop", voice.said.single().endsWith("."))
         assertEquals("the flag drops it, as drawn", voice.said.map { it.removeSuffix(".") }, state.flags.map { it.label })
         assertEquals(voice.said.single(), state.lastSaid!!.first)
@@ -313,12 +317,18 @@ class CoachTest {
         coach.settings(on = true, level = Level.OFTEN)
         jabs()
         silence(3_000)
-        assertTrue(voice.said.isEmpty())
+        val jab = RuleBook.load().rules.single { it.id == "pedal-jab" }.phrases
+        val lift = RuleBook.load().rules.single { it.id == "sudden-lift" }.phrases
+        // the sudden lifts between the jabs are said on any drive, the jabs only in the lesson
+        assertTrue(voice.said.toString(), voice.said.isNotEmpty() && voice.said.all { it in lift })
+        assertFalse(detectors().any { (it as Detector).rule.lessonOnly })
 
         coach.lesson("throttle")
+        val before = voice.said.size
         jabs()
-        val phrases = RuleBook.load().rules.filter { it.id == "pedal-jab" || it.id == "sudden-lift" }.flatMap { it.phrases }
-        assertTrue(voice.said.toString(), voice.said.isNotEmpty() && voice.said.all { it in phrases })
+        val said = voice.said.drop(before)
+        assertTrue(said.toString(), said.isNotEmpty() && said.all { it in jab + lift })
+        assertTrue(detectors().any { (it as Detector).rule.id == "pedal-jab" })
     }
 
     @Test fun endOfLessonDriveGivesAReviewAndKeepsARecord() {
@@ -401,6 +411,33 @@ class CoachTest {
         assertEquals(1, voice.said.size)
     }
 
+    /** [n] presses of the clutch at 50 km/h, ten seconds apart, each held for [heldMs]. */
+    private fun presses(n: Int, heldMs: Long) {
+        val from = clock
+        clutchDown = { t -> (t - from) % 10_000 in 1_000 until 1_000 + heldMs }
+        run(n * 10_000L, rpm = 2_000) { 50 }
+        clutchDown = { false }
+    }
+
+    /** The last drive's tallies are kept when it ends, read again at the next start of the app, and beaten once. */
+    @Test fun aHabitBetterThanTheLastDriveIsPraisedOnce() {
+        presses(20, heldMs = 5_000)
+        assertEquals(emptyMap<String, Tally>(), lastDrive.read())
+        silence(3_000)
+        assertEquals(Tally(20, 20), lastDrive.read()["riding-clutch"])
+
+        coach.settings(on = true, level = Level.OFTEN)
+        presses(60, heldMs = 1_000)
+        val better = voice.said.filter { "clutch work" in it }
+        assertEquals(voice.said.toString(), 1, better.size)
+        silence(3_000)
+        assertEquals(Tally(60, 0), lastDrive.read()["riding-clutch"])
+        // a drive too short to go by leaves them alone
+        presses(2, heldMs = 5_000)
+        silence(3_000)
+        assertEquals(Tally(60, 0), lastDrive.read()["riding-clutch"])
+    }
+
     @Test fun plainDrivesLeaveTheLessonsFileAlone() {
         run(5 * 60_000L)
         silence(3_000)
@@ -439,7 +476,8 @@ class CoachTest {
         // its lesson-only rules are not spoken once the lesson is let go of, even a minute after the last phrase
         run(60_000) { 50 }
         jabs()
-        assertEquals(said, voice.said.size)
+        val jab = RuleBook.load().rules.single { it.id == "pedal-jab" }.phrases
+        assertTrue(voice.said.drop(said).none { it in jab })
         silence(3_000)
         assertNull(state.review)
         assertNull(lessonStore.last("throttle"))

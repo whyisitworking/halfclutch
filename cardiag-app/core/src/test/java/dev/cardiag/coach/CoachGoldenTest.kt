@@ -44,7 +44,7 @@ class CoachGoldenTest {
             var t = 0L
             val car = CarFeed(TestProfiles.confirmedPedals(), moments(motion) { m ->
                 recent.add(m)
-                for (d in detectors) d.step(m, recent)
+                detectors.hear(m, recent, clean = {}, found = {})
             }) { t }
             SampleDrive.play(id, car, motion) { t = it }
             compare("$id-findings", detectors.joinToString("") { "${it.rule.id} ${it.found}/${it.chances} clean ${it.clean} ${it.evidence}\n" })
@@ -71,7 +71,7 @@ class CoachGoldenTest {
         }
         val summaryFile = folder.root.resolve("$name.json")
         val lessonFile = folder.root.resolve("$name-lessons.json")
-        val coach = Coach(profile, RuleBook.load(), LessonBook.load(), SummaryStore(summaryFile), LessonStore(lessonFile), voice, { t }, { "c$it" }, { 1_000_000 + t })
+        val coach = Coach(profile, RuleBook.load(), LessonBook.load(), SummaryStore(summaryFile), LessonStore(lessonFile), LastDriveStore(folder.root.resolve("$name-last.json")), voice, { t }, { "c$it" }, { 1_000_000 + t })
         set(coach)
         var tickAt = 0L
         SampleDrive.play(id, CarFeed(profile, coach) { t }, coach::motion) { at ->

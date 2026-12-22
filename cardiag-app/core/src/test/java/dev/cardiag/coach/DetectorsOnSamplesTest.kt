@@ -3,7 +3,7 @@ package dev.cardiag.coach
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The ten detectors over the recorded drives, with the pedal bits taken as confirmed. Prints found/chances. */
+/** The detectors over the recorded drives, with the pedal bits taken as confirmed. Prints found/chances. */
 class DetectorsOnSamplesTest {
     private val book = RuleBook.load()
     private val profile = TestProfiles.confirmedPedals()
@@ -15,7 +15,7 @@ class DetectorsOnSamplesTest {
         var t = 0L
         val car = CarFeed(profile, moments(motion) { m ->
             recent.add(m)
-            for (d in detectors) d.step(m, recent)
+            detectors.hear(m, recent, clean = {}, found = {})
         }) { t }
         SampleDrive.play(id, car, motion) { t = it }
         return detectors

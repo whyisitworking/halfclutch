@@ -17,6 +17,10 @@ data class DriveOutcome(
     val said: List<Pair<Utterance, Long>>,
     val tallies: List<RuleTally>,
 ) {
+    /** The tallies the next drive is compared with; null when this one was too short to go by. */
+    fun kept(): Map<String, Tally>? =
+        if (runningMs < MIN_RUNNING_MS) null else tallies.filter { it.rule.habit != null && it.chances > 0 }.associate { it.rule.id to Tally(it.chances, it.found) }
+
     companion object {
         /** From this drive's [detectors] and what was [said]; [kmh] is one road speed a second. Copies all it keeps. */
         fun of(detectors: List<Detector>, said: List<Pair<Utterance, Long>>, runningMs: Long, kmh: FloatArray, endedAtMs: Long) = DriveOutcome(
