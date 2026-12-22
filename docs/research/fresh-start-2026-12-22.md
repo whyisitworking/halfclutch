@@ -22,6 +22,26 @@ Every screen answers one question, in one sentence, in the same place at the top
 
 **What is lost.** The line is also where a flag appears after Mark moment; "Moment saved" on the bar takes that over. Anyone who likes watching numbers loses two.
 
+## Which numbers are interesting (in discussion, 22 December 2026)
+
+The user: one number alone looks odd, and coolant temperature is nothing to act on.
+
+**Correction.** "60 standard values" was wrong. Of 59 the engine listed in the scan of 2026-12-22, **31 came back empty** (`0165` onwards: one byte, 00, which means nothing is behind it). Among them are boost, exhaust temperature and the particulate filter, which the TIMELINE and earlier notes say the car offers. 28 carry something, and several of those are settings, not measurements. The car does not list fuel rate, fuel level, oil temperature or outside temperature. All of this was read with the engine off, so check once with it running.
+
+**The 17 "types"** the app counts are kinds of message, not values. The app reads 3 of the 17 (316, 329, 545), for 8 values. What the other 14 carry is not known.
+
+| Candidate | Can it be had? | Verdict |
+|---|---|---|
+| Gear | Yes, now: revs divided by speed fall into clear groups (about 28, 40 and 70 rpm per km/h on the drives). Which is 3rd and which is 4th is inferred | Show |
+| Km per litre, now | Perhaps: from air flow (`0110`) and air-to-fuel ratio (`0124`), both listed. Needs a check with the engine running, and stays an estimate | Show if it proves right |
+| Distance coasted on no fuel | Yes, now: 1.4 of 7.3 km on the longest sample drive | Report, and "Free / coasting" in place of km per litre |
+| Turns of the engine this drive | Yes, now: 19,555 on the same drive | Report, for fun |
+| Fuel pressure (`0123`) | Listed; engine running not checked | Report, for fun, if it reads right |
+| Coolant | Yes | Only as a sentence, while cold or too hot |
+| Road speed | Yes | No: it is on the dashboard |
+
+Proposed under the engine: **gear, revs, km per litre**. All three answer to what the driver's hand and foot do, and the coach talks about them.
+
 ## Sizes that never move
 
 - The engine's size comes from the phone and its text setting. Nothing said or measured changes it.

@@ -1154,6 +1154,8 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Decided from the page (2026-12-22):** Record opens with the **Pen**: the dot draws a line across the row, the line swells into the bar, and the dot becomes Stop. **Record is on the right of the row and Stop on the left**, for a right-hand-drive car. So Mark moment lands under the thumb that pressed Record, and a double tap cannot stop a recording. This replaces "Stop stays beside Mark moment, as today" above.
 
+**Correction (2026-12-22):** the engine lists 59 standard values, but 31 of them (`0165` onwards, among them boost, exhaust temperature and the particulate filter) answered empty with the engine off. Earlier entries that count them as available are wrong until a check with the engine running says otherwise. This also cuts what D55's standard values can show on the Verna.
+
 **Recording never starts by itself (2026-12-22):** the user presses Record, with the coach on or off. The coach still speaks on a drive that isn't recorded; only a recorded drive is kept in History.
 
 **Proposed in answer, not decided:** [research/fresh-start-2026-12-22.md](research/fresh-start-2026-12-22.md), with a page to play with, `docs/design/live-lab-2026-12-22.html` (three Record animations, one fixed layout, 24 new coaching points).
