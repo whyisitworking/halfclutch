@@ -8,10 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.util.Locale
 
 class LessonTextTest {
     private val book = LessonBook.load()
@@ -56,15 +52,6 @@ class LessonTextTest {
             assertEquals("Not practised yet", row.`when`)
             assertFalse(row.dimmed)
         }
-    }
-
-    @Test fun dayAndTimes() {
-        val zone = ZoneId.of("Asia/Kolkata")
-        val today = LocalDate.of(2026, 12, 22)
-        fun at(day: Int) = ZonedDateTime.of(2026, 12, day, 18, 40, 0, 0, zone).toInstant().toEpochMilli()
-        assertEquals("today at 6:40 pm", dayAndTime(at(22), today, zone, Locale.US))
-        assertEquals("yesterday at 6:40 pm", dayAndTime(at(21), today, zone, Locale.US))
-        assertEquals("18 December at 6:40 pm", dayAndTime(at(18), today, zone, Locale.US))
     }
 
     @Test fun anExamplePlaysOnlyWithNoAdapterConnected() {

@@ -32,14 +32,21 @@ sealed interface Place<out T> {
     data class Playing<T>(val drive: T) : Place<T> { override val depth = 2 }
 }
 
+/** A sheet raised over a place: the coach's, on the car, or the one a drive's engine-off line opens, on the car or a past drive. */
+enum class Sheet { Coach, DriveDone }
+
 /**
  * Moves between the [Place]s, one step at a time, so no other way between them can be written.
  * [leave] lets go of a drive that is no longer played. It outlives the screen, so turning the phone
  * does not start a drive over. A lesson's example plays at the car, and when it ends the lesson's page comes back.
+ * A [sheet] belongs to the place it was opened at: Back closes it first, and leaving the place closes it.
  */
 class Navigation<T>(private val leave: (T) -> Unit) {
     private val mutablePlace = MutableStateFlow<Place<T>>(Place.Live)
     val place: StateFlow<Place<T>> = mutablePlace.asStateFlow()
+
+    private val mutableSheet = MutableStateFlow<Sheet?>(null)
+    val sheet: StateFlow<Sheet?> = mutableSheet.asStateFlow()
 
     /** The drive being played, if one is. */
     val playing: T? get() = (place.value as? Place.Playing)?.drive
@@ -48,38 +55,38 @@ class Navigation<T>(private val leave: (T) -> Unit) {
     private var example: String? = null
 
     fun showDrives() {
-        if (place.value == Place.Live) mutablePlace.value = Place.Drives
+        if (place.value == Place.Live) go(Place.Drives)
     }
 
     fun showScan() {
-        if (place.value == Place.Live) mutablePlace.value = Place.Scan
+        if (place.value == Place.Live) go(Place.Scan)
     }
 
     /** One scan, from the list of scans; [scan] null for a new session. False when not shown: the user is elsewhere. */
     fun showSession(scan: String?): Boolean {
         if (place.value != Place.Scan && place.value !is Place.Session) return false
-        mutablePlace.value = Place.Session(scan)
+        go(Place.Session(scan))
         return true
     }
 
     /** The scan [scan] has begun: a new session being shown becomes that scan's. */
     fun sessionStarted(scan: String) {
-        if (place.value == Place.Session(null)) mutablePlace.value = Place.Session(scan)
+        if (place.value == Place.Session(null)) go(Place.Session(scan))
     }
 
     fun showLessons() {
-        if (place.value == Place.Live) mutablePlace.value = Place.Lessons
+        if (place.value == Place.Live) go(Place.Lessons)
     }
 
     fun openLesson(id: String) {
-        if (place.value == Place.Lessons) mutablePlace.value = Place.Lesson(id)
+        if (place.value == Place.Lessons) go(Place.Lesson(id))
     }
 
     /** From a lesson's page, to the car, where its example plays; [exampleEnded] returns to the page. */
     fun playExample() {
         val lesson = place.value as? Place.Lesson ?: return
         example = lesson.id
-        mutablePlace.value = Place.Live
+        go(Place.Live)
     }
 
     /**
@@ -89,25 +96,41 @@ class Navigation<T>(private val leave: (T) -> Unit) {
     fun exampleEnded(board: Boolean) {
         val id = example ?: return
         example = null
-        if (place.value == Place.Live && !board) mutablePlace.value = Place.Lesson(id)
+        if (place.value == Place.Live && !board) go(Place.Lesson(id))
     }
 
     /** Plays [drive], from the list or in place of the one being played. From anywhere else it is let go at once. */
     fun play(drive: T) {
         if (place.value != Place.Drives && place.value !is Place.Playing) return leave(drive)
         playing?.let(leave)
-        mutablePlace.value = Place.Playing(drive)
+        go(Place.Playing(drive))
     }
 
-    /** One step back. False at the live car, where Back is not the app's to take. */
+    fun openSheet(sheet: Sheet) {
+        mutableSheet.value = sheet
+    }
+
+    /** Closes [sheet], if it is the one open. */
+    fun closeSheet(sheet: Sheet) {
+        mutableSheet.compareAndSet(sheet, null)
+    }
+
+    /** One step back: a sheet closes first. False at the live car with no sheet, where Back is not the app's to take. */
     fun back(): Boolean {
+        if (mutableSheet.value != null) { mutableSheet.value = null; return true }
         when (val now = place.value) {
             Place.Live -> return false
-            Place.Drives, Place.Scan, Place.Lessons -> mutablePlace.value = Place.Live
-            is Place.Lesson -> mutablePlace.value = Place.Lessons
-            is Place.Session -> mutablePlace.value = Place.Scan
-            is Place.Playing -> { leave(now.drive); mutablePlace.value = Place.Drives }
+            Place.Drives, Place.Scan, Place.Lessons -> go(Place.Live)
+            is Place.Lesson -> go(Place.Lessons)
+            is Place.Session -> go(Place.Scan)
+            is Place.Playing -> { leave(now.drive); go(Place.Drives) }
         }
         return true
+    }
+
+    /** Every move goes here, so that a sheet never outlives its place. */
+    private fun go(to: Place<T>) {
+        if (to != mutablePlace.value) mutableSheet.value = null
+        mutablePlace.value = to
     }
 }

@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Level
@@ -68,7 +67,7 @@ internal fun CoachSheet(state: CoachState, habits: List<String>, actions: Screen
     PaperSheet(close) { c ->
         Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 22.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("Coach", Title, Modifier.weight(1f)) { c.ink }
+                Words("Coach", Type.title, Modifier.weight(1f)) { c.ink }
                 if (text.settings) Switch(
                     state.on, { actions.coach(it, state.level) },
                     Modifier.semantics { contentDescription = "Coach on" },
@@ -130,6 +129,3 @@ private fun Levels(state: CoachState, c: PaperColors, actions: ScreenActions) {
         }
     }
 }
-
-/** The sheet's title, as the drawing's: Barlow Condensed, 26. */
-internal val Title = Type.number.copy(fontSize = 26.sp, lineHeight = 28.6.sp)

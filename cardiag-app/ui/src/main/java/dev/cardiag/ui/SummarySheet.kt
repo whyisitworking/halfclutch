@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -30,17 +27,23 @@ import dev.cardiag.coach.LessonReview
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The engine-off [line] in the sentence's place, on the live car and on a past drive, and the sheet it opens: the
- * lesson's [review] with the rest of the drive under it, or else the [summary], which ends in the [foot] when there
- * is one. Nothing opens by itself, and the sheet
- * is closed for good once the line is gone.
+ * The engine-off [line] in the sentence's place, on the live car and on a past drive, or [otherwise] without one; and
+ * the sheet the line opens, shown while [open]: the lesson's [review] with the rest of the drive under it, or else the
+ * [summary], which ends in the [foot] when there is one. Nothing opens by itself, and the sheet is closed for good once
+ * the line is gone.
  */
 @Composable
-internal fun DriveDone(line: String, review: LessonReview?, summary: CoachSummary?, foot: String?, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    DriveDoneLine(line, inks, if (review != null) "review" else "summary") { open = true }
+internal fun DriveDoneOr(
+    line: String?, open: Boolean, review: LessonReview?, summary: CoachSummary?, foot: String?, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks,
+    otherwise: @Composable () -> Unit,
+) {
+    if (line == null) {
+        LaunchedEffect(Unit) { actions.closeSheet(Sheet.DriveDone) }
+        return otherwise()
+    }
+    DriveDoneLine(line, inks, if (review != null) "review" else "summary") { actions.openSheet(Sheet.DriveDone) }
     if (open) {
-        val close = { open = false }
+        val close = { actions.closeSheet(Sheet.DriveDone) }
         if (review != null) ReviewSheet(review, summary, reading, actions, close) else summary?.let { SummarySheet(it, foot, close) }
     }
 }
@@ -71,7 +74,7 @@ private fun SummarySheet(summary: CoachSummary, foot: String?, close: () -> Unit
     PaperSheet(close) { c ->
         // four long items may not fit a small phone
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = 22.dp)) {
-            Words(SUMMARY_TITLE, Title) { c.ink }
+            Words(SUMMARY_TITLE, Type.title) { c.ink }
             Words(text.description, Type.body, Modifier.padding(top = 4.dp)) { c.soft }
             for (section in text.sections) Section(section, c)
             foot?.let { Words(it, Type.body, Modifier.padding(top = 14.dp)) { c.soft } }
@@ -102,8 +105,8 @@ internal fun Section(section: SummarySection, c: PaperColors) {
                 else drawCircle(c.red, radius = size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
             })
             Column(Modifier.weight(1f)) {
-                Words(row.title, Type.strong.copy(lineHeight = Type.strong.fontSize * 1.35f)) { c.ink }
-                Words(row.line, Type.body.copy(lineHeight = Type.body.fontSize * 1.42f), Modifier.padding(top = 2.dp)) { c.soft }
+                Words(row.title, Type.itemTitle) { c.ink }
+                Words(row.line, Type.itemLine, Modifier.padding(top = 2.dp)) { c.soft }
             }
         }
     }

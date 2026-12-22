@@ -18,7 +18,6 @@ import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
@@ -49,8 +48,8 @@ fun PipScreen(engine: EngineState, coach: StateFlow<CoachState>) {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 shown.second.forEach { (number, unit) ->
                     Row(Modifier.padding(end = 10.dp).semantics(mergeDescendants = true) {}) {
-                        Words(number, NUMBER, Modifier.alignByBaseline()) { inks.ink }
-                        Words(unit, UNIT, Modifier.alignByBaseline().padding(start = 3.dp)) { inks.soft }
+                        Words(number, Type.pipNumber, Modifier.alignByBaseline()) { inks.ink }
+                        Words(unit, Type.pipUnit, Modifier.alignByBaseline().padding(start = 3.dp)) { inks.soft }
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -65,5 +64,3 @@ fun PipScreen(engine: EngineState, coach: StateFlow<CoachState>) {
     }
 }
 
-private val NUMBER = Type.number.copy(fontSize = 18.sp, lineHeight = 18.sp)
-private val UNIT = Type.unit.copy(fontSize = 11.sp, lineHeight = 11.sp)

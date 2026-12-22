@@ -14,13 +14,6 @@ import java.util.Locale
 class DriveTextTest {
     private val today = LocalDate.of(2026, 12, 20)
 
-    @Test fun days() {
-        assertEquals("Today", dayText(today, today))
-        assertEquals("Yesterday", dayText(today.minusDays(1), today))
-        assertEquals("12 December", dayText(LocalDate.of(2026, 12, 12), today))
-        assertEquals("31 December 2025", dayText(LocalDate.of(2025, 12, 31), today))
-    }
-
     @Test fun titles() {
         val zone = ZoneId.of("Asia/Kolkata")
         val drive = DriveInfo("1", 1_797_705_265_871, lengthMs = 900_000)

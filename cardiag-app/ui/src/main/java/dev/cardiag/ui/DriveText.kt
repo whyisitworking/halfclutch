@@ -5,24 +5,13 @@ import dev.cardiag.drive.DriveInfo
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** "Today, 12:04 am" */
 internal fun driveTitle(drive: DriveInfo, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
     val at = Instant.ofEpochMilli(drive.startedAtMs).atZone(zone)
-    val title = "${dayText(at.toLocalDate(), today)}, ${timeText(at, locale)}"
+    val title = "${Formats.day(at.toLocalDate(), today)}, ${Formats.driveTime(at, locale)}"
     return if (drive.demo) "Sample, " + title.replaceFirstChar { it.lowercase(locale) } else title
-}
-
-/** "12:04 am" */
-internal fun timeText(at: ZonedDateTime, locale: Locale): String = at.format(DateTimeFormatter.ofPattern("h:mm a", locale)).lowercase(locale)
-
-internal fun dayText(day: LocalDate, today: LocalDate): String = when (day) {
-    today -> "Today"
-    today.minusDays(1) -> "Yesterday"
-    else -> day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))
 }
 
 internal fun lengthText(ms: Long): String {

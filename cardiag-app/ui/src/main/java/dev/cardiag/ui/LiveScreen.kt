@@ -3,8 +3,6 @@ package dev.cardiag.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -33,55 +28,43 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
 import dev.cardiag.recording.LiveSource
-import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /** The car as it is now: grey and still until the adapter is connected, then alive. Laid out as website/page.html. */
 @Composable
-internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, coach: StateFlow<CoachState>, habits: List<String>, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun LiveScreen(
+    car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, sheet: Sheet?, coach: StateFlow<CoachState>, habits: List<String>,
+    reading: StateFlow<Boolean>, actions: ScreenActions,
+) {
     val state by car.state.collectAsStateWithLifecycle()
-    val shown = savedBriefly(state)
-    val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs(), coach.value) }
+    val kept = Kept(state.marks, state.words, state.wordsLost, hearing)
+    // "Saved" and the button's notice are not told again when the screen is shown again
+    val showing = remember { LiveModel.Showing() }
+    val text = ticking(200, state) { liveText(live.saved(state, showing), car.snapshot(), engine.hot, nowMs(), coach.value) }
     val readout = text.part { it.readout }
     val coaching by coach.collectAsStateWithLifecycle()
     CarScreen(
         engine, readout,
         top = { inks -> TopBar(text, inks, actions) },
         bottom = { inks ->
-            Actions(text, inks, coach, habits, actions)
-            Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions)
+            Actions(text, inks, sheet == Sheet.Coach, coach, habits, actions)
+            Buttons(text, kept, live, showing, inks, actions)
         },
-        message = { inks -> DriveDoneOrMessage(text, readout, coaching, reading, actions, inks) },
+        message = { inks -> DriveDoneOrMessage(text, readout, coaching, sheet == Sheet.DriveDone, reading, actions, inks) },
     )
 }
 
 /** After a drive the engine-off line stands in the sentence's place. */
 @Composable
-private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, coach: CoachState, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
+private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, coach: CoachState, open: Boolean, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
     val line by text.part { it.driveDone }
-    val done = line
-    if (done != null) DriveDone(done, coach.review, coach.summary, SUMMARY_FOOT, reading, actions, inks) else Message(readout, inks)
-}
-
-/** "Saved" shows for four seconds after a drive ends, and not again when the screen is reopened. */
-@Composable
-private fun savedBriefly(state: RecorderState): RecorderState {
-    var recordedHere by remember { mutableStateOf(state.recording) }
-    var showSaved by remember { mutableStateOf(false) }
-    LaunchedEffect(state.recording) {
-        if (state.recording) { recordedHere = true; showSaved = false }
-        else if (recordedHere) { showSaved = true; delay(4_000); showSaved = false }
-    }
-    return if (showSaved || state.recording) state else state.copy(savedMs = null)
+    DriveDoneOr(line, open, coach.review, coach.summary, SUMMARY_FOOT, reading, actions, inks) { Message(readout, inks) }
 }
 
 /**
@@ -111,24 +94,19 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
 
 /** The row of actions above the big button (D53); the sample has none, as it had none in its bar. */
 @Composable
-private fun Actions(text: State<LiveText>, inks: Inks, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
+private fun Actions(text: State<LiveText>, inks: Inks, coachOpen: Boolean, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
     val sample by text.part { it.sample }
     val awake by text.part { it.readout.awake }
-    if (!sample) ActionRow(awake, inks, coach, habits, actions, lessons = actions::openLessons)
+    if (!sample) ActionRow(awake, inks, coachOpen, coach, habits, actions, lessons = actions::openLessons)
 }
 
-/** The line under Mark moment: smaller than the button's words, so both fit its 72 dp. */
-private val HINT = Type.body.copy(fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
-
 @Composable
-private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: ScreenActions) {
+private fun Buttons(text: State<LiveText>, kept: Kept, live: LiveModel, showing: LiveModel.Showing, inks: Inks, actions: ScreenActions) {
     val action by text.part { it.action }
     val label by text.part { it.button }
     val awake by text.part { it.readout.awake }
     // said only once it is really on storage
-    var seen by remember { mutableStateOf(kept) }
-    var news by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(kept) { news = notice(seen, kept); seen = kept; if (news != null) { delay(1_800); news = null } }
+    val news by ticking(200, kept) { live.notice(kept, showing) }
     val marking = action == MainAction.MARK
     val told = news.takeIf { marking }
     val listening = marking && kept.hearing.listening
@@ -136,23 +114,12 @@ private fun Buttons(text: State<LiveText>, kept: Kept, inks: Inks, actions: Scre
     val hold = if (marking) ({ actions.markAndListen(heldMs) }) else null
 
     Row(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 16.dp).height(IntrinsicSize.Min)) {
-        Row(
-            Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).pressable(
-                enabled = action != MainAction.WAIT,
-                holdLabel = if (listening) "finish speaking" else "mark it and say what happened",
-                onHold = hold,
-            ) { actions.press(action) }.buttonFace(awake) { if (awake) inks.ink else inks.soft },
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (action == MainAction.RECORD) Spacer(Modifier.size(18.dp).drawBehind { drawCircle(inks.red) })
-            val words = buttonWords(label, marking, listening, told)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Words(words.label, Type.button.copy(textAlign = TextAlign.Center), Modifier.semantics { if (told != null) liveRegion = LiveRegionMode.Polite }) {
-                    if (awake) inks.paper else inks.soft
-                }
-                words.hint?.let { Words(it, HINT) { if (awake) inks.paper else inks.soft } }
-            }
-        }
+        val words = buttonWords(label, marking, listening, told)
+        BigButton(
+            words.label, Face.FILLED, inks, Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp), enabled = action != MainAction.WAIT, lit = awake, off = Off.ASLEEP,
+            dot = action == MainAction.RECORD, hint = words.hint, announce = told != null,
+            holdLabel = if (listening) "finish speaking" else "mark it and say what happened", onHold = hold,
+        ) { actions.press(action) }
         AnimatedVisibility(marking, enter = expandHorizontally(settle()), exit = shrinkHorizontally(settle())) {
             Spacer(
                 Modifier.padding(start = 12.dp).width(72.dp).fillMaxHeight().heightIn(min = 72.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" }.buttonFace(false) { inks.ink }.drawBehind {

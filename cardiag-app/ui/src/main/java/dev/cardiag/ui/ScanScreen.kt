@@ -22,11 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,9 +37,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.recording.PastScan
 import dev.cardiag.recording.RecorderState
@@ -47,25 +45,6 @@ import dev.cardiag.recording.ScanSource
 import dev.cardiag.recording.ScanPress
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
-
-/** A disabled button: a flat grey slab with faint words, never mistaken for an outlined one (D54). */
-private fun Modifier.slab(inks: Inks) = drawBehind { drawRoundRect(inks.rule.copy(alpha = .45f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())) }
-
-/** The faint words on a [slab]. */
-private fun faint(inks: Inks) = inks.soft.copy(alpha = .55f)
-
-/** The big button of the reference page, 72 dp: filled ink when it may be pressed, a grey slab when not. */
-@Composable
-private fun BigButton(words: String, enabled: Boolean, inks: Inks, modifier: Modifier = Modifier, icon: Int? = null, onClick: () -> Unit) {
-    Row(
-        modifier.fillMaxWidth().height(72.dp).pressable(enabled = enabled, onClick = onClick)
-            .then(if (enabled) Modifier.buttonFace(true) { inks.ink } else Modifier.slab(inks)),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        icon?.let { Image(painterResource(it), null, colorFilter = ColorFilter.tint(if (enabled) inks.paper else faint(inks))) }
-        Words(words, Type.button.copy(textAlign = TextAlign.Center)) { if (enabled) inks.paper else faint(inks) }
-    }
-}
 
 /**
  * The list of scans (D54): newest first, each saying how far it got and whether it was completed, with three bars for
@@ -94,8 +73,8 @@ internal fun ScansScreen(source: ScanSource, car: RecorderState, scans: List<Pas
                 items(rows, key = { it.id ?: "new" }) { v -> ScanRowView(v, today, inks) { actions.openScanSession(v.id) } }
             }
             BigButton(
-                "New scan session", car.connected, inks, Modifier.align(Alignment.BottomCenter).padding(horizontal = MARGIN).padding(bottom = MARGIN),
-                icon = R.drawable.ic_plus,
+                "New scan session", Face.FILLED, inks, Modifier.align(Alignment.BottomCenter).padding(horizontal = MARGIN).padding(bottom = MARGIN).fillMaxWidth().height(72.dp),
+                enabled = car.connected, icon = R.drawable.ic_plus,
             ) { actions.newScanSession() }
         }
     }
@@ -157,14 +136,14 @@ internal fun ScanScreen(place: Place.Session, source: ScanSource, asked: StateFl
             if (view?.id != null && !view.running) {
                 val vid = view.id
                 Box(Modifier.heightIn(min = 48.dp).offset(x = 8.dp).pressable(!packing, clickLabel = "share this scan") { past?.let { actions.shareScan(it.info) } }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    Words(shareWord(vid, sharing), Type.strong.copy(fontSize = 16.sp)) { if (!packing && past != null) inks.ink else inks.soft }
+                    Words(shareWord(vid, sharing), Type.smallButton) { if (!packing && past != null) inks.ink else inks.soft }
                 }
             }
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = MARGIN)) {
             Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 8.dp).heightIn(min = 50.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                Words(text.status, Type.row.copy(lineHeight = 24.6.sp)) { inks.ink }
-                if (text.hint.isNotEmpty()) Words(text.hint, Type.body.copy(lineHeight = 21.75.sp)) { inks.soft }
+                Words(text.status, Type.status) { inks.ink }
+                if (text.hint.isNotEmpty()) Words(text.hint, Type.lead) { inks.soft }
             }
             if (questions) {
                 Questions(parked, engine, parked == true && engine != null, inks, { parked = it }, { engine = it }) {
@@ -189,16 +168,16 @@ private fun Steps(lines: List<StepLine>, view: ScanView?, canPlay: Boolean, inks
                 Mark(s, inks)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Words(s.name, Type.row.copy(lineHeight = 22.sp), Modifier.weight(1f)) { if (s.state == StepState.WAITING) inks.soft else inks.ink }
+                        Words(s.name, Type.step, Modifier.weight(1f)) { if (s.state == StepState.WAITING) inks.soft else inks.ink }
                         if (s.state == StepState.RUNNING || s.state == StepState.PAUSED) PlayPause(view?.running == true, canPlay, inks, onPlayPause)
                     }
-                    if (s.detail.isNotEmpty()) Words(s.detail, Type.body.copy(lineHeight = 21.sp), Modifier.padding(top = 2.dp)) { inks.soft }
+                    if (s.detail.isNotEmpty()) Words(s.detail, Type.stepDetail, Modifier.padding(top = 2.dp)) { inks.soft }
                     s.fraction?.let { Bar(it, s.state == StepState.RUNNING, inks, Modifier.padding(top = 9.dp)) }
                     if (s.modules.isNotEmpty()) Column(Modifier.padding(top = 8.dp)) {
                         for (m in s.modules) {
                             Line(inks.range.awake.rule)
                             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Words(m.id, Type.number.copy(fontSize = 16.sp, lineHeight = 20.sp), Modifier.padding(end = 6.dp)) { if (m.waiting) inks.soft else inks.ink }
+                                Words(m.id, Type.moduleId, Modifier.padding(end = 6.dp)) { if (m.waiting) inks.soft else inks.ink }
                                 Words(m.name, Type.body, Modifier.weight(1f), maxLines = 1) { inks.soft }
                                 Words(m.right, Type.body) { if (m.now) inks.red else inks.soft }
                             }
@@ -226,8 +205,8 @@ private fun Mark(s: StepLine, inks: Inks) {
         when (s.state) {
             StepState.DONE -> Image(painterResource(R.drawable.ic_check), "done", colorFilter = ColorFilter.tint(inks.paper))
             StepState.PAUSED -> Image(painterResource(R.drawable.ic_pause), "paused", Modifier.size(10.dp), colorFilter = ColorFilter.tint(inks.ink))
-            StepState.FAILED -> Words("!", Type.strong.copy(fontSize = 13.sp)) { inks.red }
-            else -> Words("${s.n}", Type.strong.copy(fontSize = 13.sp, lineHeight = 13.sp)) { if (red) inks.red else inks.soft }
+            StepState.FAILED -> Words("!", Type.stepFailed) { inks.red }
+            else -> Words("${s.n}", Type.stepNumber) { if (red) inks.red else inks.soft }
         }
     }
 }
@@ -263,17 +242,9 @@ private fun LongSweep(t: LongText, view: ScanView?, canPlay: Boolean, inks: Inks
             Words(" · ${t.word}", Type.row.copy(fontWeight = Type.medium.fontWeight), Modifier.weight(1f)) { inks.soft }
             if (t.playable) PlayPause(view.running, canPlay, inks, onPlayPause)
         }
-        Words(t.text, Type.body.copy(lineHeight = 21.75.sp), Modifier.padding(top = 4.dp)) { inks.soft }
+        Words(t.text, Type.lead, Modifier.padding(top = 4.dp)) { inks.soft }
         t.fraction?.let { Bar(it, view.running, inks, Modifier.padding(top = 9.dp)) }
-        if (t.button) {
-            Box(
-                Modifier.padding(top = 16.dp).fillMaxWidth().height(72.dp).pressable(enabled = t.startable, onClick = onStart)
-                    .then(if (t.startable) Modifier.buttonFace(false) { inks.ink } else Modifier.slab(inks)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Words("Start long sweep", Type.button.copy(textAlign = TextAlign.Center)) { if (t.startable) inks.ink else faint(inks) }
-            }
-        }
+        if (t.button) BigButton("Start long sweep", Face.OUTLINED, inks, Modifier.padding(top = 16.dp).fillMaxWidth().height(72.dp), enabled = t.startable, onClick = onStart)
     }
 }
 
@@ -285,7 +256,7 @@ private fun Questions(parked: Boolean?, engine: Boolean?, startable: Boolean, in
         Question("Is the car parked?", parked, inks, onParked)
         Question("Is the engine running?", engine, inks, onEngine)
         Words("Nothing is sent to the car until you start.", Type.body, Modifier.padding(top = 12.dp)) { inks.soft }
-        BigButton("Start scan", startable, inks, Modifier.padding(top = 22.dp), onClick = onStart)
+        BigButton("Start scan", Face.FILLED, inks, Modifier.padding(top = 22.dp).fillMaxWidth().height(72.dp), enabled = startable, onClick = onStart)
     }
 }
 
@@ -299,7 +270,7 @@ private fun Question(words: String, answer: Boolean?, inks: Inks, onAnswer: (Boo
                 Modifier.size(64.dp, 48.dp).semantics { selected = chosen }.pressable { onAnswer(yes) }.buttonFace(chosen) { inks.ink },
                 contentAlignment = Alignment.Center,
             ) {
-                Words(if (yes) "Yes" else "No", Type.strong.copy(fontSize = 16.sp)) { if (chosen) inks.paper else inks.ink }
+                Words(if (yes) "Yes" else "No", Type.smallButton) { if (chosen) inks.paper else inks.ink }
             }
         } }
     }

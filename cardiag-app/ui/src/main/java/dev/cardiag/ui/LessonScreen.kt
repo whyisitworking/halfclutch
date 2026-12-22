@@ -1,7 +1,6 @@
 package dev.cardiag.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,9 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.Example
 import dev.cardiag.coach.Lesson
@@ -48,28 +45,21 @@ internal fun LessonScreen(lesson: Lesson, chosen: String?, car: RecorderState, r
     Screen(inks) {
         BackBar("Lessons", "Back to the lessons", inks, actions::back)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN)) {
-            Words(lesson.title, Type.number.copy(fontSize = 34.sp, lineHeight = 35.7.sp), Modifier.padding(top = 2.dp)) { inks.ink }
+            Words(lesson.title, Type.lessonTitle, Modifier.padding(top = 2.dp)) { inks.ink }
             Listen(lesson.learn.joinToString(" "), reading, inks, actions)
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (p in lesson.learn) Words(p, LESSON_BODY) { inks.ink }
+                for (p in lesson.learn) Words(p, Type.lessonBody) { inks.ink }
             }
             lesson.example?.let { ExampleRow(it, examplePlays(car), inks) { actions.playExample(it.asset) } }
             Words("On the drive, the coach listens for", Type.strong, Modifier.padding(top = 18.dp)) { inks.ink }
             Bullets(lesson.listensFor) { inks.ink }
         }
         val stops = chosen == lesson.id
-        Box(
-            Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp).fillMaxWidth().height(72.dp)
-                .pressable { if (stops) actions.stopLesson() else actions.practise(lesson.id) }.buttonFace(!stops) { inks.ink },
-            contentAlignment = Alignment.Center,
-        ) {
-            Words(lessonFoot(stops), Type.button.copy(textAlign = TextAlign.Center)) { if (stops) inks.ink else inks.paper }
+        BigButton(lessonFoot(stops), if (stops) Face.OUTLINED else Face.FILLED, inks, Modifier.padding(start = MARGIN, end = MARGIN, top = 14.dp, bottom = 16.dp).fillMaxWidth().height(72.dp)) {
+            if (stops) actions.stopLesson() else actions.practise(lesson.id)
         }
     }
 }
-
-/** A lesson's sentences and its review's: a little larger than the summary's lines. */
-internal val LESSON_BODY = Type.body.copy(fontSize = 15.5.sp, lineHeight = 23.25.sp)
 
 /** An outlined row: a triangle and Listen, or a square and Stop while reading; how long it takes at its end. */
 @Composable
@@ -86,7 +76,7 @@ internal fun Listen(text: String, reading: StateFlow<Boolean>, inks: Inks, actio
             else drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2); lineTo(0f, size.height); close() }, inks.ink)
         })
         Words(if (now) "Stop" else "Listen", Type.strong, Modifier.weight(1f)) { inks.ink }
-        Words(length, ROW_LINE) { inks.soft }
+        Words(length, Type.rowLine) { inks.soft }
     }
 }
 
@@ -97,7 +87,7 @@ private fun ExampleRow(example: Example, plays: Boolean, inks: Inks, onPlay: () 
         Spacer(Modifier.size(118.dp, 96.dp).thumbnail(inks))
         Column(Modifier.weight(1f)) {
             Words("An example from a sample drive", Type.strong) { if (plays) inks.ink else inks.soft }
-            Words(example.line, ROW_LINE) { inks.soft }
+            Words(example.line, Type.rowLine) { inks.soft }
         }
     }
 }
