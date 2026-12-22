@@ -1,7 +1,6 @@
 package dev.cardiag.recording
 
 import dev.cardiag.asking.Answer
-import dev.cardiag.asking.Asker
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Questions
 import dev.cardiag.asking.Request
@@ -19,7 +18,6 @@ import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
@@ -28,7 +26,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * (saying how) or the user asks. Before a stopped scan goes on, the car is asked its VIN to make sure it is the same car;
  * the long sweep needs the engine running. Every pause sends `L`, so the board only listens again. Storage is the
  * [ScanClerk]'s alone; this side only hands it frames and answers. [start] and [pause] may be called from any thread and
- * reach the reader through a queue; everything else runs on the reader thread, which owns [Asker] and the plan, and never waits.
+ * reach the reader through a queue; everything else runs on the reader thread, which owns the plan, and never waits.
+ * It is the first of the board's lanes ([BoardAsking]): while a scan runs, no other lane asks.
  */
 internal class ScanRun(
     private val stats: LiveStats,
@@ -39,7 +38,8 @@ internal class ScanRun(
     private val link: () -> Link,
     private val stopDrive: () -> Unit,
     private val state: MutableStateFlow<ScanState>,
-) {
+    private val board: BoardAsking,
+) : BoardAsking.Lane {
     private sealed interface Command {
         class Begin(val ready: ScanClerk.Ready) : Command
         /** [start]: the start it was pressed for ([starts] then). */
@@ -60,9 +60,6 @@ internal class ScanRun(
     @Volatile private var starts = 0
 
     // ---- the reader thread only
-    /** The one asker of the board, shared with a drive's asking ([DriveAsking]); the two never ask at once. */
-    var asker: Asker? = null
-        private set
     private var active: Active? = null
     private var checkAt = 0L
     /**
@@ -162,7 +159,6 @@ internal class ScanRun(
             boardVersion = version
             attached = true
         }
-        asker = Asker(session::send, now)
         active = null
         checkAt = 0L
         pauseOnBegin = null
@@ -185,21 +181,22 @@ internal class ScanRun(
             state.update { it.copy(status = ScanStatus.Paused(why)) }
         }
         for (c in left) if (c is Command.Begin) paused(why, c.ready.plan, c.ready.id)
-        asker = null
         session = null
         state.update { it.copy(canStart = false, why = ScanRefusal.NO_BOARD, needsAnswers = false) }
     }
 
-    fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-        val k = asker ?: return
-        k.heard(id, data, length)
+    /** A scan wants the board from the press until it pauses or is done. */
+    override fun wants() = state.value.running
+
+    override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+        val k = board.asker ?: return
         val a = active ?: return
         k.onFrame(id, data, length)
         if (a.holdUntil >= 0 && CarCheck.isBroadcast(id)) a.windowFrames++
         clerk?.frame(now(), line.copyOf(lineLength))
     }
 
-    fun onStatus(flags: Int) {
+    override fun onStatus(flags: Int) {
         if (flags and BoardSession.TX_FAULT == 0) return
         val a = active ?: return
         when {
@@ -209,7 +206,7 @@ internal class ScanRun(
         }
     }
 
-    fun tick() {
+    override fun tick() {
         while (true) when (val c = commands.poll() ?: break) {
             is Command.Begin -> begin(c.ready)
             is Command.Pause -> {
@@ -248,15 +245,12 @@ internal class ScanRun(
             // during the first check's window a quiet bus is the check's own verdict
             if (a.holdUntil < 0 && t - stats.lastFrameAt > SILENT_AFTER_MS) { pause(PauseWhy.SILENT); return }
         }
-        val k = asker ?: return
+        val k = board.asker ?: return
         // let go of, or going: nothing more is sent; detached() pauses the scan
         val s = session ?: return
         if (s.stopping) return
         // until the board takes `O` (it may refuse it just after it is plugged in, and is asked again), nothing is sent
-        if (!s.readyToAsk()) {
-            if (s.waitingToAskMs() >= NOT_READY_MS) pause(PauseWhy.BOARD_NOT_READY)
-            return
-        }
+        if (!board.ready()) return
         k.tick()
         if (active !== a) return
         a.ending?.let { finish(it); return }
@@ -268,7 +262,7 @@ internal class ScanRun(
 
     private fun begin(ready: ScanClerk.Ready) {
         val s = session
-        val k = asker
+        val k = board.asker
         // a pause pressed for an earlier start that the clerk gave up is stale: the clerk hands over starts in order
         val why = pauseOnBegin?.takeIf { pauseFor == starts }
         pauseOnBegin = null
@@ -280,8 +274,7 @@ internal class ScanRun(
         ready.heard.forEach(k::heard)
         val a = Active(ready.plan, ready.answers, startedKnown, ready.vin, ready.vinAsk)
         active = a
-        s.startAsking()
-        k.questions = a
+        board.open(this, a)
         state.update {
             it.copy(
                 running = true, status = ScanStatus.Running, firstCheck = ready.firstCheck, engine = ready.engine, why = null,
@@ -333,13 +326,14 @@ internal class ScanRun(
 
     private fun quiet() {
         active = null
-        asker?.questions = null
-        try {
-            session?.stopAsking()
-        } catch (_: IOException) {
-            // the board is gone; it listens only when it comes back
-        }
+        board.close(this)
     }
+
+    /** The board did not take `O` in time: the scan pauses. */
+    override fun notReady() = pause(PauseWhy.BOARD_NOT_READY)
+
+    /** Only a lane ahead of the scan takes the board from it, and none is yet (D55): the scan would pause as if let go. */
+    override fun yielded() { if (active != null) pause(PauseWhy.LET_GO) }
 
     private fun showAvailability() {
         if (state.value.running) return
@@ -466,8 +460,6 @@ internal class ScanRun(
         }
 
         private const val CHECK_MS = 100L
-        /** A board that has not taken `O` in this long is not ready to ask: the scan pauses. */
-        internal const val NOT_READY_MS = 10_000L
         private const val WINDOW_MS = 2_000
         private const val SILENT_AFTER_MS = 2_000L
         /** A message this recent means the bus is talking. */
