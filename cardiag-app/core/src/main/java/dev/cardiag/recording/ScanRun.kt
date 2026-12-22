@@ -5,7 +5,7 @@ import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Questions
 import dev.cardiag.asking.Request
 import dev.cardiag.asking.ScanPlan
-import dev.cardiag.asking.VinMask
+import dev.cardiag.share.VinMask
 import dev.cardiag.board.BoardSession
 import dev.cardiag.board.LinkEnd
 import dev.cardiag.car.CarCheck

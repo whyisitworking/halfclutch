@@ -1,6 +1,6 @@
 package dev.cardiag.files
 
-import dev.cardiag.asking.LogFrame
+import dev.cardiag.share.LogFrame
 import dev.cardiag.board.TimedLine
 import dev.cardiag.drive.DriveFolder
 import org.junit.Assert.assertEquals

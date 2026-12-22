@@ -1,6 +1,6 @@
 package dev.cardiag.drive
 
-import dev.cardiag.asking.VinMask
+import dev.cardiag.share.VinMask
 import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.BUFFER
 import dev.cardiag.files.Canlog

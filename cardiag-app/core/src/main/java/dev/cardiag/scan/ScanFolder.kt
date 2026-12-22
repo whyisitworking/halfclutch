@@ -3,7 +3,7 @@ package dev.cardiag.scan
 import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
-import dev.cardiag.asking.VinMask
+import dev.cardiag.share.VinMask
 import dev.cardiag.asking.unhex
 import dev.cardiag.files.BUFFER
 import dev.cardiag.files.Canlog

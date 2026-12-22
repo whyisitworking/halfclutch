@@ -1,5 +1,6 @@
 package dev.cardiag.asking
 
+import dev.cardiag.share.VinMask
 import java.util.IdentityHashMap
 
 /**

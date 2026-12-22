@@ -1,7 +1,7 @@
 package dev.cardiag.scan
 
 import dev.cardiag.asking.Answer
-import dev.cardiag.asking.VinMask
+import dev.cardiag.share.VinMask
 import dev.cardiag.files.BUFFER
 import dev.cardiag.files.FLUSH_MS
 import dev.cardiag.files.newFolder

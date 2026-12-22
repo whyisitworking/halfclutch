@@ -5,7 +5,7 @@ import dev.cardiag.asking.DriveQuestions
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
 import dev.cardiag.asking.ScanPlan
-import dev.cardiag.asking.VinMask
+import dev.cardiag.share.VinMask
 import dev.cardiag.scan.engineIdOf
 import dev.cardiag.scan.FirstCheck
 import dev.cardiag.scan.PauseWhy
