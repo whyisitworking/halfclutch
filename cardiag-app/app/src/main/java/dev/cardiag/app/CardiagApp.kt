@@ -37,8 +37,8 @@ import dev.cardiag.ui.Formats
 import dev.cardiag.ui.LessonsModel
 import dev.cardiag.ui.LiveModel
 import dev.cardiag.ui.Navigation
-import dev.cardiag.ui.Place
 import dev.cardiag.ui.Replay
+import dev.cardiag.ui.ScanSessionLink
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.voice.PhononVoice
 import dev.cardiag.words.PhoneMicrophone
@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -141,14 +142,8 @@ class CardiagApp : Application() {
                 if (!it.demo) navigation.exampleEnded(board = it.link != Link.NONE && it.link != Link.NEEDS_PERMISSION)
             }
         }
-        scope.launch {
-            // the press waiting for the car is met or dropped as the car changes, and dropped when the scan is left;
-            // a new session shown takes the id of the scan it began
-            combine(recorder.scan, navigation.place, ::Pair).collect { (s, place) ->
-                if (place is Place.Session) scanPress.step(s) else scanPress.drop()
-                if (s.running) s.id?.let(navigation::sessionStarted)
-            }
-        }
+        val scanLink = ScanSessionLink(scanPress, navigation)
+        scope.launch { combine(recorder.scan, navigation.place, scanLink::step).collect() }
         scope.launch { recorder.state.collect { boards.check() } }
         // a scan keeps the board open in the background, as a drive does
         scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
