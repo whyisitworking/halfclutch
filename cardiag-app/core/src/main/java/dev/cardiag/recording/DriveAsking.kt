@@ -176,9 +176,9 @@ internal class DriveAsking(
             return
         }
         val k = board.asker
-        if (session == null || k == null || !board.mayAsk(this)) { phase = Phase.IDLE; return }
+        if (session == null || k == null) { phase = Phase.IDLE; return }
         try {
-            board.open(this, ours)
+            if (!board.open(this, ours)) { phase = Phase.IDLE; return }
         } catch (_: IOException) {
             // not tried again in this drive: the board would only be asked to open again and again
             phase = Phase.IDLE
@@ -209,7 +209,7 @@ internal class DriveAsking(
         val tl = tally ?: return
         if (s.stopping || !board.mayAsk(this)) return
         // a fault heard just before is judged first; the board is opened after that
-        if (faultAt < 0) try { board.open(this, ours) } catch (_: IOException) { return }
+        if (faultAt < 0) try { if (!board.open(this, ours)) return } catch (_: IOException) { return }
         goOn(k, tl)
     }
 
@@ -226,7 +226,7 @@ internal class DriveAsking(
             faultAt = -1
             if (!b.off) {
                 if (s.stopping) return
-                try { board.open(this, ours) } catch (_: IOException) { return }
+                try { if (!board.open(this, ours)) { yielded(); return } } catch (_: IOException) { return }
             }
         }
         if (b.off) { off(b); return }

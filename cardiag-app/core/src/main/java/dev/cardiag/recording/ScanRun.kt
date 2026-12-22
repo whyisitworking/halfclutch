@@ -260,7 +260,7 @@ internal class ScanRun(
         ready.heard.forEach(k::heard)
         val a = Active(ready.plan, ready.answers, startedKnown, ready.vin, ready.vinAsk)
         active = a
-        board.open(this, a)
+        board.open(this, a) // never false: the scan is the first lane
         state.send(ScanEvent.Began(ready.engine, ready.firstCheck, ready.id, verifying = a.vin != null))
         a.show()
     }
