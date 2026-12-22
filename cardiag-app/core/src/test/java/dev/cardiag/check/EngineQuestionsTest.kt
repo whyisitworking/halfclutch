@@ -4,6 +4,7 @@ import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,7 +40,7 @@ class EngineQuestionsTest {
 
     /** The scan of 2026-12-22 (docs/TIMELINE.md): 03 and 07 empty, 18 00 FF 00 a count of 0. */
     @Test fun theCarsOwnAnswersAreNoProblems() =
-        assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = false)), verdict())
+        assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = false, complete = true)), verdict())
 
     @Test fun noProblemsNeedsBothListsInFull() {
         assertEquals(CheckState.NoAnswer, verdict(stored = null))
@@ -49,6 +50,7 @@ class EngineQuestionsTest {
         assertEquals(CheckState.NoAnswer, verdict(null, null, null, null, null))
         // the others may be silent or refused
         assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = null)), verdict(light = null, permanent = null, makers = "7F 18 11"))
+        assertEquals("the maker's list never came", CheckState.NoAnswer, verdict(makers = null))
     }
 
     @Test fun nothingThatSaysOtherwise() {
@@ -60,6 +62,29 @@ class EngineQuestionsTest {
     @Test fun problemsFoundAreToldWhateverElseIsMissing() {
         assertEquals(listOf(Problem("P1188", null, Sureness.STORED)), problems(verdict(light = null, stored = null, pending = null, makers = "58 01 11 88 60")))
         assertEquals(listOf(Problem("P0401", "EGR too low", Sureness.PENDING)), problems(verdict(stored = null, pending = "47 01 04 01")))
+    }
+
+    @Test fun completeOnlyWhenNothingWasLostOrBrokenAndTheCountAgrees() {
+        fun complete(s: CheckState) = (s as CheckState.Done).check.complete
+        val one = "41 01 81 07 65 00"
+        assertTrue(complete(verdict(light = one, stored = "43 01 04 01")))
+        assertTrue("the maker's own codes are not counted", complete(verdict(light = one, stored = "43 01 04 01", makers = "58 02 04 01 60 11 88 60")))
+        assertTrue("18 refused outright", complete(verdict(light = one, stored = "43 01 04 01", makers = "7F 18 11")))
+        assertFalse("more are counted", complete(verdict(light = "41 01 82 07 65 00", stored = "43 01 04 01")))
+        assertFalse("nothing counted", complete(verdict(light = null, stored = "43 01 04 01")))
+        assertFalse(complete(verdict(light = one, stored = "43 01 04 01", pending = null)))
+        assertFalse(complete(verdict(light = one, stored = "43 01 04 01", makers = null)))
+        assertFalse(complete(verdict(light = one, stored = "43 01 04 01", permanent = null)))
+        assertFalse(complete(verdict(light = one, stored = "43 01 04 01", makers = "58 02 04 01 60")))
+    }
+
+    @Test fun givenUpBeforeTheEndOnlyWhatWasFoundIsTold() {
+        val q = EngineQuestions()
+        q.answered(answer(q.next()!!, "41 01 00 07 65 00"))
+        q.answered(answer(q.next()!!, "43 00"))
+        assertEquals(CheckState.NoAnswer, q.verdict(77, names))
+        q.answered(answer(q.next()!!, "47 01 04 01"))
+        assertEquals(CheckState.Done(EngineCheck(77, listOf(Problem("P0401", "EGR too low", Sureness.PENDING)), light = false)), q.verdict(77, names))
     }
 
     @Test fun eachCodeOnceStoredBeforePending() {
@@ -86,9 +111,9 @@ class EngineQuestionsTest {
         while (true) { val r = q.next() ?: return asked; asked += r; q.answered(reply(r, asked.count { it === r })) }
     }
 
-    @Test fun aLostReplyTo03Or07IsAskedForOnceMore() {
+    @Test fun aLostReplyTo03Or07Or18IsAskedForOnceMore() {
         val (light, stored, pending, permanent, makers) = EngineQuestions.CODES
-        val twice = listOf(light, stored, stored, pending, pending, permanent, makers)
+        val twice = listOf(light, stored, stored, pending, pending, permanent, makers, makers)
         assertEquals("silent throughout", twice, asked { r, _ -> answer(r, null) })
         assertEquals("never sent", twice, asked { r, _ -> Answer(r, Outcome.NOT_SENT, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 0) })
         assertEquals("lost once", twice, asked { r, n -> answer(r, if (n == 1) null else "%02X 00".format(r.service + 0x40)) })

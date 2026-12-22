@@ -21,6 +21,14 @@ class CheckStoreTest {
         assertEquals(none, CheckStore(file).read())
     }
 
+    @Test fun aFileFromBeforeCompleteWasToldIsNotComplete() {
+        file.writeText("{\"atMs\":5,\"problems\":[],\"light\":false}")
+        assertEquals(EngineCheck(5, emptyList(), light = false, complete = false), CheckStore(file).read())
+        val whole = EngineCheck(6, emptyList(), complete = true)
+        CheckStore(file).write(whole)
+        assertEquals(whole, CheckStore(file).read())
+    }
+
     @Test fun aDamagedFileIsNoCheck() {
         file.writeText("{\"atMs\":")
         assertNull(CheckStore(file).read())

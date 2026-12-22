@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 /** Replies as ISO 15031-5 (03, 07, 0A) and ISO 14230-3 (18) lay them out. */
 class CodeListTest {
@@ -68,6 +69,25 @@ class CodeListTest {
             listOf(Listed("P1188", Sureness.STORED), Listed("P0401", Sureness.STORED), Listed("P0299", Sureness.PENDING), Listed("P2314", Sureness.STORED)),
             l.codes,
         )
+    }
+
+    /** Status 00: the engine lists the code and says it was not detected. */
+    @Test fun aCodeNotDetectedIsNoProblemAndTheListIsWhole() {
+        val l = CodeList.byStatus(answer("58 02 11 88 00 04 01 60"))!!
+        assertEquals(listOf("P0401"), l.names())
+        assertTrue(l.whole)
+        assertTrue(CodeList.byStatus(answer("58 01 11 88 00"))!!.whole)
+    }
+
+    /** Bengali writes its own digits. */
+    @Test fun codesAreWrittenTheSameInEveryLanguage() {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("bn-IN"))
+        try {
+            assertEquals(listOf("P2463"), standard("43 01 24 63").names())
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test fun theMakersListEmptyAndBroken() {
