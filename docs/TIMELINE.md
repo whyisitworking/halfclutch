@@ -60,6 +60,7 @@ Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are
 
 ## 2026-12-22
 
+- **The car's health line and the mechanic image drawn (D63)** on the website (group "Car health"), pictured in `docs/design/health-2026-12-22-*.png` (20 states, with an overview) and `docs/design/mechanic-2026-12-22-*.png` (no problems, problems, from a scan). The user chose from the pictures: the line in the top bar, hidden while recording; "1 possible problem" in ink for a code not yet confirmed; an image that grows rather than cuts, and a scan's image with the latest drive's marks. Not built.
 - **M3 of the review built: one of each** ([plan](superpowers/plans/2026-12-22-m3-one-of-each.md)), on branch `cardiag-app`, behaviour unchanged except where the user accepted. Seven packages, five of them in parallel worktrees, each merged after its own tests:
   - P0: one `IsoTp` (0x7DF and the reply ids), one `Canlog` reader and writer, one `AtomicJsonFile`.
   - A: one asking owner, `BoardAsking`, with the scan and the drive as its two lanes (the shape D55's fast and slow lanes will use); `ScanState` changed only through events and one pure reducer.

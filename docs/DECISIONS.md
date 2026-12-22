@@ -1127,4 +1127,10 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **How:** each is drawn on the website and approved before it is built (house rule). The study was one role-played user: the changes are checked again by the next study (D62) and on the car.
 
-**Status:** decided 2026-12-22; nothing drawn or built.
+**Drawn (2026-12-22, the designers' calls):** on the website (`website/page.html`, group "Car health"), pictured in `docs/design/health-2026-12-22-*.png` and `docs/design/mechanic-2026-12-22-*.png`. **The user's choices from the pictures:**
+- The health line sits on the right of the top bar, beside "Connected": a small sign and words (a tick for none, a red dot for a stored problem with its light on, a ring for a possible one), tap for Details.
+- It is hidden while recording and without an adapter; the car's own warning light still shows on the dashboard.
+- A code noticed but not confirmed (pending, no light) reads "1 possible problem", in ink, never red; Details lists it under "Not confirmed yet".
+- The mechanic image grows with what it lists rather than cutting anything; it stays one picture. A scan's image adds the marks of the latest drive, labelled with that drive's date.
+
+**Status:** decided and drawn 2026-12-22; not built.
