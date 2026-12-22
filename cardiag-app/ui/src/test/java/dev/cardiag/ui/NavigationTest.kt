@@ -150,4 +150,40 @@ class NavigationTest {
         navigation.back(); navigation.sessionStarted("s4")
         assertEquals("nowhere else", Place.Scan, navigation.place.value)
     }
+
+    @Test fun backClosesASheetBeforeItMoves() {
+        navigation.openSheet(Sheet.Coach)
+        assertEquals(Sheet.Coach, navigation.sheet.value)
+        assertTrue("the sheet is the app's to close, even at the car", navigation.back())
+        assertNull(navigation.sheet.value); assertEquals(Place.Live, navigation.place.value)
+        navigation.showDrives(); navigation.play("drive 1"); navigation.openSheet(Sheet.DriveDone)
+        assertTrue(navigation.back())
+        assertEquals("the drive is still played", Place.Playing("drive 1"), navigation.place.value)
+        assertEquals(emptyList<String>(), left)
+        assertTrue(navigation.back()); assertEquals(Place.Drives, navigation.place.value)
+    }
+
+    @Test fun aSheetIsGoneAfterLeavingItsPlace() {
+        navigation.openSheet(Sheet.Coach); navigation.showLessons()
+        assertNull(navigation.sheet.value)
+        navigation.back()
+        assertNull("not open again on coming back", navigation.sheet.value)
+        navigation.showDrives(); navigation.play("drive 1"); navigation.openSheet(Sheet.DriveDone); navigation.play("drive 2")
+        assertNull("another drive is another place", navigation.sheet.value)
+    }
+
+    @Test fun aSheetIsClosedOnlyWhenItIsTheOneOpen() {
+        navigation.openSheet(Sheet.Coach)
+        navigation.closeSheet(Sheet.DriveDone)
+        assertEquals(Sheet.Coach, navigation.sheet.value)
+        navigation.closeSheet(Sheet.Coach)
+        assertNull(navigation.sheet.value)
+    }
+
+    @Test fun aSheetOpenedWhereNothingMovesStaysOpen() {
+        navigation.openSheet(Sheet.DriveDone); navigation.showSession("s1"); navigation.openLesson("throttle")
+        assertEquals("nothing moved", Sheet.DriveDone, navigation.sheet.value)
+        navigation.exampleEnded(board = false)
+        assertEquals(Sheet.DriveDone, navigation.sheet.value)
+    }
 }

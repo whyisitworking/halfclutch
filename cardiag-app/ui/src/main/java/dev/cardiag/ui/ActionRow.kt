@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,13 +34,13 @@ private enum class Spot { FIRST, MIDDLE, LAST }
  * Grey without an adapter, as the status is, though each can be opened either way.
  */
 @Composable
-internal fun ActionRow(awake: Boolean, inks: Inks, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions, lessons: () -> Unit) {
+internal fun ActionRow(awake: Boolean, inks: Inks, coachOpen: Boolean, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions, lessons: () -> Unit) {
     val tint = if (awake) inks.range.awake.ink else inks.range.asleep.soft
     Row(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         IconAction(R.drawable.ic_scan, "Scan", tint, Spot.FIRST, actions::openScan)
         IconAction(R.drawable.ic_history, "History", tint, Spot.MIDDLE, actions::openDrives)
         IconAction(R.drawable.ic_book, "Lessons", tint, Spot.MIDDLE, lessons)
-        CoachAction(coach, habits, awake, inks, actions, Spot.LAST)
+        CoachAction(coach, coachOpen, habits, awake, inks, actions, Spot.LAST)
     }
 }
 
@@ -51,19 +48,18 @@ internal fun ActionRow(awake: Boolean, inks: Inks, coach: StateFlow<CoachState>,
 private fun IconAction(@DrawableRes icon: Int, name: String, tint: Color, place: Spot, onClick: () -> Unit) =
     Action(name, tint, place, onClick) { Image(painterResource(icon), null, colorFilter = ColorFilter.tint(tint)) }
 
-/** The coach's speaker, showing its setting as before (D47); pressed, it opens the coach's sheet. */
+/** The coach's speaker, showing its setting as before (D47); pressed, it opens the coach's sheet, shown while [open]. */
 @Composable
-private fun CoachAction(coach: StateFlow<CoachState>, habits: List<String>, connected: Boolean, inks: Inks, actions: ScreenActions, place: Spot) {
+private fun CoachAction(coach: StateFlow<CoachState>, open: Boolean, habits: List<String>, connected: Boolean, inks: Inks, actions: ScreenActions, place: Spot) {
     val state by coach.collectAsStateWithLifecycle()
-    var open by rememberSaveable { mutableStateOf(false) }
     // the name greys with the speaker when the coach is off
     val tint = when {
         !connected -> inks.range.asleep.soft
         state.on -> inks.range.awake.ink
         else -> inks.range.awake.soft
     }
-    Action("Coach", tint, place, onClick = { open = true }) { Speaker(state, connected, inks) }
-    if (open) CoachSheet(state, habits, actions) { open = false }
+    Action("Coach", tint, place, onClick = { actions.openSheet(Sheet.Coach) }) { Speaker(state, connected, inks) }
+    if (open) CoachSheet(state, habits, actions) { actions.closeSheet(Sheet.Coach) }
 }
 
 /** An icon with its name under it, at least 64 × 56 dp to press, read out by its name. */

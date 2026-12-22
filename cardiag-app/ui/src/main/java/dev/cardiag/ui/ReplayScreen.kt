@@ -47,7 +47,7 @@ class Replay(val player: DrivePlayer) {
  * the coach said something about it, its engine-off line stands in the sentence's place, as on the live car.
  */
 @Composable
-internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?, live: RecorderState, nowMs: () -> Long, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?, live: RecorderState, nowMs: () -> Long, open: Boolean, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val player = replay.player
     val readout = ticking(200, replay) { replayReadout(player.snapshot(), replay.engine.hot, player.waiting) }
     val recording = ticking(200, live) { recordingElsewhere(live, nowMs()) }
@@ -60,7 +60,7 @@ internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?
             }
         },
         bottom = { inks -> Transport(replay, shape, inks) },
-        message = { inks -> if (done != null) DriveDone(done, coach?.review, coach?.summary, null, reading, actions, inks) else Message(readout, inks) },
+        message = { inks -> DriveDoneOr(done, open, coach?.review, coach?.summary, null, reading, actions, inks) { Message(readout, inks) } },
     )
 }
 

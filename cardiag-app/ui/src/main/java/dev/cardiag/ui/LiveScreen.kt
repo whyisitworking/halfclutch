@@ -47,7 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** The car as it is now: grey and still until the adapter is connected, then alive. Laid out as website/page.html. */
 @Composable
-internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, coach: StateFlow<CoachState>, habits: List<String>, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, sheet: Sheet?, coach: StateFlow<CoachState>, habits: List<String>, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val state by car.state.collectAsStateWithLifecycle()
     val shown = savedBriefly(state)
     val text = ticking(200, shown) { liveText(shown, car.snapshot(), engine.hot, nowMs(), coach.value) }
@@ -57,19 +57,18 @@ internal fun LiveScreen(car: LiveSource, hearing: Hearing, engine: EngineState, 
         engine, readout,
         top = { inks -> TopBar(text, inks, actions) },
         bottom = { inks ->
-            Actions(text, inks, coach, habits, actions)
+            Actions(text, inks, sheet == Sheet.Coach, coach, habits, actions)
             Buttons(text, Kept(state.marks, state.words, state.wordsLost, hearing), inks, actions)
         },
-        message = { inks -> DriveDoneOrMessage(text, readout, coaching, reading, actions, inks) },
+        message = { inks -> DriveDoneOrMessage(text, readout, coaching, sheet == Sheet.DriveDone, reading, actions, inks) },
     )
 }
 
 /** After a drive the engine-off line stands in the sentence's place. */
 @Composable
-private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, coach: CoachState, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
+private fun DriveDoneOrMessage(text: State<LiveText>, readout: State<Readout>, coach: CoachState, open: Boolean, reading: StateFlow<Boolean>, actions: ScreenActions, inks: Inks) {
     val line by text.part { it.driveDone }
-    val done = line
-    if (done != null) DriveDone(done, coach.review, coach.summary, SUMMARY_FOOT, reading, actions, inks) else Message(readout, inks)
+    DriveDoneOr(line, open, coach.review, coach.summary, SUMMARY_FOOT, reading, actions, inks) { Message(readout, inks) }
 }
 
 /** "Saved" shows for four seconds after a drive ends, and not again when the screen is reopened. */
@@ -111,10 +110,10 @@ private fun TopBar(text: State<LiveText>, inks: Inks, actions: ScreenActions) {
 
 /** The row of actions above the big button (D53); the sample has none, as it had none in its bar. */
 @Composable
-private fun Actions(text: State<LiveText>, inks: Inks, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
+private fun Actions(text: State<LiveText>, inks: Inks, coachOpen: Boolean, coach: StateFlow<CoachState>, habits: List<String>, actions: ScreenActions) {
     val sample by text.part { it.sample }
     val awake by text.part { it.readout.awake }
-    if (!sample) ActionRow(awake, inks, coach, habits, actions, lessons = actions::openLessons)
+    if (!sample) ActionRow(awake, inks, coachOpen, coach, habits, actions, lessons = actions::openLessons)
 }
 
 /** The line under Mark moment: smaller than the button's words, so both fit its 72 dp. */
