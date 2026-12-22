@@ -36,40 +36,34 @@ data class CoachSummary(
 private val NUMBER_WORDS = listOf("no", "one", "two", "three", "four")
 
 /**
- * Sums up a drive from its detectors and what was said ([said]: utterance and when, from the
- * [Speaker]). [kmh] is one road speed a second. [clock] turns a time into the phone's clock, e.g.
- * "14:32". Null for under three minutes of engine running.
+ * The summary of a drive: its length, a plain description, and at most two things that went well and two to improve,
+ * from the rules that are not lesson-only. [clock] turns a time into the phone's clock, e.g. "14:32". Null for under
+ * three minutes of engine running.
  */
-fun summarise(
-    detectors: List<Detector>,
-    said: List<Pair<Utterance, Long>>,
-    runningMs: Long,
-    kmh: FloatArray,
-    endedAtMs: Long,
-    clock: (Long) -> String,
-): CoachSummary? {
-    if (runningMs < MIN_RUNNING_MS) return null
+fun summarise(outcome: DriveOutcome, clock: (Long) -> String): CoachSummary? {
+    if (outcome.runningMs < MIN_RUNNING_MS) return null
+    val tallies = outcome.tallies.filterNot { it.lessonOnly }
     val well = buildList {
-        for (d in detectors) if (d.chances >= d.rule.minChances && d.found == 0) add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
+        for (d in tallies) if (d.chances >= d.rule.minChances && d.found == 0) add(CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d)))
         // a rule with upshift figures but too few clean chances may still show its easy upshifts
-        addAll(detectors.filter { d -> none { it.ruleId == d.rule.id } }.mapNotNull(::easyUpshifts))
+        addAll(tallies.filter { d -> none { it.ruleId == d.rule.id } }.mapNotNull(::easyUpshifts))
     }.take(2)
 
-    val improve = detectors.filter { it.found > 0 }.sortedByDescending { it.found }.take(2).map { d ->
-        val first = said.firstOrNull { (u, _) -> u.ruleId == d.rule.id && u.why != Why.PRAISE }
+    val improve = tallies.filter { it.found > 0 }.sortedByDescending { it.found }.take(2).map { d ->
+        val first = outcome.said.firstOrNull { (u, _) -> u.ruleId == d.rule.id && u.why != Why.PRAISE }
         CoachSummary.Item(d.rule.id, d.rule.title, fill(d.rule.improve, d), d.rule.reason, first?.let { clock(it.second) } ?: "Not said aloud")
     }
 
-    return CoachSummary(endedAtMs, (runningMs / 60_000).toInt(), describe(runningMs, kmh), well, improve)
+    return CoachSummary(outcome.endedAtMs, (outcome.runningMs / 60_000).toInt(), outcome.description, well, improve)
 }
 
 /** A drive in a few words, e.g. "14 minutes, town and open road". [kmh] is one road speed a second. */
 internal fun describe(runningMs: Long, kmh: FloatArray) = "${runningMs / 60_000} minutes, ${traffic(kmh)}"
 
-private fun fill(text: String, d: Detector) = text.replace("{n}", "%,d".format(Locale.ENGLISH, d.found)).replace("{chances}", "%,d".format(Locale.ENGLISH, d.chances))
+private fun fill(text: String, d: RuleTally) = text.replace("{n}", "%,d".format(Locale.ENGLISH, d.found)).replace("{chances}", "%,d".format(Locale.ENGLISH, d.chances))
 
 /** Upshifts mostly in the easy band, with enough of them to say so. */
-private fun easyUpshifts(d: Detector): CoachSummary.Item? {
+private fun easyUpshifts(d: RuleTally): CoachSummary.Item? {
     val upshifts = d.evidence["upshifts"] ?: return null
     val median = d.evidence["medianUpshiftRpm"] ?: return null
     val low = d.rule.limits["easyLowRpm"] ?: return null

@@ -13,11 +13,11 @@ class DetectorsOnSamplesTest {
         val recent = Recent()
         val motion = Motion()
         var t = 0L
-        val maker = MomentMaker(profile, motion, { m ->
+        val car = CarFeed(profile, moments(motion) { m ->
             recent.add(m)
             for (d in detectors) d.step(m, recent)
-        }, { t }).also { it.decoding = true }
-        SampleDrive.play(id, maker, motion) { t = it }
+        }) { t }
+        SampleDrive.play(id, car, motion) { t = it }
         return detectors
     }
 

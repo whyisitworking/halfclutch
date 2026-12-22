@@ -1,5 +1,6 @@
 package dev.cardiag.live
 
+import dev.cardiag.board.BoardListener
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SlcanParser
 import dev.cardiag.car.CarProfile
@@ -108,5 +109,36 @@ class LiveStatsTest {
     @Test fun damagedLinesAreErrors() {
         stats.onDamaged()
         assertEquals(1, stats.snapshot(clock.ms).errors)
+    }
+
+    /** What the coach hears: every message with whether the car is known, and a moment at each engine speed of the known car. */
+    @Test fun aListenerHearsTheCar() {
+        val heard = mutableListOf<Pair<Long, Boolean?>>()
+        val moments = mutableListOf<CarMoment>()
+        val listener = object : CarListener {
+            override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) {
+                check(!Thread.holdsLock(stats)) { "told under the lock" }
+                heard += tMs to known
+                moment?.let(moments::add)
+            }
+        }
+        var frames = 0
+        val parser = SlcanParser(object : BoardListener by stats {
+            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+                frames++
+                stats.onFrame(id, data, length, line, lineLength, listener)
+            }
+        })
+        for (l in javaClass.getResourceAsStream("/idling.log")!!.use { Canlog.read(it) }) {
+            clock.ms = 1_000 + l.tMs
+            val b = (l.text + "\r").toByteArray()
+            parser.feed(b, b.size)
+        }
+        assertEquals(frames, heard.size)
+        assertEquals(stats.lastFrameAt, heard.last().first)
+        assertEquals(true, heard.last().second)
+        assertTrue(moments.size > 80 && moments.all { it.rpm!! in 789f..793f })
+        // the screen sees the same car
+        assertEquals(stats.snapshot(moments.last().tMs).engine, moments.last().rpm)
     }
 }

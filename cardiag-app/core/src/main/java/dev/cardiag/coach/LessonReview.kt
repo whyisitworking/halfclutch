@@ -45,47 +45,41 @@ data class LessonReview(
 }
 
 /**
- * Reviews a practice drive of [lesson] against [last], the previous practice of it. Returns the review
- * and the practice to keep, which is null when the drive was too short or gave too few chances to judge.
+ * Reviews [outcome] as a practice of [lesson] against [last], the previous practice of it. Returns the review and the
+ * practice to keep, which is null when the drive was too short or gave too few chances to judge.
  */
-fun review(
-    lesson: Lesson,
-    detectors: List<Detector>,
-    runningMs: Long,
-    description: String,
-    last: Practice?,
-    endedAtWallMs: Long,
-): Pair<LessonReview, Practice?> {
+fun review(outcome: DriveOutcome, lesson: Lesson, last: Practice?, endedAtWallMs: Long): Pair<LessonReview, Practice?> {
+    val runningMs = outcome.runningMs
     val now = lesson.measures.mapNotNull { m ->
-        detectors.firstOrNull { it.rule.id == m.ruleId }?.let { Reading(m, it) }
+        outcome.tallies.firstOrNull { it.rule.id == m.ruleId }?.let { Reading(m, it) }
     }
     val values = now.mapNotNull { r -> r.value?.let { r.key to it } }.toMap()
-    val chances = now.associate { it.key to it.detector.chances }
+    val chances = now.associate { it.key to it.tally.chances }
     val rows = now.map { r ->
         LessonReview.Row(r.measure.label, r.show(values[r.key], chances.getValue(r.key)), last?.let { r.show(it.values[r.key], it.chances[r.key] ?: 0) } ?: NONE)
     }
-    val next = now.filter { it.measure.evidence == null && it.detector.found > 0 }
+    val next = now.filter { it.measure.evidence == null && it.tally.found > 0 }
         .maxByOrNull { it.value ?: 0f }?.measure?.next ?: lesson.nextWhenClean
 
-    val enough = runningMs >= MIN_PRACTICE_MS && now.map { it.detector }.distinct().sumOf { it.chances } >= lesson.minChances
+    val enough = runningMs >= MIN_PRACTICE_MS && now.map { it.tally }.distinct().sumOf { it.chances } >= lesson.minChances
     val change = when {
         !enough -> "Too few chances to judge ${lesson.title.lowercase()} on this drive."
         last == null -> "Your first practice of this lesson; the next one is compared with it."
         else -> now.firstNotNullOfOrNull { r -> r.moved(last.values[r.key])?.let { if (it) r.measure.better else r.measure.worse } }
             ?: "About the same as last time."
     }
-    val review = LessonReview(lesson.id, lesson.title, description, rows, change, next)
+    val review = LessonReview(lesson.id, lesson.title, outcome.description, rows, change, next)
     return review to if (enough) Practice(lesson.id, endedAtWallMs, (runningMs / 60_000).toInt(), values, chances) else null
 }
 
-/** One measure and the detector that watched its rule. */
-private class Reading(val measure: Measure, val detector: Detector) {
+/** One measure and the tally of its rule. */
+private class Reading(val measure: Measure, val tally: RuleTally) {
     val key = measure.evidence?.let { "${measure.ruleId}:$it" } ?: measure.ruleId
 
     /** The rate for a count measure, the figure for an evidence measure; null when there is none. */
     val value: Float? = when {
-        measure.evidence != null -> detector.evidence[measure.evidence]
-        detector.chances > 0 -> detector.found.toFloat() / detector.chances
+        measure.evidence != null -> tally.evidence[measure.evidence]
+        tally.chances > 0 -> tally.found.toFloat() / tally.chances
         else -> null
     }
 
@@ -105,8 +99,8 @@ private class Reading(val measure: Measure, val detector: Detector) {
 
     /** How far an rpm figure is from the rule's easy band; 0 inside it. */
     private fun away(rpm: Float): Float {
-        val low = detector.rule.limits["easyLowRpm"] ?: error("rule ${measure.ruleId} has no easy band")
-        val high = detector.rule.limits["easyHighRpm"] ?: error("rule ${measure.ruleId} has no easy band")
+        val low = tally.rule.limits["easyLowRpm"] ?: error("rule ${measure.ruleId} has no easy band")
+        val high = tally.rule.limits["easyHighRpm"] ?: error("rule ${measure.ruleId} has no easy band")
         return maxOf(0f, low - rpm, rpm - high)
     }
 }

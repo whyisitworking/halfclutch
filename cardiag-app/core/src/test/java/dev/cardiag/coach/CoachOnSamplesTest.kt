@@ -1,7 +1,8 @@
 package dev.cardiag.coach
 
-import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarProfile
+import dev.cardiag.live.CarListener
+import dev.cardiag.live.CarMoment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -12,7 +13,7 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * The coach over the recorded drives at Often, with a voice that finishes at once. Whenever it speaks,
- * a second moment maker fed the same messages shows what the car was doing then.
+ * a second listener to the same car shows what the car was doing then.
  */
 class CoachOnSamplesTest {
     @get:Rule val folder = TemporaryFolder()
@@ -24,10 +25,10 @@ class CoachOnSamplesTest {
             val phone = Motion()
             var last: Moment? = null
             var runningMs = 0L
-            val watcher = MomentMaker(profile, phone, { m ->
+            val watcher = moments(phone) { m ->
                 last?.let { if ((m.rpm ?: 0f) >= RUNNING_RPM) runningMs += minOf(m.tMs - it.tMs, 1_000L) }
                 last = m
-            }, { t }).also { it.decoding = true }
+            }
             val said = mutableListOf<String>()
             val breaches = mutableListOf<String>()
             val voice = object : CoachVoice {
@@ -45,20 +46,18 @@ class CoachOnSamplesTest {
             val store = SummaryStore(folder.root.resolve("$id.json"))
             val coach = Coach(profile, RuleBook.load(), LessonBook.load(), store, LessonStore(folder.root.resolve("$id-lessons.json")), voice, { t }, { "" }, { t })
             coach.settings(on = true, level = Level.OFTEN)
-            val both = object : BoardListener {
-                override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-                    watcher.onFrame(id, data, length, line, lineLength)
-                    coach.onFrame(id, data, length, line, lineLength)
+            // the watcher hears first, so it knows the moment the coach speaks at
+            val both = CarFeed(profile, object : CarListener {
+                override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) {
+                    watcher.heard(tMs, known, moment)
+                    coach.heard(tMs, known, moment)
                 }
-                override fun onReply(text: String) = coach.onReply(text)
-                override fun onRefused() = coach.onRefused()
-                override fun onDamaged() = coach.onDamaged()
-            }
+            }) { t }
             SampleDrive.play(id, both, { tm, ax, ay, az, gx, gy, gz ->
                 phone.hear(tm, ax, ay, az, gx, gy, gz)
                 coach.motion(tm, ax, ay, az, gx, gy, gz)
             }, ticking(coach) { t = it })
-            coach.unplugged()
+            silence(coach, t) { t = it }
 
             val summary = store.read()
             println("$id: ${runningMs / 60_000} min running, said ${said.size}: $said; ${summary?.headline()} ${summary?.description}")
@@ -78,13 +77,18 @@ class CoachOnSamplesTest {
             val coach = Coach(profile, RuleBook.load(), LessonBook.load(), SummaryStore(folder.root.resolve("$name.json")),
                 lessonStore, null, { t }, { "" }, { t })
             coach.lesson(lesson.id)
-            SampleDrive.play(id, coach, coach::motion, ticking(coach) { t = it })
-            coach.unplugged()
+            SampleDrive.play(id, CarFeed(profile, coach) { t }, coach::motion, ticking(coach) { t = it })
+            silence(coach, t) { t = it }
             val r = checkNotNull(coach.state.value.review) { "$name: no review" }
             val counted = lessonStore.last(lesson.id) != null
             assertEquals("$name: counted", lesson.id != "warm-up", counted) // this drive started warm
             println("$name: counted $counted; ${r.description}; ${r.rows.joinToString { "${it.label}: ${it.thisDrive}" }}; ${r.change} Next time, ${r.next}")
         }
+    }
+
+    /** The car goes quiet: a few seconds of ticks with no message, as the cable is pulled. The drive ends on it. */
+    private fun silence(coach: Coach, from: Long, at: (Long) -> Unit) {
+        for (i in 1..12) { at(from + i * 250L); coach.tick() }
     }
 
     /** Moves the clock with [at], ticking [coach] every 250 ms as its owner does. */

@@ -32,7 +32,8 @@ class CoachTest {
     }
     private val lessonStore by lazy { LessonStore(lessonFile) }
     private val coach by lazy { coach() }
-    private val parser by lazy { SlcanParser(coach) }
+    /** The car as the recorder hears it, fed every message, telling the coach. */
+    private val parser by lazy { SlcanParser(CarFeed(profile, coach) { clock }) }
     private val engineId = profile.engineSpeed!!.id
     private val pedalId = profile.pedal!!.id
 
@@ -123,9 +124,10 @@ class CoachTest {
         assertNull(state.summary)
     }
 
-    @Test fun unpluggedEndsAtOnce() {
+    /** Pulling the cable is silence: the drive ends on it, with its length up to the last message. */
+    @Test fun unpluggedEndsOnSilence() {
         run(4 * 60_000L + 1_000)
-        coach.unplugged()
+        silence(2_250)
         assertFalse(state.driving)
         assertEquals(4, store.read()!!.minutes)
     }
@@ -233,6 +235,17 @@ class CoachTest {
         assertEquals(1, voice.stops)
     }
 
+    @Test fun leavingTheFrontCutsThePhrase() {
+        voice.atOnce = false
+        coach.settings(on = true, level = Level.OFTEN)
+        hardStop()
+        assertNotNull(state.speaking)
+        coach.inFront(false)
+        assertEquals(1, voice.stops)
+        assertNull(state.speaking)
+        assertFalse(state.driving)
+    }
+
     @Test fun notInFrontStopsWatching() {
         coach.settings(on = true, level = Level.OFTEN)
         run(2_000)
@@ -245,6 +258,18 @@ class CoachTest {
         assertTrue(state.flags.isEmpty())
         coach.inFront(true)
         run(500)
+        assertTrue(state.driving)
+    }
+
+    /** The car is heard all along, so back in front the coach knows it at once (Q5), and the engine's first turn starts a drive. */
+    @Test fun backInFrontKnowsTheCarAtOnce() {
+        run(2_000, rpm = 0)
+        coach.inFront(false)
+        run(5_000, rpm = 0)
+        coach.inFront(true)
+        clock += 100
+        frame(engineId, "0000200C00000000")
+        assertEquals(true, state.known)
         assertTrue(state.driving)
     }
 

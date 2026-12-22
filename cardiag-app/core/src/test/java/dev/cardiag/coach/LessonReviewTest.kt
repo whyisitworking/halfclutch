@@ -10,13 +10,13 @@ class LessonReviewTest {
     private val rules = RuleBook.load().rules
     private val book = LessonBook.load()
 
-    private class Counted(rule: Rule, chances: Int, found: Int, override val evidence: Map<String, Float> = emptyMap()) : Detector(rule) {
-        init { this.chances = chances; this.found = found }
-        override fun step(m: Moment, recent: Recent): Finding? = null
-    }
-
+    /** One rule's part in a drive's outcome. */
     private fun detector(id: String, chances: Int, found: Int, evidence: Map<String, Float> = emptyMap()) =
-        Counted(rules.single { it.id == id }, chances, found, evidence)
+        RuleTally(rules.single { it.id == id }, chances, found, evidence)
+
+    /** Reviews a drive of [runningMs], described as [description], that came to [tallies]. */
+    private fun review(lesson: Lesson, tallies: List<RuleTally>, runningMs: Long, description: String, last: Practice?, endedAtWallMs: Long) =
+        review(DriveOutcome(0L, runningMs, description, emptyList(), tallies), lesson, last, endedAtWallMs)
 
     private val throttle = book.lesson("throttle")!!
     private val gears = book.lesson("gears")!!

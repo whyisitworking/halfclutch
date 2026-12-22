@@ -18,17 +18,16 @@ internal class LiveStats(
     keepMs: Long = 0,
     check: CarCheck = CarCheck(profile),
 ) : BoardListener {
-    private val engine = Signal(profile.engineSpeed, keepMs)
-    private val speed = Signal(profile.roadSpeed, keepMs)
-    private val torque = Signal(profile.torque, keepMs)
-    private val coolant = Signal(profile.coolant, keepMs)
-    private val values = listOf(engine, speed, torque, coolant)
+    private val car = CarState(profile, keepMs, check)
+    private val engine = car.engine
+    private val speed = car.speed
+    private val torque = car.torque
+    private val coolant = car.coolant
     /** How many messages came in each whole second of a past drive, kept where the next one begins. */
     private val seconds = if (keepMs > 0) TimedRing((keepMs / SECOND_MS).toInt() + 2, columns = 1) else null
     private var second = -1L
     private var inSecond = 0
 
-    private val car = KnownCar(check)
     private val seen = BooleanArray(0x800)
     private val strangers = HashSet<Int>()
     private val buckets = IntArray(BUCKETS)
@@ -54,8 +53,8 @@ internal class LiveStats(
             }
             inSecond++
         }
-        val known = car.hear(id, t)
-        if (car.lost) forgetValues()
+        val known = car.hear(id, data, length, t)
+        if (car.lost) forgetLine()
         val bucket = t / BUCKET_MS
         val slot = (bucket % BUCKETS).toInt()
         if (bucketOf[slot] != bucket) { bucketOf[slot] = bucket; buckets[slot] = 0 }
@@ -66,9 +65,26 @@ internal class LiveStats(
         }
         if (!seen[id]) { seen[id] = true; types++ }
         if (!known) return
-        for (v in values) if (v.id == id) v.hear(data, length, t)
         if (id == engine.id) history.add(t, engine.now, torque.fresh(t)?.let { effort(it, engine.now) })
         if (id == coolant.id) noticeWarmth(coolant.now, t)
+    }
+
+    /**
+     * As [onFrame], then tells [listener] what the car said, after letting go of the lock, so that its work never
+     * holds up a drawn frame. Null for messages nobody else may hear, such as the sample drive's.
+     */
+    fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int, listener: CarListener?) {
+        if (listener == null) return onFrame(id, data, length, line, lineLength)
+        val t: Long
+        val known: Boolean?
+        val moment: CarMoment?
+        synchronized(this) {
+            onFrame(id, data, length, line, lineLength)
+            t = car.lastFrameAt
+            known = car.known
+            moment = if (known == true && id == engine.id) car.moment(t) else null
+        }
+        listener.heard(t, known, moment)
     }
 
     private fun noticeWarmth(celsius: Float, tMs: Long) {
@@ -97,23 +113,23 @@ internal class LiveStats(
         for (i in 0 until BUCKETS) if (bucketOf[i] in current - 10 until current) rate += buckets[i]
         val rpm = engine.fresh(tMs)
         return LiveSnapshot(
-            car.check.known, seconds?.run { around(tMs, 2 * SECOND_MS)?.toInt() ?: 0 } ?: rate, types, errors,
+            car.known, seconds?.run { around(tMs, 2 * SECOND_MS)?.toInt() ?: 0 } ?: rate, types, errors,
             engine = rpm, speed = speed.fresh(tMs), effort = rpm?.let { torque.fresh(tMs)?.let { effort(it, rpm) } }, coolant = coolant.fresh(tMs),
         )
     }
 
     /** The car's broadcast ids once they are settled; null before. See [CarCheck.broadcastIds]. */
-    @Synchronized fun broadcastIds(): Set<Int>? = car.check.broadcastIds()
+    @Synchronized fun broadcastIds(): Set<Int>? = car.broadcastIds()
 
     @Synchronized fun reset() {
         seen.fill(false); strangers.clear(); buckets.fill(0); bucketOf.fill(-1)
         types = 0; errors = 0
-        car.check.reset()
-        forgetValues()
+        car.reset()
+        forgetLine()
     }
 
-    private fun forgetValues() {
-        values.forEach { it.forget() }
+    /** What is kept beside the car's values, forgotten with them. */
+    private fun forgetLine() {
         coldest = Float.NaN
         warmAtMs = null
         history.clear()
