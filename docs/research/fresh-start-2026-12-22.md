@@ -41,7 +41,7 @@ It takes 680 ms (820 in the first version) and closes a little faster, running b
 
 The hint is now "Hold to speak": the longer one ran into the time after 100 minutes on a small phone. A left-hand-drive car would want the row mirrored; not planned.
 
-**The weak spot:** a small icon is easier to forget. Proposed: with the coach on, recording starts by itself when the car moves.
+**The weak spot:** a small icon is easier to forget. Starting by itself with the coach on was offered and turned down: the user presses Record.
 
 ## The coach has too little to say
 
