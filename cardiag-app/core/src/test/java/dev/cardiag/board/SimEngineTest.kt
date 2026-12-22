@@ -17,7 +17,7 @@ class SimEngineTest {
             val r = q.next() ?: break
             val b = engine.reply(r.payload.map { it.toInt() and 0xFF })!!.map { it.toByte() }.toByteArray()
             val how = if (b.isEmpty()) Outcome.NO_REPLY else if (b[0] == 0x7F.toByte()) Outcome.REFUSED else Outcome.ANSWERED
-            q.answered(Answer(r, how, null, b.size, b, 0))
+            q.answered(Answer(r, how, if (how == Outcome.REFUSED) b[2].toInt() else null, b.size, b, 0))
         }
         return q.verdict(1, CodeNames(emptyMap()))
     }

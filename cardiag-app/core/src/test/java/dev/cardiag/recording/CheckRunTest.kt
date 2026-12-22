@@ -188,7 +188,7 @@ class CheckRunTest {
         until("asked") { recorder.check.value == CheckState.Checking }
         until("no answer") { recorder.check.value == CheckState.NoAnswer }
         steps(10_000)
-        assertEquals("03, 07 and 18 twice, then no more", listOf(0, 1, 1, 2, 2, 3, 4, 4).map { CODES[it] }, requests(b))
+        assertEquals("each list twice, then no more", listOf(0, 1, 1, 2, 2, 3, 3, 4, 4).map { CODES[it] }, requests(b))
         assertEquals("the last finished one stays", before, recorder.lastCheck.value)
         assertEquals(before, kept.read())
     }

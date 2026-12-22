@@ -19,7 +19,7 @@ data class Problem(val code: String, val name: String?, val sureness: Sureness, 
 /**
  * What the engine answered when asked about problems (D63, D64). Only the engine is asked, so nothing here says that
  * the rest of the car is fine. [atMs] is the phone's wall clock. [light] is the engine's warning light, null if it
- * did not say. [complete]: every question was answered or refused outright, none lost or broken, and the engine counts
+ * did not say. [complete]: every list was answered in full, or refused for good, and the engine counts
  * as many stored codes as it listed; when false there may be more problems than these. A check kept before this was
  * told reads as not complete.
  */

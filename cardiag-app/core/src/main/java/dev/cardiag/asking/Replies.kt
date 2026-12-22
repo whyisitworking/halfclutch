@@ -34,9 +34,18 @@ class Answer(
     /** The id the reply came from, or -1 when nothing (or not a whole reply) came. */
     val from: Int = -1,
 ) {
+    /**
+     * The module does not do that, whenever it is asked. Any other refusal (0x21 busy, 0x22 conditions not correct) says
+     * only that it did not answer now.
+     */
+    val refusedForGood: Boolean get() = outcome == Outcome.REFUSED && code in NEVER
+
     companion object {
         /** [code] of a [Outcome.NOT_SENT] the board refused (BEL). */
         const val REFUSED_BY_BOARD = -1
+
+        /** Service not supported, sub-function not supported (or its format), request out of range (ISO 14229-1, ISO 14230-3). */
+        private val NEVER = setOf(0x11, 0x12, 0x31)
     }
 }
 

@@ -19,7 +19,7 @@ class EngineQuestionsTest {
     }
 
     /** What the answers to 01 01, 03, 07, 0A and 18 come to; null is silence, 7F a refusal. */
-    private fun verdict(light: String? = "41 01 00 07 65 00", stored: String? = "43 00", pending: String? = "47 00", permanent: String? = "7F 0A 11", makers: String? = "58 00"): CheckState {
+    private fun verdict(light: String? = "41 01 00 0F 80 00", stored: String? = "43 00", pending: String? = "47 00", permanent: String? = "7F 0A 11", makers: String? = "58 00"): CheckState {
         val q = EngineQuestions()
         for (reply in listOf(light, stored, pending, permanent, makers)) {
             val asked = q.next()!!
@@ -38,7 +38,7 @@ class EngineQuestionsTest {
         assertEquals(listOf("t7E080201010000000000", "t7E080103000000000000", "t7E080107000000000000", "t7E08010A000000000000", "t7E08041800FF00000000"), sent)
     }
 
-    /** The scan of 2026-12-22 (docs/TIMELINE.md): 03 and 07 empty, 18 00 FF 00 a count of 0. */
+    /** The scan of 2026-12-22, byte for byte: 41 01 00 0F 80 00, 43 00, 47 00, 0A refused with 0x11, 58 00. */
     @Test fun theCarsOwnAnswersAreNoProblems() =
         assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = false, complete = true)), verdict())
 
@@ -49,7 +49,8 @@ class EngineQuestionsTest {
         assertEquals(CheckState.NoAnswer, verdict(stored = "43 02"))
         assertEquals(CheckState.NoAnswer, verdict(null, null, null, null, null))
         // the others may be silent or refused
-        assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = null)), verdict(light = null, permanent = null, makers = "7F 18 11"))
+        assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = null)), verdict(light = null, makers = "7F 18 11"))
+        assertEquals("the permanent list never came", CheckState.NoAnswer, verdict(permanent = null))
         assertEquals("the maker's list never came", CheckState.NoAnswer, verdict(makers = null))
     }
 
@@ -111,15 +112,34 @@ class EngineQuestionsTest {
         while (true) { val r = q.next() ?: return asked; asked += r; q.answered(reply(r, asked.count { it === r })) }
     }
 
-    @Test fun aLostReplyTo03Or07Or18IsAskedForOnceMore() {
+    @Test fun aLostReplyToAListIsAskedForOnceMore() {
         val (light, stored, pending, permanent, makers) = EngineQuestions.CODES
-        val twice = listOf(light, stored, stored, pending, pending, permanent, makers, makers)
+        val twice = listOf(light, stored, stored, pending, pending, permanent, permanent, makers, makers)
         assertEquals("silent throughout", twice, asked { r, _ -> answer(r, null) })
         assertEquals("never sent", twice, asked { r, _ -> Answer(r, Outcome.NOT_SENT, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 0) })
         assertEquals("lost once", twice, asked { r, n -> answer(r, if (n == 1) null else "%02X 00".format(r.service + 0x40)) })
     }
 
-    @Test fun aRefusalOrABrokenReplyIsNotAskedAgain() {
+    /** Only "I do not do that" is an answer; busy, not now, or anything else leaves it unknown. */
+    @Test fun onlyARefusalForGoodCountsAsRefused() {
+        for (code in listOf("11", "12", "31")) {
+            assertEquals(code, true, (verdict(permanent = "7F 0A $code", makers = "7F 18 $code") as CheckState.Done).check.complete)
+        }
+        for (code in listOf("10", "21", "22", "33", "7F")) {
+            assertEquals(code, CheckState.NoAnswer, verdict(permanent = "7F 0A $code"))
+            assertEquals(code, CheckState.NoAnswer, verdict(makers = "7F 18 $code"))
+        }
+    }
+
+    @Test fun aRefusalForNowIsAskedOnceMore() {
+        val (light, stored, pending, permanent, makers) = EngineQuestions.CODES
+        assertEquals(
+            listOf(light, stored, stored, pending, pending, permanent, permanent, makers, makers),
+            asked { r, _ -> answer(r, "7F %02X 21".format(r.service)) },
+        )
+    }
+
+    @Test fun aRefusalForGoodOrABrokenReplyIsNotAskedAgain() {
         assertEquals(EngineQuestions.CODES, asked { r, _ -> answer(r, "7F %02X 11".format(r.service)) })
         assertEquals(EngineQuestions.CODES, asked { r, _ -> answer(r, "%02X 02".format(r.service + 0x40), Outcome.CUT_SHORT) })
     }
