@@ -1,5 +1,6 @@
 package dev.cardiag.recording
 
+import dev.cardiag.files.Canlog
 import dev.cardiag.live.Flag
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -8,7 +9,6 @@ import dev.cardiag.board.BoardPort
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.board.TimedLine
-import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.drive.lines
@@ -33,7 +33,7 @@ class RecorderTest {
     @get:Rule val folder = TemporaryFolder()
     @get:Rule val noHanging: Timeout = Timeout.seconds(60)
     private val verna = CarProfile.verna()
-    private val capture = javaClass.getResourceAsStream("/idling.log")!!.use { readCanlog(it) }
+    private val capture = javaClass.getResourceAsStream("/idling.log")!!.use { Canlog.read(it) }
     private val clock = FakeClock(1_000_000)
     @Volatile private var limit = clock.ms
     private var wall = 1_797_616_209_055L

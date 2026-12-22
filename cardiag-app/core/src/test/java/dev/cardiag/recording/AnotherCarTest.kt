@@ -2,9 +2,9 @@ package dev.cardiag.recording
 
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SlcanParser
-import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.files.Canlog
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveStats
 import org.junit.Assert.assertEquals
@@ -25,7 +25,7 @@ class AnotherCarTest {
     @get:Rule val folder = TemporaryFolder()
     private val verna = CarProfile.verna()
     private val store by lazy { DriveStore(folder.root, "0.1") { Long.MAX_VALUE } }
-    private val lines = javaClass.getResourceAsStream("/pull.log")!!.use { readCanlog(it) }
+    private val lines = javaClass.getResourceAsStream("/pull.log")!!.use { Canlog.read(it) }
         .map { it.copy(text = it.text.replace("t2C0", "t17C").replace("t545", "t546")) }
 
     private fun drive() = store.create(1, 1011, demo = false).run {
@@ -63,7 +63,7 @@ class AnotherCarTest {
         fun play(fromMs: Long, all: List<dev.cardiag.board.TimedLine>, each: () -> Unit = {}) {
             for (l in all) { clock.ms = fromMs + l.tMs; val bytes = (l.text + "\r").toByteArray(); parser.feed(bytes, bytes.size); each() }
         }
-        val known = javaClass.getResourceAsStream("/pull.log")!!.use { readCanlog(it) }
+        val known = javaClass.getResourceAsStream("/pull.log")!!.use { Canlog.read(it) }
         play(0, known)
         assertEquals(true, stats.snapshot().known)
         val later = clock.ms + 30_000
@@ -76,7 +76,7 @@ class AnotherCarTest {
 
     /** Both cars within one drive: the share must not say that the second one's bytes mean what the first one's do. */
     @Test fun twoCarsInOneDriveAreNotTakenForTheKnownOne() {
-        val known = javaClass.getResourceAsStream("/pull.log")!!.use { readCanlog(it) }
+        val known = javaClass.getResourceAsStream("/pull.log")!!.use { Canlog.read(it) }
         val id = store.create(1, 1011, demo = false).run {
             for (l in known) frame(l.tMs, l.text.toByteArray(), l.text.length)
             for (l in lines) frame(40_000 + l.tMs, l.text.toByteArray(), l.text.length)
@@ -111,7 +111,7 @@ class AnotherCarTest {
 
     @Test fun theKnownCarIsSharedWithWhatItsBytesMean() {
         store.create(1, 1011, demo = false).run {
-            for (l in javaClass.getResourceAsStream("/pull.log")!!.use { readCanlog(it) }) frame(l.tMs, l.text.toByteArray(), l.text.length)
+            for (l in javaClass.getResourceAsStream("/pull.log")!!.use { Canlog.read(it) }) frame(l.tMs, l.text.toByteArray(), l.text.length)
             close()
         }
         val out = ByteArrayOutputStream()

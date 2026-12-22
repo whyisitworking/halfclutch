@@ -1,10 +1,10 @@
 package dev.cardiag.recording
 
-import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.CoachSummary
 import dev.cardiag.coach.DriveCoach
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.files.Canlog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -30,7 +30,7 @@ class DriveLibraryTest {
     @After fun end() = scope.cancel()
 
     private fun record(startedAtMs: Long): String = store.create(startedAtMs, 1011, demo = false).run {
-        for (l in DriveLibraryTest::class.java.getResourceAsStream("/pull.log")!!.use { readCanlog(it) }) frame(l.tMs, l.text.toByteArray(), l.text.length)
+        for (l in DriveLibraryTest::class.java.getResourceAsStream("/pull.log")!!.use { Canlog.read(it) }) frame(l.tMs, l.text.toByteArray(), l.text.length)
         close()
         id
     }

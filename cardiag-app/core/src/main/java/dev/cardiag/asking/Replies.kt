@@ -83,14 +83,14 @@ class Replies {
 
     /**
      * Called when the wait may be over; the wait is measured from the request start (expect). Result: NO_REPLY if nothing
-     * came, CUT_SHORT if a long reply stopped. Each "please wait" also waits [PLEASE_WAIT_MS] from its own frame, so a
+     * came, CUT_SHORT if a long reply stopped. Each "please wait" also waits [IsoTp.PLEASE_WAIT_MS] from its own frame, so a
      * module that asks for patience again and again is waited for each time, up to [MOST_WAIT_MS] from the request. A long reply still arriving is not cut: once
      * its first frame has come, the wait lasts at least [TRICKLE_MS] past its latest frame.
      */
     fun expire(atMs: Long, waitMs: Int): Answer? {
         if (request == null) return null
         if (atMs - startedAt < waitMs) return null
-        if (pleaseWaitAt >= 0 && atMs - pleaseWaitAt < PLEASE_WAIT_MS && atMs - startedAt < MOST_WAIT_MS) return null
+        if (pleaseWaitAt >= 0 && atMs - pleaseWaitAt < IsoTp.PLEASE_WAIT_MS && atMs - startedAt < MOST_WAIT_MS) return null
         if (buf != null && atMs - lastFrameAt < TRICKLE_MS) return null
         val b = buf
         return if (b == null) settle(atMs, Outcome.NO_REPLY, null, ByteArray(0), 0)
@@ -129,7 +129,7 @@ class Replies {
         if (n < 1 || id !in 0x700..0x7FF || id == req.to) return null
         val kind = (data[0].toInt() and 0xFF) shr 4
         val low = data[0].toInt() and 0x0F
-        val isReply = if (req.to == FUNCTIONAL) id in FUNCTIONAL + 9..FUNCTIONAL + 16 else id == req.to + 8
+        val isReply = if (req.to == IsoTp.FUNCTIONAL) id in IsoTp.BROADCAST_REPLIES else id == req.to + IsoTp.REPLY_OFFSET
         if (!isReply) {
             // another module's single frame that is not itself a request
             val looksLikeRequest = kind == 0 && n >= 2 && (data[1].toInt() and 0xFF) in REQUEST_SERVICES
@@ -188,8 +188,6 @@ class Replies {
     }
 
     private companion object {
-        const val FUNCTIONAL = 0x7DF
-        const val PLEASE_WAIT_MS = 5_500
         /** "Please wait" again and again is given up this long after the request. */
         const val MOST_WAIT_MS = 30_000
         /** A long reply whose frames keep coming this often is still arriving. */

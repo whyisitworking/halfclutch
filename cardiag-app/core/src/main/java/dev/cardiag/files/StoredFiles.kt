@@ -60,8 +60,6 @@ internal fun rawParts(folder: File): List<File> = folder.listFiles { f -> f.name
 
 private fun partNumber(f: File) = f.name.removePrefix("raw-").substringBefore('.').toIntOrNull() ?: 0
 
-internal fun rawHeader(startedAtMs: Long, port: String) = "# start_epoch_ms=$startedAtMs port=$port\n".toByteArray(Charsets.US_ASCII)
-
 /**
  * A new piece of the raw log in [folder], begun with [header], numbered after the highest there (a part lost from the
  * middle leaves a gap, and the next part must not overwrite the last). Flushing it makes everything so far readable,
@@ -103,12 +101,7 @@ internal fun readRawPart(part: File, limit: Long? = null, wanted: () -> Boolean 
 internal class RawFile(private val out: OutputStream, private val gzip: GZIPOutputStream, private val file: FileOutputStream) {
     private val time = ByteArray(20)
 
-    fun write(tMs: Long, line: ByteArray, length: Int) {
-        out.writeDecimal(tMs, time)
-        out.write(' '.code)
-        out.write(line, 0, length)
-        out.write(NEWLINE.toInt())
-    }
+    fun write(tMs: Long, line: ByteArray, length: Int) = Canlog.write(out, tMs, line, 0, length, time)
 
     /** Survives the phone's power going, not only the app. */
     fun flush() { out.flush(); file.fd.sync() }

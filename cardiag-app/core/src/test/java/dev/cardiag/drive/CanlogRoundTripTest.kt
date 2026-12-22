@@ -1,6 +1,6 @@
 package dev.cardiag.drive
 
-import dev.cardiag.board.readCanlog
+import dev.cardiag.files.Canlog
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -18,7 +18,7 @@ class CanlogRoundTripTest {
         assumeTrue(tool != null)
         val store = DriveStore(folder.root, "0.1") { Long.MAX_VALUE }
         val writer = store.create(1_797_616_209_055, 1011, demo = false)
-        val capture = javaClass.getResourceAsStream("/engine-off.log")!!.use { readCanlog(it) }
+        val capture = javaClass.getResourceAsStream("/engine-off.log")!!.use { Canlog.read(it) }
         for (l in capture) { writer.frame(l.tMs, l.text.toByteArray(), l.text.length); writer.tick(l.tMs) }
         writer.close()
         val plain = File(folder.root, "drive.log")

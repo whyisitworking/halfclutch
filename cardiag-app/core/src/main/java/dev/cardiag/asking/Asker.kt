@@ -43,8 +43,8 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
      * (first byte 0x30) on an id we asked; neither is the car's traffic. [data] may be left out for an id alone.
      */
     fun heard(id: Int, data: ByteArray? = null, length: Int = 0) {
-        if (id !in 0x700..0x7F7) return
-        if (data != null && length >= 1 && data[0] == FLOW_CONTROL && id in askedIds) return
+        if (id !in IsoTp.MODULE_IDS) return
+        if (data != null && length >= 1 && data[0] == IsoTp.FLOW_CONTROL && id in askedIds) return
         val e = echoesExpected[id] ?: 0
         if (e > 0) echoesExpected[id] = e - 1 else heardIds.add(id)
     }
@@ -73,8 +73,8 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
         // a late reply to an id we asked earlier (the sweep sends the same bytes to every id) is not for the request in flight
         val cur = current
         // during a broadcast, a reply may come from any of the eight reply ids after 0x7DF + 8: only those skip the drop
-        val forCurrent = if (cur?.to == BROADCAST) id in BROADCAST + 9..BROADCAST + 16 else id - 8 == cur?.to
-        if (cur != null && !forCurrent && (id - 8) in askedIds) return
+        val forCurrent = if (cur?.to == IsoTp.FUNCTIONAL) id in IsoTp.BROADCAST_REPLIES else id - IsoTp.REPLY_OFFSET == cur?.to
+        if (cur != null && !forCurrent && (id - IsoTp.REPLY_OFFSET) in askedIds) return
         replies.feed(now(), id, data, length)?.let { q.answered(it) }
     }
 
@@ -90,7 +90,7 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
         var skips = 0
         while (skips++ < MAX_SKIPS) {
             val r = q.next() ?: return
-            if (r.to != BROADCAST && r.to in heardIds) {
+            if (r.to != IsoTp.FUNCTIONAL && r.to in heardIds) {
                 q.answered(Answer(r, Outcome.NOT_SENT, null, 0, ByteArray(0), t))
                 continue
             }
@@ -111,8 +111,6 @@ class Asker(private val send: (Request) -> Unit, private val now: () -> Long) {
     private companion object {
         const val SPACING_MS = 50
         const val MAX_SKIPS = 16
-        const val BROADCAST = 0x7DF
-        const val FLOW_CONTROL: Byte = 0x30
         /** A board that never says "z" or BEL (none should) does not grow this. */
         const val MAX_UNACKNOWLEDGED = 8
     }

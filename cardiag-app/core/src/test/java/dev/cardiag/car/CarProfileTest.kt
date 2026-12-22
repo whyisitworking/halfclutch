@@ -3,7 +3,7 @@ package dev.cardiag.car
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.Deaf
 import dev.cardiag.board.SlcanParser
-import dev.cardiag.board.readCanlog
+import dev.cardiag.files.Canlog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -30,7 +30,7 @@ class CarProfileTest {
                 verna.engineSpeed!!.let { d -> if (d.id == id) d.read(data, length)?.let { speeds += it } }
             }
         })
-        javaClass.getResourceAsStream(capture)!!.use { readCanlog(it) }.forEach { val b = (it.text + "\r").toByteArray(); parser.feed(b, b.size) }
+        javaClass.getResourceAsStream(capture)!!.use { Canlog.read(it) }.forEach { val b = (it.text + "\r").toByteArray(); parser.feed(b, b.size) }
         return speeds
     }
 

@@ -1,8 +1,8 @@
 package dev.cardiag.recording
 
-import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.files.Canlog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -17,7 +17,7 @@ class DriveShapesTest {
 
     private fun drive(log: String): String {
         val w = store.create(1, 1011, demo = false)
-        for (l in javaClass.getResourceAsStream(log)!!.use { readCanlog(it) }) w.frame(l.tMs, l.text.toByteArray(), l.text.length)
+        for (l in javaClass.getResourceAsStream(log)!!.use { Canlog.read(it) }) w.frame(l.tMs, l.text.toByteArray(), l.text.length)
         w.close()
         return w.id
     }

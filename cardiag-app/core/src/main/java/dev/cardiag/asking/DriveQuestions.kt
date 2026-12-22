@@ -97,7 +97,7 @@ class DriveQuestions(scans: List<List<Answer>>) : Questions {
 
         /** Whether a request may be asked during a drive at all (design §3). */
         fun mayAsk(r: Request): Boolean {
-            if (r.to == FUNCTIONAL) return false
+            if (r.to == IsoTp.FUNCTIONAL) return false
             val p = r.payload
             return when (r.service) {
                 PIDS -> p.size == 2 && (p[1].toInt() and 0xFF) % 0x20 != 0
@@ -112,8 +112,6 @@ class DriveQuestions(scans: List<List<Answer>>) : Questions {
          * (so that blocks holding it are left out). The rest of a long scan need not be held.
          */
         fun keep(a: Answer): Boolean = a.outcome == Outcome.ANSWERED && (mayAsk(a.request) || VinMask.vinOf(a) != null)
-
-        private const val FUNCTIONAL = 0x7DF
 
         private fun keyOf(r: Request) = "%03X:".format(r.to) + r.payload.joinToString("") { "%02X".format(it) }
 

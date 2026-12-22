@@ -1,6 +1,7 @@
 package dev.cardiag.scan
 
 import dev.cardiag.asking.Answer
+import dev.cardiag.asking.IsoTp
 
 /**
  * The request id a scan's first check went to, needed to replay its answers: kept in scan.json since D54; for an older
@@ -9,7 +10,5 @@ import dev.cardiag.asking.Answer
 fun engineIdOf(info: ScanInfo, answers: List<Answer>): Int? {
     info.engineId?.let { return it.toIntOrNull(16) }
     if (info.firstCheck == FirstCheck.NotNeeded) return null
-    return answers.firstOrNull()?.request?.to?.takeIf { it != BROADCAST }
+    return answers.firstOrNull()?.request?.to?.takeIf { it != IsoTp.FUNCTIONAL }
 }
-
-private const val BROADCAST = 0x7DF

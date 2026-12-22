@@ -39,14 +39,11 @@ class Request private constructor(val to: Int, private val bytes: ByteArray) {
          */
         internal val READ_ONLY: Set<Int> = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22)
 
-        /** The request ids a module can be asked on, and the functional broadcast. */
-        private val MODULE_IDS = 0x700..0x7F7
-        private const val BROADCAST = 0x7DF
         private const val HEX = "0123456789ABCDEF"
 
         /** Null for anything the app may never send. It does not know which ids the car uses itself; the asker checks. */
         fun of(to: Int, vararg bytes: Int): Request? {
-            if (to !in MODULE_IDS && to != BROADCAST) return null
+            if (to !in IsoTp.MODULE_IDS && to != IsoTp.FUNCTIONAL) return null
             if (bytes.size !in 1..7 || bytes.any { it !in 0..255 }) return null
             if (bytes[0] !in READ_ONLY) return null
             return Request(to, ByteArray(bytes.size) { bytes[it].toByte() })

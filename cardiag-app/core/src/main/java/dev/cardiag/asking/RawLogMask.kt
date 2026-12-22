@@ -1,5 +1,6 @@
 package dev.cardiag.asking
 
+import dev.cardiag.files.Canlog
 import java.io.OutputStream
 
 /** Splits what is written into it into lines (without their '\n') and hands each, numbered from 0, to [line]. */
@@ -48,22 +49,15 @@ internal class LogFrame {
     val data = ByteArray(8)
 
     fun parse(buf: ByteArray, len: Int): Boolean {
-        if (len == 0 || buf[0] == '#'.code.toByte()) return false
-        var s = 0
-        while (s < len && buf[s] != ' '.code.toByte()) s++
-        if (s + 2 >= len) return false
-        val wide = buf[s + 1] == 'T'.code.toByte()
-        if (!wide && buf[s + 1] != 't'.code.toByte()) return false
+        val s = Canlog.textAt(buf, len)
+        if (s < 0) return false
+        val id = Canlog.idAt(buf, s, len - s)
+        if (id == -1) return false
+        val wide = buf[s] == 'T'.code.toByte()
         val idDigits = if (wide) 8 else 3
-        var id = 0L
-        for (i in 0 until idDigits) {
-            val d = digit(buf, s + 2 + i, len)
-            if (d < 0) return false
-            id = id * 16 + d
-        }
-        val l = digit(buf, s + 2 + idDigits, len)
+        val l = digit(buf, s + 1 + idDigits, len)
         if (l < 0 || l > 8) return false
-        val at = s + 3 + idDigits
+        val at = s + 2 + idDigits
         if (at + 2 * l > len) return false
         for (k in 0 until l) {
             val hi = digit(buf, at + 2 * k, len)
@@ -71,7 +65,7 @@ internal class LogFrame {
             if (hi < 0 || lo < 0) return false
             data[k] = (hi * 16 + lo).toByte()
         }
-        key = if (wide) id or WIDE else id
+        key = if (wide) (id.toLong() and 0xFFFFFFFFL) or WIDE else id.toLong()
         length = l
         dataAt = at
         return true

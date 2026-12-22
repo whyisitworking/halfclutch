@@ -9,7 +9,6 @@ import androidx.core.content.edit
 import android.os.StatFs
 import android.os.SystemClock
 import dev.cardiag.board.SimBoard
-import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Coach
 import dev.cardiag.coach.CoachLink
@@ -21,6 +20,7 @@ import dev.cardiag.coach.RuleBook
 import dev.cardiag.coach.SummaryStore
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.files.Canlog
 import dev.cardiag.motion.MotionLog
 import dev.cardiag.recording.BoardKeeper
 import dev.cardiag.recording.DriveLibrary
@@ -187,7 +187,7 @@ class CardiagApp : Application() {
         SimBoard(sampleDrive(asset), SystemClock::elapsedRealtime)
     }
 
-    internal fun sampleDrive(asset: String = SAMPLE_DRIVE) = GZIPInputStream(assets.open(asset)).use { readCanlog(it) }
+    internal fun sampleDrive(asset: String = SAMPLE_DRIVE) = GZIPInputStream(assets.open(asset)).use { Canlog.read(it) }
 
     fun stopSample() {
         recorder.stop()

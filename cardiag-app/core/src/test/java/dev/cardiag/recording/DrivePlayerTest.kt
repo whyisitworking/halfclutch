@@ -3,10 +3,10 @@ package dev.cardiag.recording
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SlcanParser
 import dev.cardiag.board.TimedLine
-import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.drive.Mark
+import dev.cardiag.files.Canlog
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveStats
 import org.junit.After
@@ -22,7 +22,7 @@ class DrivePlayerTest {
     @get:Rule val folder = TemporaryFolder()
     private val verna = CarProfile.verna()
     private val store by lazy { DriveStore(folder.root, "0.1") { Long.MAX_VALUE } }
-    private val pull = javaClass.getResourceAsStream("/pull.log")!!.use { readCanlog(it) }
+    private val pull = javaClass.getResourceAsStream("/pull.log")!!.use { Canlog.read(it) }
     private val length = pull.last().tMs
     private var player: DrivePlayer? = null
 

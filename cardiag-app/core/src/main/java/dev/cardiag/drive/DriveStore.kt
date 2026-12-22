@@ -3,9 +3,9 @@ package dev.cardiag.drive
 import dev.cardiag.asking.VinMask
 import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.BUFFER
+import dev.cardiag.files.Canlog
 import dev.cardiag.files.newFolder
 import dev.cardiag.files.writeAtomic
-import dev.cardiag.files.writeDecimal
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
@@ -82,12 +82,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
             val out = BufferedOutputStream(sink, BUFFER)
             val time = ByteArray(20)
             folder.eachMessage(snapshot = snapshot) { tMs, row, from, length ->
-                if (idAt(row, from, length).let { it >= 0 && wanted(it) }) {
-                    out.writeDecimal(tMs, time)
-                    out.write(' '.code)
-                    out.write(row, from, length)
-                    out.write('\n'.code)
-                }
+                if (Canlog.idAt(row, from, length).let { it >= 0 && wanted(it) }) Canlog.write(out, tMs, row, from, length, time)
             }
             out.flush()
         }
@@ -135,15 +130,6 @@ class DriveStore(private val root: File, private val appVersion: String, private
         if (known?.rawStoppedAtMs != null) length = maxOf(length, known.lengthMs)
         val base = known ?: DriveInfo(id, id.substringBefore('-').toLongOrNull() ?: folder.startFromRaw() ?: folder.path.lastModified())
         return base.copy(frames = frames, lengthMs = length, ended = true)
-    }
-
-    /** The id of a message, 3 hex digits after a t or 8 after a T; or -1. */
-    private fun idAt(row: ByteArray, from: Int, length: Int): Int {
-        val digits = when (row[from].toInt()) { 't'.code -> 3; 'T'.code -> 8; else -> return -1 }
-        if (length < digits + 2) return -1
-        var id = 0
-        for (i in from + 1..from + digits) id = (id shl 4) or Character.digit(row[i].toInt(), 16).also { if (it < 0) return -1 }
-        return id
     }
 
     private companion object {

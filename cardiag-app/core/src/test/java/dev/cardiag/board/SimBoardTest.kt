@@ -1,12 +1,13 @@
 package dev.cardiag.board
 
+import dev.cardiag.files.Canlog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SimBoardTest {
     private val clock = FakeClock()
-    private val capture = javaClass.getResourceAsStream("/engine-off.log")!!.use { readCanlog(it) }
+    private val capture = javaClass.getResourceAsStream("/engine-off.log")!!.use { Canlog.read(it) }
 
     private fun SimBoard.ask(command: String): String {
         write("$command\r".toByteArray())

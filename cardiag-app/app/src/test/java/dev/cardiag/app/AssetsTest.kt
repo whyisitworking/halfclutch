@@ -1,7 +1,7 @@
 package dev.cardiag.app
 
-import dev.cardiag.board.readCanlog
 import dev.cardiag.coach.LessonBook
+import dev.cardiag.files.Canlog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +17,7 @@ class AssetsTest {
 
     /** Cut from a real drive where it ends as it begins, so it can play round and round. */
     @Test fun theSampleDriveIsRealAndLoops() {
-        val lines = GZIPInputStream(File(assets, SAMPLE_DRIVE).inputStream()).use { readCanlog(it) }
+        val lines = GZIPInputStream(File(assets, SAMPLE_DRIVE).inputStream()).use { Canlog.read(it) }
         assertTrue(lines.size > 70_000 && lines.last().tMs in 70_000L..80_000L)
         fun rpm(text: String) = (text.substring(9, 11).toInt(16) or (text.substring(11, 13).toInt(16) shl 8)) / 4f
         val rpms = lines.filter { it.text.startsWith("t316") }.map { rpm(it.text) }
@@ -30,7 +30,7 @@ class AssetsTest {
         val examples = LessonBook.load().lessons.mapNotNull { it.example }
         assertTrue(examples.isNotEmpty())
         for (example in examples) {
-            val lines = GZIPInputStream(File(assets, example.asset).inputStream()).use { readCanlog(it) }
+            val lines = GZIPInputStream(File(assets, example.asset).inputStream()).use { Canlog.read(it) }
             assertTrue(example.asset, lines.size > 1_000 && lines.first().tMs < 100 && lines.last().tMs in 14_000L..16_000L)
             assertTrue(example.asset, lines.none { it.text.startsWith("t7") })
         }

@@ -6,10 +6,10 @@ import dev.cardiag.asking.Request
 import dev.cardiag.asking.VinMask
 import dev.cardiag.asking.unhex
 import dev.cardiag.files.BUFFER
+import dev.cardiag.files.Canlog
 import dev.cardiag.files.NEWLINE
 import dev.cardiag.files.RawFile
 import dev.cardiag.files.newRawPart
-import dev.cardiag.files.rawHeader
 import dev.cardiag.files.rawParts
 import dev.cardiag.files.readRawPart
 import dev.cardiag.files.storedJson
@@ -43,7 +43,7 @@ internal class ScanFolder(val path: File) {
 
     fun writeInfo(info: ScanInfo) = writeAtomic(infoFile, storedJson.encodeToString(info).toByteArray())
 
-    fun newRaw(info: ScanInfo): RawFile = newRawPart(path, rawHeader(info.startedAtMs, "usb"))
+    fun newRaw(info: ScanInfo): RawFile = newRawPart(path, Canlog.header(info.startedAtMs, "usb"))
 
     /**
      * Opens results.csv for appending. A last row a crash cut short (no newline) is cut away first,

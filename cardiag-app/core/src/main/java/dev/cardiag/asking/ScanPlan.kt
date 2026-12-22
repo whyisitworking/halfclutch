@@ -9,7 +9,7 @@ package dev.cardiag.asking
  * Confined to the one thread that drives the asker. The car's own ids are never named here: [engineId] comes in.
  */
 class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?, private val longSweep: Boolean = false) : Questions {
-    init { require(engineId == null || (engineId in MODULE_IDS && engineId != BROADCAST)) { "engine id $engineId is not a module request id" } }
+    init { require(engineId == null || (engineId in IsoTp.MODULE_IDS && engineId != IsoTp.FUNCTIONAL)) { "engine id $engineId is not a module request id" } }
 
     enum class Phase { FIRST_CHECK, SWEEP, MODULES, LONG_SWEEP, DONE }
 
@@ -113,7 +113,7 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?, priv
     private fun generate(): Request? {
         while (true) when (phase) {
             Phase.DONE -> return null
-            Phase.FIRST_CHECK -> return if (firstCheckPassed == null) Request.of(engineId ?: BROADCAST, 0x01, 0x00) else null
+            Phase.FIRST_CHECK -> return if (firstCheckPassed == null) Request.of(engineId ?: IsoTp.FUNCTIONAL, 0x01, 0x00) else null
             Phase.SWEEP -> {
                 if (sweepAt >= sweepIds.size * SWEEP_QUESTIONS) { startModules(); continue }
                 val id = sweepIds[sweepAt / SWEEP_QUESTIONS]
@@ -165,8 +165,8 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?, priv
                 firstCheckPassed = passed
                 if (!passed) { phase = Phase.DONE; return }
                 // an unknown car was asked on the broadcast: the module that answered sits 8 below its reply id
-                val id = if (a.request.to == BROADCAST) a.from - 8 else a.request.to
-                if (id in MODULE_IDS && id != BROADCAST) found += id
+                val id = if (a.request.to == IsoTp.FUNCTIONAL) a.from - IsoTp.REPLY_OFFSET else a.request.to
+                if (id in IsoTp.MODULE_IDS && id != IsoTp.FUNCTIONAL) found += id
                 startSweep()
             }
             Phase.SWEEP -> {
@@ -182,7 +182,7 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?, priv
 
     private fun startSweep() {
         phase = Phase.SWEEP
-        sweepIds = MODULE_IDS.filter { it != BROADCAST && it !in found }.toIntArray()
+        sweepIds = IsoTp.MODULE_IDS.filter { it != IsoTp.FUNCTIONAL && it !in found }.toIntArray()
     }
 
     private fun startModules() {
@@ -192,8 +192,6 @@ class ScanPlan(private val firstCheck: Boolean, private val engineId: Int?, priv
     }
 
     companion object {
-        private const val BROADCAST = 0x7DF
-        private val MODULE_IDS = 0x700..0x7F7
         private const val SWEEP_WAIT_MS = 150
         /** 01 00, 1A 80 and 22 F190 at each id. */
         private const val SWEEP_QUESTIONS = 3

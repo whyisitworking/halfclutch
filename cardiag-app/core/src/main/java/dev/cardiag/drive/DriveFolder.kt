@@ -1,10 +1,10 @@
 package dev.cardiag.drive
 
 import dev.cardiag.coach.DriveCoach
+import dev.cardiag.files.Canlog
 import dev.cardiag.files.NEWLINE
 import dev.cardiag.files.RawFile
 import dev.cardiag.files.newRawPart
-import dev.cardiag.files.rawHeader
 import dev.cardiag.files.rawParts
 import dev.cardiag.files.readRawPart
 import dev.cardiag.files.storedJson
@@ -58,7 +58,7 @@ internal class DriveFolder(val path: File) {
 
     fun newRaw(info: DriveInfo): RawFile = newRawPart(path, header(info))
 
-    fun header(info: DriveInfo) = rawHeader(info.startedAtMs, if (info.demo) "demo" else "usb")
+    fun header(info: DriveInfo) = Canlog.header(info.startedAtMs, if (info.demo) "demo" else "usb")
 
     /**
      * Hands over each stored message, oldest first, in a buffer that is reused: the message starts
@@ -67,10 +67,8 @@ internal class DriveFolder(val path: File) {
      */
     fun eachMessage(wanted: () -> Boolean = { true }, snapshot: Snapshot? = null, each: (tMs: Long, row: ByteArray, from: Int, length: Int) -> Unit) {
         for (part in snapshot?.parts ?: parts()) eachRow(part, wanted, snapshot?.sizes?.get(part)) { row, length ->
-            var t = 0L
-            var i = 0
-            while (i < length && row[i] in DIGITS) t = t * 10 + (row[i++] - '0'.code.toByte())
-            if (i in 1..18 && i < length && row[i] == SPACE) each(t, row, i + 1, length - i - 1)
+            val at = Canlog.textAt(row, length)
+            if (at >= 0) each(Canlog.timeOf(row, at), row, at, length - at)
         }
     }
 
@@ -79,7 +77,7 @@ internal class DriveFolder(val path: File) {
         var started: Long? = null
         parts().firstOrNull()?.let { part ->
             eachRow(part) { row, length ->
-                if (started == null && row[0] == '#'.code.toByte()) started = String(row, 0, length, Charsets.US_ASCII).substringAfter("start_epoch_ms=").substringBefore(' ').toLongOrNull()
+                if (started == null) started = Canlog.startOf(row, length)
             }
         }
         return started
@@ -105,10 +103,5 @@ internal class DriveFolder(val path: File) {
                 row[length++] = b
             }
         }
-    }
-
-    private companion object {
-        val DIGITS = '0'.code.toByte()..'9'.code.toByte()
-        const val SPACE = ' '.code.toByte()
     }
 }

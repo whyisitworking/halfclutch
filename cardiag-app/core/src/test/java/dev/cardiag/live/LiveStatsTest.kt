@@ -2,8 +2,8 @@ package dev.cardiag.live
 
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SlcanParser
-import dev.cardiag.board.readCanlog
 import dev.cardiag.car.CarProfile
+import dev.cardiag.files.Canlog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -17,7 +17,7 @@ class LiveStatsTest {
 
     private fun play(capture: String) {
         val parser = SlcanParser(stats)
-        for (l in javaClass.getResourceAsStream(capture)!!.use { readCanlog(it) }) {
+        for (l in javaClass.getResourceAsStream(capture)!!.use { Canlog.read(it) }) {
             clock.ms = 1_000 + l.tMs
             val b = (l.text + "\r").toByteArray()
             parser.feed(b, b.size)
