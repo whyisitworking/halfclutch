@@ -2,7 +2,7 @@
 
 Written by `CoachLinesTest` in `cardiag-app/core`, from the coach as it is in the app. To write it again after a change: `CARDIAG_WRITE_LINES=1 ./gradlew :core:test --tests '*CoachLinesTest'` in `cardiag-app/`. Do not edit it by hand.
 
-The drives are played in order as one driver's, at the default pace (Often: a minute between lines). Times are from the start of the recording. Which wording of a point is used is chosen at random, so in the car the words differ but the points do not. The limits are first guesses.
+The drives are played in order as one driver's, an hour apart, at the default pace (Often: a minute between lines). Times are from the start of the recording. Which wording of a point is used is chosen at random, so in the car the words differ but the points do not. The limits are first guesses.
 
 ## Drive 1797705265871
 
@@ -10,17 +10,17 @@ The drives are played in order as one driver's, at the default pace (Often: a mi
 
 | Time | Words | Kind | Point | The car then |
 |---|---|---|---|---|
-| 00:22 | Ease off the accelerator slowly. | advice | Dropping off the accelerator | steady at 36 km/h, light pedal |
-| 01:56 | Nice change. Right in the sweet spot. | praise | A good gear change | gently slowing at 53 km/h, light pedal |
-| 03:13 | The clutch lasts longer with your foot off it. | advice | Riding the clutch | gently slowing at 39 km/h, foot off |
-| 04:13 | Smooth, easing off the accelerator like that. | praise | Dropping off the accelerator, mended | steady at 49 km/h, light pedal |
-| 05:13 | Back there, braking earlier would be softer. | advice | Hard braking | steady at 30 km/h, light pedal |
-| 07:14 | Smooth change. The engine likes that. | praise | A good gear change | gently speeding up at 34 km/h, light pedal |
-| 08:14 | Off the accelerator sooner, and the car slows for free. | advice | Accelerating, then braking | steady at 50 km/h, light pedal |
-| 09:33 | Let the clutch up and let the engine help. | advice | Riding the clutch | gently speeding up at 39 km/h, light pedal |
-| 10:40 | A slower clutch makes that change smoother. | advice | Rough gear change | gently speeding up at 26 km/h, light pedal |
-| 12:28 | To slow down, ease off the accelerator. | advice | Slowing down with the accelerator pressed | gently slowing at 18 km/h, light pedal |
-| 13:28 | Nice even speed. | praise | A steady speed | gently slowing at 34 km/h, foot off |
+| 00:22 | Ease off the accelerator slowly. | advice | Dropping off the accelerator | steady at 36 km/h, light on the accelerator |
+| 01:56 | Nice change. Right in the sweet spot. | praise | A good gear change | gently slowing at 53 km/h, light on the accelerator |
+| 03:13 | The clutch lasts longer with your foot off it. | advice | Riding the clutch | gently slowing at 39 km/h, foot off the accelerator |
+| 04:13 | Smooth, easing off the accelerator like that. | praise | Dropping off the accelerator, mended | steady at 49 km/h, light on the accelerator |
+| 05:13 | Back there, braking earlier would be softer. | advice | Hard braking | steady at 30 km/h, light on the accelerator |
+| 07:14 | Smooth change. The engine likes that. | praise | A good gear change | gently speeding up at 34 km/h, light on the accelerator |
+| 08:14 | Off the accelerator sooner, and the car slows for free. | advice | Accelerating, then braking | steady at 50 km/h, light on the accelerator |
+| 09:33 | Let the clutch up and let the engine help. | advice | Riding the clutch | gently speeding up at 39 km/h, light on the accelerator |
+| 10:40 | A slower clutch makes that change smoother. | advice | Rough gear change | gently speeding up at 26 km/h, light on the accelerator |
+| 12:28 | To slow down, ease off the accelerator. | advice | Slowing down with the accelerator pressed | gently slowing at 18 km/h, light on the accelerator |
+| 13:28 | Nice even speed. | praise | A steady speed | gently slowing at 34 km/h, foot off the accelerator |
 | 14:28 | Next stop, let the engine slow the car first. | advice | Clutch in early before a stop | stopped for 11 s |
 
 ## Drive 1797707105762
@@ -29,10 +29,10 @@ The drives are played in order as one driver's, at the default pace (Often: a mi
 
 | Time | Words | Kind | Point | The car then |
 |---|---|---|---|---|
-| 00:39 | The sooner you leave the accelerator, the less you brake. | advice | Accelerating, then braking | gently speeding up at 39 km/h, light pedal |
-| 01:59 | Nice change. Right in the sweet spot. | praise | A good gear change | gently slowing at 52 km/h, light pedal |
-| 02:59 | Behind another car, more space means less braking. | advice | Many brake presses close together | steady at 41 km/h, light pedal |
-| 04:28 | Back there, the clutch could stay up for longer. | advice | Clutch in early before a stop | stopped for 21 s |
+| 00:39 | Try leaving the accelerator a little earlier. | advice | Accelerating, then braking | gently speeding up at 39 km/h, light on the accelerator |
+| 01:59 | Good change, just the right revs. | praise | A good gear change | gently slowing at 52 km/h, light on the accelerator |
+| 02:59 | Behind another car, more space means less braking. | advice | Many brake presses close together | steady at 41 km/h, light on the accelerator |
+| 04:28 | Clutch up a little longer when you slow down. | advice | Clutch in early before a stop | stopped for 21 s |
 
 ## Drive 1797708944534
 
@@ -40,10 +40,10 @@ The drives are played in order as one driver's, at the default pace (Often: a mi
 
 | Time | Words | Kind | Point | The car then |
 |---|---|---|---|---|
-| 00:18 | After a gear change, bring the clutch fully up. | advice | Riding the clutch | steady at 7 km/h, foot off |
-| 01:18 | Nice change. Right in the sweet spot. | praise | A good gear change | steady at 27 km/h, light pedal |
-| 02:35 | Next stop, let the engine slow the car first. | advice | Clutch in early before a stop | stopped for 4 s |
-| 03:35 | Lovely stop, soft right to the end. | praise | A soft stop | stopped for 2 s |
+| 00:18 | Clutch up between gear changes. | advice | Riding the clutch | steady at 7 km/h, foot off the accelerator |
+| 01:18 | Neat change, quick and smooth. | praise | A good gear change | steady at 27 km/h, light on the accelerator |
+| 02:35 | Back there, the clutch could stay up for longer. | advice | Clutch in early before a stop | stopped for 4 s |
+| 03:35 | Nice and soft at the end there. | praise | A soft stop | stopped for 2 s |
 
 ## Before and after
 

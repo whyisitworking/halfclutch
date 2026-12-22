@@ -30,43 +30,46 @@ class CoachLinesTest {
         assertEquals("run with CARDIAG_WRITE_LINES=1", doc.readText(), text)
     }
 
+    /** One coach over all the drives, an hour apart, as in an app that stays open. */
     private fun play(level: Level): List<Played> {
-        val lastDrive = LastDriveStore(folder.root.resolve("$level-last.json"))
-        return SampleDrive.ids().map { play(it, level, lastDrive) }
-    }
-
-    private fun play(id: String, level: Level, lastDrive: LastDriveStore): Played {
         var t = 0L
-        val phone = Motion()
-        val recent = Recent()
-        val watcher = moments(phone) { recent.add(it) }
-        val lines = mutableListOf<Line>()
+        var begun = 0L
+        var phone = Motion()
+        var recent = Recent()
+        var lines = mutableListOf<Line>()
         val voice = object : CoachVoice {
             override fun say(text: String, done: (ok: Boolean) -> Unit) {
                 val (rule, praise) = whose(text)
-                lines += Line(t, rule, text, praise, doing(recent, t))
+                lines += Line(t - begun, rule, text, praise, doing(recent, t))
                 done(true)
             }
             override fun stop() = Unit
         }
-        val coach = Coach(profile, book, LessonBook.load(), SummaryStore(folder.root.resolve("$id-$level.json")), LessonStore(folder.root.resolve("lessons.json")),
-            lastDrive, voice, { t }, { "" }, { t }, Random(1))
+        val coach = Coach(profile, book, LessonBook.load(), SummaryStore(folder.root.resolve("$level.json")), LessonStore(folder.root.resolve("lessons.json")),
+            LastDriveStore(folder.root.resolve("$level-last.json")), voice, { t }, { "" }, { t }, Random(1))
         coach.settings(on = true, level = level)
-        val both = CarFeed(profile, object : CarListener {
-            override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) {
-                watcher.heard(tMs, known, moment)
-                coach.heard(tMs, known, moment)
-            }
-        }) { t }
-        SampleDrive.play(id, both, { tm, ax, ay, az, gx, gy, gz ->
-            phone.hear(tm, ax, ay, az, gx, gy, gz)
-            coach.motion(tm, ax, ay, az, gx, gy, gz)
-        }) { t = it }
-        // read before the drive ends, which leaves the detectors as they are
-        val detectors = Coach::class.java.getDeclaredField("detectors").apply { isAccessible = true }.get(coach) as List<*>
-        val tallies = detectors.map { it as Detector }.associate { it.rule.id to (it.found to it.chances) }
-        repeat(12) { t += 250; coach.tick() }
-        return Played(id, lines, tallies.mapValues { it.value.first }, tallies.mapValues { it.value.second })
+        return SampleDrive.ids().map { id ->
+            begun += 60 * 60_000L
+            phone = Motion()
+            recent = Recent()
+            lines = mutableListOf()
+            val watcher = moments(phone) { recent.add(it) }
+            val both = CarFeed(profile, object : CarListener {
+                override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) {
+                    watcher.heard(tMs, known, moment)
+                    coach.heard(tMs, known, moment)
+                }
+            }) { t }
+            SampleDrive.play(id, both, { tm, ax, ay, az, gx, gy, gz ->
+                phone.hear(begun + tm, ax, ay, az, gx, gy, gz)
+                coach.motion(begun + tm, ax, ay, az, gx, gy, gz)
+            }) { t = begun + it }
+            // ending the drive leaves the detectors as they are, and the next one resets them
+            val detectors = (Coach::class.java.getDeclaredField("detectors").apply { isAccessible = true }.get(coach) as List<*>).map { it as Detector }
+            val played = Played(id, lines, detectors.associate { it.rule.id to it.found }, detectors.associate { it.rule.id to it.chances })
+            repeat(12) { t += 250; coach.tick() }
+            played
+        }
     }
 
     /** The rule a phrase belongs to, and whether it is praise. */
@@ -87,7 +90,7 @@ class CoachLinesTest {
             change <= -2 -> "gently slowing"
             else -> "steady"
         }
-        val foot = if ((m.pedal ?: 0f) <= 3f) "foot off" else "light pedal"
+        val foot = if ((m.pedal ?: 0f) <= 3f) "foot off the accelerator" else "light on the accelerator"
         return "$how at ${kmh.toInt()} km/h, $foot"
     }
 
@@ -101,7 +104,7 @@ class CoachLinesTest {
         appendLine()
         appendLine("Written by `CoachLinesTest` in `cardiag-app/core`, from the coach as it is in the app. To write it again after a change: `CARDIAG_WRITE_LINES=1 ./gradlew :core:test --tests '*CoachLinesTest'` in `cardiag-app/`. Do not edit it by hand.")
         appendLine()
-        appendLine("The drives are played in order as one driver's, at the default pace (Often: a minute between lines). Times are from the start of the recording. Which wording of a point is used is chosen at random, so in the car the words differ but the points do not. The limits are first guesses.")
+        appendLine("The drives are played in order as one driver's, an hour apart, at the default pace (Often: a minute between lines). Times are from the start of the recording. Which wording of a point is used is chosen at random, so in the car the words differ but the points do not. The limits are first guesses.")
         for (d in often) {
             appendLine()
             appendLine("## Drive ${d.id}")
