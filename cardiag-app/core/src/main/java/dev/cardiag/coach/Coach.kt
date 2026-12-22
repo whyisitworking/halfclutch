@@ -120,7 +120,7 @@ class Coach(
             this.level = level
             if (level != Level.SILENT) talk?.level = level
             changed = true
-            if (!watching()) run.stop()?.let { end() }
+            if (!watching()) if (run.endsUnwatched()) end()
             if (muted()) stopVoice()
         }
         save()
@@ -146,7 +146,7 @@ class Coach(
                 rules?.let { gate.policy = coachPolicy(it) }
                 stopVoice()
             }
-            if (!watching()) run.stop()?.let { end() }
+            if (!watching()) if (run.endsUnwatched()) end()
             changed = true
         }
         save()
@@ -156,7 +156,7 @@ class Coach(
     fun inFront(yes: Boolean) {
         act {
             front = yes
-            if (!yes) run.leftFront()?.let { end() }
+            if (!yes) if (run.endsLeavingFront()) end()
         }
         save()
     }
@@ -172,7 +172,7 @@ class Coach(
 
     /** Called every 250 ms by the owner, to see the messages stop, and to keep the summary's file. */
     fun tick() {
-        act { run.silence(now())?.let { end() } }
+        act { if (run.endsInSilence(now())) end() }
         save()
     }
 
@@ -200,7 +200,7 @@ class Coach(
     /** One moment, under the lock. */
     private fun hear(m: Moment) {
         if (!watching()) return
-        if (run.moment(m.rpm) != null) start()
+        if (run.starts(m.rpm)) start()
         if (!run.running) return
         val rpm = m.rpm ?: 0f
         lastMomentAt?.let { if (rpm >= RUNNING_RPM) runningMs += minOf(m.tMs - it, MAX_GAP_MS) }
