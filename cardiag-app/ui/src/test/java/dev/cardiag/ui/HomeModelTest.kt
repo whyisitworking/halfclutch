@@ -31,6 +31,16 @@ class HomeModelTest {
         assertEquals("new", home.value?.last?.past?.info?.id)
     }
 
+    /** The sample drive of older versions may still be in History (D59); it was never the user's own. */
+    @Test fun anOldSampleIsNotTheLastDrive() {
+        val sample = PastDrive(DriveInfo("sample", 5, 6_000, demo = true), null, null)
+        drives.value = listOf(sample, drive("new"))
+        assertEquals("new", model(anyKept = true).value?.last?.past?.info?.id)
+        drives.value = listOf(sample)
+        val home = model(anyKept = false).value
+        assertNotNull(home); assertNull(home?.last)
+    }
+
     @Test fun theMarksArePartsOfTheDrive() {
         drives.value = listOf(drive("new"))
         assertEquals(listOf(.25f, 1f), model(anyKept = true).value?.last?.marks)

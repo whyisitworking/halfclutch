@@ -70,8 +70,8 @@ class StillActivity : ComponentActivity() {
         }
         val coach = MutableStateFlow(still.coach)
         val live = LiveModel(SystemClock::elapsedRealtime).apply {
-            if (still.justSaved) follow(still.recorder.copy(recording = true), still.coach)
-            follow(still.recorder, still.coach)
+            if (still.justSaved) follow(still.recorder.copy(recording = true), still.coach.copy(driving = true), still.check)
+            follow(still.recorder, still.coach, still.check)
         }
         val check = object : CheckSource {
             override val check = MutableStateFlow(still.check)
@@ -102,7 +102,7 @@ class StillActivity : ComponentActivity() {
         val drive = parked.copy(recording = true, sinceMs = now - 754_000)
         val on = CoachState(on = true, level = Level.OFTEN, known = true)
         fun said(words: String, agoMs: Long = 0) = on.copy(driving = true, lastSaid = words to now - agoMs)
-        fun done(vararg problems: Problem) = CheckState.Done(EngineCheck(wall - 20_000, problems.toList(), light = problems.any { it.sureness == Sureness.STORED }))
+        fun done(vararg problems: Problem) = CheckState.Done(EngineCheck(wall - 20_000, problems.toList(), light = problems.any { it.sureness == Sureness.STORED }, complete = true))
         val item = CoachSummary.Item("a", "Smooth braking", "All 31 times")
         val summary = CoachSummary(0, 23, "23 minutes, town and open road", listOf(item, item), listOf(item))
         val egr = Problem("P0401", "Exhaust recirculation (EGR) is too low", Sureness.STORED)
@@ -115,6 +115,9 @@ class StillActivity : ComponentActivity() {
             "none" -> Still(parked, on, done())
             "one" -> Still(parked, on, done(egr))
             "two" -> Still(parked, on, done(egr, egr.copy(code = "P1188", name = null)))
+            "partly" -> Still(parked, on, CheckState.Done(EngineCheck(wall, listOf(egr), complete = false)))
+            "older" -> Still(parked, on.copy(summary = summary), engineOff = true)
+            "hours" -> Still(drive.copy(sinceMs = now - 7_234_000), on, done())
             "possible" -> Still(parked, on, done(egr.copy(sureness = Sureness.PENDING)))
             "noanswer" -> Still(parked, on, CheckState.NoAnswer)
             "promise" -> Still(drive, on, done())
@@ -133,7 +136,7 @@ class StillActivity : ComponentActivity() {
             "strangeboard" -> Still(RecorderState(Link.NOT_OUR_BOARD), home = away)
             "connecting" -> Still(RecorderState(Link.CONNECTING), home = away)
             "first" -> Still(RecorderState())
-            "away" -> Still(RecorderState(), lastCheck = EngineCheck(wall - 7_300_000, emptyList()), home = away)
+            "away" -> Still(RecorderState(), lastCheck = EngineCheck(wall - 7_300_000, emptyList(), complete = true), home = away)
             "stranger" -> Still(parked, stranger = true)
             "example" -> Still(parked.copy(demo = true))
             "sheet" -> Still(parked, on, done(), sheet = Sheet.Coach)

@@ -16,13 +16,42 @@ class LiveSizesTest {
         assertTrue("two lines at the first size", 2 * 1.2f * of(844, 1f).largestWords <= of(844, 1f).words)
     }
 
-    /** What is left for the engine is the page's, and enough for its whole width on both phones. */
-    @Test fun theEnginesRoomComesFromTheWindowAndTheTextSizeAlone() {
-        assertEquals(456f, of(844, 1f).engine(), 0f)
-        assertEquals(415f, of(844, 2f).engine(), 0f)
-        assertEquals(354f, of(640, 1f).engine(), 0f)
-        assertTrue(of(640, 1f).engine() >= 332f * 360 / 390)
-        assertEquals("the phone's own bars take only what they need more", 844 - 50f - 24 - 332, of(844, 1f).engine(50f to 24f), 0f)
+    private fun place(height: Int, font: Float, width: Float) = of(height, font).run { place(width, height - top - caption - words - Pen.ROW - foot) }
+
+    /** The engine and its line are one group: of what is left round it 40 % is above and 60 % below (the user, 2026-12-22). */
+    @Test fun theEngineSitsAboveTheMiddle() {
+        val room = 844 - 34 - 48 - 74 - 72 - 22f
+        val p = place(844, 1f, 390f)
+        assertEquals("the whole width", 332f, p.engine, .01f)
+        assertEquals("the page's distance and line", 10f to 84f, p.gap to p.line)
+        val spare = room - 332 - 10 - 84
+        assertEquals(spare * .4f, p.above, .01f)
+        assertEquals(spare * .6f, room - p.above - p.engine - p.gap - p.line, .01f)
+    }
+
+    /** Where room runs out the line comes nearer and lower first; the engine keeps its size and its 16 dp. */
+    @Test fun theLineGivesWayBeforeTheEngine() {
+        for (font in listOf(1f, 1.3f, 2f)) place(640, font, 360f).let {
+            assertEquals("engine at $font", 332f * 360 / 390, it.engine, .01f)
+            assertTrue("above at $font", it.above >= 16f)
+            assertTrue("line at $font", it.line >= 24f)
+        }
+        val tight = of(844, 1f).place(390f, 332 + 16 + 5 + 84f)
+        assertEquals("the distance first", Triple(16f, 5f, 84f), Triple(tight.above, tight.gap, tight.line))
+        val tighter = of(844, 1f).place(390f, 332 + 16 + 50f)
+        assertEquals("then the line's height", Triple(332f, 0f, 50f), Triple(tighter.engine, tighter.gap, tighter.line))
+        val split = of(844, 1f).place(390f, 200f)
+        assertEquals("a window too short for it all", 200f, split.above + split.engine + split.gap + split.line, .01f)
+        assertTrue(of(300, 1f).place(390f, 10f).engine >= 0)
+    }
+
+    /** The bar's words grow with the text size until the words and a time with hours would meet. */
+    @Test fun theBarsWordsGrowWhileTheyFit() {
+        assertEquals(1f, barScale(1f, room = 290f, words = 118f, time = 65f), 0f)
+        assertEquals(1.3f, barScale(1.3f, room = 290f, words = 118f, time = 65f), 0f)
+        assertEquals("never higher than the bar", 1.5f, barScale(2f, room = 900f, words = 118f, time = 65f), 0f)
+        assertEquals("a narrow phone", 1f, barScale(2f, room = 183f, words = 118f, time = 65f), .001f)
+        assertEquals("smaller text stays smaller", .85f, barScale(.85f, room = 290f, words = 118f, time = 65f), 0f)
     }
 
     @Test fun smallWordsStopGrowing() {

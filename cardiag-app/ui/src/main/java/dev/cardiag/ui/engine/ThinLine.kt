@@ -109,5 +109,8 @@ internal fun settle(window: LineHistory.Window, rpm: FloatArray) {
 
 private const val SETTLES_PER_SECOND = 9f
 
-/** Where an engine speed stands in a line [height] dp high: 500 at its foot and 3,700 at its top, and never outside. */
-internal fun thinLineY(rpm: Float, height: Float) = height - 10 - ((rpm - 500) / 3200).coerceIn(0f, 1f) * (height - 30)
+/** Where an engine speed stands in a line [height] dp high: 500 at its foot and 3,700 at its top, and never outside. Squeezed, it keeps less around it. */
+internal fun thinLineY(rpm: Float, height: Float): Float {
+    val edge = minOf(10f, height / 5)
+    return height - edge - ((rpm - 500) / 3200).coerceIn(0f, 1f) * (height - 3 * edge)
+}

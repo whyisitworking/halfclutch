@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * One lesson, one step deeper than the lessons (D48): its title; Listen, which reads the lesson aloud, or Stop while
- * it does; what to learn; a moment from a sample drive that plays when pressed; what the coach listens for; and at
+ * it does; what to learn; a moment of a real drive that plays when pressed; what the coach listens for; and at
  * the foot, Practise on the next drive, or Stop the lesson, outlined, while it is the one [chosen] or practised. No
  * score, no check mark, no progress. The example is dimmed and does nothing while an adapter is connected ([examplePlays]).
  */

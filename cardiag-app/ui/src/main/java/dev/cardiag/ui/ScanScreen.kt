@@ -55,7 +55,7 @@ internal fun ScansScreen(source: ScanSource, car: RecorderState, scans: List<Pas
     val colors = paperColors()
     val inks = remember(colors) { Inks(colors) }
     val scan by source.scan.collectAsStateWithLifecycle()
-    val today = remember(scans) { LocalDate.now() }
+    val today = today()
     // the scan in hand, if this run of the app has one, shows live; the rest as stored
     val rows = remember(scans, scan) {
         val live = scan.id?.takeIf { scan.running || scans.none { p -> p.info.id == it } }
@@ -114,7 +114,7 @@ internal fun ScanScreen(place: Place.Session, source: ScanSource, asked: StateFl
     val inks = remember(colors) { Inks(colors) }
     val scan by source.scan.collectAsStateWithLifecycle()
     val press by asked.collectAsStateWithLifecycle()
-    val today = remember { LocalDate.now() }
+    val today = today()
     // a press of this session's that has not started its scan yet; it is kept and met outside the screen (ScanPress)
     val wanted = press.let { it != null && it.scan == place.scan }
     var parked by rememberSaveable(place) { mutableStateOf<Boolean?>(null) }

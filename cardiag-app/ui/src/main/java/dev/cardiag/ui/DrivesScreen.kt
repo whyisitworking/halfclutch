@@ -38,7 +38,7 @@ data class Sharing(val packing: String? = null, val failed: String? = null, val 
 internal fun DrivesScreen(drives: List<PastDrive>, sharing: Sharing, actions: ScreenActions) {
     val colors = paperColors()
     val inks = remember(colors) { Inks(colors) }
-    val today = remember(drives) { LocalDate.now() }
+    val today = today()
     Screen(inks) {
         BackBar("History", "Back to the car", inks, actions::back)
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {

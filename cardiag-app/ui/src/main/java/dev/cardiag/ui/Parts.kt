@@ -32,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 
 private val Barlow = FontFamily(
     Font(R.font.barlow_regular, FontWeight.Normal),
@@ -113,6 +114,10 @@ internal fun Modifier.pressable(enabled: Boolean = true, clickLabel: String? = n
 /** Follows one part of a state, so that whoever uses it is rebuilt only when that part changes. */
 @Composable
 internal fun <T, R> State<T>.part(of: (T) -> R): State<R> = remember(this) { derivedStateOf { of(value) } }
+
+/** The day it is, also once midnight has passed while the screen is shown. */
+@Composable
+internal fun today(): LocalDate = ticking(1_000, null) { LocalDate.now() }.value
 
 /** Reads a value again every [everyMs] while the screen can be seen, and at once when [key] changes. */
 @Composable

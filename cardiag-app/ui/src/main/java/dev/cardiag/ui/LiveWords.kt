@@ -40,6 +40,8 @@ internal class LiveFacts(
     /** The drive saved last, until another begins; and since when the car says nothing. */
     val ended: LiveModel.Ended?,
     val quietSinceMs: Long?,
+    /** Since when storage or the app itself is in trouble. */
+    val troubleSinceMs: Long?,
     /** What is shown away from the car; null until it is known. */
     val home: Home?,
     val nowMs: Long,
@@ -54,28 +56,46 @@ internal class LiveFacts(
  * a drive just saved, the engine check, and then a quiet word about where things stand.
  */
 internal fun liveWords(f: LiveFacts): LiveWords =
-    failure(f.recorder)
+    pressing(f.recorder, f.coach, f.ended, f.troubleSinceMs, f.nowMs)
         ?: example(f)
-        ?: lastLine(f.coach, f.ended, f.nowMs)
         ?: promise(f.recorder, f.coach)
         ?: saved(f)
         ?: (if (middle(f.recorder, f.car) == Middle.HOME) homeWords(f) else beside(f))
 
+/**
+ * What failed, or the coach's last words. Only the adapter keeps the coach from being shown for as long as it is in
+ * the way: other [trouble] is told first, for a while, and then gives way to what the coach says after it began. It
+ * comes back when that is gone.
+ */
+private fun pressing(r: RecorderState, coach: CoachState, ended: LiveModel.Ended?, troubleSinceMs: Long?, nowMs: Long): LiveWords? {
+    val failed = failure(r)
+    val line = if (r.demo) null else lastLine(coach, ended, nowMs)
+    if (failed == null || line == null) return failed ?: line
+    val since = troubleSinceMs ?: nowMs
+    return if (trouble(r) == failed && nowMs - since >= TROUBLE_FIRST_MS && line.key > since) line else failed
+}
+
 /** What stops the app from doing its work, and what to do about it; null when nothing does. */
-internal fun failure(r: RecorderState): LiveWords? {
-    fun failed(caption: String, sentence: String, tap: Tap? = null) = LiveWords(caption, sentence, tap, arrives = true)
-    return when {
-        // before all else: the adapter is there, and only this stands in the way
-        r.link == Link.NEEDS_PERMISSION -> failed(ADAPTER, "Tap to allow the adapter. Tick “always” and Android asks only once.", Tap.ALLOW)
-        r.paused -> failed(ADAPTER, "The cable came out. Push it back in within a minute to carry on.")
-        r.storageFailed -> failed(DRIVE, "The drive couldn’t be saved. Check the space on this phone, then record again.")
-        r.appFault -> failed(DRIVE, "A fault in the app stopped the drive. What came before is saved. Record again.")
-        r.storageLow -> failed(DRIVE, "Less than 500 MB left. Marks are still saved, but no messages.")
-        r.link == Link.NOT_OUR_BOARD -> failed(ADAPTER, "This isn’t a Cardiag adapter. The app has left it alone.")
-        r.link == Link.TOO_OLD -> failed(ADAPTER, "This adapter needs newer software. Update it, then plug it in again.")
+internal fun failure(r: RecorderState): LiveWords? = when {
+    // before all else: the adapter is there, and only this stands in the way
+    r.link == Link.NEEDS_PERMISSION -> failed(ADAPTER, "Tap to allow the adapter. Tick “always” and Android asks only once.", Tap.ALLOW)
+    r.paused -> failed(ADAPTER, "The cable came out. Push it back in within a minute to carry on.")
+    else -> trouble(r) ?: when (r.link) {
+        Link.NOT_OUR_BOARD -> failed(ADAPTER, "This isn’t a Cardiag adapter. The app has left it alone.")
+        Link.TOO_OLD -> failed(ADAPTER, "This adapter needs newer software. Update it, then plug it in again.")
         else -> null
     }
 }
+
+/** What is wrong with storage or the app itself, while the car may be driving on. */
+internal fun trouble(r: RecorderState): LiveWords? = when {
+    r.storageFailed -> failed(DRIVE, "The drive couldn’t be saved. Check the space on this phone, then record again.")
+    r.appFault -> failed(DRIVE, "A fault in the app stopped the drive. What came before is saved. Record again.")
+    r.storageLow -> failed(DRIVE, "Less than 500 MB left. Marks are still saved, but no messages.")
+    else -> null
+}
+
+private fun failed(caption: String, sentence: String, tap: Tap? = null) = LiveWords(caption, sentence, tap, arrives = true)
 
 private const val ADAPTER = "Adapter"
 private const val DRIVE = "This drive"
@@ -108,24 +128,26 @@ private fun coachCaption(coach: CoachState) = "Coach · ${practised(coach) ?: "E
 /** A drive just saved, and what the coach made of it once the engine is off, which stays until the next drive. */
 private fun saved(f: LiveFacts): LiveWords? {
     if (f.recorder.recording) return null
-    val ended = f.ended
+    val ended = f.ended ?: return null
     val off = f.recorder.connected && (f.car.engine ?: 0f) <= RUNNING_RPM
-    val result = if (off) doneLine(f.coach.review, f.coach.summary)?.let(::plainResult) else null
-    val caption = ended?.let { "$DRIVE · ${clock(it.lengthMs)}" } ?: "Your last drive with the coach"
+    val result = if (off && ended.coached) coachResult(f.coach) else null
+    val caption = "$DRIVE · ${clock(ended.lengthMs)}"
     return when {
-        result != null && ended?.coached == true -> LiveWords(caption, "Saved. $result", Tap.DRIVE_DONE)
-        // an older drive's result gives way to a problem found now, and says nothing about another car
-        result != null && ended == null && !found(f.check) && f.car.known != false -> LiveWords(caption, result, Tap.DRIVE_DONE)
-        ended != null && f.nowMs - ended.atMs < SAVED_MS -> LiveWords(caption, "Saved.")
+        result != null -> LiveWords(caption, "Saved. $result", Tap.DRIVE_DONE)
+        f.nowMs - ended.atMs < SAVED_MS -> LiveWords(caption, "Saved.")
         else -> null
     }
 }
+
+private fun coachResult(coach: CoachState) = doneLine(coach.review, coach.summary)?.let(::plainResult)
 
 /** What the car plugged in is known to be, once nothing more pressing is to be said. */
 private fun beside(f: LiveFacts): LiveWords {
     val r = f.recorder
     val rpm = f.car.engine
     val check = checkWords(f)
+    // kept until the coach's next drive, so it may be days old: anything known of the car now comes before it
+    val older = if (f.ended == null && !r.recording) coachResult(f.coach) else null
     return when {
         check != null && found(f.check) -> check
         r.link == Link.SILENT && f.quietSinceMs != null && f.nowMs - f.quietSinceMs >= QUIET_AFTER_MS ->
@@ -133,7 +155,7 @@ private fun beside(f: LiveFacts): LiveWords {
         f.car.known == false -> LiveWords("New car", "I can record this car, but can’t read it yet.")
         check != null -> check
         f.car.known == null || r.link == Link.SILENT -> LiveWords(CAR, HEARING)
-        rpm != null && rpm <= RUNNING_RPM -> LiveWords(CAR, ENGINE_OFF)
+        rpm != null && rpm <= RUNNING_RPM -> older?.let { LiveWords("Your last drive with the coach", it, Tap.DRIVE_DONE) } ?: LiveWords(CAR, ENGINE_OFF)
         r.recording -> LiveWords(CAR, "Recording this drive.")
         else -> LiveWords(CAR, "Ready when you are.")
     }
@@ -147,10 +169,13 @@ private fun checkWords(f: LiveFacts): LiveWords? = when (val check = f.check) {
     CheckState.Waiting -> null
     CheckState.Checking -> LiveWords("Engine check", "Checking your engine.")
     CheckState.NoAnswer -> LiveWords("Engine check", "Couldn’t check the engine.", Tap.SCAN)
-    is CheckState.Done -> LiveWords("Engine checked ${f.checkedWhen(check.check)}", "${checkResult(check.check)}.", Tap.SCAN)
+    is CheckState.Done -> LiveWords(if (partly(check.check)) "Engine partly checked" else "Engine checked ${f.checkedWhen(check.check)}", "${checkResult(check.check)}.", Tap.SCAN)
 }
 
-/** What a finished check says, without its full stop. A light the car could not explain is never "no problems". */
+/** There may be more problems than those found. An empty list is the engine's own word that there are none. */
+internal fun partly(check: EngineCheck) = check.problems.isNotEmpty() && !check.complete
+
+/** What a check says, without its full stop. A light the car could not explain is never "no problems". */
 internal fun checkResult(check: EngineCheck): String {
     fun count(n: Int, what: String) = "$n $what${if (n == 1) "" else "s"}"
     return when {
@@ -172,9 +197,11 @@ private fun homeWords(f: LiveFacts): LiveWords = when {
 private const val NOT_PLUGGED_IN = "Not plugged in"
 
 /** The small window's words: what failed, or the coach's last ones; none otherwise. */
-internal fun pipWords(r: RecorderState, coach: CoachState, ended: LiveModel.Ended?, nowMs: Long): String =
-    (failure(r) ?: lastLine(coach, ended, nowMs))?.sentence.orEmpty()
+internal fun pipWords(r: RecorderState, coach: CoachState, ended: LiveModel.Ended?, troubleSinceMs: Long?, nowMs: Long): String =
+    pressing(r, coach, ended, troubleSinceMs, nowMs)?.sentence.orEmpty()
 
+/** Trouble is told this long before the coach may speak over it. */
+private const val TROUBLE_FIRST_MS = 8_000L
 /** The coach's words soften this long after they came, "Saved." alone goes, and a silent car is called quiet. */
 private const val SOFT_AFTER_MS = 4_600L
 private const val SAVED_MS = 4_000L

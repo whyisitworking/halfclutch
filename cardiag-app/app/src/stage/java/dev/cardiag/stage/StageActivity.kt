@@ -49,7 +49,7 @@ class StageActivity : Activity() {
                 val profile = CarProfile.verna()
                 val engine = checkNotNull(profile.engineRequestId)
                 val speedLine = "t%03X8".format(checkNotNull(profile.roadSpeed).id)
-                // the road speed's byte, as verna.json reads it; the sample is a drive, a scan needs the car to stand still
+                // the road speed's byte, as verna.json reads it; the clip is a drive, a scan needs the car to stand still
                 val stopped = played.map { l -> if (!l.text.startsWith(speedLine)) l else TimedLine(l.tMs, l.text.replaceRange(5 + 2 * 6, 5 + 2 * 7, "00")) }
                 SimBoard(stopped, SystemClock::elapsedRealtime, speed, version = "V1015", car = PretendCar(engine, engine - 0x10))
             } else {

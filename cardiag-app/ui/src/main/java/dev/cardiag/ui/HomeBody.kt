@@ -45,13 +45,13 @@ internal fun HomeBody(home: Home?, check: EngineCheck?, link: Link, sizes: LiveS
         }
         else -> {
             val drive = home.last.past
-            val today = remember(home) { LocalDate.now() }
+            val today = today()
             Item(
-                remember(home) { driveTitle(drive.info, today) }, coachLine(drive.coach), sizes, colors, first = true, end = lengthText(drive.info.lengthMs),
+                remember(drive.info, today) { driveTitle(drive.info, today) }, coachLine(drive.coach), sizes, colors, first = true, end = lengthText(drive.info.lengthMs),
                 opens = "open this drive", onClick = { actions.open(drive.info) },
             ) { Spacer(Modifier.padding(top = 8.dp).fillMaxWidth().height(46.dp).shape(drive.shape, home.last.marks, colors)) }
             check?.let {
-                val made = remember(it, today) { "Checked ${checkDay(it, today).replaceFirstChar(Char::lowercase)}" }
+                val made = remember(it, today) { "${if (partly(it)) "Partly checked" else "Checked"} ${checkDay(it, today).replaceFirstChar(Char::lowercase)}" }
                 Item(checkResult(it), made, sizes, colors, opens = "open the scans", onClick = actions::openScan)
             }
             if (absent) Words("Plug in the adapter to see your engine.", Type.liveBody.sized((sizes.body * SMALL).dp), Modifier.padding(top = 16.dp)) { colors.soft }
@@ -66,7 +66,7 @@ private fun checkDay(check: EngineCheck, today: LocalDate) = Formats.dated(Insta
 internal fun NewCarBody(sizes: LiveSizes, colors: PaperColors, modifier: Modifier = Modifier) = Body(sizes, modifier) {
     Item("Record", "Keeps everything the car says, for later", sizes, colors, first = true)
     Item("Scan", "Checks for engine problems", sizes, colors)
-    Item("Coach", "Not yet: it needs to know this car", sizes, colors, Modifier.alpha(.35f))
+    Item("Coach", "Not yet: it needs to know this car", sizes, colors, dimmed = true)
 }
 
 @Composable
@@ -74,13 +74,13 @@ private fun Body(sizes: LiveSizes, modifier: Modifier, content: @Composable () -
     modifier.padding(top = sizes.bodyTop.dp, bottom = sizes.bodyFoot.dp).verticalScroll(rememberScrollState()).padding(horizontal = sizes.margin.dp),
 ) { content() }
 
-/** A line of the body between two rules: a [title], what is known of it under it, and perhaps something at its [end] and [below]. A press [opens] it. */
+/** A line of the body between two rules: a [title], what is known of it under it, and perhaps something at its [end] and [below]. A press [opens] it; one that does not work yet has its title [dimmed]. */
 @Composable
 private fun Item(
-    title: String, line: String?, sizes: LiveSizes, colors: PaperColors, modifier: Modifier = Modifier, first: Boolean = false, end: String? = null,
+    title: String, line: String?, sizes: LiveSizes, colors: PaperColors, dimmed: Boolean = false, first: Boolean = false, end: String? = null,
     opens: String? = null, onClick: (() -> Unit)? = null, below: @Composable () -> Unit = {},
 ) = Column(
-    modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable(clickLabel = opens, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}).drawBehind {
+    Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable(clickLabel = opens, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}).drawBehind {
         val rule = 1.dp.toPx()
         if (first) drawRect(colors.ink, size = size.copy(height = rule))
         drawRect(colors.rule, Offset(0f, size.height - rule), size.copy(height = rule))
@@ -88,7 +88,7 @@ private fun Item(
 ) {
     val large = Type.live.sized((sizes.body * 1.06f).dp)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Words(title, large, Modifier.weight(1f)) { colors.ink }
+        Words(title, large, Modifier.weight(1f).alpha(if (dimmed) OFF else 1f)) { colors.ink }
         end?.let { Words(it, Type.live.sized(sizes.body.dp)) { colors.ink } }
     }
     line?.let { Words(it, Type.liveBody.sized((sizes.body * SMALL).dp)) { colors.soft } }

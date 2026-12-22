@@ -101,7 +101,7 @@ class CardiagApp : Application() {
     /** What the live screen remembers for a while. */
     val live = LiveModel(SystemClock::elapsedRealtime)
     /** The last drive, for the live screen away from the car, and the lessons' last practices; both read off the main thread. */
-    val home by lazy { HomeModel(library.drives, { store.list().isNotEmpty() }, { id -> store.marks(id).filter { it.by == "you" }.map { it.tMs } }, scope, Dispatchers.IO) }
+    val home by lazy { HomeModel(library.drives, { store.list().any { !it.demo } }, { id -> store.marks(id).filter { it.by == "you" }.map { it.tMs } }, scope, Dispatchers.IO) }
     /** What the engine answered about problems. Nothing asks it yet: the real check goes here (D63, D64). */
     val check: CheckSource = NoCheckYet
     val practices by lazy { LessonsModel(lessons, lessonStore::last, coach.state.map { it.lessonId }, navigation.place.map { it == Place.Lessons }, scope, Dispatchers.IO) }
@@ -116,7 +116,7 @@ class CardiagApp : Application() {
         usb.watch(boards::check)
         recorder.coach = coach
         recorder.coachFlags = { coach.state.value.flags }
-        scope.launch { combine(recorder.state, coach.state, live::follow).collect() }
+        scope.launch { combine(recorder.state, coach.state, check.check, live::follow).collect() }
         val motion = MotionLog(this, recorder::motion) { tMs, v ->
             // a phone without a gyroscope tells the coach nothing about turning
             if (!v[0].isNaN() && !v[3].isNaN()) coach.motion(tMs, v[0], v[1], v[2], v[3], v[4], v[5])
@@ -193,6 +193,12 @@ class CardiagApp : Application() {
     internal fun pieceOfDrive(asset: String) = GZIPInputStream(assets.open(asset)).use { Canlog.read(it) }
 
     fun stopExample() = recorder.detach()
+
+    /** Ends the drive. Whoever is speaking about a moment is done, and what they said is kept, as when they say so. */
+    fun stopRecording() {
+        words.finish()
+        recorder.stop()
+    }
 
     private object NoCheckYet : CheckSource {
         override val check = MutableStateFlow(CheckState.Waiting)

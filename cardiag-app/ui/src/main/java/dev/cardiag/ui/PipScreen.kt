@@ -41,7 +41,7 @@ fun PipScreen(car: LiveSource, coach: StateFlow<CoachState>, live: LiveModel, no
     val coaching by coach.collectAsStateWithLifecycle()
     val unit = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density / DRAWN_WIDTH
     val time by ticking(200, state) { pipTime(state, live.pausedAtMs, nowMs()) }
-    val words by ticking(200, listOf(state, coaching)) { pipWords(state, coaching, live.ended, nowMs()) }
+    val words by ticking(200, listOf(state, coaching)) { pipWords(state, coaching, live.ended, live.troubleSinceMs, nowMs()) }
     // CardiagScreen, which keeps the screen on, is gone while the window shows
     Box(Modifier.fillMaxSize().then(if (state.keepsAwake) Modifier.keepScreenOn() else Modifier).drawBehind { drawRect(colors.paper) }.padding(horizontal = (14 * unit).dp, vertical = (12 * unit).dp)) {
         val lit = if (state.recording && !state.paused) colors.red else colors.soft

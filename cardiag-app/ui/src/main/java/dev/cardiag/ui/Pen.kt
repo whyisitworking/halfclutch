@@ -73,10 +73,16 @@ internal class Pen(private val still: Boolean) {
         fun iconX(i: Int, width: Float) = EDGE + (width - 2 * EDGE) * i / RECORD
 
         /** The row can be pressed only while it is whole. */
-        fun rowTakesTaps(recording: Boolean, p: Float) = !recording && p <= .02f
+        fun rowTakesTaps(recording: Boolean, p: Float, settled: Boolean) = settled && !recording && p <= .02f
 
         /** The bar can be pressed only once it is open: a double tap on Record neither stops nor marks. */
-        fun barTakesTaps(recording: Boolean, p: Float) = recording && p > .9f
+        fun barTakesTaps(recording: Boolean, p: Float, settled: Boolean) = settled && recording && p > .9f
+
+        /**
+         * And neither can be until a recording has begun or ended this long ago (settled): the phone
+         * may play animations faster or not at all, but a finger taps twice as fast as ever.
+         */
+        const val SETTLES_MS = 600L
 
         private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
         private fun unit(x: Float) = x.coerceIn(0f, 1f)

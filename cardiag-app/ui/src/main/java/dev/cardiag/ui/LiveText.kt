@@ -77,16 +77,22 @@ internal fun notice(before: Kept, after: Kept): String? = when {
 
 private fun Hearing.endedWith(what: Hearing.Problem, before: Hearing) = endings > before.endings && problem == what
 
-/** The middle of the open bar at one moment: what it does, and a smaller [hint] under it. */
-internal data class MarkWords(val label: String, val hint: String? = null)
+/** The middle of the open bar at one moment: what it does, and a smaller [hint] under it; [pressable] while a press does it. */
+internal data class MarkWords(val label: String, val hint: String? = null, val pressable: Boolean = true)
 
-/** "Listening…" while the driver is heard, else what was just done ([told]); a drive waiting for its cable has nothing to mark. */
+/** "Listening…" while the driver is heard, else what was just done ([told]); a drive waiting for its cable has nothing new to mark. */
 internal fun markWords(paused: Boolean, listening: Boolean, told: String?) = when {
     listening -> MarkWords("Listening…", "Tap when you’re done")
-    told != null -> MarkWords(told)
-    paused -> MarkWords("Paused", "Stop ends the drive")
+    told != null -> MarkWords(told, pressable = !paused)
+    paused -> MarkWords("Paused", "Stop ends the drive", pressable = false)
     else -> MarkWords("Mark moment", "Hold to speak")
 }
+
+/** What the row can do now; the rest is dimmed. */
+internal data class Can(val scan: Boolean, val coach: Boolean, val record: Boolean)
+
+/** Scan opens for a car to scan, or for past scans to look at. */
+internal fun can(r: RecorderState, middle: Middle, anyScans: Boolean) = Can(scan = r.connected || anyScans, coach = middle != Middle.NEW_CAR, record = r.connected)
 
 /** How long the recording is: it stands still while the cable is out, since [pausedAtMs], and once it is saved. */
 internal fun recordedMs(r: RecorderState, pausedAtMs: Long?, nowMs: Long): Long = when {

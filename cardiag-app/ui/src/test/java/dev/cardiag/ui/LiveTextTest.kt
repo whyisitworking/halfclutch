@@ -76,7 +76,17 @@ class LiveTextTest {
         assertEquals(MarkWords("Mark moment", "Hold to speak"), markWords(paused = false, listening = false, told = null))
         assertEquals(MarkWords("Listening…", "Tap when you’re done"), markWords(paused = false, listening = true, told = null))
         assertEquals(MarkWords("Moment saved"), markWords(paused = false, listening = false, told = "Moment saved"))
-        assertEquals("nothing to mark without the car", MarkWords("Paused", "Stop ends the drive"), markWords(paused = true, listening = false, told = null))
+        assertEquals("nothing to mark without the car", MarkWords("Paused", "Stop ends the drive", pressable = false), markWords(paused = true, listening = false, told = null))
+        assertEquals("the driver can still say they are done", MarkWords("Listening…", "Tap when you’re done"), markWords(paused = true, listening = true, told = null))
+        assertEquals("and hears what became of it, but marks nothing new", MarkWords("Words saved", pressable = false), markWords(paused = true, listening = false, told = "Words saved"))
+    }
+
+    @Test fun whatTheRowCanDo() {
+        val connected = RecorderState(Link.LISTENING)
+        assertEquals(Can(scan = true, coach = true, record = true), can(connected, Middle.ENGINE, anyScans = false))
+        assertEquals("nothing to scan and nothing to look at", Can(scan = false, coach = true, record = false), can(RecorderState(), Middle.HOME, anyScans = false))
+        assertEquals("past scans open without the adapter", Can(scan = true, coach = true, record = false), can(RecorderState(), Middle.HOME, anyScans = true))
+        assertEquals(Can(scan = true, coach = false, record = true), can(connected, Middle.NEW_CAR, anyScans = false))
     }
 
     /** The time stands still with the cable out, and once the drive is saved while the bar closes. */

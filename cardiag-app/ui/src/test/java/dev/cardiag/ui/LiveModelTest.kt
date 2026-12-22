@@ -1,5 +1,7 @@
 package dev.cardiag.ui
 
+import dev.cardiag.check.CheckState
+import dev.cardiag.check.EngineCheck
 import dev.cardiag.coach.CoachState
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
@@ -20,7 +22,7 @@ class LiveModelTest {
 
     private fun kept(marks: Int = 0, words: Int = 0) = Kept(marks, words, 0, Hearing())
     private fun notice(kept: Kept) = model.notice(kept, showing)
-    private fun at(ms: Long, state: RecorderState, c: CoachState = coach) { now = ms; model.follow(state, c) }
+    private fun at(ms: Long, state: RecorderState, c: CoachState = coach, check: CheckState = CheckState.Waiting) { now = ms; model.follow(state, c, check) }
 
     /** The screen is shown, with [kept] as it is now. */
     private fun shown(kept: Kept) {
@@ -76,6 +78,42 @@ class LiveModelTest {
         assertEquals("stopped with the cable out", 1_000L, model.ended?.atMs)
         at(2_000, saved)
         assertNull(model.ended)
+    }
+
+    /** From when each trouble began, so that it can be shown first and then give way to the coach. */
+    @Test fun sinceWhenSomethingWentWrong() {
+        val low = recording.copy(storageLow = true)
+        at(0, recording); assertNull(model.troubleSinceMs)
+        at(1_000, low); at(2_000, low.copy(marks = 1))
+        assertEquals(1_000L, model.troubleSinceMs)
+        at(3_000, plugged.copy(storageFailed = true))
+        assertEquals("another trouble", 3_000L, model.troubleSinceMs)
+        at(4_000, recording); assertNull(model.troubleSinceMs)
+    }
+
+    private val none = CheckState.Done(EngineCheck(0, emptyList(), complete = true))
+    private val silent = plugged.copy(link = Link.SILENT)
+
+    /** The check says nothing of a silent car, and gives its answer back when the car is heard again: the screen shows one answer all along. */
+    @Test fun theChecksAnswerOutlastsAShortSilence() {
+        at(0, plugged, check = none); assertEquals(none, model.check())
+        at(10_000, plugged); assertEquals("the check looks first", none, model.check())
+        at(10_050, silent)
+        now = 40_000; assertEquals(none, model.check())
+        at(50_000, plugged); assertEquals("heard again, and not told yet", none, model.check())
+        at(50_200, plugged, check = none); assertEquals(none, model.check())
+    }
+
+    @Test fun anAnswerThatDoesNotComeBackIsLetGo() {
+        at(0, plugged, check = none); at(1_000, silent)
+        now = 61_000; assertEquals("a car silent for a minute", CheckState.Waiting, model.check())
+        at(70_000, plugged, check = none); at(71_000, silent); at(80_000, plugged)
+        now = 80_999; assertEquals(none, model.check())
+        now = 81_000; assertEquals("the check has nothing to give back", CheckState.Waiting, model.check())
+        at(90_000, plugged, check = none); at(91_000, plugged.copy(link = Link.NONE)); at(91_500, plugged)
+        assertEquals("an adapter plugged in again may be in another car", CheckState.Waiting, model.check())
+        at(92_000, plugged, check = CheckState.Checking); at(92_100, plugged)
+        assertEquals("a check that stopped is not an answer", CheckState.Waiting, model.check())
     }
 
     @Test fun sinceWhenTheCableIsOutAndTheCarSilent() {

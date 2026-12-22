@@ -39,7 +39,7 @@ class LiveWordsTest {
     private val done = on.copy(summary = summary(2, 1))
     private val review = LessonReview("throttle", "Throttle control", "32 minutes", emptyList(), "About the same.", "ease off.")
 
-    private fun found(vararg s: Sureness, light: Boolean? = null) = CheckState.Done(EngineCheck(0, s.map { Problem("P0401", null, it) }, light))
+    private fun found(vararg s: Sureness, light: Boolean? = null, complete: Boolean = true) = CheckState.Done(EngineCheck(0, s.map { Problem("P0401", null, it) }, light, complete))
     private val none = found()
     private val two = found(Sureness.STORED, Sureness.STORED)
     private val justEnded = LiveModel.Ended(now - 1_000, 42_000, coached = true)
@@ -47,8 +47,8 @@ class LiveWordsTest {
 
     private fun words(
         r: RecorderState = plugged, s: LiveSnapshot = running, c: CoachState = quietCoach, check: CheckState = CheckState.Waiting,
-        ended: LiveModel.Ended? = null, quietSince: Long? = if (r.link == Link.SILENT) 0 else null, home: Home? = null,
-    ) = liveWords(LiveFacts(r, s, c, check, ended, quietSince, home, now, 0f) { "just now" })
+        ended: LiveModel.Ended? = null, quietSince: Long? = if (r.link == Link.SILENT) 0 else null, home: Home? = null, troubleSince: Long? = now - 1_000,
+    ) = liveWords(LiveFacts(r, s, c, check, ended, quietSince, troubleSince, home, now, 0f) { "just now" })
 
     private fun says(caption: String, sentence: String, tap: Tap?, got: LiveWords) = assertEquals(Triple(caption, sentence, tap), Triple(got.caption, got.sentence, got.tap))
 
@@ -64,7 +64,7 @@ class LiveWordsTest {
             RecorderState(Link.NOT_OUR_BOARD) to "This isn’t a Cardiag adapter. The app has left it alone.",
             RecorderState(Link.TOO_OLD) to "This adapter needs newer software. Update it, then plug it in again.",
         )
-        // nothing hides a failure: not the coach speaking, a drive just saved, or problems found
+        // nothing hides a failure as it happens: not the coach speaking, a drive just saved, or problems found
         for ((state, sentence) in all) words(state, off, said.copy(summary = summary(1, 0), speaking = "x"), two, justEnded).let {
             assertEquals(sentence, it.sentence)
             assertTrue(sentence, it.arrives && !it.soft && it.announced)
@@ -74,6 +74,28 @@ class LiveWordsTest {
 
     /** The cable is back but Android's question was dismissed: say so, instead of "The cable came out". */
     @Test fun missingPermissionComesBeforeThePausedDrive() = assertEquals(Tap.ALLOW, words(cableOut.copy(link = Link.NEEDS_PERMISSION)).tap)
+
+    /** Trouble with storage or the app is told for 8 s, and then does not hide what the coach says after it began. */
+    @Test fun troubleGivesWayToTheCoach() {
+        val low = drive.copy(storageLow = true)
+        fun at(state: RecorderState, saidAgo: Long, beganAgo: Long) = words(state, c = said.copy(lastSaid = "x" to now - saidAgo), troubleSince = now - beganAgo)
+        for (state in listOf(low, plugged.copy(storageFailed = true), plugged.copy(appFault = true))) {
+            assertTrue("for 8 s it stays", at(state, saidAgo = 100, beganAgo = 7_999).sentence != "x")
+            assertEquals("a newer line", "x", at(state, saidAgo = 100, beganAgo = 8_000).sentence)
+            assertTrue("an older line", at(state, saidAgo = 20_000, beganAgo = 9_000).sentence != "x")
+            assertTrue("the coach's drive is over", words(state, c = said.copy(driving = false), troubleSince = 0).sentence != said.lastSaid!!.first)
+        }
+        assertEquals("the cable stays on top", failure(cableOut)!!.sentence, words(cableOut, c = said, troubleSince = 0).sentence)
+        assertEquals("the small window too", "Next long stop, try neutral.", pipWords(low, said, null, troubleSinceMs = 0, now))
+        assertEquals(failure(low)!!.sentence, pipWords(low, said, null, now - 1_000, now))
+        assertEquals("the coach only promised to speak", failure(low)!!.sentence, words(low, c = on, troubleSince = 0).sentence)
+    }
+
+    /** An empty answer is the engine saying there are none; only beside problems may there be more. */
+    @Test fun aCheckThatIsNotComplete() {
+        says("Engine partly checked", "1 engine problem.", Tap.SCAN, words(check = found(Sureness.STORED, complete = false)))
+        says("Engine checked just now", "No engine problems.", Tap.SCAN, words(check = found(complete = false)))
+    }
 
     @Test fun theEngineCheck() {
         says("Engine check", "Checking your engine.", null, words(check = CheckState.Checking))
@@ -158,8 +180,8 @@ class LiveWordsTest {
         assertEquals("the result stays", Tap.DRIVE_DONE, words(s = off, c = done, ended = endedBefore).tap)
         says("This drive · 00:42", "Saved.", null, words(check = none, ended = justEnded))
         assertEquals("said for a moment", "No engine problems.", words(check = none, ended = endedBefore).sentence)
-        says("Your last drive with the coach", "Two things went well, one to improve.", Tap.DRIVE_DONE, words(s = off, c = done, check = none))
-        assertEquals("also once the car is quiet", Tap.DRIVE_DONE, words(plugged.copy(link = Link.SILENT), off, done).tap)
+        says("Your last drive with the coach", "Two things went well, one to improve.", Tap.DRIVE_DONE, words(s = off, c = done))
+        assertEquals("also once the car is quiet", Tap.DRIVE_DONE, words(plugged.copy(link = Link.SILENT), off, done, ended = endedBefore).tap)
     }
 
     /** The coach was off, and still has the result of an older drive: it is not this one's. */
@@ -171,7 +193,9 @@ class LiveWordsTest {
     @Test fun whenTheResultWaits() {
         assertEquals("the engine runs", "Ready when you are.", words(c = done).sentence)
         assertEquals("a drive is being recorded", null, words(drive, off, done.copy(on = false)).tap)
-        assertEquals("a problem found now is newer than an old drive", "2 engine problems.", words(s = off, c = done, check = two).sentence)
+        for (check in listOf(two, none, CheckState.Checking, CheckState.NoAnswer))
+            assertTrue("today's check comes before an old drive", words(s = off, c = done, check = check).tap != Tap.DRIVE_DONE)
+        assertEquals("and so does the quiet car", null, words(plugged.copy(link = Link.SILENT), off, done).tap)
         assertEquals("but not than this one", Tap.DRIVE_DONE, words(s = off, c = done, check = two, ended = endedBefore).tap)
         assertEquals("another car", "New car", words(s = stranger, c = done).caption)
     }
@@ -213,8 +237,8 @@ class LiveWordsTest {
     }
 
     @Test fun theSmallWindowSaysTheCoachsLastWordsOrAFailure() {
-        assertEquals("Next long stop, try neutral.", pipWords(drive, said, null, now))
-        assertEquals("The cable came out. Push it back in within a minute to carry on.", pipWords(cableOut, said, null, now))
-        assertEquals("and nothing else", "", pipWords(drive, on, null, now))
+        assertEquals("Next long stop, try neutral.", pipWords(drive, said, null, null, now))
+        assertEquals("The cable came out. Push it back in within a minute to carry on.", pipWords(cableOut, said, null, null, now))
+        assertEquals("and nothing else", "", pipWords(drive, on, null, null, now))
     }
 }

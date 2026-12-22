@@ -15,7 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
@@ -24,15 +26,18 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 
 /**
  * The live screen's one sentence, in a room [sizes] fixes: it starts large and shrinks until it fits, so nothing below
- * it moves. Words that arrive while the screen is shown come one after the other, unless animations are off ([still]).
+ * it moves. One that can be tapped ends in a small chevron. Words that arrive while the screen is shown come one after the other, unless animations are off ([still]).
  */
 @Composable
 internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier) {
@@ -51,13 +56,18 @@ internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, s
             val across = Constraints(maxWidth = size.width.toInt())
             // the last size tried is the one that fits, or the smallest
             lateinit var set: TextLayoutResult
+            // the chevron's room is a letter of the last word, so it never stands on a line alone
+            val said = AnnotatedString(if (words.tap == null) words.sentence else words.sentence + "\u00A0\uFFFC")
+            val chevron = if (words.tap == null) emptyList()
+            else listOf(AnnotatedString.Range(Placeholder(.45f.em, 1.em, PlaceholderVerticalAlign.TextCenter), said.length - 1, said.length))
             fitted(sizes.largestWords) {
-                set = measurer.measure(words.sentence, Type.live.sized(it.dp, this), constraints = across)
+                set = measurer.measure(said, Type.live.sized(it.dp, this), constraints = across, placeholders = chevron)
                 set.size.height <= size.height + 1 && !set.didOverflowWidth
             }
             onDrawBehind {
                 val color = lerp(colors.ink, colors.soft, softness)
-                if (passed.value == 1f) drawText(set, color) else arriving(set, color, passed.value * whole)
+                if (passed.value == 1f) { drawText(set, color); chevron(set, colors.soft) }
+                else arriving(set, color, colors.soft, passed.value * whole)
             }
         },
     )
@@ -71,7 +81,7 @@ internal fun arrivesNow(words: LiveWords, still: Boolean): Boolean {
 }
 
 /** The words of [set] [ms] after the first began to come: each fades in as it rises a little into its place. */
-private fun DrawScope.arriving(set: TextLayoutResult, color: Color, ms: Float) {
+private fun DrawScope.arriving(set: TextLayoutResult, color: Color, soft: Color, ms: Float) {
     val text = set.layoutInput.text.text
     var from = 0
     var word = 0
@@ -84,11 +94,21 @@ private fun DrawScope.arriving(set: TextLayoutResult, color: Color, ms: Float) {
             val right = set.getBoundingBox(to - 1).right + 1
             translate(top = (1 - k) * RISE.toPx()) {
                 clipRect(left, set.getLineTop(line), right, set.getLineBottom(line)) { drawText(set, color, alpha = k) }
+                if (to == text.length) chevron(set, soft, k)
             }
         }
         from = to + 1
         word++
     }
+}
+
+/** After the last word of a sentence that can be tapped. */
+private fun DrawScope.chevron(set: TextLayoutResult, color: Color, alpha: Float = 1f) {
+    val room = set.placeholderRects.firstOrNull() ?: return
+    val high = room.height * .22f
+    val right = room.right - room.width * .15f
+    val mark = Path().apply { moveTo(right - high, room.center.y - high); lineTo(right, room.center.y); lineTo(right - high, room.center.y + high) }
+    drawPath(mark, color, alpha, Stroke(room.height * .09f))
 }
 
 /** Quick, then gently into place: how everything comes on the live screen. */

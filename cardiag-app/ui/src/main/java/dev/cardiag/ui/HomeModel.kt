@@ -21,7 +21,7 @@ class LastDrive(val past: PastDrive, val marks: List<Float>)
 class Home(val last: LastDrive?)
 
 /**
- * Follows the newest of the past [drives]. Their list is empty until it has been read, which looks the same as having
+ * Follows the newest of the past [drives] that is the user's own: older versions could record their sample (D59). Their list is empty until it has been read, which looks the same as having
  * none, so storage is asked whether [anyKept] before the screen for the first time is shown. [marks] are a drive's
  * marked moments, in ms. Storage is read on [io].
  */
@@ -31,7 +31,7 @@ class HomeModel(drives: Flow<List<PastDrive>>, private val anyKept: () -> Boolea
 
     init {
         scope.launch {
-            drives.map { it.firstOrNull() }.distinctUntilChanged().collectLatest { newest ->
+            drives.map { list -> list.firstOrNull { !it.info.demo } }.distinctUntilChanged().collectLatest { newest ->
                 if (newest == null) {
                     if (!withContext(io) { anyKept() }) mutableHome.value = Home(null)
                 } else {

@@ -15,7 +15,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Practice
 import kotlinx.coroutines.flow.StateFlow
-import java.time.LocalDate
 
 private const val LEAD = "Each lesson explains one skill while you’re parked, listens for it on your next drive, then compares that drive with your last practice."
 
@@ -31,8 +30,8 @@ internal fun LessonsScreen(book: LessonBook, last: StateFlow<Map<String, Practic
     val coolant by ticking(1_000, book, coolantC)
     // read off the main thread (LessonsModel)
     val practices by last.collectAsStateWithLifecycle()
-    val today = remember(practices) { LocalDate.now() }
-    val rows = remember(practices, coolant, chosen, practising) { lessonRows(book, practices::get, coolant, chosen, practising) { Formats.lessonDayAndTime(it, today) } }
+    val today = today()
+    val rows = remember(practices, coolant, chosen, practising, today) { lessonRows(book, practices::get, coolant, chosen, practising) { Formats.lessonDayAndTime(it, today) } }
     Screen(inks) {
         BackBar("Lessons", "Back to the car", inks, actions::back)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = MARGIN)) {

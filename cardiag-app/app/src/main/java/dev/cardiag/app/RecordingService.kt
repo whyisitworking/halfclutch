@@ -39,7 +39,7 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             MARK -> recorder.mark()
-            STOP -> recorder.stop()
+            STOP -> (application as CardiagApp).stopRecording()
             PAUSE -> recorder.pauseScan()
             else -> begin()
         }

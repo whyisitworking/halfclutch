@@ -29,7 +29,6 @@ import dev.cardiag.recording.DriveShape
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
 import kotlinx.coroutines.flow.StateFlow
-import java.time.LocalDate
 
 /** A past drive being played, and the engine that shows it. */
 class Replay(val player: DrivePlayer) {
@@ -55,7 +54,8 @@ internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?
     CarScreen(
         replay.engine, readout,
         top = { inks ->
-            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, if (fromCar) "Back to the car" else "Back to history", inks, actions::back) {
+            val today = today()
+            BackBar(remember(player, today) { driveTitle(player.drive, today) }, if (fromCar) "Back to the car" else "Back to history", inks, actions::back) {
                 Words(recording.value, Type.medium) { if (live.paused) inks.ink else inks.red }
             }
         },

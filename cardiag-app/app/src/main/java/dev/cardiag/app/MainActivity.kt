@@ -155,17 +155,17 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun mark() {
         // while the driver is being listened to, a press says they are done
-        if (!app.words.finish()) app.recorder.mark()
+        if (!app.words.finish() && !app.recorder.state.value.paused) app.recorder.mark()
     }
 
     override fun markAndListen(heldMs: Long) {
-        if (app.words.finish()) return
+        if (app.words.finish() || app.recorder.state.value.paused) return
         spokenMark = SystemClock.elapsedRealtime() - heldMs
         app.recorder.mark(spokenMark)
         if (may(Manifest.permission.RECORD_AUDIO)) app.words.listen(spokenMark) else askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    override fun stopRecording() = app.recorder.stop()
+    override fun stopRecording() = app.stopRecording()
 
     override fun open(drive: DriveInfo) = app.openDrive(drive)
 

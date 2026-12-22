@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,9 +48,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.cardiag.recording.RecorderState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.cos
@@ -73,8 +80,9 @@ internal fun RecordRow(
             progress.animateTo(to, tween(pen.millis(progress.value, to), easing = LinearEasing))
         }
     }
-    val rowTaps by remember(recording) { derivedStateOf { Pen.rowTakesTaps(recording, progress.value) } }
-    val barTaps by remember(recording) { derivedStateOf { Pen.barTakesTaps(recording, progress.value) } }
+    val settled = settled(recording)
+    val rowTaps by remember(recording, settled) { derivedStateOf { Pen.rowTakesTaps(recording, progress.value, settled) } }
+    val barTaps by remember(recording, settled) { derivedStateOf { Pen.barTakesTaps(recording, progress.value, settled) } }
 
     @Composable
     fun Icon(i: Int, name: String, allowed: Boolean, @DrawableRes icon: Int?, onClick: () -> Unit) = Column(
@@ -96,40 +104,74 @@ internal fun RecordRow(
     Icon(Pen.RECORD, "Record", can.record, null, actions::record)
 
     Spacer(Modifier.fillMaxSize().drawBehind { bar(pen, progress.value, width, colors) })
-    Mark(mark, state.paused, Modifier.absolutePadding(left = 73.dp).fillMaxSize(), barTaps, { pen.markAlpha(progress.value) }, colors, actions)
-    Time(time, state.paused, barTaps, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = 42.dp).graphicsLayer { alpha = pen.timeAlpha(progress.value) })
+    // before the rest of the bar, as it is read
+    if (barTaps) Box(Modifier.size(Pen.ROW.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" })
+    val text = rememberBarText(width)
+    Mark(mark, text, time, Modifier.absolutePadding(left = MARK_LEFT.dp).fillMaxSize(), barTaps, { pen.markAlpha(progress.value) }, colors, actions)
+    Time(time, state.paused, barTaps, text, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = TIME_RIGHT.dp).graphicsLayer { alpha = pen.timeAlpha(progress.value) })
     Spacer(Modifier.fillMaxSize().drawBehind {
         val lit = if (state.paused) PAUSED_LIGHT else if (still) 1f else .55f + .45f * cos(pulse() * 3.2f)
         signs(pen, progress.value, width, colors, record = if (can.record) 1f else OFF, light = lit)
     })
-    if (barTaps) Box(Modifier.size(Pen.ROW.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" })
 }
 
-/** What the row can do now; the rest is dimmed. */
-internal data class Can(val scan: Boolean, val coach: Boolean, val record: Boolean)
+/** Whether the row or the bar has stood as it is for [Pen.SETTLES_MS] of real time; what the screen opens with has. */
+@Composable
+private fun settled(recording: Boolean): Boolean {
+    val last = remember { booleanArrayOf(recording) }
+    val settled = remember(recording) { mutableStateOf(last[0] == recording).also { last[0] = recording } }
+    LaunchedEffect(settled) { if (!settled.value) { delay(Pen.SETTLES_MS); settled.value = true } }
+    return settled.value
+}
+
+/** The bar's words at the phone's text size, in dp, and how wide the time is without and with its hours. */
+private class BarText(val scale: Float, private val short: Float, private val long: Float) {
+    fun timeWidth(ms: Long) = (if (ms < 3_600_000) short else long) * scale
+}
 
 @Composable
-private fun Mark(words: State<MarkWords>, paused: Boolean, modifier: Modifier, taps: Boolean, shown: () -> Float, colors: PaperColors, actions: ScreenActions) {
-    val heldMs = LocalViewConfiguration.current.longPressTimeoutMillis
-    val now = words.value
-    Column(
-        modifier.then(
-            if (taps) Modifier.pressable(enabled = !paused, holdLabel = "mark it and say what happened", onHold = { actions.markAndListen(heldMs) }, onClick = actions::mark)
-            else Modifier.semantics { hideFromAccessibility() },
-        ).semantics { if (now.hint == null) liveRegion = LiveRegionMode.Polite }.graphicsLayer { alpha = shown() }.absolutePadding(right = 92.dp),
-        Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
-    ) {
-        Words(now.label, Type.live.sized(19.dp).copy(textAlign = TextAlign.Center), maxLines = 1) { colors.paper }
-        now.hint?.let { Words(it, Type.liveCaption.sized(13.dp).copy(textAlign = TextAlign.Center), maxLines = 1) { colors.paper } }
+private fun rememberBarText(width: Float): BarText {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(measurer, density, width) {
+        fun wide(text: String, style: TextStyle, size: Float) = measurer.measure(text, style.sized(size.dp, density)).size.width / density.density
+        val words = listOf(markWords(paused = false, listening = false, told = null), markWords(paused = true, listening = false, told = null), markWords(paused = false, listening = true, told = null))
+            .maxOf { maxOf(wide(it.label, Type.live, LABEL), wide(it.hint.orEmpty(), Type.liveCaption, HINT)) }
+        val long = wide("0:00:00", Type.liveTime, TIME)
+        BarText(barScale(density.fontScale, width - MARK_LEFT - TIME_RIGHT - APART, words, long), wide("00:00", Type.liveTime, TIME), long)
     }
 }
 
+@Composable
+private fun Mark(words: State<MarkWords>, text: BarText, time: State<Long>, modifier: Modifier, taps: Boolean, shown: () -> Float, colors: PaperColors, actions: ScreenActions) {
+    val heldMs = LocalViewConfiguration.current.longPressTimeoutMillis
+    val now = words.value
+    val taken by remember(text) { derivedStateOf { text.timeWidth(time.value) } }
+    Column(
+        modifier.then(
+            if (taps) Modifier.pressable(enabled = now.pressable, holdLabel = "mark it and say what happened", onHold = { actions.markAndListen(heldMs) }, onClick = actions::mark)
+            else Modifier.semantics { hideFromAccessibility() },
+        ).semantics { if (now.hint == null) liveRegion = LiveRegionMode.Polite }.graphicsLayer { alpha = shown() }.absolutePadding(right = (TIME_RIGHT + taken).dp),
+        Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        Notice(now.label, LABEL * text.scale, colors)
+        now.hint?.let { Words(it, Type.liveCaption.sized((HINT * text.scale).dp).copy(textAlign = TextAlign.Center), maxLines = 1) { colors.paper } }
+    }
+}
+
+/** The larger words in the middle of the bar; the longest of them come smaller rather than cut. */
+@Composable
+private fun Notice(words: String, size: Float, colors: PaperColors) = BasicText(
+    words, style = Type.live.sized(size.dp).copy(textAlign = TextAlign.Center), maxLines = 1, color = { colors.paper },
+    autoSize = with(LocalDensity.current) { TextAutoSize.StepBased((size / 2).dp.toSp(), size.dp.toSp(), .5f.dp.toSp()) },
+)
+
 /** On its own, because it is rebuilt every second. */
 @Composable
-private fun Time(ms: State<Long>, paused: Boolean, read: Boolean, colors: PaperColors, modifier: Modifier) {
+private fun Time(ms: State<Long>, paused: Boolean, read: Boolean, text: BarText, colors: PaperColors, modifier: Modifier) {
     val shown by ms.part(::clock)
     val spoken by ms.part { spokenTime(paused, it) }
-    Words(shown, Type.liveTime.sized(24.dp), modifier.clearAndSetSemantics { if (read) contentDescription = spoken }, maxLines = 1) { colors.paper }
+    Words(shown, Type.liveTime.sized((TIME * text.scale).dp), modifier.clearAndSetSemantics { if (read) contentDescription = spoken }, maxLines = 1) { colors.paper }
 }
 
 /** The line the dot draws, which swells into the bar. */
@@ -167,6 +209,15 @@ private fun DrawScope.signs(pen: Pen, p: Float, width: Float, colors: PaperColor
 private object InFull : MotionDurationScale { override val scaleFactor = 1f }
 
 private const val ICON = 64f
-/** How much of an icon that does nothing now can be seen. */
-private const val OFF = .35f
+
+// the bar, from left to right: Stop, Mark moment, the time, the light
+private const val MARK_LEFT = 73f
+private const val TIME_RIGHT = 42f
+/** The least between the words and the time. */
+private const val APART = 10f
+private const val LABEL = 19f
+private const val HINT = 13f
+private const val TIME = 24f
+/** How much can be seen of the name of what does nothing now. */
+internal const val OFF = .35f
 private const val PAUSED_LIGHT = .35f
