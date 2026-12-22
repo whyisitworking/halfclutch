@@ -456,4 +456,20 @@ class CoachPolicyTest {
         assertEquals(listOf(given.single()), gate.said.map { it.second })
         assertEquals(null, gate.speaking)
     }
+
+    /** Clean chances that show nothing earn nothing, and do not break the run of those that do. */
+    @Test fun onlyCleanChancesThatShowItEarnPraise() {
+        val r = mend(2)
+        repeat(5) { r.s.clean("riding-clutch", Marks().next(), shows = false) }
+        r.cruiseTo(at + 5_000)
+        assertEquals(1, r.said.size)
+        r.s.clean("riding-clutch", Marks().next())
+        r.cruiseTo(at + 5_000)
+        assertEquals(2, r.said.size)
+    }
+
+    /** Their clean chances are only time passing, at idle too, so their praise is for lessons alone. */
+    @Test fun strainingAndColdRevsEarnNoPraise() {
+        for (id in listOf("straining", "cold-revs")) assertEquals(id, listOf(Why.HABIT), mend(5, id).said.map { it.first.why })
+    }
 }

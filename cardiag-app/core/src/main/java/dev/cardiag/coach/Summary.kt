@@ -49,7 +49,7 @@ fun summarise(outcome: DriveOutcome, lesson: Boolean = false, clock: (Long) -> S
     val told = tallies.filter { it.rule.well.isNotEmpty() }
     val habits = told.filter { it.rule.kind.fault && it.chances >= it.rule.minChances && it.found == 0 }.map(::well)
     // a rule with upshift figures but too few clean chances may still show its easy upshifts, instead of its good changes
-    val easy = tallies.filter { d -> habits.none { it.ruleId == d.rule.id } }.mapNotNull(::easyUpshifts)
+    val easy = tallies.filter { d -> habits.none { it.ruleId == d.rule.id } }.mapNotNull { easyUpshifts(it, outcome.tallies) }
     val good = easy + told.filter { it.rule.kind == Kind.PRAISE && it.found >= it.rule.minChances && (easy.isEmpty() || it.rule.id != "good-change") }.map(::well)
     val first = if (good.isEmpty() || lesson) habits else habits.take(1)
     val well = (first + good + habits).distinctBy { it.title }.take(2)
@@ -71,13 +71,19 @@ private fun fill(text: String, d: RuleTally) = text.replace("{n}", "%,d".format(
 /** A lone 1, not the end of 21 or 1,001, with the plural the rules' texts have after a count. */
 private val ONE_OF_MANY = Regex("""(?<![\d,])1 (times|(long )?stops|bends|rolls|pull-aways|pulls|steady stretches)\b""")
 
-/** Upshifts mostly in the easy band, with enough of them to say so. */
-private fun easyUpshifts(d: RuleTally): CoachSummary.Item? {
+/**
+ * Upshifts mostly begun in the easy band, with enough of them to say so, and hardly any that landed so low that the
+ * engine laboured, as [GoodChange] saw among [all]. Landings not seen are no reason to praise.
+ */
+private fun easyUpshifts(d: RuleTally, all: List<RuleTally>): CoachSummary.Item? {
     val upshifts = d.evidence["upshifts"] ?: return null
     val median = d.evidence["medianUpshiftRpm"] ?: return null
     val low = d.rule.limits["easyLowRpm"] ?: return null
     val high = d.rule.limits["easyHighRpm"] ?: return null
     if (upshifts < EASY_UPSHIFTS || median < low || median > high) return null
+    val landed = all.firstOrNull { it.rule.id == "good-change" }?.evidence ?: return null
+    val landings = landed["landings"] ?: return null
+    if (landings == 0f || (landed["lowLandings"] ?: 0f) > LOW_LANDINGS * landings) return null
     val line = "Usual upshift near %,d rpm, in the easy %,d–%,d band".format(Locale.ENGLISH, round100(median), low.toInt(), high.toInt())
     return CoachSummary.Item(d.rule.id, "Easy upshifts", line)
 }
@@ -102,5 +108,6 @@ private fun traffic(kmh: FloatArray): String {
 
 internal const val MIN_RUNNING_MS = 3 * 60_000L
 private const val EASY_UPSHIFTS = 10
+private const val LOW_LANDINGS = 0.1f
 private const val SLOW_KMH = 25f
 private const val OPEN_KMH = 60f

@@ -23,7 +23,7 @@ class PointDetectorsTest {
     private fun play(ds: List<Detector>, ms: List<Moment>): List<Finding> {
         val recent = Recent()
         val found = mutableListOf<Finding>()
-        for (m in ms) { recent.add(m); ds.hear(m, recent, clean = {}, found = { found += it }) }
+        for (m in ms) { recent.add(m); ds.hear(m, recent, clean = { _, _ -> }, found = { found += it }) }
         return found.filter { it.ruleId == ds.last().rule.id }
     }
 
@@ -48,8 +48,8 @@ class PointDetectorsTest {
 
     @Test fun goodChange() {
         val shift = arrayOf("rough-shift", "good-change")
-        // told half a second after the clutch is up, once the change is known not to be rough
-        assertEquals(listOf(5_400L), play(detectors(*shift), changeUp()).map { it.tMs })
+        // told a second and a half after the clutch is up, once it is known not to be rough and where it landed
+        assertEquals(listOf(6_300L), play(detectors(*shift), changeUp()).map { it.tMs })
         for (miss in listOf(changeUp(rpm = 1_550f, after = 1_300f), changeUp(rpm = 2_600f), changeUp(heldMs = 1_700), changeUp(rpm = 2_400f, after = 1_900f))) {
             val d = detectors(*shift)
             assertTrue(play(d, miss).isEmpty())
@@ -463,5 +463,71 @@ class PointDetectorsTest {
         val times = better(ms, was).map { it.tMs }
         assertTrue("$times", times.any { it < 116_000 } && times.any { it >= 176_000 })
         assertTrue("$times", times.none { it in 116_000 until 176_000 })
+    }
+
+    // what a clean chance shows, for the praise a mended habit earns
+
+    /** The clean chances of [id] over [ms], and how many of them show the habit done right. */
+    private fun shown(id: String, ms: List<Moment>): Pair<Int, Int> = detectors(id).also { play(it, ms) }.single().let { it.clean to it.shown }
+
+    @Test fun onlyALiftBeforeBrakingAtSpeedShowsEasingOff() {
+        assertEquals(1 to 1, shown("accel-then-brake", lift(5_000)))
+        assertEquals("parked", 3 to 0, shown("accel-then-brake", moments(0, 9_000) { copy(kmh = 0f, brake = tMs / 1_500 % 2 == 1L) }))
+        assertEquals("creeping", 1 to 0, shown("accel-then-brake", lift(5_000).map { it.copy(kmh = 4f) }))
+        assertEquals("speed not known", 1 to 0, shown("accel-then-brake", lift(5_000).map { it.copy(kmh = null) }))
+        // the brake let go and pressed again: only the first had a lift before it
+        assertEquals(2 to 1, shown("accel-then-brake", lift(5_000).map { if (it.tMs in 6_000..7_000) it.copy(brake = false) else it }))
+    }
+
+    @Test fun onlyALiftFromFarDownShowsAGentleLift() {
+        fun ease(from: Float) = moments(0, 6_000) { copy(pedal = (from * (1 - (tMs - 2_000) / 1_000f)).coerceIn(0f, from)) }
+        assertEquals(1 to 1, shown("sudden-lift", ease(50f)))
+        assertEquals("hardly pressed", 1 to 0, shown("sudden-lift", ease(15f)))
+    }
+
+    @Test fun onlyAFootOffTheAcceleratorShowsSlowingWithoutIt() {
+        assertEquals(1 to 1, shown("slowing-on-power", losing(0f, 0f)))
+        // pressed again just before it is judged
+        val again = losing(0f, 0f).map { if (it.tMs >= 4_500) it.copy(pedal = 10f) else it }
+        assertEquals(1 to 0, shown("slowing-on-power", again))
+    }
+
+    @Test fun onlyAClutchLetUpShowsAWaitWithoutIt() {
+        fun wait(up: Boolean) = moments(0, 3_000) + moments(3_000, 8_500) { copy(kmh = 0f, rpm = 800f, clutch = !up && tMs >= 3_600) } + moments(8_500, 10_000) { copy(clutch = true) }
+        assertEquals(1 to 1, shown("clutch-waiting", wait(up = true)))
+        assertEquals("off again before it counts as holding", 1 to 0, shown("clutch-waiting", wait(up = false)))
+    }
+
+    /** A clutch pressed again at once leaves the change before it half judged. */
+    @Test fun onlyAChangeSeenToItsEndShowsASmoothOne() {
+        assertEquals(1 to 1, shown("rough-shift", changeUp()))
+        val twice = changeUp().map { if (it.tMs in 5_000..5_600) it.copy(clutch = true) else it }
+        assertEquals(1, shown("rough-shift", twice).let { it.first - it.second })
+    }
+
+    // where a change up lands
+
+    /** A change up from [rpm] that lands at [after], with the accelerator at [pedal] from the clutch coming up. */
+    private fun landing(after: Float, pedal: Float?, rpm: Float = 1_800f) = changeUp(rpm = rpm).map {
+        if (it.tMs <= 4_000) it else it.copy(rpm = after, pedal = if (it.tMs < 4_800) 0f else pedal)
+    }
+
+    /** Begun in the easy band but landing so low, with the accelerator down, that the engine labours: nothing to praise. */
+    @Test fun aChangeUpThatLandsLowIsNotGood() {
+        fun good(ms: List<Moment>) = detectors("rough-shift", "good-change").also { play(it, ms) }.last()
+        assertEquals(1, good(landing(1_300f, 35f)).found)
+        assertEquals("low revs on a light accelerator are fine", 1, good(landing(1_150f, 15f)).found)
+        val low = good(landing(1_150f, 25f))
+        assertEquals(listOf(1, 0, 1), listOf(low.chances, low.found, low.clean))
+        assertEquals("before the revs have settled it is no landing", 1, good(landing(1_300f, 35f).map { if (it.tMs in 4_800..5_000) it.copy(rpm = 1_150f) else it }).found)
+        assertEquals("pressed only a second later", 0, good(landing(1_150f, 10f).map { if (it.tMs >= 5_900) it.copy(pedal = 40f) else it }).found)
+    }
+
+    @Test fun aLandingNotSeenIsNoPraise() {
+        fun good(ms: List<Moment>) = detectors("rough-shift", "good-change").also { play(it, ms) }.last()
+        for (hide in listOf<Moment.() -> Moment>({ copy(pedal = null) }, { copy(rpm = null) }, { copy(clutch = true) }, { copy(clutch = null) })) {
+            val d = good(landing(1_300f, 35f).map { m -> if (m.tMs in 5_800..5_900) hide(m) else m })
+            assertEquals(listOf(0, 0), listOf(d.found, d.chances))
+        }
     }
 }

@@ -21,6 +21,9 @@ abstract class Detector(val rule: Rule) {
     /** Chances that closed with no finding. */
     var clean: Int = 0
         private set
+    /** Of the [clean] ones, those in which the driver did it right, not merely had no occasion to do it wrong. */
+    var shown: Int = 0
+        private set
     private var open = false
 
     /** Figures for the summary, if the rule has any. */
@@ -37,6 +40,7 @@ abstract class Detector(val rule: Rule) {
         chances = 0
         found = 0
         clean = 0
+        shown = 0
         open = false
         forget()
     }
@@ -56,11 +60,12 @@ abstract class Detector(val rule: Rule) {
         open = true
     }
 
-    /** The open chance, if any, closes with no finding. */
-    protected fun closeChance() {
+    /** The open chance, if any, closes with no finding; [shows] if the driver did it right in it. */
+    protected fun closeChance(shows: Boolean = true) {
         if (!open) return
         open = false
         clean++
+        if (shows) shown++
     }
 
     /** The open chance, if any, closes neither way: its signals were lost. */
@@ -73,27 +78,29 @@ abstract class Detector(val rule: Rule) {
         return Finding(rule.id, m.tMs)
     }
 
-    /** A chance that opens and closes at once, with a finding or clean. */
-    protected fun decided(m: Moment, happened: Boolean): Finding? {
+    /** A chance that opens and closes at once, with a finding or clean, and then as [closeChance] says. */
+    protected fun decided(m: Moment, happened: Boolean, shows: Boolean = true): Finding? {
         openChance()
         if (happened) return finding(m)
-        closeChance()
+        closeChance(shows)
         return null
     }
 }
 
-/** Steps every detector with [m], already in [recent]: [clean] for each chance that closed clean, [found] for each finding. */
-internal inline fun List<Detector>.hear(m: Moment, recent: Recent, clean: (String) -> Unit, found: (Finding) -> Unit) {
+/** Steps every detector with [m], already in [recent]: [clean] for each chance that closed clean, with whether it shows the habit done right, [found] for each finding. */
+internal inline fun List<Detector>.hear(m: Moment, recent: Recent, clean: (String, Boolean) -> Unit, found: (Finding) -> Unit) {
     for (i in indices) {
         val d = this[i]
         val before = d.clean
+        val shown = d.shown
         val f = d.step(m, recent)
         repeat(d.clean - before) {
-            clean(d.rule.id)
+            clean(d.rule.id, it < d.shown - shown)
             tell(d, clean = true, m.tMs)
         }
         if (f != null) {
-            found(f.copy(marks = recent.marks))
+            // one that took time to judge has the events it happened in
+            found(if (f.marks == Marks()) f.copy(marks = recent.marks) else f)
             tell(d, clean = false, m.tMs)
         }
     }

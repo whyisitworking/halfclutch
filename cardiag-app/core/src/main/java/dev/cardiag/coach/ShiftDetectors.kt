@@ -15,6 +15,9 @@ abstract class AfterUpshift(rule: Rule) : Detector(rule) {
     private var pressKmh = 0f
     protected var heldMs = 0L
         private set
+    /** When the clutch last came up. */
+    protected var releasedAt = 0L
+        private set
     private var limits: Map<String, Float>? = null
     private var smooth = false
 
@@ -38,7 +41,7 @@ abstract class AfterUpshift(rule: Rule) : Detector(rule) {
         limits = null
         when (down.update(clutch)) {
             true -> { pressAt = m.tMs; pressRpm = rpm; pressKmh = kmh; pressed(m) }
-            false -> heldMs = m.tMs - pressAt
+            false -> { heldMs = m.tMs - pressAt; releasedAt = m.tMs }
             null -> Unit
         }
         return finding
@@ -55,11 +58,59 @@ abstract class AfterUpshift(rule: Rule) : Detector(rule) {
     }
 }
 
-/** Praise: a smooth change up in the easy band, the clutch down for `quickS` at most. A chance is each change up. */
+/**
+ * Praise: a smooth change up in the easy band, the clutch down for `quickS` at most, that also lands well. From `settleS`
+ * to `landS` after the clutch comes up, under `lowRpm` with the accelerator at `loadPct` or more the engine labours, and
+ * there is nothing to praise. A chance is each change up whose landing was seen: every signal known, and the clutch up
+ * all through it.
+ */
 class GoodChange(rule: Rule) : AfterUpshift(rule) {
     private val quickMs = limitMs("quickS")
+    private val settleMs = limitMs("settleS")
+    private val landMs = limitMs("landS")
+    private val lowRpm = limit("lowRpm")
+    private val loadPct = limit("loadPct")
+    private var landings = 0
+    private var lowLandings = 0
 
-    override fun judge(smooth: Boolean, low: Float, high: Float) = smooth && pressRpm in low..high && heldMs <= quickMs
+    /** A change up whose landing is being watched: whether it was good so far, and the events it was in. */
+    private class Landing(val good: Boolean) { var low = false; var marks: Marks? = null }
+    private var landing: Landing? = null
+
+    override val evidence: Map<String, Float> get() = mapOf("landings" to landings.toFloat(), "lowLandings" to lowLandings.toFloat())
+
+    /** Good so far; the landing decides. */
+    override fun judge(smooth: Boolean, low: Float, high: Float): Boolean? {
+        landing = Landing(smooth && pressRpm in low..high && heldMs <= quickMs)
+        return null
+    }
+
+    override fun step(m: Moment, recent: Recent): Finding? {
+        super.step(m, recent)
+        val l = landing ?: return null
+        val rpm = m.rpm
+        val pedal = m.pedal
+        if (rpm == null || pedal == null || m.clutch != false) { landing = null; return null }
+        val marks = l.marks ?: recent.marks.also { l.marks = it }
+        val since = m.tMs - releasedAt
+        if (since >= settleMs && rpm < lowRpm && pedal >= loadPct) l.low = true
+        if (since < landMs) return null
+        landing = null
+        landings++
+        if (l.low) lowLandings++
+        return decided(m, l.good && !l.low)?.copy(marks = marks)
+    }
+
+    override fun forget() {
+        super.forget()
+        landing = null
+    }
+
+    override fun reset() {
+        super.reset()
+        landings = 0
+        lowLandings = 0
+    }
 }
 
 /**

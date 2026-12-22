@@ -40,33 +40,40 @@ class PedalJab(rule: Rule) : Detector(rule) {
 }
 
 /**
- * Lesson rule: over `movingKmh`, the pedal falls from `liftPct` or over to `restPct` or under within
- * `withinS`. A chance is each lift to `restPct` or under.
+ * Over `movingKmh`, the pedal falls from `liftPct` or over to `restPct` or under within
+ * `withinS`. A chance is each lift to `restPct` or under; it shows a gentle one only if the pedal was at `liftPct` or over
+ * within the `easedS` before, for a lift from hardly pressed is never sudden.
  */
 class SuddenLift(rule: Rule) : Detector(rule) {
     private val restPct = limit("restPct")
     private val liftPct = limit("liftPct")
     private val withinMs = limitMs("withinS")
     private val movingKmh = limit("movingKmh")
+    private val easedMs = limitMs("easedS")
     private val pressed = Edge()
+    private var farDownAt: Long? = null
 
     override fun step(m: Moment, recent: Recent): Finding? {
         val pedal = m.pedal
         val kmh = m.kmh
         if (pedal == null || kmh == null) { forget(); return null }
+        if (pedal >= liftPct) farDownAt = m.tMs
         if (pressed.update(pedal > restPct) != false || kmh <= movingKmh) return null
         val before = recent.at(m.tMs - withinMs)?.pedal
-        return decided(m, before != null && before >= liftPct)
+        return decided(m, before != null && before >= liftPct, shows = farDownAt.let { it != null && m.tMs - it <= easedMs })
     }
 
-    override fun forget() = pressed.clear()
+    override fun forget() {
+        pressed.clear()
+        farDownAt = null
+    }
 }
 
 /**
  * Road speed falls `dropKmh` or more over `overS` with the accelerator above `pedalPct` throughout, the brake off and
  * the clutch up. On a climb the engine works and the car slows all the same, so an accelerator over `lightPct` or an
  * effort over `lowEffort` at any point makes it no chance. A chance is each other such slowing with the brake off and the
- * clutch up for all of it; at most one finding per slowing.
+ * clutch up for all of it; it shows the habit mended only with the foot off as it is judged. At most one finding per slowing.
  */
 class SlowingOnPower(rule: Rule) : Detector(rule) {
     private val dropKmh = limit("dropKmh")
@@ -91,7 +98,7 @@ class SlowingOnPower(rule: Rule) : Detector(rule) {
         val before = recent.at(m.tMs - overMs)?.kmh
         if (slowing.update(before != null && before - kmh >= dropKmh) != true) return null
         if (unbraked == null || unbraked < overMs) return null
-        return decided(m, powered != null && powered >= overMs)
+        return decided(m, powered != null && powered >= overMs, shows = powered == null)
     }
 
     override fun forget() {

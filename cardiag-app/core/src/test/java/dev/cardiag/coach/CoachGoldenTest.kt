@@ -44,7 +44,7 @@ class CoachGoldenTest {
             var t = 0L
             val car = CarFeed(TestProfiles.confirmedPedals(), moments(motion) { m ->
                 recent.add(m)
-                detectors.hear(m, recent, clean = {}, found = {})
+                detectors.hear(m, recent, clean = { _, _ -> }, found = {})
             }) { t }
             SampleDrive.play(id, car, motion) { t = it }
             compare("$id-findings", detectors.joinToString("") { "${it.rule.id} ${it.found}/${it.chances} clean ${it.clean} ${it.evidence}\n" })

@@ -22,7 +22,7 @@ class SummaryTest {
         val given = counts.toMap()
         return rules.map { r ->
             val (c, f) = given[r.id] ?: (0 to 0)
-            Counted(r, c, f, if (r.id == "rough-shift") evidence else emptyMap())
+            Counted(r, c, f, if (r.id == "rough-shift" || r.id == "good-change") evidence else emptyMap())
         }
     }
 
@@ -55,10 +55,16 @@ class SummaryTest {
     }
 
     @Test fun easyUpshiftsGoWell() {
-        val easy = mapOf("upshifts" to 12f, "medianUpshiftRpm" to 1_900f)
+        val easy = mapOf("upshifts" to 12f, "medianUpshiftRpm" to 1_900f, "landings" to 12f, "lowLandings" to 1f)
         val s = summarise(detectors("rough-shift" to (12 to 2), evidence = easy))!!
         assertEquals(listOf("Easy upshifts"), s.well.map { it.title })
         assertEquals("rough-shift", s.well.single().ruleId)
+
+        // begun in the easy band, but many landed where the engine labours, or it is not known where
+        for (landed in listOf(mapOf("landings" to 12f, "lowLandings" to 5f), mapOf("landings" to 0f, "lowLandings" to 0f), emptyMap())) {
+            val low = mapOf("upshifts" to 12f, "medianUpshiftRpm" to 1_900f) + landed
+            assertEquals(emptyList<String>(), summarise(detectors("rough-shift" to (12 to 2), evidence = low))!!.well.map { it.title })
+        }
 
         val few = mapOf("upshifts" to 9f, "medianUpshiftRpm" to 1_900f)
         assertEquals(emptyList<String>(), summarise(detectors("rough-shift" to (9 to 2), evidence = few))!!.well.map { it.title })
@@ -123,7 +129,7 @@ class SummaryTest {
         val clean = summarise(detectors("straining" to (59 to 0), "good-change" to (40 to 33), "soft-stop" to (3 to 3)))!!
         assertEquals(listOf("straining", "good-change"), clean.well.map { it.ruleId })
         // easy upshifts already tell of the gear changes
-        val easy = summarise(detectors("rough-shift" to (40 to 1), "good-change" to (40 to 33), evidence = mapOf("upshifts" to 40f, "medianUpshiftRpm" to 1_900f)))!!
+        val easy = summarise(detectors("rough-shift" to (40 to 1), "good-change" to (40 to 33), evidence = mapOf("upshifts" to 40f, "medianUpshiftRpm" to 1_900f, "landings" to 40f, "lowLandings" to 2f)))!!
         assertEquals(listOf("rough-shift"), easy.well.map { it.ruleId })
     }
 

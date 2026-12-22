@@ -2,7 +2,8 @@ package dev.cardiag.coach
 
 /**
  * Rule 1: standing at a stop, engine running, clutch down for `holdS` or more. A chance is each
- * stop where the engine has run standing for `holdS`, so the habit could have shown.
+ * stop where the engine has run standing for `holdS`, so the habit could have shown; it shows the habit mended only if the
+ * clutch was up at some point of the wait.
  */
 class ClutchWaiting(rule: Rule) : Detector(rule) {
     private val holdMs = limitMs("holdS")
@@ -10,15 +11,17 @@ class ClutchWaiting(rule: Rule) : Detector(rule) {
     private val idle = Hold()
     private val down = Hold()
     private var chanceTaken = false
+    private var clutchUp = false
 
     override fun step(m: Moment, recent: Recent): Finding? {
         val rpm = m.rpm
         val kmh = m.kmh
         val clutch = m.clutch
         if (rpm == null || kmh == null || clutch == null) { forget(); return null }
-        if (stops.hear(m.tMs, kmh)) { closeChance(); chanceTaken = false; down.rearm() }
-        if (!stops.stopped) closeChance() // the stop is over
+        if (stops.hear(m.tMs, kmh)) { closeChance(clutchUp); chanceTaken = false; clutchUp = false; down.rearm() }
+        if (!stops.stopped) closeChance(clutchUp) // the stop is over
         val waiting = kmh < STANDING_KMH && rpm >= RUNNING_RPM
+        if (waiting && stops.stopped && !clutch) clutchUp = true
         val idled = idle.track(m.tMs, waiting)
         if (idled != null && stops.stopped && !chanceTaken && idled >= holdMs) { openChance(); chanceTaken = true }
         return if (down.held(m.tMs, waiting && clutch, holdMs, stops.stopped)) finding(m) else null
@@ -35,6 +38,7 @@ class ClutchWaiting(rule: Rule) : Detector(rule) {
         super.reset()
         down.reset()
         chanceTaken = false
+        clutchUp = false
     }
 }
 

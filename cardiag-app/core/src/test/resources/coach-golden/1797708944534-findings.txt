@@ -12,7 +12,7 @@ pedal-jab 0/17 clean 17 {}
 sudden-lift 0/15 clean 15 {}
 slowing-on-power 0/1 clean 1 {}
 cold-effort 0/0 clean 0 {}
-good-change 6/9 clean 3 {}
+good-change 4/9 clean 5 {landings=9.0, lowLandings=3.0}
 late-upshift 0/9 clean 9 {}
 early-lift 1/5 clean 4 {}
 coasting 0/0 clean 0 {}

@@ -16,8 +16,11 @@ internal interface SpeechPolicy {
     /** A rule was noticed. The [gate] has already counted it. */
     fun found(f: Finding, gate: SpeechGate)
 
-    /** A chance for [ruleId] closed clean during the events of [marks], while the last moment was at [atMs]. The [gate] has already counted it. */
-    fun clean(ruleId: String, atMs: Long, marks: Marks, gate: SpeechGate)
+    /**
+     * A chance for [ruleId] closed clean during the events of [marks], while the last moment was at [atMs]; [shows] if the
+     * driver did it right in it. The [gate] has already counted it.
+     */
+    fun clean(ruleId: String, atMs: Long, marks: Marks, shows: Boolean, gate: SpeechGate)
 
     /** Time has come to [nowMs]: what is too old to say is dropped. Told on every moment, muted or not. */
     fun age(nowMs: Long)
@@ -117,9 +120,9 @@ internal class SpeechGate {
      * A chance for the habit to show closed clean: its window passed with no finding (a chance that had one is told
      * through [found] alone).
      */
-    fun clean(ruleId: String, marks: Marks = Marks()) {
-        cleanRuns[ruleId] = cleanRun(ruleId) + 1
-        policy.clean(ruleId, ring.lastOrNull()?.tMs ?: 0L, marks, this)
+    fun clean(ruleId: String, marks: Marks = Marks(), shows: Boolean = true) {
+        if (shows) cleanRuns[ruleId] = cleanRun(ruleId) + 1
+        policy.clean(ruleId, ring.lastOrNull()?.tMs ?: 0L, marks, shows, this)
     }
 
     /** Call on every moment, after it is in [recent]. Returns the phrase to say now, if any; one at a time. */
@@ -180,7 +183,7 @@ internal class SpeechGate {
         if (u == guard) guard = null
     }
 
-    /** Clean chances of [ruleId] since its last finding or its habit said. */
+    /** Clean chances of [ruleId] in which the driver did it right, since its last finding or its habit said. */
     fun cleanRun(ruleId: String): Int = cleanRuns[ruleId] ?: 0
 
     /** The habits said this drive, in the order first said, with when each was last said. */
@@ -219,7 +222,7 @@ internal class SpeechGate {
     /** Before the first drive: says nothing. */
     private object Silent : SpeechPolicy {
         override fun found(f: Finding, gate: SpeechGate) = Unit
-        override fun clean(ruleId: String, atMs: Long, marks: Marks, gate: SpeechGate) = Unit
+        override fun clean(ruleId: String, atMs: Long, marks: Marks, shows: Boolean, gate: SpeechGate) = Unit
         override fun age(nowMs: Long) = Unit
         override fun gapMs() = 0L
         override fun pick(m: Moment, recent: Recent, gate: SpeechGate): Utterance? = null
@@ -275,9 +278,9 @@ internal class CoachPolicy(rules: List<Rule>, var level: Level, private val pick
     private fun takenBack(rule: Rule, w: Finding, fault: Rule, gate: SpeechGate) =
         EVERYTHING in rule.about || w.habit != null && w.habit == fault.habit || gate.spoiled(rule, w.marks)
 
-    override fun clean(ruleId: String, atMs: Long, marks: Marks, gate: SpeechGate) {
+    override fun clean(ruleId: String, atMs: Long, marks: Marks, shows: Boolean, gate: SpeechGate) {
         val rule = rules[ruleId] ?: return
-        if (rule.kind != Kind.SPOKEN && !rule.mends) return
+        if (!rule.mends || !shows) return
         if (gate.spoiled(rule, marks)) clean.remove(ruleId) else clean[ruleId] = Finding(ruleId, atMs, marks = marks)
     }
 
@@ -366,7 +369,7 @@ internal class LessonPolicy(rules: List<Rule>, private val ruleIds: Set<String>,
         praise.clear()
     }
 
-    override fun clean(ruleId: String, atMs: Long, marks: Marks, gate: SpeechGate) {
+    override fun clean(ruleId: String, atMs: Long, marks: Marks, shows: Boolean, gate: SpeechGate) {
         if (ruleId !in ruleIds) return
         run++
         if (run >= FADE_AFTER_CLEAN) {

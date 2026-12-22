@@ -228,7 +228,7 @@ class Coach(
         if (kmh != null && m.tMs >= nextSpeedAt) { keepSpeed(kmh); nextSpeedAt = m.tMs + 1_000 }
 
         recent.add(m)
-        detectors.hear(m, recent, clean = { gate.clean(it, recent.marks) }, found = gate::found)
+        detectors.hear(m, recent, clean = { id, shows -> gate.clean(id, recent.marks, shows) }, found = gate::found)
         // the gate gives one phrase at a time, and lets go of one that never ended
         gate.muted = muted()
         val before = gate.speaking

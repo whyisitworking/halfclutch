@@ -23,6 +23,7 @@
       "improve": "Clutch held down at {n} of {chances} stops",
       "well": "Neutral at all {chances} stops",
       "minChances": 5,
+      "mends": true,
       "habit": "clutch work at stops"
     },
     {
@@ -49,6 +50,7 @@
       "improve": "Clutch held down for long spells {n} of {chances} times",
       "well": "Clutch up while moving, all {chances} times",
       "minChances": 10,
+      "mends": true,
       "about": ["slowing"],
       "habit": "clutch work"
     },
@@ -65,7 +67,7 @@
         "Let the clutch bite before the power."
       ],
       "praise": [
-        "Smooth, the power waits for the clutch.",
+        "Smooth, only a short slip of the clutch.",
         "Nice, clean clutch work."
       ],
       "title": "Power with a slipping clutch",
@@ -73,6 +75,7 @@
       "improve": "Power on a slipping clutch {n} of {chances} times",
       "well": "Clutch fully up before power, all {chances} times",
       "minChances": 10,
+      "mends": true,
       "about": ["start", "shift"],
       "habit": "clutch control"
     },
@@ -281,7 +284,7 @@
       "reason": "jerky, and the car pitches forward",
       "kind": "SPOKEN",
       "needs": ["pedal", "road_speed"],
-      "limits": { "restPct": 5, "liftPct": 40, "withinS": 0.3, "movingKmh": 10 },
+      "limits": { "restPct": 5, "liftPct": 40, "withinS": 0.3, "movingKmh": 10, "easedS": 2 },
       "phrases": [
         "Ease off the accelerator slowly.",
         "Let the accelerator up gently.",
@@ -296,6 +299,7 @@
       "improve": "Dropped off the accelerator {n} of {chances} times",
       "well": "Gentle lifts, all {chances} times",
       "minChances": 5,
+      "mends": true,
       "about": ["slowing", "shift"],
       "habit": "touch on the accelerator"
     },
@@ -321,6 +325,7 @@
       "improve": "Accelerator pressed while slowing {n} of {chances} times",
       "well": "Foot off the accelerator while slowing, all {chances} times",
       "minChances": 5,
+      "mends": true,
       "about": ["slowing"]
     },
     {
@@ -351,8 +356,8 @@
       "name": "A good gear change",
       "reason": "easy revs save fuel, and a smooth clutch saves the gearbox",
       "kind": "PRAISE",
-      "needs": ["engine_speed", "road_speed", "clutch_down"],
-      "limits": { "quickS": 1.5, "higherGear": 0.9 },
+      "needs": ["engine_speed", "road_speed", "clutch_down", "pedal"],
+      "limits": { "quickS": 1.5, "higherGear": 0.9, "settleS": 0.5, "landS": 1.5, "lowRpm": 1200, "loadPct": 25 },
       "phrases": [
         "Nice change. Right in the sweet spot.",
         "Lovely gear change, easy on the engine.",
@@ -387,6 +392,7 @@
       "improve": "Changed up late {n} of {chances} times",
       "well": "Changed up in time, all {chances} times",
       "minChances": 10,
+      "mends": true,
       "about": ["shift"],
       "habit": "gear timing"
     },
@@ -446,6 +452,7 @@
       "improve": "Rolled out of gear {n} of {chances} times",
       "well": "In gear on all {chances} rolls",
       "minChances": 5,
+      "mends": true,
       "about": ["slowing"]
     },
     {
@@ -486,6 +493,7 @@
       "improve": "Accelerator up and down on {n} of {chances} steady stretches",
       "well": "A steady foot on all {chances} steady stretches",
       "minChances": 5,
+      "mends": true,
       "about": ["cruise"]
     },
     {
@@ -548,6 +556,7 @@
       "improve": "Stopped with a jerk {n} of {chances} times",
       "well": "No jerk at any of {chances} stops",
       "minChances": 5,
+      "mends": true,
       "about": ["slowing"],
       "atStop": true,
       "habit": "stopping"

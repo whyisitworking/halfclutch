@@ -38,7 +38,7 @@ internal const val LESSON_SPEAKS = "The lesson speaks on this drive even with th
 /**
  * The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line.
  * [lesson] names the lesson chosen or being practised, which can be stopped, and [lessonNote] says the lesson
- * speaks whatever the coach is set to; both null without one.
+ * speaks even with the coach off, but not on Silent; both null without one.
  */
 internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>, val lesson: String?, val lessonNote: String?)
 
