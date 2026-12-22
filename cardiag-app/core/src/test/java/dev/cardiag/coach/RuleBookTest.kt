@@ -54,9 +54,9 @@ class RuleBookTest {
         for (r in book.rules.filter { it.lessonOnly }) assertTrue(r.id, r.phrases.isNotEmpty() && r.praise.isNotEmpty())
     }
 
-    @Test fun voiceIsImogen() {
-        assertEquals("Imogen", book.voice)
-        assertEquals("gDT1nz7Ie36ZhL-C.safetensors", book.voiceFile)
+    @Test fun voiceIsLottie() {
+        assertEquals("Lottie", book.voice)
+        assertEquals("m9MxpY6IUGXtWp76.safetensors", book.voiceFile)
     }
 
     @Test fun everyRuleHasWhatItNeeds() {

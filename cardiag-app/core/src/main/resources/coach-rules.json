@@ -1,6 +1,6 @@
 {
-  "voice": "Imogen",
-  "voiceFile": "gDT1nz7Ie36ZhL-C.safetensors",
+  "voice": "Lottie",
+  "voiceFile": "m9MxpY6IUGXtWp76.safetensors",
   "rules": [
     {
       "id": "clutch-waiting",

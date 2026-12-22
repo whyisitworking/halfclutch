@@ -771,7 +771,7 @@ No decision was ever recorded under this number (checked in git history, 2026-12
 - A Coach switch and three voice levels: Silent, Rare (default), Often.
 - A short summary after the drive: what went well, what to improve. A highlight video later.
 - When another app is in front, Cardiag carries on in picture-in-picture: the engine-speed line with effort under it, rpm and % effort, the speaker icon (version B of the drawings).
-- Phonon 31M runs on the phone and speaks everything, instead of recorded phrases. The voice is Imogen for now.
+- Phonon 31M runs on the phone and speaks everything, instead of recorded phrases. The voice is Imogen for now. *(Changed by the user on 2026-12-22: the voice is Lottie.)*
 
 **Why:** the app already reads what the driver does with the throttle, effort, engine speed and road speed; the phone adds motion. Everything but road judgement can be checked. The user, an experienced driver, will judge the advice.
 

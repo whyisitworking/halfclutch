@@ -49,7 +49,7 @@ In `:core` (`dev.cardiag.*`):
 
 In `:ui` (`dev.cardiag.ui`): the screens named above, with `engine/` for the drawing (`EnginePainter`, `EngineCanvas`, `EngineMotion`, `GasDots`).
 
-In `:app`: `dev.cardiag.app` (`CardiagApp`, `MainActivity`, `RecordingService`, `DriveShares`), `dev.cardiag.usb` (`UsbBoards`, `UsbCdcPort`), `dev.cardiag.motion` (`MotionLog`), `dev.cardiag.words` (`PhoneMicrophone`) and `dev.cardiag.voice`. `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Imogen), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK. A new clone or worktree has neither `app/phonon/` nor `app/src/main/jniLibs/`; without both, `checkVoice` stops the build, because the app would only be silent.
+In `:app`: `dev.cardiag.app` (`CardiagApp`, `MainActivity`, `RecordingService`, `DriveShares`), `dev.cardiag.usb` (`UsbBoards`, `UsbCdcPort`), `dev.cardiag.motion` (`MotionLog`), `dev.cardiag.words` (`PhoneMicrophone`) and `dev.cardiag.voice`. `PhononVoice` speaks the coach's phrases with Phonon 31M (voice Lottie), on the phone and with no internet. The engine and model are not in git. Run [`tools/phonon.sh`](tools/phonon.sh) once before building; it needs Rust (with the `aarch64-linux-android` target) and the Android NDK. A new clone or worktree has neither `app/phonon/` nor `app/src/main/jniLibs/`; without both, `checkVoice` stops the build, because the app would only be silent.
 
 ## How a message travels
 

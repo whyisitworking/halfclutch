@@ -67,7 +67,7 @@ val checkVoice by tasks.registering {
     val app = layout.projectDirectory
     val voice = listOf(
         "src/main/jniLibs/arm64-v8a/libptts_ffi.so", "phonon/SOURCE.txt", "phonon/model/config.json",
-        "phonon/model/model.safetensors", "phonon/model/tokenizer.json", "phonon/model/voices/gDT1nz7Ie36ZhL-C.safetensors",
+        "phonon/model/model.safetensors", "phonon/model/tokenizer.json", "phonon/model/voices/m9MxpY6IUGXtWp76.safetensors",
     ).associateWith { app.file(it).asFile }
     doLast {
         val missing = voice.filterValues { !it.isFile }.keys
