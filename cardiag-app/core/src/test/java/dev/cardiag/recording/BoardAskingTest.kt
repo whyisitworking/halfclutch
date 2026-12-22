@@ -15,12 +15,14 @@ import dev.cardiag.board.TimedLine
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.scan.FirstCheck
+import dev.cardiag.scan.PauseWhy
 import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStatus
 import dev.cardiag.scan.ScanStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -149,6 +151,24 @@ class BoardAskingTest {
         assertTrue(ahead.answers.isNotEmpty())
     }
 
+    /**
+     * A lane is made to yield only for a lane ahead of it, so the first lane (the scan, until D55) never is: a lane
+     * behind cannot open the board over it, and a lane behind wanting it changes nothing.
+     */
+    @Test fun theFirstLaneIsNeverMadeToYield() {
+        val b = sim()
+        val (board, l) = lanes(0x7E0, 0x7E1)
+        val (first, second) = l
+        first.wanted = true
+        run(b, board, 1_000) { t ->
+            second.wanted = t >= 300
+            if (t >= 500) assertThrows(IllegalStateException::class.java) { board.open(second, second) }
+        }
+        assertTrue(first.events.isEmpty())
+        assertEquals(listOf("O"), opensAndCloses(b))
+        assertTrue(second.answers.isEmpty())
+    }
+
     @Test fun zAndBelReachTheLaneThatAsks() {
         val refused = Request.of(0x7E0, 0x01, 0x05)!!.slcan()
         val b = sim()
@@ -258,6 +278,8 @@ class BoardAskingTest {
             assertEquals(listOf("L", "O"), b.written.subList(lastDrive, firstScan).filter { it == "O" || it == "L" })
             recorder.pauseScan()
             until("paused") { !recorder.scan.value.running }
+            // the scan is the first lane: it paused because it was asked to, never because the board was taken from it
+            assertEquals(ScanStatus.Paused(PauseWhy.USER), recorder.scan.value.status)
             val asking = checkNotNull(drives.list().first().asking)
             assertTrue(asking.on)
             assertNull(asking.stoppedWhy)

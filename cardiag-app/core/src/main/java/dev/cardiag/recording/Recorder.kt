@@ -65,7 +65,7 @@ class Recorder internal constructor(
     private var lastThread: Thread? = null
 
     init {
-        // a scan first: while it runs, a drive does not ask
+        // a scan first: while it runs, a drive does not ask, and nothing makes the scan yield the board
         boardAsking.add(scanRun)
         boardAsking.add(driveAsking)
         clerk.start()

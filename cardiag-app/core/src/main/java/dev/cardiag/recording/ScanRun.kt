@@ -307,8 +307,11 @@ internal class ScanRun(
     /** The board did not take `O` in time: the scan pauses. */
     override fun notReady() = pause(PauseWhy.BOARD_NOT_READY)
 
-    /** Only a lane ahead of the scan takes the board from it, and none is yet (D55): the scan would pause as if let go. */
-    override fun yielded() { if (active != null) pause(PauseWhy.LET_GO) }
+    /**
+     * Never called: the scan is the first lane (Recorder), and [BoardAsking] makes a lane yield only for a lane ahead
+     * of it. A lane ahead of the scan comes with D55, which decides then what a scan that gives the board up does.
+     */
+    override fun yielded() = error("the scan is the first lane; nothing takes the board from it")
 
     private fun showAvailability() {
         if (state.value.running) return
