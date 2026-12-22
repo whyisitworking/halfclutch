@@ -1144,6 +1144,8 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **The user's idea, open:** Record as an icon in the row beside Scan, History and Coach, instead of the big button. Both ways are to be drawn.
 
-**Not decided:** where Stop goes; whether warning lights and scans become one page; rpm in the small window; Record's place.
+**The user's choices (2026-12-22):** Stop stays beside Mark moment, as today. The small window shows the recording state and the coach's words, no rpm.
+
+**Not decided:** Record's place; whether warning lights and scans become one page.
 
 **Status:** to be drawn; nothing approved or built.
