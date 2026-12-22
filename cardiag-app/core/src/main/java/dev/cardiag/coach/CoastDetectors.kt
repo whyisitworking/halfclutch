@@ -1,10 +1,20 @@
 package dev.cardiag.coach
 
-/** Rolling at `fromKmh` or more with the pedal at `restPct` or under, clutch up and brake off. In gear, the road turns the engine: at least `inGearRpmPerKmh`. */
+/** What the revs say of the gear while the car rolls with the foot off the accelerator. */
+enum class Gear { IN, OUT, UNSURE }
+
+/**
+ * Rolling at `fromKmh` or more with the accelerator at `restPct` or under, clutch up and brake off. At `gearedRpm` or
+ * more only the road can be turning the engine, even a cold one: it is in gear. Idling, at `idleRpm` or under and slower
+ * than `lowestRpmPerKmh`, which is slower than a tall top gear would turn it, it is out of gear. In between, nothing is
+ * said either way.
+ */
 abstract class Rolling(rule: Rule) : Detector(rule) {
     private val restPct = limit("restPct")
     private val fromKmh = limit("fromKmh")
-    private val inGear = limit("inGearRpmPerKmh")
+    private val gearedRpm = limit("gearedRpm")
+    private val idleRpm = limit("idleRpm")
+    private val lowestRpmPerKmh = limit("lowestRpmPerKmh")
 
     override fun step(m: Moment, recent: Recent): Finding? {
         val rpm = m.rpm
@@ -14,11 +24,17 @@ abstract class Rolling(rule: Rule) : Detector(rule) {
         val brake = m.brake
         if (rpm == null || kmh == null || pedal == null || clutch == null || brake == null) { forget(); return null }
         val rolling = pedal <= restPct && !clutch && !brake && kmh >= fromKmh && rpm >= RUNNING_RPM
-        return roll(m, rolling, geared = rolling && rpm >= inGear * kmh, brake && kmh >= fromKmh)
+        val gear = when {
+            !rolling -> null
+            rpm >= gearedRpm -> Gear.IN
+            rpm <= idleRpm && rpm < lowestRpmPerKmh * kmh -> Gear.OUT
+            else -> Gear.UNSURE
+        }
+        return roll(m, gear, brake && kmh >= fromKmh)
     }
 
-    /** One moment: [rolling], and if so [geared]; or the [brake] on at speed. */
-    protected abstract fun roll(m: Moment, rolling: Boolean, geared: Boolean, brake: Boolean): Finding?
+    /** One moment: the [gear] while rolling, null when not; or the [brake] on at speed. */
+    protected abstract fun roll(m: Moment, gear: Gear?, brake: Boolean): Finding?
 }
 
 /** Praise: rolled in gear for `coastS` or more, then the brake. A chance is each brake press at speed. */
@@ -28,9 +44,9 @@ class EarlyLift(rule: Rule) : Rolling(rule) {
     private val braked = Edge()
     private var lastMs = 0L
 
-    override fun roll(m: Moment, rolling: Boolean, geared: Boolean, brake: Boolean): Finding? {
+    override fun roll(m: Moment, gear: Gear?, brake: Boolean): Finding? {
         val before = lastMs
-        lastMs = coast.track(m.tMs, geared) ?: 0L
+        lastMs = coast.track(m.tMs, gear == Gear.IN) ?: 0L
         if (braked.update(brake) != true) return null
         return decided(m, before >= coastMs)
     }
@@ -48,9 +64,9 @@ class Coasting(rule: Rule) : Rolling(rule) {
     private val coast = Hold()
     private var lastMs = 0L
 
-    override fun roll(m: Moment, rolling: Boolean, geared: Boolean, brake: Boolean): Finding? {
+    override fun roll(m: Moment, gear: Gear?, brake: Boolean): Finding? {
         val before = lastMs
-        lastMs = coast.track(m.tMs, geared) ?: 0L
+        lastMs = coast.track(m.tMs, gear == Gear.IN) ?: 0L
         return if (lastMs == 0L && before >= holdMs && !brake) decided(m, true) else null
     }
 
@@ -61,34 +77,34 @@ class Coasting(rule: Rule) : Rolling(rule) {
 }
 
 /**
- * Rolling out of gear for `holdS`: the engine idles, slower than any gear would turn it. With the clutch down instead it
- * is [RidingClutch]'s or [EarlyClutch]'s. A chance is each roll of `holdS` or more; at most one finding per roll.
+ * Rolling out of gear for `holdS`. With the clutch down instead it is [RidingClutch]'s or [EarlyClutch]'s. A chance is
+ * each roll that was surely in gear, or surely out of it, for `holdS` or more; at most one finding per roll.
  */
 class CoastingNeutral(rule: Rule) : Rolling(rule) {
     private val holdMs = limitMs("holdS")
-    private val roll = Hold()
+    private val geared = Hold()
     private val neutral = Hold()
-    private var lastMs = 0L
+    private var inGear = false
     private var told = false
 
-    override fun roll(m: Moment, rolling: Boolean, geared: Boolean, brake: Boolean): Finding? {
-        val rolled = lastMs
-        lastMs = roll.track(m.tMs, rolling) ?: 0L
-        val free = neutral.track(m.tMs, rolling && !geared)
-        if (!rolling) {
-            val counted = told
+    override fun roll(m: Moment, gear: Gear?, brake: Boolean): Finding? {
+        if ((geared.track(m.tMs, gear == Gear.IN) ?: 0L) >= holdMs) inGear = true
+        val out = neutral.track(m.tMs, gear == Gear.OUT) ?: 0L
+        if (gear == null) {
+            val clean = inGear && !told
+            inGear = false
             told = false
-            return if (rolled >= holdMs && !counted) decided(m, false) else null
+            return if (clean) decided(m, false) else null
         }
-        if (told || free == null || free < holdMs) return null
+        if (told || out < holdMs) return null
         told = true
         return decided(m, true)
     }
 
     override fun forget() {
-        roll.clear()
+        geared.clear()
         neutral.clear()
-        lastMs = 0L
+        inGear = false
         told = false
     }
 }

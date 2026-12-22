@@ -1,24 +1,30 @@
 package dev.cardiag.coach
 
 /**
- * Praise: `minutes` on the move with no fault found by any other detector. It stays true while the stretch goes on, so
+ * Praise: `minutes` on the move, never over `mostKmh`, with no fault found by any other detector. Only time in which
+ * every signal the detectors go by is known counts: a fault that can't be seen is not a fault that isn't there. It stays true while the stretch goes on, so
  * the finding is given again every `againS`, counted once, until it can be said.
  */
 class CleanStretch(rule: Rule) : Detector(rule) {
     private val stretchMs = (limit("minutes") * 60_000).toLong()
     private val againMs = limitMs("againS")
+    private val mostKmh = limit(MOST_KMH)
     private var movedMs = 0L
     private var lastAt: Long? = null
     private var toldAt: Long? = null
 
-    override fun other(d: Detector, clean: Boolean) {
-        if (clean || !d.rule.kind.fault) return
+    override fun other(d: Detector, clean: Boolean, atMs: Long) { if (!clean && d.rule.kind.fault) again() }
+
+    /** The stretch begins again. */
+    private fun again() {
         movedMs = 0L
         toldAt = null
     }
 
     override fun step(m: Moment, recent: Recent): Finding? {
-        val kmh = m.kmh ?: run { forget(); return null }
+        val kmh = m.kmh
+        if (kmh == null || m.rpm == null || m.pedal == null || m.clutch == null || m.brake == null) { forget(); return null }
+        if (kmh > mostKmh) again()
         val spent = lastAt?.let { minOf(m.tMs - it, MAX_GAP_MS) } ?: 0L
         lastAt = m.tMs
         if (kmh < STANDING_KMH) return null
@@ -34,8 +40,7 @@ class CleanStretch(rule: Rule) : Detector(rule) {
 
     override fun reset() {
         super.reset()
-        movedMs = 0L
-        toldAt = null
+        again()
     }
 }
 
@@ -51,7 +56,7 @@ class BetterThanLast(rule: Rule) : Detector(rule) {
     /** The last drive's tallies, by rule. */
     var last: Map<String, Tally> = emptyMap()
 
-    override fun other(d: Detector, clean: Boolean) {
+    override fun other(d: Detector, clean: Boolean, atMs: Long) {
         val habit = d.rule.habit ?: return
         if (!clean || d.chances < enough) return
         val before = last[d.rule.id]?.takeIf { it.chances >= enough } ?: return

@@ -17,6 +17,9 @@ abstract class Bend(rule: Rule) : Detector(rule) {
     private val hard = Hold()
     private var counted = false
 
+    /** In a bend now. */
+    val turning get() = counted
+
     /** Null when a signal it needs is unknown. */
     protected abstract fun hard(m: Moment, sideMs2: Float): Boolean?
 

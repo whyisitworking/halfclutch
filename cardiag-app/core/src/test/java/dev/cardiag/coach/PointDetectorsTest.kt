@@ -50,7 +50,7 @@ class PointDetectorsTest {
         val shift = arrayOf("rough-shift", "good-change")
         // told half a second after the clutch is up, once the change is known not to be rough
         assertEquals(listOf(5_400L), play(detectors(*shift), changeUp()).map { it.tMs })
-        for (miss in listOf(changeUp(rpm = 1_500f), changeUp(rpm = 2_600f), changeUp(heldMs = 1_700), changeUp(after = 1_900f))) {
+        for (miss in listOf(changeUp(rpm = 1_550f, after = 1_300f), changeUp(rpm = 2_600f), changeUp(heldMs = 1_700), changeUp(rpm = 2_400f, after = 1_900f))) {
             val d = detectors(*shift)
             assertTrue(play(d, miss).isEmpty())
             assertEquals(1, d.last().chances)
@@ -172,13 +172,11 @@ class PointDetectorsTest {
     }
 
     @Test fun jerkyStop() {
-        assertEquals(listOf(7_000L), times("jerky-stop", stop(9f)))
-        assertEquals(listOf(7_000L), times("jerky-stop", stop(4f, jolt = 3.5f)))
-        assertEquals("speed alone will do", listOf(7_000L), times("jerky-stop", stop(9f, jolt = null)))
+        assertEquals(listOf(7_000L), times("jerky-stop", stop(9f, jolt = 3.5f)))
         val d = detectors("jerky-stop")
         assertTrue(play(d, stop(6f, jolt = 2f)).isEmpty())
         assertEquals(1, d.single().clean)
-        unknown("jerky-stop", stop(9f), { copy(kmh = null) })
+        unknown("jerky-stop", stop(9f, jolt = 3.5f), { copy(kmh = null) })
     }
 
     @Test fun oneStopIsNeverBothSoftAndJerky() {
@@ -313,12 +311,147 @@ class PointDetectorsTest {
         assertTrue("clutch not known", better(riding(12, 0).map { it.copy(clutch = null) }, was).isEmpty())
     }
 
-    @Test fun resetClearsEverything() {
-        for (r in book.rules) {
-            val d = detectorFor(r)
-            play(listOf(detectorFor(book.rules.single { it.id == "rough-shift" }), d), changeUp() + lift(5_000).map { it.copy(tMs = it.tMs + 8_000) })
-            d.reset()
-            assertEquals(r.id, listOf(0, 0, 0), listOf(d.chances, d.found, d.clean))
+    // the independent review of 22 December 2026
+
+    /** A roll out of gear cannot be told from one in a low gear by the revs alone, so nothing is said of either. */
+    @Test fun revsNearIdleSayNothingAboutTheGear() {
+        for (kmh in listOf(20f, 25f, 30f, 39f)) for (rpm in listOf(790f, 850f, 1_000f)) {
+            val roll = lift(5_000, rpm = rpm).map { it.copy(kmh = kmh) }
+            assertTrue("$kmh $rpm", times("early-lift", roll).isEmpty())
+            val off = moments(0, 9_000) { copy(kmh = kmh, rpm = rpm, pedal = if (tMs in 2_000 until 6_000) 0f else 20f) }
+            assertTrue("$kmh $rpm", times("coasting", off).isEmpty())
+            val d = detectors("coasting-neutral")
+            assertTrue("$kmh $rpm", play(d, off).isEmpty())
+            assertEquals("$kmh $rpm", 0, d.single().chances)
         }
+    }
+
+    @Test fun aTallTopGearIsNotNeutral() {
+        // 18 rpm for each km/h
+        for (kmh in listOf(50f, 60f, 80f)) {
+            val off = moments(0, 9_000) { copy(kmh = kmh, rpm = 18 * kmh, pedal = if (tMs in 2_000 until 7_000) 0f else 20f) }
+            assertTrue("$kmh", times("coasting-neutral", off).isEmpty())
+        }
+    }
+
+    /** Losing 9 km/h over 4 s with the accelerator at [pedal] and the engine at [effort]. */
+    private fun losing(pedal: Float, effort: Float?) = moments(0, 9_000) { copy(kmh = 60f - (tMs - 3_000).coerceIn(0, 4_000) / 444f, pedal = pedal, effort = effort) }
+
+    @Test fun slowingOnAClimbIsNoSlowingOnPower() {
+        assertEquals(1, times("slowing-on-power", losing(10f, 0.2f)).size)
+        for ((pedal, effort) in listOf(50f to 0.9f, 50f to 0.2f, 10f to 0.9f, 10f to null)) {
+            val d = detectors("slowing-on-power")
+            assertTrue("$pedal $effort", play(d, losing(pedal, effort)).isEmpty())
+            assertEquals("$pedal $effort", 0, d.single().chances)
+        }
+    }
+
+    @Test fun aChangeUpInAHurryIsNoChanceForALateOne() {
+        for (ms in listOf(changeUp(rpm = 2_700f, pedal = 60f), changeUp().map { it.copy(pedal = null) })) {
+            val d = detectors("rough-shift", "late-upshift")
+            assertTrue(play(d, ms).isEmpty())
+            assertEquals(0, d.last().chances)
+        }
+    }
+
+    /** The clutch down and up again in the same gear is no change up at all. */
+    @Test fun theRevsMustFallToAHigherGear() {
+        for (id in listOf("good-change", "late-upshift")) for (rpm in listOf(2_000f, 2_700f)) {
+            val d = detectors("rough-shift", id)
+            assertTrue("$id $rpm", play(d, changeUp(rpm = rpm).map { if (it.tMs >= 4_000) it.copy(rpm = rpm * it.kmh!! / 30f) else it }).isEmpty())
+            assertEquals("$id $rpm", 0, d.last().chances)
+        }
+    }
+
+    /** A blip of the speed after standing, as the car rocks, does not make a second, softer stop. */
+    @Test fun aStopIsJudgedFromItsFirstStandstill() {
+        fun rocks(kmh: Float) = stop(9f, jolt = 3.5f).map { if (it.tMs in 5_800..6_300) it.copy(kmh = kmh) else it }
+        assertEquals(listOf(7_000L), times("jerky-stop", rocks(2f)))
+        for (id in listOf("jerky-stop", "soft-stop")) {
+            val d = detectors(id)
+            play(d, rocks(2f) + moments(10_000, 20_000) { copy(kmh = if (tMs < 13_000) 4f else 0f) })
+            assertEquals("$id: creeping on is the same stop", 1, d.single().chances)
+        }
+        assertTrue("past 5 km/h it has moved on", times("jerky-stop", rocks(6f)).isEmpty())
+    }
+
+    @Test fun aJerkNeedsBothTheSpeedLossAndTheJolt() {
+        assertEquals(1, times("jerky-stop", stop(9f, jolt = 3.5f)).size)
+        assertTrue("the phone was picked up", times("jerky-stop", stop(3f, jolt = 8f)).isEmpty())
+        assertTrue("nobody nodded", times("jerky-stop", stop(9f, jolt = 1f)).isEmpty())
+        for (id in listOf("jerky-stop", "soft-stop")) {
+            val d = detectors(id)
+            assertTrue(play(d, stop(4f, jolt = null)).isEmpty())
+            assertEquals("$id: motion not known is no chance", 0, d.single().chances)
+        }
+    }
+
+    @Test fun noPraiseForAHighSpeed() {
+        assertEquals(1, times("steady-speed", moments(0, 30_000) { copy(kmh = 79f, pedal = 20f) }).size)
+        assertTrue(times("steady-speed", moments(0, 30_000) { copy(kmh = 81f, pedal = 20f) }).isEmpty())
+        assertTrue(times("clean-stretch", moments(0, 700_000) { copy(kmh = if (tMs in 300_000 until 301_000) 95f else 70f) }).isEmpty())
+    }
+
+    @Test fun noSteadySpeedThroughAFlaggedBend() {
+        val bend = moments(0, 30_000) { copy(kmh = 50f, pedal = 20f, turnRate = if (tMs in 8_000 until 12_000) 0.3f else 0f) }
+        assertEquals(1, times("steady-speed", bend).size)
+        val ds = detectors("steady-speed", "fast-bend", "steady-speed").drop(1)
+        assertTrue(play(ds, bend).isEmpty())
+        assertEquals(1, ds.first().found)
+    }
+
+    @Test fun onlyTimeWithEverythingKnownIsClean() {
+        val hides = listOf<Moment.() -> Moment>({ copy(rpm = null) }, { copy(pedal = null) }, { copy(clutch = null) }, { copy(brake = null) }, { copy(kmh = null) })
+        for (h in hides) {
+            val drive = moments(0, 650_000).map { m -> if (m.tMs in 100_000 until 200_000) h(m) else m }
+            assertTrue(times("clean-stretch", drive).isEmpty())
+            assertEquals(1, times("clean-stretch", drive + moments(650_000, 705_000)).size)
+        }
+    }
+
+    @Test fun standingRemarksNeedARunningEngine() {
+        assertTrue(times("turbo-rest", climb(30).map { if (it.kmh == 0f) it.copy(rpm = 0f) else it }).isEmpty())
+        assertTrue(times("cold-idle", waiting(90_000).map { it.copy(rpm = 0f) }).isEmpty())
+        assertTrue(times("long-idle", (moments(0, 5_000) + moments(5_000, 200_000) { copy(kmh = 0f, rpm = 0f) })).isEmpty())
+    }
+
+    /** Everything above in turn, so that each detector is caught in the middle of something at some cut. */
+    private fun everything(): List<Moment> {
+        val parts = listOf(
+            waiting(35_000), changeUp(rpm = 2_700f), changeUp(after = 1_900f), changeUp(), lift(4_000), lift(5_000), moments(0, 7_000) { copy(kmh = 50f, rpm = 790f) },
+            moments(0, 22_000) { copy(kmh = 50f, pedal = 20f + if (tMs / 2_000 % 2 == 0L) 20f else 0f) }, moments(0, 22_000) { copy(kmh = 50f, pedal = 20f) },
+            bend(0.36f, brakeMs = 1_000), climb(30), waiting(3_000), start(3f).take(120), stop(9f, jolt = 3.5f), waiting(3_000), start(9f).take(80), stop(4f),
+            riding(3, 2), moments(0, 9_000) { copy(pedal = 30f, clutch = tMs in 6_000 until 8_500) }, losing(10f, 0.2f), moments(0, 30_000) { copy(kmh = 30f, brake = tMs / 1_000 % 6 == 0L) },
+            moments(0, 5_000) { copy(rpm = 1_000f, effort = 0.9f, coolant = 30f) }, moments(0, 5_000) { copy(rpm = 3_000f, coolant = 30f) }, moments(0, 2_000) { copy(pedal = if (tMs < 1_000) 0f else 80f) },
+            moments(0, 2_000), moments(0, 80_000) { copy(kmh = 0f, rpm = 800f, clutch = tMs < 9_000) },
+        )
+        var from = 0L
+        return parts.flatMap { p -> p.map { it.copy(tMs = it.tMs + from) }.also { from += p.last().tMs + 100 } }
+    }
+
+    private fun tallies(ds: List<Detector>) = ds.map { listOf(it.rule.id, it.chances, it.found, it.clean, it.evidence) }
+
+    /** Wherever a drive is cut, after a reset the detectors judge the next one just as new ones would. */
+    @Test fun resetClearsEverything() {
+        val drive = everything()
+        val fresh = book.rules.map(::detectorFor)
+        play(fresh, drive)
+        val idle = fresh.filter { it.chances == 0 }.map { it.rule.id }
+        assertEquals("only what needs a long drive, or a last one, is untouched", listOf("clean-stretch", "better-than-last"), idle)
+        for (cut in 0..drive.size step 97) {
+            val used = book.rules.map(::detectorFor)
+            play(used, drive.take(cut))
+            used.forEach(Detector::reset)
+            assertTrue(used.all { it.chances + it.found + it.clean == 0 })
+            play(used, drive)
+            assertEquals("cut at $cut", tallies(fresh), tallies(used))
+        }
+    }
+
+    @Test fun resetForgetsTheCleanMinutes() {
+        val d = detectors("clean-stretch")
+        play(d, moments(0, 500_000))
+        d.single().reset()
+        assertTrue(play(d, moments(500_000, 1_000_000)).isEmpty())
     }
 }

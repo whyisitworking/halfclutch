@@ -24,6 +24,8 @@ data class Rule(
     val kind: Kind,
     val needs: List<String>,
     val limits: Map<String, Float>,
+    /** The [limits] a lesson that speaks about this rule sets otherwise. */
+    val inLesson: Map<String, Float> = emptyMap(),
     val phrases: List<String> = emptyList(),
     val praise: List<String> = emptyList(),
     val title: String = "",
@@ -46,6 +48,9 @@ data class Rule(
     /** The habit in words that fit "Your … is better than last drive"; none, and it is not compared. */
     val habit: String? = null,
 )
+
+/** The rule as a lesson that speaks about it has it. */
+internal fun Rule.forLesson() = if (inLesson.isEmpty()) this else copy(limits = limits + inLesson)
 
 @Serializable
 private data class RuleFile(val voice: String, val voiceFile: String, val rules: List<Rule>)

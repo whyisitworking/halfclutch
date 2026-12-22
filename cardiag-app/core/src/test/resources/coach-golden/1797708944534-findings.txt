@@ -20,7 +20,7 @@ coasting-neutral 0/0 clean 0 {}
 steady-speed 0/0 clean 0 {}
 restless-pedal 0/1 clean 1 {}
 brake-taps 0/5 clean 5 {}
-soft-stop 3/3 clean 0 {}
+soft-stop 2/3 clean 1 {}
 jerky-stop 0/3 clean 3 {}
 gentle-start 1/2 clean 1 {}
 quick-start 0/2 clean 2 {}

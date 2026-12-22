@@ -296,7 +296,8 @@
       "reason": "wastes fuel; lifting off and coasting slows the car for free",
       "kind": "SPOKEN",
       "needs": ["road_speed", "pedal", "clutch_down", "brake_on"],
-      "limits": { "dropKmh": 5, "overS": 3, "pedalPct": 3 },
+      "limits": { "dropKmh": 5, "overS": 3, "pedalPct": 3, "lightPct": 25, "lowEffort": 0.4 },
+      "inLesson": { "lightPct": 100, "lowEffort": 1 },
       "phrases": [
         "Slowing down? Lift off the pedal.",
         "Foot off the pedal when you want to slow.",
@@ -342,7 +343,7 @@
       "reason": "easy revs save fuel, and a smooth clutch saves the gearbox",
       "kind": "PRAISE",
       "needs": ["engine_speed", "road_speed", "clutch_down"],
-      "limits": { "quickS": 1.5 },
+      "limits": { "quickS": 1.5, "higherGear": 0.9 },
       "phrases": [
         "Nice change. Right in the sweet spot.",
         "Lovely gear change, easy on the engine.",
@@ -359,7 +360,7 @@
       "reason": "high revs in gentle driving burn more fuel",
       "kind": "SPOKEN",
       "needs": ["engine_speed", "road_speed", "clutch_down", "pedal"],
-      "limits": { "lightPct": 40, "beforeS": 1.5 },
+      "limits": { "lightPct": 40, "beforeS": 1.5, "higherGear": 0.9 },
       "phrases": [
         "You could change up a little sooner.",
         "Try the next gear a bit earlier.",
@@ -383,7 +384,7 @@
       "reason": "rolling in gear slows the car for free",
       "kind": "PRAISE",
       "needs": ["engine_speed", "road_speed", "pedal", "clutch_down", "brake_on"],
-      "limits": { "restPct": 3, "fromKmh": 20, "inGearRpmPerKmh": 20, "coastS": 2.5 },
+      "limits": { "restPct": 3, "fromKmh": 20, "gearedRpm": 1100, "idleRpm": 950, "lowestRpmPerKmh": 16, "coastS": 2.5 },
       "phrases": [
         "Nice, you lifted off in good time.",
         "Good, the car slowed itself first.",
@@ -401,7 +402,7 @@
       "reason": "the engine needs almost no fuel then",
       "kind": "PRAISE",
       "needs": ["engine_speed", "road_speed", "pedal", "clutch_down", "brake_on"],
-      "limits": { "restPct": 3, "fromKmh": 20, "inGearRpmPerKmh": 20, "holdS": 2.5 },
+      "limits": { "restPct": 3, "fromKmh": 20, "gearedRpm": 1100, "idleRpm": 950, "lowestRpmPerKmh": 16, "holdS": 2.5 },
       "phrases": [
         "Good. That stretch used almost no fuel.",
         "Lovely, letting the car roll in gear.",
@@ -418,7 +419,7 @@
       "reason": "the engine burns fuel to idle; in gear the road turns it",
       "kind": "SPOKEN",
       "needs": ["engine_speed", "road_speed", "pedal", "clutch_down", "brake_on"],
-      "limits": { "restPct": 3, "fromKmh": 20, "inGearRpmPerKmh": 20, "holdS": 3 },
+      "limits": { "restPct": 3, "fromKmh": 20, "gearedRpm": 1100, "idleRpm": 950, "lowestRpmPerKmh": 16, "holdS": 3 },
       "phrases": [
         "Stay in gear to coast. It saves more.",
         "Coast in gear and the engine needs no fuel.",
@@ -441,7 +442,7 @@
       "reason": "a steady speed uses the least fuel",
       "kind": "PRAISE",
       "needs": ["road_speed", "pedal", "clutch_down", "brake_on"],
-      "limits": { "fromKmh": 25, "withinKmh": 5, "swingPct": 15, "holdS": 20, "mostSwings": 1 },
+      "limits": { "fromKmh": 25, "withinKmh": 5, "swingPct": 15, "holdS": 20, "mostSwings": 1, "mostKmh": 80 },
       "phrases": [
         "Smooth and steady. Lovely.",
         "Nice even speed.",
@@ -520,7 +521,7 @@
       "reason": "easing the brake at the end keeps the car level",
       "kind": "SPOKEN",
       "needs": ["road_speed"],
-      "limits": { "fromKmh": 15, "jerkKmh": 8, "jerkJolt": 3 },
+      "limits": { "fromKmh": 15, "jerkKmh": 6, "jerkJolt": 3 },
       "phrases": [
         "Ease off the brake just as you stop.",
         "Soften the brake in the last moment.",
@@ -593,7 +594,7 @@
       "name": "Resting the turbo after hard work",
       "reason": "oil keeps cooling the turbo while the engine idles",
       "kind": "REMINDER",
-      "needs": ["engine_torque", "road_speed"],
+      "needs": ["engine_speed", "engine_torque", "road_speed"],
       "limits": { "effort": 0.7, "workS": 20, "restShare": 0.25 },
       "phrases": [
         "Before switching off, let it idle half a minute.",
@@ -636,8 +637,8 @@
       "name": "A long stretch with nothing to correct",
       "reason": "that is what good driving looks like",
       "kind": "PRAISE",
-      "needs": ["road_speed"],
-      "limits": { "minutes": 10, "againS": 10 },
+      "needs": ["engine_speed", "road_speed", "pedal", "clutch_down", "brake_on"],
+      "limits": { "minutes": 10, "againS": 10, "mostKmh": 80 },
       "phrases": [
         "A good long stretch. Nothing to correct.",
         "Lovely driving for quite a while now.",

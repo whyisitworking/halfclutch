@@ -1,40 +1,48 @@
 package dev.cardiag.coach
 
 /**
- * How the car came to a stop from `fromKmh` or more: the speed it lost in its last second, and the hardest jolt in the
- * second after. Judged when the stop is decided ([Stops]). A chance is each such stop.
+ * How the car came to a stop from `fromKmh` or more: the speed it lost in the second before it first stood, and the
+ * hardest jolt in the second after. A blip of the speed as the car rocks or creeps on is the same stop, until it has
+ * passed 5 km/h. Judged once it has stood for 2 s or more. A chance is each such stop with the phone's motion known.
  */
 abstract class LastMetre(rule: Rule) : Detector(rule) {
     private val fromKmh = limit("fromKmh")
-    private val stops = Stops()
     private var peak = 0f
+    private var stoodAt: Long? = null
+    private var judged = false
     private var lost: Float? = null
     private var jolt: Float? = null
 
-    /** Whether this stop is one to notice; [jolt] is null if the phone's motion is not known. */
-    protected abstract fun judge(lostKmh: Float, jolt: Float?): Boolean
+    /** Whether this stop is one to notice. */
+    protected abstract fun judge(lostKmh: Float, jolt: Float): Boolean
 
     override fun step(m: Moment, recent: Recent): Finding? {
         val kmh = m.kmh ?: run { forget(); return null }
-        val stop = stops.hear(m.tMs, kmh)
-        val standAt = stops.standingSinceMs
-        if (standAt == null) { peak = maxOf(peak, kmh); return null }
-        if (standAt == m.tMs) {
-            lost = recent.at(m.tMs - 1_000)?.takeIf { m.tMs - it.tMs < 2 * MAX_GAP_MS }?.kmh?.minus(kmh)
-            jolt = null
+        if (kmh > MOVING_KMH) {
+            if (stoodAt != null) { stoodAt = null; judged = false; peak = 0f }
         }
-        if (m.tMs - standAt <= 1_000) m.jolt?.let { jolt = maxOf(jolt ?: 0f, it) }
-        if (!stop) return null
-        val fast = peak >= fromKmh
-        peak = 0f
-        val drop = lost ?: return null
-        return if (fast) decided(m, judge(drop, jolt)) else null
+        val at = stoodAt
+        if (at == null) {
+            peak = maxOf(peak, kmh)
+            if (kmh >= STANDING_KMH) return null
+            stoodAt = m.tMs
+            lost = recent.at(m.tMs - 1_000)?.takeIf { m.tMs - it.tMs < 2 * MAX_GAP_MS }?.kmh?.minus(kmh)
+            jolt = m.jolt
+            return null
+        }
+        if (m.tMs - at <= 1_000) m.jolt?.let { jolt = maxOf(jolt ?: 0f, it) }
+        if (judged || kmh >= STANDING_KMH || m.tMs - at < STOP_MS) return null
+        judged = true
+        if (peak < fromKmh) return null
+        return decided(m, judge(lost ?: return null, jolt ?: return null))
     }
 
     override fun forget() {
-        stops.reset()
         peak = 0f
+        stoodAt = null
+        judged = false
         lost = null
+        jolt = null
     }
 }
 
@@ -43,15 +51,15 @@ class SoftStop(rule: Rule) : LastMetre(rule) {
     private val softKmh = limit("softKmh")
     private val softJolt = limit("softJolt")
 
-    override fun judge(lostKmh: Float, jolt: Float?) = lostKmh <= softKmh && jolt != null && jolt <= softJolt
+    override fun judge(lostKmh: Float, jolt: Float) = lostKmh <= softKmh && jolt <= softJolt
 }
 
-/** A stop that loses `jerkKmh` or more in its last second, or ends with a jolt of `jerkJolt` or more. */
+/** A stop that loses `jerkKmh` or more in its last second and ends with a jolt of `jerkJolt` or more. A jolt alone may be a hand on the phone. */
 class JerkyStop(rule: Rule) : LastMetre(rule) {
     private val jerkKmh = limit("jerkKmh")
     private val jerkJolt = limit("jerkJolt")
 
-    override fun judge(lostKmh: Float, jolt: Float?) = lostKmh >= jerkKmh || jolt != null && jolt >= jerkJolt
+    override fun judge(lostKmh: Float, jolt: Float) = lostKmh >= jerkKmh && jolt >= jerkJolt
 }
 
 /**
@@ -141,7 +149,7 @@ class ColdIdle(rule: Rule) : Detector(rule) {
 
 /**
  * Reminder: the car stops after the engine worked at `effort` or more for `workS`. Easier driving in between counts back
- * at `restShare` of its time, since the turbo cools then. A chance is each stop.
+ * at `restShare` of its time, since the turbo cools then. A chance is each stop with the engine running.
  */
 class TurboRest(rule: Rule) : Detector(rule) {
     private val effortLimit = limit("effort")
@@ -161,6 +169,7 @@ class TurboRest(rule: Rule) : Detector(rule) {
         if (!stops.hear(m.tMs, kmh)) return null
         val hot = worked >= workMs
         if (hot) worked = 0f
+        if ((m.rpm ?: 0f) < RUNNING_RPM) return null
         return decided(m, hot)
     }
 

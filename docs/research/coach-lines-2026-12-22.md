@@ -74,15 +74,15 @@ Found and chances are over the three drives, and the points the coach had before
 | Long idling | advice, a little later | 0 | 2 | 0 | 0 |
 | Dropping off the accelerator | advice | 9 | 137 | lessons only | 2 (1 as praise for mending it) |
 | Slowing down with the pedal pressed | advice | 2 | 13 | lessons only | 0 |
-| A good gear change | praise | 42 | 52 | new | 4 |
-| Changing up late | advice | 0 | 52 | new | 0 |
-| Lifting off early | praise | 5 | 47 | new | 0 |
+| A good gear change | praise | 42 | 51 | new | 4 |
+| Changing up late | advice | 0 | 48 | new | 0 |
+| Lifting off early | praise | 4 | 47 | new | 0 |
 | Coasting in gear | praise | 3 | 3 | new | 0 |
 | Coasting out of gear | advice | 0 | 4 | new | 0 |
 | A steady speed | praise | 3 | 3 | new | 1 |
 | Pedal up and down at a steady speed | advice | 0 | 26 | new | 0 |
 | Many brake presses close together | advice | 1 | 32 | new | 1 |
-| A soft stop | praise | 5 | 5 | new | 1 |
+| A soft stop | praise | 4 | 5 | new | 1 |
 | Stopping with a jerk | advice | 0 | 5 | new | 0 |
 | A gentle pull-away | praise | 1 | 2 | new | 1 |
 | A quick pull-away | report only | 0 | 2 | new | 0 |
@@ -101,7 +101,7 @@ Lifting off early was found five times and never said. Three times the same slow
 - **Straining at low revs:** 90 chances. As before.
 - **Revving a cold engine:** 0 chances. The engine was warm on all three drives.
 - **Long idling:** 2 chances. As before.
-- **Changing up late:** 52 chances. Two changes were above the easy band, both with the pedal near half way, which is not a light pedal. Needs a real drive.
+- **Changing up late:** 48 chances. Two changes were above the easy band, both with the pedal near half way, which is not a light pedal. Needs a real drive.
 - **Coasting out of gear:** 4 chances. Every long roll was in gear.
 - **Pedal up and down at a steady speed:** 26 chances. Needs a real drive: no speed held steady had the pedal swinging this much.
 - **Stopping with a jerk:** 5 chances. Too few stops from speed to say more. Needs a real drive.

@@ -29,8 +29,8 @@ abstract class Detector(val rule: Rule) {
     /** Called once per moment, after the moment has been added to [recent]. */
     abstract fun step(m: Moment, recent: Recent): Finding?
 
-    /** Another detector, [d], closed a chance: with a finding, or [clean]. Told before this one's step if [d] comes earlier in the rules. */
-    open fun other(d: Detector, clean: Boolean) {}
+    /** Another detector, [d], closed a chance at [atMs]: with a finding, or [clean]. Told before this one's step if [d] comes earlier in the rules. */
+    open fun other(d: Detector, clean: Boolean, atMs: Long) {}
 
     /** Clears everything, for a new drive. Detectors with more state than [forget] clears add to it. */
     open fun reset() {
@@ -90,17 +90,17 @@ internal inline fun List<Detector>.hear(m: Moment, recent: Recent, clean: (Strin
         val f = d.step(m, recent)
         repeat(d.clean - before) {
             clean(d.rule.id)
-            tell(d, clean = true)
+            tell(d, clean = true, m.tMs)
         }
         if (f != null) {
             found(f)
-            tell(d, clean = false)
+            tell(d, clean = false, m.tMs)
         }
     }
 }
 
-internal fun List<Detector>.tell(d: Detector, clean: Boolean) {
-    for (i in indices) if (this[i] !== d) this[i].other(d, clean)
+internal fun List<Detector>.tell(d: Detector, clean: Boolean, atMs: Long) {
+    for (i in indices) if (this[i] !== d) this[i].other(d, clean, atMs)
 }
 
 /** The moments of the last [spanMs], oldest first. */
@@ -179,6 +179,9 @@ internal const val STOP_MS = 2_000L
 
 /** The most time one moment is counted for; a longer silence is a gap. */
 internal const val MAX_GAP_MS = 1_000L
+
+/** The limit over which a rule praises nothing. */
+internal const val MOST_KMH = "mostKmh"
 
 /** At or over this the engine is running. */
 internal const val RUNNING_RPM = 400f

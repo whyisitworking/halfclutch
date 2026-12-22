@@ -63,15 +63,17 @@ class SuddenLift(rule: Rule) : Detector(rule) {
 }
 
 /**
- * Lesson rule: road speed falls `dropKmh` or more over `overS` with the pedal above `pedalPct`
- * throughout, the brake off and the clutch up. A chance is each such slowing with the brake off and
- * the clutch up for all of it; at most one finding
- * per slowing.
+ * Road speed falls `dropKmh` or more over `overS` with the accelerator above `pedalPct` throughout, the brake off and
+ * the clutch up. On a climb the engine works and the car slows all the same, so an accelerator over `lightPct` or an
+ * effort over `lowEffort` at any point makes it no chance. A chance is each other such slowing with the brake off and the
+ * clutch up for all of it; at most one finding per slowing.
  */
 class SlowingOnPower(rule: Rule) : Detector(rule) {
     private val dropKmh = limit("dropKmh")
     private val overMs = limitMs("overS")
     private val pedalPct = limit("pedalPct")
+    private val lightPct = limit("lightPct")
+    private val lowEffort = limit("lowEffort")
     private val slowing = Edge()
     private val onPower = Hold()
     private val coasting = Hold()
@@ -82,7 +84,8 @@ class SlowingOnPower(rule: Rule) : Detector(rule) {
         val brake = m.brake
         val clutch = m.clutch
         if (kmh == null || pedal == null || brake == null || clutch == null) { forget(); return null }
-        val free = !brake && !clutch
+        // effort not known may be high
+        val free = !brake && !clutch && pedal <= lightPct && (m.effort ?: 1f) <= lowEffort
         val powered = onPower.track(m.tMs, pedal > pedalPct && free)
         val unbraked = coasting.track(m.tMs, free)
         val before = recent.at(m.tMs - overMs)?.kmh
