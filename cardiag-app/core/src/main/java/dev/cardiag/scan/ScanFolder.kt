@@ -8,16 +8,13 @@ import dev.cardiag.asking.unhex
 import dev.cardiag.files.BUFFER
 import dev.cardiag.files.Canlog
 import dev.cardiag.files.NEWLINE
-import dev.cardiag.files.RawFile
+import dev.cardiag.files.InfoFile
+import dev.cardiag.files.RawLog
 import dev.cardiag.files.newRawPart
 import dev.cardiag.files.rawParts
 import dev.cardiag.files.readRawPart
-import dev.cardiag.files.storedJson
-import dev.cardiag.files.writeAtomic
-import kotlinx.serialization.encodeToString
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
 
@@ -26,24 +23,15 @@ import java.io.RandomAccessFile
  * and so on after each reopening; see [newRawPart]).
  */
 internal class ScanFolder(val path: File) {
-    val infoFile = File(path, "scan.json")
+    /** scan.json. */
+    val notes = InfoFile(File(path, "scan.json"), ScanInfo.serializer())
     val resultsFile = File(path, "results.csv")
     /** Rows a resumed scan could not place, kept byte for byte (see [setAside]). */
     val asideFile = File(path, "results-set-aside.csv")
     /** The VIN found in the scan, or "none"; never shared. Written once the scan is done or paused (see [ScanStore.knownVins]). */
     val vinFile = File(path, "vin.txt")
 
-    fun readInfo(): ScanInfo? = try {
-        storedJson.decodeFromString<ScanInfo>(infoFile.readText())
-    } catch (_: IOException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null
-    }
-
-    fun writeInfo(info: ScanInfo) = writeAtomic(infoFile, storedJson.encodeToString(info).toByteArray())
-
-    fun newRaw(info: ScanInfo): RawFile = newRawPart(path, Canlog.header(info.startedAtMs, "usb"))
+    fun rawLog(info: ScanInfo) = RawLog(path, Canlog.header(info.startedAtMs, "usb"))
 
     /**
      * Opens results.csv for appending. A last row a crash cut short (no newline) is cut away first,

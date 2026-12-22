@@ -1,7 +1,6 @@
 package dev.cardiag.drive
 
 import dev.cardiag.files.FLUSH_MS
-import dev.cardiag.files.RawFile
 import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.FileOutputStream
@@ -19,7 +18,7 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
     private var damaged = info.damagedLines
     private var lengthMs = info.lengthMs
 
-    private var raw: RawFile? = null
+    private val raw = folder.rawLog(info)
     private val marks = FileOutputStream(folder.marksFile, true)
     private val motionFile = FileOutputStream(folder.motionFile, true)
     private val motion = BufferedOutputStream(motionFile)
@@ -41,8 +40,7 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
     /** [line] is the board's own text, without its CR. */
     fun frame(tMs: Long, line: ByteArray, length: Int) {
         if (storageLow) return
-        val out = raw ?: folder.newRaw(info).also { raw = it }
-        out.write(tMs, line, length)
+        raw.write(tMs, line, length)
         frames++
         reached(tMs)
     }
@@ -76,7 +74,7 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
         if (tMs < nextFlush) return
         nextFlush = tMs - tMs % FLUSH_MS + FLUSH_MS
         if (storageLow) reached(tMs) // no messages say how far the drive has come
-        raw?.flush()
+        raw.flush()
         motion.flush()
         motionFile.fd.sync()
         checkSpace(tMs)
@@ -96,7 +94,7 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
                     motion.flush()
                     motionFile.fd.sync()
                 } finally {
-                    closeRaw()
+                    raw.close()
                 }
             }
         }
@@ -106,7 +104,7 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
 
     private fun saveInfo() {
         info = info.copy(frames = frames, damagedLines = damaged, lengthMs = lengthMs)
-        folder.writeInfo(info)
+        folder.notes.write(info)
     }
 
     private fun reached(tMs: Long) {
@@ -118,18 +116,12 @@ class DriveWriter internal constructor(private val folder: DriveFolder, private 
         if (low == storageLow) return
         storageLow = low
         if (low) {
-            closeRaw()
+            raw.close()
             fullSince = tMs
             info = info.copy(rawStoppedAtMs = info.rawStoppedAtMs ?: tMs)
         } else {
             gap(Gap(fullSince, tMs, "full"))
         }
-    }
-
-    private fun closeRaw() {
-        val open = raw
-        raw = null
-        open?.close()
     }
 
     private companion object {

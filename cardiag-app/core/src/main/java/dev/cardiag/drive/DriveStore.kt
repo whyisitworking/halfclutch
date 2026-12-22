@@ -29,7 +29,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
     fun reopen(id: String): DriveWriter = DriveWriter(folder(id), info(id).copy(ended = false), freeBytes)
 
     /** Newest first. */
-    fun list(): List<DriveInfo> = ids().mapNotNull { folder(it).readInfo() }.sortedByDescending { it.startedAtMs }
+    fun list(): List<DriveInfo> = ids().mapNotNull { folder(it).notes.read() }.sortedByDescending { it.startedAtMs }
 
     fun marks(id: String): List<Mark> = folder(id).readMarks()
 
@@ -50,14 +50,14 @@ class DriveStore(private val root: File, private val appVersion: String, private
     fun coach(id: String): DriveCoach? = folder(id).readCoach()
 
     /** Drives that a crash left open, or whose notes are damaged. Quick. */
-    fun unfinished(): List<String> = ids().filter { folder(it).readInfo()?.ended != true }
+    fun unfinished(): List<String> = ids().filter { folder(it).notes.read()?.ended != true }
 
     /**
      * Closes a drive a crash left open, from what its raw log really holds. Slow for a long drive.
      * If storage refuses, the drive stays as it is until the next time.
      */
     fun repair(id: String) = try {
-        folder(id).writeInfo(rebuild(id))
+        folder(id).notes.write(rebuild(id))
     } catch (_: IOException) {
         // tried again on the next start
     }
@@ -103,7 +103,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
                 if (log.vins.isNotEmpty()) it.write(BLANKED.toByteArray())
                 log.writeTo(it)
             }
-            for (file in listOf(folder.infoFile, folder.marksFile, folder.motionFile, folder.coachFile)) if (file.exists()) {
+            for (file in listOf(folder.notes.file, folder.marksFile, folder.motionFile, folder.coachFile)) if (file.exists()) {
                 entry(file.name) { out -> file.inputStream().use { it.copyTo(out) } }
             }
             for ((name, text) in extra) entry(name) { it.write(text.toByteArray()) }
@@ -117,11 +117,11 @@ class DriveStore(private val root: File, private val appVersion: String, private
 
     private fun folder(id: String) = DriveFolder(File(root, id))
 
-    private fun info(id: String) = folder(id).readInfo() ?: rebuild(id)
+    private fun info(id: String) = folder(id).notes.read() ?: rebuild(id)
 
     private fun rebuild(id: String): DriveInfo {
         val folder = folder(id)
-        val known = folder.readInfo()
+        val known = folder.notes.read()
         var frames = 0L
         var length = 0L
         folder.eachMessage { tMs, _, _, _ -> frames++; length = maxOf(length, tMs) }
