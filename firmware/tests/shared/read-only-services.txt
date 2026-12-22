@@ -1,0 +1,16 @@
+# The services that only read (D2, widened by D52). firmware/core/guard.c is the authority:
+# guard_service_allowed must answer true for exactly these bytes. Checked by firmware/tests/test_guard.c,
+# cardiag-app's RequestTest (Request.READ_ONLY) and tools/test_canlog.py (READ_SERVICES).
+# One hex byte a line. Changing this list needs an explicit user decision recorded in docs/DECISIONS.md.
+01
+02
+03
+06
+07
+09
+0A
+18
+19
+1A
+21
+22

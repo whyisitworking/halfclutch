@@ -5,10 +5,21 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class RequestTest {
-    /** D2's services and D52's four (06, 0A, 18, 19); the same list as firmware/core/guard.c and tools/canlog.py. */
-    private val readOnly = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x18, 0x19, 0x1A, 0x21, 0x22)
+    /**
+     * D2's services and D52's four (06, 0A, 18, 19), as firmware/tests/shared/read-only-services.txt lists them;
+     * firmware/core/guard.c is the authority. Gradle runs this in cardiag-app/core/.
+     */
+    private val readOnly: List<Int> = File("../../firmware/tests/shared/read-only-services.txt").readLines()
+        .map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.map { it.toInt(16) }
+
+    @Test fun theReadOnlyServicesAreTheFirmwaresList() {
+        assertTrue(readOnly.isNotEmpty())
+        assertEquals(readOnly.size, readOnly.toSet().size)
+        assertEquals(readOnly.toSet(), Request.READ_ONLY)
+    }
 
     @Test fun makesTheBoardsLine() {
         assertEquals("t7E080221010000000000", Request.of(0x7E0, 0x21, 0x01)!!.slcan())
