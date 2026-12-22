@@ -1134,3 +1134,16 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 - The mechanic image grows with what it lists rather than cutting anything; it stays one picture. A scan's image adds the marks of the latest drive, labelled with that drive's date.
 
 **Status:** decided and drawn 2026-12-22; not built.
+
+## D64. What stays, goes and moves on every screen: to be drawn (2026-12-22)
+
+**The user's:** after asking whether the greyed engine is needed without an adapter, and what should stay, go or move on the other screens, the user said yes to drawing the changes both design reviews agree on ([research/screen-review-2026-12-22.md](research/screen-review-2026-12-22.md)).
+- **Home without the adapter:** no greyed engine away from the car. Drawn in `docs/design/home-2026-12-22-*.png`; version 2b, with the coach's focus in the big button's place, is the one to go on with. The greyed engine stays only when the cable comes out during a drive. This changes D37's "grey and dull when nothing is connected".
+- **Wording:** "No engine problems" replaces D63's "No warning lights", because only the engine has answered that question on the real car. A part that refused or was not asked is never shown as fine.
+- **The agreed changes** (the review's first table and its moves) are drawn next. They would reopen parts of D37, D39, D41, D47, D53, D56 and D63; each stands until the user approves the drawing that changes it.
+
+**The user's idea, open:** Record as an icon in the row beside Scan, History and Coach, instead of the big button. Both ways are to be drawn.
+
+**Not decided:** where Stop goes; whether warning lights and scans become one page; rpm in the small window; Record's place.
+
+**Status:** to be drawn; nothing approved or built.
