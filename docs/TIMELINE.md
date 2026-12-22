@@ -4,7 +4,7 @@ The latest state is at the top. Each dated block lists what happened, linking to
 
 ## Now (as of 2026-12-22)
 
-- **M0 of the review built (D60, D61) and committed on `cardiag-app`, not pushed (2026-12-22).** Firmware `V1015` is flashed (2026-12-22); the M0 app is installed on the phone (2026-12-22) and asks only of `V1015`. Not yet tried on the car.
+- **M0 of the review built (D60, D61) and committed and pushed on `cardiag-app` (2026-12-22).** Firmware `V1015` is flashed (2026-12-22); the M0 app is installed on the phone (2026-12-22) and asks only of `V1015`. Not yet tried on the car.
 - **App seams closed (D56), on branch `seams`, not yet merged (2026-12-22).** History and replay show how a drive went; one review sheet; examples return to their lesson; Stop on a lesson's page; the Mark moment hint.
 - **Driving lessons built (D48) and merged into `cardiag-app`; not yet tried on a drive (2026-12-22).** Six lessons, each learn, practise, review. Waits for the user's read of the Learn texts, then a first lesson drive.
 - **ELM Check** (`elm-check/`) is built, unit-tested (31 tests pass) and installed on the user's phone. It has been run four times on the car with the ₹200 clone (2026-12-12). Neither its six retry settings nor manual flow control (D15) gets a full Mode 21 block through. It now also has a **Scan** (D16), run on the car once (2026-12-12), and a **Watch** (D17), run on the car once (2026-12-12).
