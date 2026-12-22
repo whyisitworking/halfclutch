@@ -24,6 +24,9 @@ data class LiveSnapshot(
     /** How far the EGR valve is open, 0 to 1. Unknown until the app may ask the engine computer. */
     val egr: Float? = null,
 ) {
+    /** Whether a car whose messages can be read stands still; null when that is not known. */
+    internal val standsStill: Boolean? get() = if (known == true) speed?.let { it <= 0f } else null
+
     companion object {
         val Empty = LiveSnapshot(null, 0, 0, 0, null, null, null, null)
     }

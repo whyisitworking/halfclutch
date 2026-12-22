@@ -14,17 +14,6 @@ class CoachTextTest {
     )
     private val known = CoachState(on = true, level = Level.RARE, known = true)
 
-    @Test fun iconStates() {
-        assertEquals(SpeakerIcon.OFF, speakerIcon(known.copy(on = false), connected = true))
-        assertEquals(SpeakerIcon.SILENT, speakerIcon(known.copy(level = Level.SILENT), connected = true))
-        assertEquals(SpeakerIcon.MAY_SPEAK, speakerIcon(known, connected = true))
-        assertEquals(SpeakerIcon.MAY_SPEAK, speakerIcon(known.copy(level = Level.OFTEN), connected = true))
-        assertEquals(SpeakerIcon.SPEAKING, speakerIcon(known.copy(speaking = "Next long stop, try neutral."), connected = true))
-        assertEquals("grey without the car", SpeakerIcon.GREY, speakerIcon(known, connected = false))
-        assertEquals("grey even while off", SpeakerIcon.GREY, speakerIcon(known.copy(on = false), connected = false))
-        assertEquals("grey with a car Cardiag can't read", SpeakerIcon.GREY, speakerIcon(known.copy(known = false), connected = true))
-    }
-
     @Test fun unknownCarSheet() {
         assertEquals(false, coachSheet(known.copy(known = false), names).settings)
         assertEquals("The coach needs a car Cardiag can read.", NEEDS_CAR)
@@ -34,7 +23,7 @@ class CoachTextTest {
         assertEquals(names, sheet.names)
         assertEquals("Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road.", COACH_LEAD)
         assertEquals(listOf("Voice while driving", "It may speak about"), listOf(VOICE_LABEL, SPEAKS_LABEL))
-        assertEquals("Five more habits wait for the summary, because traffic often explains them.", COACH_FOOT)
+        assertEquals("It speaks about more than these. Quick pull-aways and fast bends wait for the summary.", COACH_FOOT)
     }
 
     @Test fun theSheetNamesTheChosenLesson() {
@@ -43,18 +32,18 @@ class CoachTextTest {
         assertEquals("Stop the lesson", STOP_LESSON)
     }
 
-    @Test fun theSheetSaysTheLessonSpeaksWhateverTheCoach() {
+    @Test fun theSheetSaysWhenTheLessonSpeaks() {
         assertEquals(null, coachSheet(known, names).lessonNote)
         assertEquals(
-            "The lesson speaks on this drive even with the coach off or silent.",
+            "The lesson speaks on this drive even with the coach off, but not on Silent.",
             coachSheet(known.copy(on = false, level = Level.SILENT, lesson = "Throttle control", lessonId = "throttle"), names).lessonNote,
         )
     }
 
     @Test fun levelLines() {
         assertEquals("Silent: says nothing. Watches, and sums up after the drive.", levelLine(Level.SILENT))
-        assertEquals("Rare: only habits that harm the car right then, each at most once a drive, and never while braking, turning or changing gear.", levelLine(Level.RARE))
-        assertEquals("Often: may repeat, and mentions the rest when you stop.", levelLine(Level.OFTEN))
+        assertEquals("Rare: at most one remark in ten minutes, praise or advice, and never while braking, turning or changing gear.", levelLine(Level.RARE))
+        assertEquals("Often: at most one remark a minute, praise or advice, and never while braking, turning or changing gear.", levelLine(Level.OFTEN))
     }
 
     @Test fun summarySectionsSkipEmpty() {

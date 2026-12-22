@@ -2,7 +2,10 @@ package dev.cardiag.coach
 
 import kotlin.math.abs
 
-/** Rule 7: the brake goes on within `withinS` of the accelerator falling to `pedalPct` or under. A chance is each brake press. */
+/**
+ * Rule 7: the brake goes on within `withinS` of the accelerator falling to `pedalPct` or under. A chance is each brake press; it shows
+ * the habit mended only on the move, over 5 km/h, with a lift since the press before.
+ */
 class AccelThenBrake(rule: Rule) : Detector(rule) {
     private val pedalPct = limit("pedalPct")
     private val withinMs = limitMs("withinS")
@@ -20,7 +23,7 @@ class AccelThenBrake(rule: Rule) : Detector(rule) {
         if (brakeEdge.update(brake) != true) return null
         val lift = liftAt
         liftAt = null
-        return decided(m, lift != null && m.tMs - lift <= withinMs)
+        return decided(m, lift != null && m.tMs - lift <= withinMs, shows = lift != null && (m.kmh ?: 0f) > MOVING_KMH)
     }
 
     override fun forget() {
@@ -123,7 +126,7 @@ class RoughShift(rule: Rule) : Detector(rule) {
             releasedAt = null
             val earlier = recent.at(m.tMs - risingMs)?.kmh
             inUpshift = kmh > upshiftKmh && earlier != null && kmh > earlier
-            closeChance() // a press before the last release's window passed
+            closeChance(shows = false) // a press before the last release's window passed: that change was not seen to its end
             if (inUpshift) { openChance(); upshiftRpms += rpm }
         }
         if (edge == false && inUpshift) {

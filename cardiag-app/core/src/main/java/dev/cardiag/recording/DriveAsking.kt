@@ -1,6 +1,7 @@
 package dev.cardiag.recording
 
 import dev.cardiag.asking.Answer
+import dev.cardiag.asking.Asker
 import dev.cardiag.asking.Backoff
 import dev.cardiag.asking.DriveQuestions
 import dev.cardiag.asking.Outcome
@@ -18,7 +19,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * The reader's side of asking during a drive (design §3). When a drive is being recorded on a board that asks, and the
  * car is known by its broadcast ids, it asks the [ScanClerk] for the drive's questions (built there, from the car's
  * scans, never on this thread). With them it opens the board to ask (`O`) and runs them through the board's one asker,
- * as the lane behind the scan ([BoardAsking]): the two never ask at once. A [Backoff] decides when to stop. Asking
+ * as the lane behind the scan and the engine check ([BoardAsking]): no two ever ask at once. A check borrows the board
+ * for a moment: the drive then goes on with the same questions and [Backoff]. A [Backoff] decides when to stop. Asking
  * stops (`L`) when the drive ends, a scan starts, the board is let go, or a rule turns it off. A board fault is judged 3 s later: if the
  * car went quiet around it, or its engine was starting, it is expected; otherwise asking is off for the drive. Counts go
  * to the [DriveClerk] for the drive's notes, and how the asking ended to the [ScanClerk] for the car's file.
@@ -33,7 +35,11 @@ internal class DriveAsking(
     private val board: BoardAsking,
     private val now: () -> Long,
 ) : BoardAsking.Lane {
-    private enum class Phase { IDLE, WAITING, ASKING }
+    private enum class Phase {
+        IDLE, WAITING, ASKING,
+        /** A lane ahead has the board; the drive goes on asking when it is free. */
+        LENT,
+    }
 
     /** Counts for one drive, kept across a cable pulled and put back. */
     private class Tally(val drive: String) {
@@ -96,9 +102,12 @@ internal class DriveAsking(
             attached = false
             ready.clear()
         }
+        val asking = phase == Phase.ASKING || phase == Phase.LENT
         if (phase == Phase.ASKING) {
             quiet()
             report()
+        }
+        if (asking) {
             leftDrive = forDrive
             leftCar = car
         }
@@ -134,13 +143,11 @@ internal class DriveAsking(
             if (d != left) leftCar?.let { scans?.driveAsked(it, offByFault = false) }
             leftDrive = null
         }
-        // a scan taking the board has already made a drive that asks yield
-        if (phase != Phase.IDLE && (d != forDrive || !board.mayAsk(this))) {
-            if (phase == Phase.ASKING) {
-                board.close(this)
-                yielded()
-            }
-            phase = Phase.IDLE
+        if (phase != Phase.IDLE && d != forDrive) ended()
+        if (!board.mayAsk(this)) {
+            // a lane ahead taking the board has already made a drive that asks yield, unless it began to want it just now
+            if (phase == Phase.ASKING) { board.close(this); yielded() }
+            if (phase == Phase.WAITING) phase = Phase.IDLE
         }
         when (phase) {
             Phase.IDLE -> {
@@ -153,6 +160,7 @@ internal class DriveAsking(
             }
             Phase.WAITING -> Unit
             Phase.ASKING -> ask(s)
+            Phase.LENT -> resume(s)
         }
     }
 
@@ -168,9 +176,9 @@ internal class DriveAsking(
             return
         }
         val k = board.asker
-        if (session == null || k == null || !board.mayAsk(this)) { phase = Phase.IDLE; return }
+        if (session == null || k == null) { phase = Phase.IDLE; return }
         try {
-            board.open(this, ours)
+            if (!board.open(this, ours)) { phase = Phase.IDLE; return }
         } catch (_: IOException) {
             // not tried again in this drive: the board would only be asked to open again and again
             phase = Phase.IDLE
@@ -183,10 +191,26 @@ internal class DriveAsking(
         faultAt = -1
         val tl = tally?.takeIf { it.drive == d } ?: Tally(d)
         tally = tl
+        goOn(k, tl)
+    }
+
+    /** Asks from now on; what others sent meanwhile is not the drive's. */
+    private fun goOn(k: Asker, tl: Tally) {
         tl.since = now()
         lastSends = k.sends
         phase = Phase.ASKING
         report()
+    }
+
+    /** The board is free again: the drive goes on where it was. */
+    private fun resume(s: BoardSession) {
+        if (faultAt >= 0 && !busAlive(now())) quietSeen = true
+        val k = board.asker ?: return
+        val tl = tally ?: return
+        if (s.stopping || !board.mayAsk(this)) return
+        // a fault heard just before is judged first; the board is opened after that
+        if (faultAt < 0) try { if (!board.open(this, ours)) return } catch (_: IOException) { return }
+        goOn(k, tl)
     }
 
     private fun ask(s: BoardSession) {
@@ -202,7 +226,7 @@ internal class DriveAsking(
             faultAt = -1
             if (!b.off) {
                 if (s.stopping) return
-                try { board.open(this, ours) } catch (_: IOException) { return }
+                try { if (!board.open(this, ours)) { board.close(this); yielded(); return } } catch (_: IOException) { return }
             }
         }
         if (b.off) { off(b); return }
@@ -241,10 +265,19 @@ internal class DriveAsking(
         board.close(this)
     }
 
-    /** The board was taken for a scan, or the drive ended: asking ends for the drive, still on. */
+    /** The board was taken for a check or a scan. A scan also ends the drive, and so its asking ([ended]). */
     override fun yielded() {
         tally?.let { it.onMs += now() - it.since }
+        phase = Phase.LENT
+        report()
+    }
+
+    /** The drive ended; if it was asking until then, its asking ends still on. */
+    private fun ended() {
+        val asking = phase == Phase.ASKING || phase == Phase.LENT
+        if (phase == Phase.ASKING) quiet()
         phase = Phase.IDLE
+        if (!asking) return
         report()
         car?.let { scans?.driveAsked(it, offByFault = false) }
     }

@@ -44,7 +44,7 @@ class CoachOnSamplesTest {
                 override fun stop() = Unit
             }
             val store = SummaryStore(folder.root.resolve("$id.json"))
-            val coach = Coach(profile, RuleBook.load(), LessonBook.load(), store, LessonStore(folder.root.resolve("$id-lessons.json")), voice, { t }, { "" }, { t })
+            val coach = Coach(profile, RuleBook.load(), LessonBook.load(), store, LessonStore(folder.root.resolve("$id-lessons.json")), LastDriveStore(folder.root.resolve("$id-last.json")), voice, { t }, { "" }, { t })
             coach.settings(on = true, level = Level.OFTEN)
             // the watcher hears first, so it knows the moment the coach speaks at
             val both = CarFeed(profile, object : CarListener {
@@ -75,7 +75,7 @@ class CoachOnSamplesTest {
             val name = "$id-${lesson.id}"
             val lessonStore = LessonStore(folder.root.resolve("$name-lessons.json"))
             val coach = Coach(profile, RuleBook.load(), LessonBook.load(), SummaryStore(folder.root.resolve("$name.json")),
-                lessonStore, null, { t }, { "" }, { t })
+                lessonStore, LastDriveStore(folder.root.resolve("$name-last.json")), null, { t }, { "" }, { t })
             coach.lesson(lesson.id)
             SampleDrive.play(id, CarFeed(profile, coach) { t }, coach::motion, ticking(coach) { t = it })
             silence(coach, t) { t = it }

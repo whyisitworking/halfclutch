@@ -5,40 +5,29 @@ import dev.cardiag.coach.CoachSummary
 import dev.cardiag.coach.LessonReview
 import dev.cardiag.coach.Level
 
-/** How the coach's speaker is drawn in the top bar. */
-enum class SpeakerIcon { OFF, SILENT, MAY_SPEAK, SPEAKING, GREY }
-
 /** [CoachState.known] is null until the car is known; only a car Cardiag can't read has no coach. */
 private fun canCoach(s: CoachState) = s.known != false
 
-fun speakerIcon(s: CoachState, connected: Boolean): SpeakerIcon = when {
-    !connected || !canCoach(s) -> SpeakerIcon.GREY
-    !s.on -> SpeakerIcon.OFF
-    s.level == Level.SILENT -> SpeakerIcon.SILENT
-    s.speaking != null -> SpeakerIcon.SPEAKING
-    else -> SpeakerIcon.MAY_SPEAK
-}
-
-/** The one line under the three levels. Rare is the drawing's; the others follow its form. */
+/** The one line under the three levels. */
 fun levelLine(l: Level): String = when (l) {
     Level.SILENT -> "Silent: says nothing. Watches, and sums up after the drive."
-    Level.RARE -> "Rare: only habits that harm the car right then, each at most once a drive, and never while braking, turning or changing gear."
-    Level.OFTEN -> "Often: may repeat, and mentions the rest when you stop."
+    Level.RARE -> "Rare: at most one remark in ten minutes, praise or advice, and never while braking, turning or changing gear."
+    Level.OFTEN -> "Often: at most one remark a minute, praise or advice, and never while braking, turning or changing gear."
 }
 
 internal const val COACH_LEAD = "Watches how you use the clutch, brake, accelerator and gears, and tells you about it. It can’t see the road."
 internal const val VOICE_LABEL = "Voice while driving"
 internal const val SPEAKS_LABEL = "It may speak about"
-internal const val COACH_FOOT = "Five more habits wait for the summary, because traffic often explains them."
+internal const val COACH_FOOT = "It speaks about more than these. Quick pull-aways and fast bends wait for the summary."
 internal const val NEEDS_CAR = "The coach needs a car Cardiag can read."
 
 internal const val STOP_LESSON = "Stop the lesson"
-internal const val LESSON_SPEAKS = "The lesson speaks on this drive even with the coach off or silent."
+internal const val LESSON_SPEAKS = "The lesson speaks on this drive even with the coach off, but not on Silent."
 
 /**
  * The words of the coach's sheet. Without a car Cardiag can read, it has no [settings], only one line.
  * [lesson] names the lesson chosen or being practised, which can be stopped, and [lessonNote] says the lesson
- * speaks whatever the coach is set to; both null without one.
+ * speaks even with the coach off, but not on Silent; both null without one.
  */
 internal data class CoachSheetText(val settings: Boolean, val level: String, val names: List<String>, val lesson: String?, val lessonNote: String?)
 
@@ -48,6 +37,9 @@ internal fun coachSheet(s: CoachState, names: List<String>) =
 
 /** The engine-off line: the lesson's headline, or else the summary's; none when the coach said nothing about the drive. */
 internal fun doneLine(review: LessonReview?, summary: CoachSummary?) = review?.headline() ?: summary?.headline()
+
+/** What a [doneLine] says of a drive that is named beside it: "Two things went well, one to improve." */
+internal fun plainResult(line: String) = line.removePrefix("Drive done: ").replaceFirstChar { it.uppercase() }
 
 internal const val SUMMARY_TITLE = "How the drive went"
 internal const val SUMMARY_FOOT = "Here until your next drive."

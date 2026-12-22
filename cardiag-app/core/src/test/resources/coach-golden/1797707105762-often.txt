@@ -1,7 +1,9 @@
 driving false known true
-said 2
-268779 accel-then-brake
-436567 early-clutch
-flags 268779 accel-then-brake, 436567 early-clutch
-summary {"endedAtMs":449318,"minutes":7,"description":"7 minutes, town and open road","well":[{"ruleId":"straining","title":"No straining at low revs","line":"No straining in 17 pulls"}],"improve":[{"ruleId":"accel-then-brake","title":"Power, then brake","line":"Brake straight after power 6 of 21 times","reason":"wastes fuel and brakes","saidAt":"c268779"},{"ruleId":"clutch-waiting","title":"Clutch down at stops","line":"Clutch held down at 1 of 2 stops","reason":"wears the clutch's release bearing; neutral and foot off saves it","saidAt":"Not said aloud"}]}
+said 4
+39519 accel-then-brake
+119570 good-change
+179578 brake-taps
+268779 early-clutch
+flags 39519 accel-then-brake, 119570 good-change, 179578 brake-taps, 268779 early-clutch
+summary {"endedAtMs":449318,"minutes":7,"description":"7 minutes, town and open road","well":[{"ruleId":"straining","title":"No straining at low revs","line":"No straining in 17 pulls"},{"ruleId":"steady-speed","title":"Steady speed","line":"Held a steady speed 2 times"}],"improve":[{"ruleId":"accel-then-brake","title":"Power, then brake","line":"Brake straight after power 6 of 21 times","reason":"wastes fuel and brakes","saidAt":"c39519"},{"ruleId":"clutch-waiting","title":"Clutch down at stops","line":"Clutch held down at 1 of 2 stops","reason":"wears the clutch's release bearing; neutral and foot off saves it","saidAt":"Not said aloud"}]}
 lessons null

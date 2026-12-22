@@ -39,6 +39,7 @@ android {
         getByName("main").assets.directories += "phonon"
         for (type in listOf("debug", "benchmark")) getByName(type) {
             kotlin.directories += "src/stage/java"
+            assets.directories += "src/stage/assets"
             manifest.srcFile("src/stage/AndroidManifest.xml")
         }
     }

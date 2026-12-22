@@ -35,7 +35,6 @@ import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.ui.CardiagScreen
-import dev.cardiag.ui.MainAction
 import dev.cardiag.ui.PipScreen
 import dev.cardiag.ui.Place
 import dev.cardiag.ui.ScreenActions
@@ -61,14 +60,12 @@ class MainActivity : ComponentActivity(), ScreenActions {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         spokenMark = savedInstanceState?.getLong(SPOKEN_MARK) ?: 0
-        // a level this version does not know, written by another, falls back to the default
-        val level = Level.entries.firstOrNull { it.name == coachSettings.getString(LEVEL, null) } ?: Level.RARE
-        app.coach.settings(coachSettings.getBoolean(ON, false), level)
+        app.coach.settings(coachSettings.getBoolean(ON, false), keptLevel(LEVEL))
         inWindow = isInPictureInPictureMode
         setContent {
             // the screen's kept state (where a list was scrolled) outlives the small window; open sheets are kept in Navigation
             val kept = rememberSaveableStateHolder()
-            if (inWindow) PipScreen(app.engine, app.coach.state) else kept.SaveableStateProvider(SCREEN) { Screen() }
+            if (inWindow) PipScreen(app.recorder, app.coach.state, app.live, SystemClock::elapsedRealtime) else kept.SaveableStateProvider(SCREEN) { Screen() }
         }
         // from Android 12 the window opens by itself on leaving, so it is told beforehand whether it may
         if (Build.VERSION.SDK_INT >= 31 && hasWindow) lifecycleScope.launch {
@@ -79,7 +76,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     /** Some phones have no small window at all; then it is never asked for. */
     private val hasWindow by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
 
-    /** Only the known car, connected, keeps Cardiag going in a small window; never the sample drive. */
+    /** Only the known car, connected, keeps Cardiag going in a small window; never a lesson's example. */
     private fun knownCar(r: RecorderState, c: CoachState) = r.connected && !r.demo && c.known == true
 
     private fun windowParams(auto: Boolean): PictureInPictureParams {
@@ -125,12 +122,12 @@ class MainActivity : ComponentActivity(), ScreenActions {
     }
 
     /** The first drive asks for everything it can use, while the car is most likely still parked. */
-    private fun record() {
+    override fun record() {
         val wanted = buildList {
             add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { !may(it) && !asked.getBoolean(it, false) }
-        if (wanted.isEmpty() || app.recorder.state.value.demo) return app.recorder.record()
+        if (wanted.isEmpty()) return app.recorder.record()
         asked.edit { wanted.forEach { putBoolean(it, true) } }
         askBeforeDrive.launch(wanted.toTypedArray())
     }
@@ -148,33 +145,27 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val scans by app.scans.scans.collectAsStateWithLifecycle()
         val place by app.navigation.place.collectAsStateWithLifecycle()
         val sheet by app.navigation.sheet.collectAsStateWithLifecycle()
-        // one step back at a time; the sample is one step deeper than the car, and Back ends it, saving it if it was being recorded,
-        // and returns to the lesson whose example it was
+        // one step back at a time; a lesson's example plays at the car, and Back ends it and returns to the lesson
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
-        CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, app.live, drives, scans, sharing, place, sheet, app.coach.state, app.spokenHabits,
+        CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, app.live, app.home.home, app.check, drives, scans, sharing, place, sheet, app.coach.state, app.spokenHabits,
             app.lessons, app.practices, app.reader.reading, actions = this)
     }
 
-    override fun press(action: MainAction) {
-        when (action) {
-            MainAction.SAMPLE -> app.startSample()
-            MainAction.ALLOW -> app.boards.ask()
-            MainAction.RECORD -> record()
-            // while the driver is being listened to, a press says they are done
-            MainAction.MARK -> if (!app.words.finish()) app.recorder.mark()
-            MainAction.END_DRIVE -> app.recorder.stop()
-            MainAction.WAIT -> Unit
-        }
+    override fun allowAdapter() = app.boards.ask()
+
+    override fun mark() {
+        // while the driver is being listened to, a press says they are done
+        if (!app.words.finish() && !app.recorder.state.value.paused) app.recorder.mark()
     }
 
     override fun markAndListen(heldMs: Long) {
-        if (app.words.finish()) return
+        if (app.words.finish() || app.recorder.state.value.paused) return
         spokenMark = SystemClock.elapsedRealtime() - heldMs
         app.recorder.mark(spokenMark)
         if (may(Manifest.permission.RECORD_AUDIO)) app.words.listen(spokenMark) else askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    override fun stopRecording() = app.recorder.stop()
+    override fun stopRecording() = app.stopRecording()
 
     override fun open(drive: DriveInfo) = app.openDrive(drive)
 
@@ -212,7 +203,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     /** Leaving a lesson stops its reading. */
     override fun back() {
         app.reader.stop()
-        if (!app.navigation.back()) app.stopSample()
+        if (!app.navigation.back()) app.stopExample()
     }
 
     override fun openLessons() = app.navigation.showLessons()
@@ -228,11 +219,11 @@ class MainActivity : ComponentActivity(), ScreenActions {
         toCar()
     }
 
-    /** The example plays as the sample drive; Back, which ends it, returns to the lesson's page. */
+    /** Back, which ends the example, returns to the lesson's page. */
     override fun playExample(asset: String) {
         app.reader.stop()
         app.navigation.playExample()
-        app.startSample(asset)
+        app.startExample(asset)
     }
 
     override fun openSheet(sheet: Sheet) = app.navigation.openSheet(sheet)
@@ -255,6 +246,15 @@ class MainActivity : ComponentActivity(), ScreenActions {
         app.coach.settings(on, level)
     }
 
+    override fun muteCoach(mute: Boolean) {
+        val now = app.coach.state.value
+        if (mute) coachSettings.edit { putString(HEARD, now.level.name) }
+        coach(now.on, if (mute) Level.SILENT else keptLevel(HEARD))
+    }
+
+    /** A level this version does not know, written by another, and none at all, fall back to the default. */
+    private fun keptLevel(key: String) = Level.entries.firstOrNull { it.name == coachSettings.getString(key, null) } ?: Level.OFTEN
+
     override fun share(drive: DriveInfo) {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }
     }
@@ -263,6 +263,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
         const val SPOKEN_MARK = "spoken_mark"
         const val ON = "on"
         const val LEVEL = "level"
+        /** The level to go back to when the coach is unmuted. */
+        const val HEARD = "heard"
         const val SCREEN = "screen"
     }
 }

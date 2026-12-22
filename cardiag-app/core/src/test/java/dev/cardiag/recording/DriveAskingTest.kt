@@ -3,6 +3,8 @@ package dev.cardiag.recording
 import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
+import dev.cardiag.board.BoardListener
+import dev.cardiag.board.BoardSession
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.board.SimCar
@@ -11,11 +13,14 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.drive.lines
+import dev.cardiag.live.LineHistory
+import dev.cardiag.live.LiveStats
 import dev.cardiag.scan.FirstCheck
 import dev.cardiag.scan.ScanEngine
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStatus
 import dev.cardiag.scan.ScanStore
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -367,6 +372,122 @@ class DriveAskingTest {
         assertFalse("the drive ended", recorder.state.value.recording)
         recorder.pauseScan()
         until("paused") { !recorder.scan.value.running }
+    }
+
+    // ---- the lane alone, behind one that takes the board at the worst moment
+
+    /** Takes the board for 300 ms: at once, or from the [retake] look at it. */
+    private inner class Ahead : BoardAsking.Lane {
+        private var until = 0L
+        private var from = 0L
+        /** Looks still to come before it takes the board; 0 when it has, or is not to. */
+        var looks = 0
+            private set
+        fun take(): Long { until = clock.ms + 300; return until }
+        /** Takes it at the [look]th time a lane asks, counted from [fromMs]. */
+        fun retake(look: Int, fromMs: Long) { looks = look; from = fromMs }
+        override fun wants(): Boolean {
+            if (clock.ms >= until && looks > 0 && clock.ms >= from && --looks == 0) take()
+            return clock.ms < until
+        }
+        override fun tick() = Unit
+        override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = Unit
+        override fun onStatus(flags: Int) = Unit
+        override fun yielded() = Unit
+        override fun notReady() = Unit
+    }
+
+    /** Runs a drive's asking for [ms] behind [ahead], [script] after each turn, and [settled] once the car's ids are; fails if a turn throws. */
+    private fun alone(ahead: Ahead, ms: Long, settled: () -> Unit = {}, script: (Long, SimBoard) -> Unit = { _, _ -> }): SimBoard {
+        val b = SimBoard(broadcast, clock, version = "V1015", car = car.asBoardCar, openAfterMs = 0, wait = { clock.ms += it })
+        val stats = LiveStats(verna, LineHistory(), clock)
+        val scanClerk = ScanClerk(scans, clock, { wall }, ScanStates()).also { it.start() }
+        val state = MutableStateFlow(RecorderState())
+        val driveClerk = DriveClerk(drives, clock, { wall + clock.ms }, state).also { it.start() }
+        driveClerk.plugged(1015, demo = false)
+        driveClerk.record()
+        driveClerk.settle()
+        val board = BoardAsking(clock)
+        val asking = DriveAsking(stats, scanClerk, driveClerk, { state.value.driveId }, board, clock)
+        board.add(ahead)
+        board.add(asking)
+        val session = BoardSession(b, clock)
+        session.open()
+        board.attached(session)
+        asking.attached(session)
+        val start = clock.ms
+        try {
+            session.run(object : BoardListener {
+                override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
+                    stats.onFrame(id, data, length, line, lineLength)
+                    board.onFrame(id, data, length, line, lineLength)
+                }
+                override fun onReply(text: String) { if (text == "z") board.accepted() }
+                override fun onRefused() { board.refused() }
+                override fun onDamaged() = Unit
+            }, board::onStatus) {
+                board.tick()
+                if (requests(b).isEmpty()) scanClerk.settle() // the drive's questions come at the next turn
+                if (stats.broadcastIds() != null) settled()
+                script(clock.ms - start, b)
+                if (clock.ms - start >= ms) session.stop()
+            }
+        } finally {
+            scanClerk.quit()
+            driveClerk.quit()
+        }
+        return b
+    }
+
+    /** Refused the board at any look on the way to its first question, the drive asks when the board is free. */
+    @Test fun aDriveRefusedTheBoardAsItStartsAsksLater() {
+        scanned()
+        for (look in 1..5) {
+            val ahead = Ahead()
+            var armed = false
+            // the ids have just settled and the clerk has the drive's questions ready: the next turn opens the board
+            val b = alone(ahead, 13_000, settled = { if (!armed) { armed = true; ahead.retake(look, clock.ms) } })
+            assertEquals("look $look came", 0, ahead.looks)
+            assertTrue("look $look: ${requests(b).size}", requests(b).size > 10)
+        }
+    }
+
+    /** The same as it takes the board back after lending it. */
+    @Test fun aDriveRefusedTheBoardAsItTakesItBackGoesOnLater() {
+        scanned()
+        for (look in 1..5) {
+            val ahead = Ahead()
+            var before = 0
+            val b = alone(ahead, 15_000) { t, b ->
+                if (t >= 12_000 && before == 0) { before = requests(b).size; ahead.retake(look, ahead.take()) }
+            }
+            assertTrue("the drive asked before", before > 5)
+            assertEquals("look $look came", 0, ahead.looks)
+            assertTrue("look $look: ${requests(b).size - before}", requests(b).size - before > 10)
+        }
+    }
+
+    /** The same as it opens the board again after a fault that was the bus going quiet. */
+    @Test fun aDriveRefusedTheBoardAfterAFaultGoesOnLater() {
+        scanned()
+        val paces = ArrayList<Float>()
+        for (look in 1..5) {
+            val ahead = Ahead()
+            var quietAt = -1L
+            var before = 0
+            val b = alone(ahead, 20_000) { t, b ->
+                if (t >= 12_000 && quietAt < 0) { quietAt = t; b.status = 0x80; b.silence(true) }
+                if (quietAt >= 0 && t >= quietAt + 1_800) b.silence(false)
+                // the second L: the drive has just heard of the fault, and judges it 3 s from now
+                if (before == 0 && b.written.count { it == "L" } == 2) { before = requests(b).size; ahead.retake(look, clock.ms + 3_000) }
+            }
+            assertTrue("faulted", before > 5)
+            assertEquals("look $look came", 0, ahead.looks)
+            assertTrue("look $look: ${requests(b).size - before}", requests(b).size - before > 10)
+            paces += checkNotNull(newestDrive().asking).perSecond
+        }
+        // the time it asked is counted once, whenever it was refused
+        assertTrue("$paces", paces.max() < paces.min() * 1.15f)
     }
 
     private companion object {

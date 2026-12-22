@@ -52,7 +52,7 @@ internal fun Screen(inks: Inks, content: @Composable ColumnScope.() -> Unit) = B
 @Composable
 internal fun BackBar(title: String, backLabel: String, inks: Inks, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().topBar(), verticalAlignment = Alignment.CenterVertically) {
-        BarIcon(R.drawable.ic_back, backLabel, inks.range.awake.ink, atEnd = false, onBack)
+        BarIcon(R.drawable.ic_back, backLabel, inks.colors.ink, atEnd = false, onBack)
         Words(title, Type.row, Modifier.weight(1f), maxLines = 1) { inks.ink }
         end()
     }

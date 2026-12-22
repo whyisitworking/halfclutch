@@ -43,6 +43,20 @@ class MotionTest {
         assertNull(m.jolt(3_501))
     }
 
+    @Test fun turnRateIsEvenedOutAndKeepsItsSide() {
+        val m = Motion()
+        val r = Motion.Reading()
+        feed(m, 0f, 0f, 9.81f, 0f, 0f, -0.3f)
+        m.read(3_000, r)
+        assertEquals(-0.3f, r.turnRate!!, 0.01f)
+        // one shaken reading hardly moves it
+        m.hear(3_010, 0f, 0f, 9.81f, 0f, 0f, 2f)
+        m.read(3_010, r)
+        assertEquals(-0.3f, r.turnRate!!, 0.07f)
+        m.read(3_600, r)
+        assertNull(r.turnRate)
+    }
+
     @Test fun joltLeavesGravityOut() {
         val m = Motion()
         feed(m, 0f, 0f, 9.81f, 0f, 0f, 0f)

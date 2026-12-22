@@ -10,3 +10,4 @@ dev.cardiag.scan.ScanStatus
 dev.cardiag.scan.ScanStatus.*
 dev.cardiag.scan.FirstCheck
 dev.cardiag.scan.FirstCheck.*
+dev.cardiag.check.*

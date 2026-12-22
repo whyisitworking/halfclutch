@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PaperSheet(close: () -> Unit, content: @Composable ColumnScope.(PaperColors) -> Unit) {
-    val c = paperRange().awake
+    val c = paperColors()
     ModalBottomSheet(
         onDismissRequest = close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

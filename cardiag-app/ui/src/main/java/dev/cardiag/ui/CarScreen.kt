@@ -21,9 +21,8 @@ import dev.cardiag.ui.engine.RunEngine
 import dev.cardiag.ui.engine.rememberEnginePainter
 
 /**
- * What the live car and a past drive have in common: the engine with its speed line, the numbers
- * and the sentence. What stands above and below them is the caller's, and it may put something
- * else in the sentence's place with [message]. The frame clock and the
+ * The screen of a past drive: the engine with its speed line, the numbers, and the sentence or whatever else
+ * [message] puts in its place. What stands above and below them is the caller's. The frame clock and the
  * colours it changes are read only while drawing; words are looked at five times a second, and each
  * piece is rebuilt only when it changes itself.
  */
@@ -33,14 +32,14 @@ internal fun CarScreen(
     readout: State<Readout>,
     top: @Composable (Inks) -> Unit,
     bottom: @Composable (Inks) -> Unit,
-    message: @Composable (Inks) -> Unit = { Message(readout, it) },
+    message: @Composable (Inks) -> Unit,
 ) {
-    val range = paperRange()
-    val inks = remember(range, engine) { Inks(range, engine::alive, engine::hot) }
+    val colors = paperColors()
+    val inks = remember(colors, engine) { Inks(colors, engine::hot) }
     RunEngine(engine)
     Screen(inks) {
         top(inks)
-        EngineCanvas(engine, rememberEnginePainter(range, engine.car.redLineRpm), Modifier.fillMaxWidth().weight(1f).semantics {
+        EngineCanvas(engine, rememberEnginePainter(colors, engine.car.redLineRpm), Modifier.fillMaxWidth().weight(1f).semantics {
             contentDescription = "The engine, with its speed line below. Both turn red as it works harder."
         })
         Numbers(readout, inks)
@@ -70,9 +69,8 @@ private fun Numbers(readout: State<Readout>, inks: Inks) {
 internal fun Message(readout: State<Readout>, inks: Inks) {
     val sentence by readout.part { it.sentence }
     val detail by readout.part { it.detail }
-    val awake by readout.part { it.awake }
     Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 10.dp, bottom = 12.dp).heightIn(min = 46.dp), Arrangement.Center) {
-        Words(sentence, Type.strong) { if (awake) inks.ink else inks.soft }
+        Words(sentence, Type.strong) { inks.ink }
         if (detail.isNotEmpty()) Words(detail, Type.body) { inks.soft }
     }
 }
