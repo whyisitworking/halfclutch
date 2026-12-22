@@ -202,6 +202,8 @@ In E:
 
 **Risks:** `Speaker`'s quirks are behaviour. For example `habit()` skips a rule already said when the mode is RARE, but repeats in a lesson. The one-for-one test move is the guard.
 
+**Note (2026-12-22, after the M3 review):** the `Reader` is still built apart from the `SpeechGate` (CardiagApp's `reader`), so a lesson read aloud and a coach phrase can still talk over each other. This is deferred on purpose: whether a lesson is a mode of the coach, or the other way round, is to be revisited with the user after the fresh-user study (D62). The step "Move `Reader` under the gate" waits for that.
+
 ## Item 6. One `DriveOutcome`
 
 **Target:**
