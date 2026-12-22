@@ -22,7 +22,7 @@ private val log: Logger = Logger.getLogger("dev.cardiag.recording")
  * being written too, since its files can no longer be trusted. Either way the clerk's thread goes on, so nobody waiting
  * on it ([ClerkThread.settle]) is left waiting.
  */
-internal inline fun clerkJob(what: String, storage: () -> Unit, fault: () -> Unit, job: () -> Unit) {
+private inline fun clerkJob(what: String, storage: () -> Unit, fault: () -> Unit, job: () -> Unit) {
     try {
         job()
     } catch (_: IOException) {

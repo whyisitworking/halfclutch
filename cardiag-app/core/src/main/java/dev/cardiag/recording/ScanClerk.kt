@@ -15,9 +15,6 @@ import dev.cardiag.scan.ScanInfo
 import dev.cardiag.scan.ScanStatus
 import dev.cardiag.scan.ScanStore
 import dev.cardiag.scan.ScanWriter
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -75,8 +72,6 @@ internal open class ScanClerk(
         class Repause(val id: String, val why: PauseWhy) : Job
         class DriveQuestionsFor(val token: Int, val ids: Set<Int>) : Job
         class DriveAsked(val car: String, val offByFault: Boolean) : Job
-        class Settle(val done: CountDownLatch) : Job
-        data object Quit : Job
     }
 
     /** Hands a ready scan to the reader; false when there is no board to run it. Set once, before [start]. */
@@ -88,10 +83,13 @@ internal open class ScanClerk(
     /** Hands a drive's questions to the reader. Set once, before [start]. */
     var toDriveReader: (DriveReady) -> Unit = {}
 
-    private val jobs = LinkedBlockingQueue<Job>()
-    private val framesWaiting = AtomicInteger()
+    private val clerk = ClerkThread("scan clerk", "a scan's job", now, object : ClerkThread.Work<Job> {
+        override fun step(job: Job?, tMs: Long) { if (job != null) handle(job) }
+        override fun storageRefused() = failed()
+        override fun faulted() = failed()
+        override fun ending() = closeQuietly()
+    })
     private val lost = AtomicInteger()
-    private val thread = Thread(::work, "scan clerk")
 
     // ---- the clerk's own thread only
     private var writer: ScanWriter? = null
@@ -103,65 +101,43 @@ internal open class ScanClerk(
     /** [Start.number] of the scan in hand. */
     private var startNumber = 0
 
-    fun start() = thread.start()
+    fun start() = clerk.start()
 
     // ---- asked from other threads
 
     /** Open so a test can hold the clerk back, as a slow phone's storage does. */
-    open fun begin(start: Start) = jobs.put(Job.Begin(start))
+    open fun begin(start: Start) = clerk.put(Job.Begin(start))
 
     /** One message heard during a scan. Given up, and counted, if storage is far behind. */
     fun frame(tMs: Long, line: ByteArray) {
-        if (framesWaiting.get() >= MOST_WAITING) { lost.incrementAndGet(); return }
-        framesWaiting.incrementAndGet()
-        jobs.put(Job.Frame(tMs, line))
+        if (clerk.full) { lost.incrementAndGet(); return }
+        clerk.putFrame(Job.Frame(tMs, line), tMs)
     }
 
-    fun answered(a: Answer) = jobs.put(Job.Answered(a))
-    fun firstCheck(result: FirstCheck, asked: Int, modules: List<Int>) = jobs.put(Job.Checked(result, asked, modules))
-    fun pause(why: PauseWhy, asked: Int, modules: List<Int>) = jobs.put(Job.Pause(why, asked, modules))
+    fun answered(a: Answer) = clerk.put(Job.Answered(a))
+    fun firstCheck(result: FirstCheck, asked: Int, modules: List<Int>) = clerk.put(Job.Checked(result, asked, modules))
+    fun pause(why: PauseWhy, asked: Int, modules: List<Int>) = clerk.put(Job.Pause(why, asked, modules))
     /** The scan is over, or stopped for good by a failed first check. Open so a test can stand in a clerk that answers at once, as this one's thread may. */
-    open fun done(failed: FirstCheck.Failed?, asked: Int, modules: List<Int>) = jobs.put(Job.Done(failed, asked, modules))
+    open fun done(failed: FirstCheck.Failed?, asked: Int, modules: List<Int>) = clerk.put(Job.Done(failed, asked, modules))
 
     /** A scan already paused learns its real reason ([ScanRun.detached]); its status on storage changes, nothing else. */
-    fun repause(id: String, why: PauseWhy) = jobs.put(Job.Repause(id, why))
+    fun repause(id: String, why: PauseWhy) = clerk.put(Job.Repause(id, why))
 
     /** A drive of the car broadcasting [ids] would like to ask: its questions are built here and handed to the reader. */
-    fun driveQuestions(token: Int, ids: Set<Int>) = jobs.put(Job.DriveQuestionsFor(token, ids))
+    fun driveQuestions(token: Int, ids: Set<Int>) = clerk.put(Job.DriveQuestionsFor(token, ids))
 
     /** A drive's asking of [car] ended, [offByFault] or still on (see [ScanStore.driveAsked]). */
-    fun driveAsked(car: String, offByFault: Boolean) = jobs.put(Job.DriveAsked(car, offByFault))
+    fun driveAsked(car: String, offByFault: Boolean) = clerk.put(Job.DriveAsked(car, offByFault))
 
-    val backlog: Int get() = framesWaiting.get()
+    val backlog: Int get() = clerk.backlog
 
     /** Waits until everything asked so far is done, at most [timeoutMs]; false if it was not done by then. */
-    fun settle(timeoutMs: Long = SETTLE_MS): Boolean {
-        val done = CountDownLatch(1)
-        jobs.put(Job.Settle(done))
-        return done.await(timeoutMs, TimeUnit.MILLISECONDS)
-    }
+    fun settle(timeoutMs: Long = SETTLE_MS): Boolean = clerk.settle(timeoutMs)
 
     /** Ends the thread. A scan still open keeps the status "running" on storage, so the next Scan goes on with it. */
-    fun quit() {
-        jobs.put(Job.Quit)
-        thread.join()
-    }
+    fun quit() = clerk.quit()
 
     // ---- everything below runs on the clerk's own thread
-
-    private fun work() {
-        while (true) {
-            val job = jobs.take()
-            if (job is Job.Quit) break
-            if (job is Job.Frame) framesWaiting.decrementAndGet()
-            try {
-                clerkJob("a scan's job", storage = ::failed, fault = ::failed) { handle(job) }
-            } finally {
-                if (job is Job.Settle) job.done.countDown()
-            }
-        }
-        closeQuietly()
-    }
 
     private fun handle(job: Job) {
         when (job) {
@@ -180,7 +156,6 @@ internal open class ScanClerk(
             is Job.Repause -> if (scanId == null) store.reopen(job.id).use { w ->
                 w.info { if (it.status is ScanStatus.Paused) it.copy(status = ScanStatus.Paused(job.why)) else it }
             }
-            is Job.Settle, Job.Quit -> Unit
         }
     }
 
