@@ -133,6 +133,23 @@ class SummaryTest {
         assertEquals(listOf("rough-shift"), easy.well.map { it.ruleId })
     }
 
+    /** "11 of 39 were smooth" is not something that went well. A count alone needs no share. */
+    @Test fun aSmallShareDidNotGoWell() {
+        fun well(vararg counts: Pair<String, Pair<Int, Int>>) = summarise(detectors(*counts))!!.well.map { it.ruleId }
+        assertEquals(emptyList<String>(), well("good-change" to (39 to 11)))
+        assertEquals(emptyList<String>(), well("good-change" to (39 to 19)))
+        assertEquals(listOf("good-change"), well("good-change" to (40 to 20)))
+        assertEquals(emptyList<String>(), well("early-lift" to (47 to 4)))
+        assertEquals(listOf("coasting"), well("coasting" to (40 to 3)))
+    }
+
+    /** Changes that land low make the engine labour, though the rule for straining does not hear it. */
+    @Test fun noPraiseForNotStrainingWhenChangesLandLow() {
+        fun well(low: Float) = summarise(detectors("straining" to (59 to 0), "good-change" to (39 to 11), evidence = mapOf("landings" to 39f, "lowLandings" to low)))!!.well.map { it.ruleId }
+        assertEquals(emptyList<String>(), well(22f))
+        assertEquals(listOf("straining"), well(3f))
+    }
+
     @Test fun reportedFaultsAreToImproveAndRemindersAreNot() {
         val s = summarise(detectors("quick-start" to (6 to 3), "turbo-rest" to (4 to 4), "better-than-last" to (1 to 1)))!!
         assertEquals(listOf("quick-start"), s.improve.map { it.ruleId })

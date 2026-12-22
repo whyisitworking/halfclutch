@@ -47,10 +47,12 @@ fun summarise(outcome: DriveOutcome, lesson: Boolean = false, clock: (Long) -> S
     val tallies = outcome.tallies.filterNot { it.lessonOnly }
     fun well(d: RuleTally) = CoachSummary.Item(d.rule.id, d.rule.wellTitle, fill(d.rule.well, d))
     val told = tallies.filter { it.rule.well.isNotEmpty() }
-    val habits = told.filter { it.rule.kind.fault && it.chances >= it.rule.minChances && it.found == 0 }.map(::well)
+    val habits = told.filter { it.rule.kind.fault && it.chances >= it.rule.minChances && it.found == 0 }
+        // the rule for straining hears only hard work, not a change that lands too low
+        .filter { it.rule.id != "straining" || (lowLandings(outcome.tallies) ?: 0f) <= LOW_LANDINGS }.map(::well)
     // a rule with upshift figures but too few clean chances may still show its easy upshifts, instead of its good changes
     val easy = tallies.filter { d -> habits.none { it.ruleId == d.rule.id } }.mapNotNull { easyUpshifts(it, outcome.tallies) }
-    val good = easy + told.filter { it.rule.kind == Kind.PRAISE && it.found >= it.rule.minChances && (easy.isEmpty() || it.rule.id != "good-change") }.map(::well)
+    val good = easy + told.filter { it.rule.kind == Kind.PRAISE && it.found >= it.rule.minChances && mostly(it) && (easy.isEmpty() || it.rule.id != "good-change") }.map(::well)
     val first = if (good.isEmpty() || lesson) habits else habits.take(1)
     val well = (first + good + habits).distinctBy { it.title }.take(2)
 
@@ -64,6 +66,16 @@ fun summarise(outcome: DriveOutcome, lesson: Boolean = false, clock: (Long) -> S
 
 /** A drive in a few words, e.g. "14 minutes, town and open road". [kmh] is one road speed a second. */
 internal fun describe(runningMs: Long, kmh: FloatArray) = "${runningMs / 60_000} minutes, ${traffic(kmh)}"
+
+/** The share of upshifts that landed so low that the engine laboured, or null if none was seen to land. */
+private fun lowLandings(all: List<RuleTally>): Float? {
+    val landed = all.firstOrNull { it.rule.id == "good-change" }?.evidence ?: return null
+    val landings = landed["landings"]?.takeIf { it > 0f } ?: return null
+    return (landed["lowLandings"] ?: 0f) / landings
+}
+
+/** A line that says how many of how many is only good news when it is at least half of them. */
+private fun mostly(d: RuleTally) = "{chances}" !in d.rule.well || d.found * 2 >= d.chances
 
 private fun fill(text: String, d: RuleTally) = text.replace("{n}", "%,d".format(Locale.ENGLISH, d.found)).replace("{chances}", "%,d".format(Locale.ENGLISH, d.chances))
     .replace(ONE_OF_MANY) { it.value.replace("stretches", "stretch").removeSuffix("s") }
@@ -81,9 +93,7 @@ private fun easyUpshifts(d: RuleTally, all: List<RuleTally>): CoachSummary.Item?
     val low = d.rule.limits["easyLowRpm"] ?: return null
     val high = d.rule.limits["easyHighRpm"] ?: return null
     if (upshifts < EASY_UPSHIFTS || median < low || median > high) return null
-    val landed = all.firstOrNull { it.rule.id == "good-change" }?.evidence ?: return null
-    val landings = landed["landings"] ?: return null
-    if (landings == 0f || (landed["lowLandings"] ?: 0f) > LOW_LANDINGS * landings) return null
+    if (lowLandings(all).let { it == null || it > LOW_LANDINGS }) return null
     val line = "Usual upshift near %,d rpm, in the easy %,d–%,d band".format(Locale.ENGLISH, round100(median), low.toInt(), high.toInt())
     return CoachSummary.Item(d.rule.id, "Easy upshifts", line)
 }
