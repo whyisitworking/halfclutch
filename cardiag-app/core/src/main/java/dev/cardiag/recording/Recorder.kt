@@ -6,6 +6,11 @@ import dev.cardiag.board.BoardSession
 import dev.cardiag.board.LinkEnd
 import dev.cardiag.board.OpenResult
 import dev.cardiag.car.CarProfile
+import dev.cardiag.check.CheckSource
+import dev.cardiag.check.CheckState
+import dev.cardiag.check.CheckStore
+import dev.cardiag.check.CodeNames
+import dev.cardiag.check.EngineCheck
 import dev.cardiag.drive.DriveStore
 import dev.cardiag.live.CarListener
 import dev.cardiag.live.LiveSnapshot
@@ -25,20 +30,24 @@ import kotlin.concurrent.thread
  * What the screens talk to. It outlives them, reads the board on a thread of its own, keeps the live
  * numbers, and hands everything about the drive to the [DriveClerk]. It also runs a scan of the car: the asking on the
  * reading thread ([ScanRun]), the files on the [ScanClerk]'s. Once a car has been scanned, its drives keep asking for
- * what the scan found ([DriveAsking]). The reading thread never touches storage.
+ * what the scan found ([DriveAsking]). A parked car's engine is asked once whether it keeps any problems ([CheckRun]).
+ * The reading thread never touches storage.
  */
 class Recorder internal constructor(
     store: DriveStore,
     profile: CarProfile,
     private val now: () -> Long,
     wallClock: () -> Long,
-    /** Where scans are kept; without it the car is never asked anything. */
+    /** Where scans are kept; without it the car is never scanned, and its drives ask nothing. */
     scans: ScanStore?,
+    /** Where the last engine check is kept; without it the engine is not checked. */
+    checks: CheckStore? = null,
     /** Makes the scan clerk; tests may stand in their own. */
     scanClerkFor: (ScanStore, ScanStates) -> ScanClerk,
-) : LiveSource, BoardUser, ScanSource {
-    constructor(store: DriveStore, profile: CarProfile, now: () -> Long, wallClock: () -> Long, scans: ScanStore? = null) :
-        this(store, profile, now, wallClock, scans, { s, state -> ScanClerk(s, now, wallClock, state) })
+) : LiveSource, BoardUser, ScanSource, CheckSource {
+    constructor(
+        store: DriveStore, profile: CarProfile, now: () -> Long, wallClock: () -> Long, scans: ScanStore? = null, checks: CheckStore? = null,
+    ) : this(store, profile, now, wallClock, scans, checks, { s, state -> ScanClerk(s, now, wallClock, state) })
 
     override val redLineRpm = profile.redLineRpm
     override val firingOrder = profile.firingOrder
@@ -52,6 +61,10 @@ class Recorder internal constructor(
     private val scanClerk = scans?.let { scanClerkFor(it, scanState) }
     private val boardAsking = BoardAsking(now)
     private val scanRun = ScanRun(stats, scanClerk, profile.engineRequestId, now, { state.value.link }, clerk::stop, scanState, boardAsking)
+    private val checkClerk = checks?.let { CheckClerk(it, now) }
+    private val checkRun = checkClerk?.let { CheckRun(stats, CodeNames.load(), now, wallClock, boardAsking, it::keep) }
+    override val check: StateFlow<CheckState> = checkRun?.state ?: MutableStateFlow(CheckState.Waiting)
+    override val lastCheck: StateFlow<EngineCheck?> = checkClerk?.last ?: MutableStateFlow(null)
     private val driveAsking = DriveAsking(stats, scanClerk, clerk, { state.value.driveId?.takeIf { clerk.wantsFrames } }, boardAsking, now)
 
     private class Reader {
@@ -65,11 +78,13 @@ class Recorder internal constructor(
     private var lastThread: Thread? = null
 
     init {
-        // a scan first: while it runs, a drive does not ask, and nothing makes the scan yield the board
+        // a scan first: while it runs, nothing else asks, and nothing makes the scan yield the board; then the engine check
         boardAsking.add(scanRun)
+        checkRun?.let(boardAsking::add)
         boardAsking.add(driveAsking)
         clerk.start()
         scanClerk?.start()
+        checkClerk?.start()
     }
 
     override fun snapshot(): LiveSnapshot = stats.snapshot()
@@ -185,12 +200,14 @@ class Recorder internal constructor(
         val ear = Ear(me, isDemo)
         boardAsking.attached(session)
         scanRun.attached(session, opened.version)
+        checkRun?.attached(session)
         driveAsking.attached(session)
         var end = LinkEnd.STOPPED
         try {
             end = session.run(ear, ear::onStatus, boardAsking::tick)
         } finally {
             driveAsking.detached()
+            checkRun?.detached()
             scanRun.detached(end)
             boardAsking.detached()
         }
@@ -240,7 +257,9 @@ class Recorder internal constructor(
     /** Waits until everything asked so far is done, at most [SETTLE_MS] for each clerk; false if either was not done. */
     internal fun settle(): Boolean {
         val drive = clerk.settle()
-        return scanClerk?.settle()?.and(drive) ?: drive
+        val scan = scanClerk?.settle() ?: true
+        val check = checkClerk?.settle() ?: true
+        return drive && scan && check
     }
 
     /** As [settle], for the drive's clerk alone: what the driver said is the drive's. */
@@ -252,6 +271,7 @@ class Recorder internal constructor(
         reading?.join(2_000) // a scan in hand is paused before its clerk stops
         clerk.quit()
         scanClerk?.quit()
+        checkClerk?.quit()
     }
 
     private companion object { const val SILENT_AFTER_MS = 2_000L }

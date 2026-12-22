@@ -128,9 +128,10 @@ internal class ScanRun(
         if (link() != Link.LISTENING) return if (link() == Link.SILENT) ScanRefusal.CAR_SILENT else ScanRefusal.NO_BOARD
         if (stats.broadcastIds() == null) return ScanRefusal.LISTENING
         val snap = stats.snapshot()
-        if (snap.known == true) {
-            val speed = snap.speed ?: return ScanRefusal.READING_SPEED
-            if (speed > 0f) return ScanRefusal.MOVING
+        if (snap.known == true) when (snap.standsStill) {
+            null -> return ScanRefusal.READING_SPEED
+            false -> return ScanRefusal.MOVING
+            true -> Unit
         }
         return null
     }
@@ -216,12 +217,12 @@ internal class ScanRun(
             val snap = stats.snapshot()
             if (a.knownCar) {
                 // a car known at the start must keep showing that it stands still
-                val speed = if (snap.known == true) snap.speed else null
+                val still = snap.standsStill
                 // unknown while the rest of the bus talks; a bus gone quiet is "silent" (or, in the first check's window, its verdict)
-                if (speed == null) {
+                if (still == null) {
                     if (a.holdUntil < 0 && t - stats.lastFrameAt < BUS_ALIVE_MS) { pause(PauseWhy.SPEED_UNKNOWN); return }
                 }
-                else if (speed > 0f) { pause(PauseWhy.MOVING); return }
+                else if (!still) { pause(PauseWhy.MOVING); return }
                 // the long sweep needs the engine running (D54)
                 if (a.plan.phase == ScanPlan.Phase.LONG_SWEEP && snap.known == true && (snap.engine ?: 0f) < RUNNING_RPM) {
                     pause(PauseWhy.ENGINE_STOPPED); return
