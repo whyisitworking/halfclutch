@@ -42,8 +42,6 @@ internal class LiveFacts(
     val quietSinceMs: Long?,
     /** Since when storage or the app itself is in trouble. */
     val troubleSinceMs: Long?,
-    /** What is shown away from the car; null until it is known. */
-    val home: Home?,
     val nowMs: Long,
     /** How red the engine looks, for an example's words. */
     val heat: Float,
@@ -186,15 +184,11 @@ internal fun checkResult(check: EngineCheck): String {
     }
 }
 
-/** Away from the car: what the app is for, or how the last drive went. */
+/** Away from the car: what the app is for. */
 private fun homeWords(f: LiveFacts): LiveWords = when {
     f.recorder.link == Link.CONNECTING -> LiveWords("Connecting", "Meeting the adapter. This takes a moment.")
-    f.home == null -> LiveWords(NOT_PLUGGED_IN, "")
-    f.home.last == null -> LiveWords(NOT_PLUGGED_IN, "See what your car says, and drive it better.")
-    else -> LiveWords(NOT_PLUGGED_IN, lastDriveWent(f.home.last.past.coach))
+    else -> LiveWords("Not plugged in", "See what your car says, and drive it better.")
 }
-
-private const val NOT_PLUGGED_IN = "Not plugged in"
 
 /** The small window's words: what failed, or the coach's last ones; none otherwise. */
 internal fun pipWords(r: RecorderState, coach: CoachState, ended: LiveModel.Ended?, troubleSinceMs: Long?, nowMs: Long): String =

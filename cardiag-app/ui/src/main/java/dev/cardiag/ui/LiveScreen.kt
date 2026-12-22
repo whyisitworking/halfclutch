@@ -68,7 +68,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Composable
 internal fun LiveScreen(
-    car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, home: StateFlow<Home?>, check: CheckSource, anyScans: Boolean, sheet: Sheet?,
+    car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, check: CheckSource, anyScans: Boolean, sheet: Sheet?,
     coach: StateFlow<CoachState>, habits: List<String>, reading: StateFlow<Boolean>, actions: ScreenActions,
 ) {
     val colors = paperColors()
@@ -77,13 +77,11 @@ internal fun LiveScreen(
     val still = remember(context) { animationsOff(context) }
     val state by car.state.collectAsStateWithLifecycle()
     val coaching by coach.collectAsStateWithLifecycle()
-    val atHome by home.collectAsStateWithLifecycle()
     val checked by check.check.collectAsStateWithLifecycle()
-    val lastCheck by check.lastCheck.collectAsStateWithLifecycle()
     val facts = {
-        LiveFacts(state, car.snapshot(), coaching, live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, atHome, nowMs(), engine.hot) { Formats.checkTime(it.atMs, System.currentTimeMillis()) }
+        LiveFacts(state, car.snapshot(), coaching, live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, nowMs(), engine.hot) { Formats.checkTime(it.atMs, System.currentTimeMillis()) }
     }
-    val now = ticking(200, listOf(state, coaching, checked, atHome)) { facts().let { liveWords(it) to middle(it.recorder, it.car) } }
+    val now = ticking(200, listOf(state, coaching, checked)) { facts().let { liveWords(it) to middle(it.recorder, it.car) } }
     val words by now.part { it.first }
     val middle by now.part { it.second }
 
@@ -113,7 +111,7 @@ internal fun LiveScreen(
             ) { shown ->
                 when (shown) {
                     Middle.ENGINE -> Engine(engine, state.paused, words, sizes, colors, still)
-                    Middle.HOME -> HomeBody(atHome, lastCheck, state.link, sizes, colors, actions, Modifier.fillMaxSize())
+                    Middle.HOME -> HomeBody(state.link, sizes, colors, Modifier.fillMaxSize())
                     Middle.NEW_CAR -> NewCarBody(sizes, colors, Modifier.fillMaxSize())
                 }
             }

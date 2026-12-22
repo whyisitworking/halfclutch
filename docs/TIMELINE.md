@@ -65,6 +65,7 @@ Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are
 
 ## 2026-12-22
 
+- **Without the adapter, only the socket drawing (the user's, D64).** The last drive and the last engine check are gone from that screen. 1,094 tests, 0 failed; seen on the emulator with 16 drives stored. Built, not on the phone yet.
 - **The new version on the phone (the user's go-ahead), with the coach's voice changed to Lottie (the user's).** 1,098 tests, 0 failed. Lottie said a phrase on the emulator (`ok=true`). The release build went over the app with `adb install -r`, drives kept; it starts without a crash and shows the last drive. Not yet heard on the phone, not yet tried on the car.
 - **The new look, step 1 of 4, built with an engine check and a coach that says more (D64)**, merged into `cardiag-app` the same day; not tried on the car. Three parts, each reviewed by someone who did not build it, fixed, and reviewed again:
   - **The live screen:** one sentence, the engine at one size and in one place, a thin line instead of numbers, and Record as an icon that opens into the bar. Also the screens without the adapter, the unknown car and the small window. The sample drive is gone (D59). Pictures: `docs/design/built-live-2026-12-22-*`.

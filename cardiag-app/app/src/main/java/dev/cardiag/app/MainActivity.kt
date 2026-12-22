@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val sheet by app.navigation.sheet.collectAsStateWithLifecycle()
         // one step back at a time; a lesson's example plays at the car, and Back ends it and returns to the lesson
         BackHandler(enabled = place != Place.Live || state.demo) { back() }
-        CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, app.live, app.home.home, app.check, drives, scans, sharing, place, sheet, app.coach.state, app.spokenHabits,
+        CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, app.live, app.check, drives, scans, sharing, place, sheet, app.coach.state, app.spokenHabits,
             app.lessons, app.practices, app.reader.reading, actions = this)
     }
 

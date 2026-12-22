@@ -6,13 +6,10 @@ import dev.cardiag.check.Problem
 import dev.cardiag.check.Sureness
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.CoachSummary
-import dev.cardiag.coach.DriveCoach
 import dev.cardiag.coach.LessonReview
 import dev.cardiag.coach.Level
-import dev.cardiag.drive.DriveInfo
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.Link
-import dev.cardiag.recording.PastDrive
 import dev.cardiag.recording.RecorderState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,8 +44,8 @@ class LiveWordsTest {
 
     private fun words(
         r: RecorderState = plugged, s: LiveSnapshot = running, c: CoachState = quietCoach, check: CheckState = CheckState.Waiting,
-        ended: LiveModel.Ended? = null, quietSince: Long? = if (r.link == Link.SILENT) 0 else null, home: Home? = null, troubleSince: Long? = now - 1_000,
-    ) = liveWords(LiveFacts(r, s, c, check, ended, quietSince, troubleSince, home, now, 0f) { "just now" })
+        ended: LiveModel.Ended? = null, quietSince: Long? = if (r.link == Link.SILENT) 0 else null, troubleSince: Long? = now - 1_000,
+    ) = liveWords(LiveFacts(r, s, c, check, ended, quietSince, troubleSince, now, 0f) { "just now" })
 
     private fun says(caption: String, sentence: String, tap: Tap?, got: LiveWords) = assertEquals(Triple(caption, sentence, tap), Triple(got.caption, got.sentence, got.tap))
 
@@ -112,7 +109,7 @@ class LiveWordsTest {
     /** Before the engine has answered, nothing is said about problems, in any state of the car. */
     @Test fun nothingIsClaimedBeforeTheCheck() {
         for (check in listOf(CheckState.Waiting, CheckState.Checking)) for (r in listOf(plugged, drive, RecorderState(), plugged.copy(link = Link.SILENT))) for (s in listOf(running, off, stranger, unclear))
-            assertFalse(words(r, s, check = check, home = Home(null)).sentence.contains("problem"))
+            assertFalse(words(r, s, check = check).sentence.contains("problem"))
     }
 
     @Test fun theQuietWords() {
@@ -126,16 +123,8 @@ class LiveWordsTest {
     }
 
     @Test fun awayFromTheCar() {
-        fun home(coach: DriveCoach?) = Home(LastDrive(PastDrive(DriveInfo("1", 0), null, coach), emptyList()))
-        fun last(coach: DriveCoach?) = words(RecorderState(), LiveSnapshot.Empty, home = home(coach)).sentence
-        says("Not plugged in", "See what your car says, and drive it better.", null, words(RecorderState(), LiveSnapshot.Empty, home = Home(null)))
-        assertEquals("nothing until the drives were read", "", words(RecorderState(), LiveSnapshot.Empty, home = null).sentence)
-        says("Connecting", "Meeting the adapter. This takes a moment.", null, words(RecorderState(Link.CONNECTING), LiveSnapshot.Empty, home = home(null)))
-        assertEquals("Your last drive went well.", last(DriveCoach(summary(2, 1), null)))
-        assertEquals("Your last drive left something to work on.", last(DriveCoach(summary(1, 2), null)))
-        assertEquals("You practised throttle control on your last drive.", last(DriveCoach(null, review)))
-        assertEquals("the coach had nothing to say", "Here’s your last drive.", last(DriveCoach(summary(0, 0), null)))
-        assertEquals("the coach was off", "Here’s your last drive.", last(null))
+        says("Not plugged in", "See what your car says, and drive it better.", null, words(RecorderState(), LiveSnapshot.Empty))
+        says("Connecting", "Meeting the adapter. This takes a moment.", null, words(RecorderState(Link.CONNECTING), LiveSnapshot.Empty))
     }
 
     // ---- the coach

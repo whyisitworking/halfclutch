@@ -1168,8 +1168,10 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **The other screens, drawn in the same style (2026-12-22):** [design/app-lab-2026-12-22.html](design/app-lab-2026-12-22.html), one phone to tap through. Every screen has its words at the top in the same place, one body, and one bar at the foot. **Approved by the user the same day.** New in it: one page behind Scan for "is my car fine?" instead of a list of scans and a separate warning page; Coach with two choices only, what to work on and on or off; a drive opens on how it went and plays only when asked; Share asks who it is for.
 
-**The coaching points (2026-12-22):** the user approved the list: 15 said aloud (8 praise, 7 advice), 3 in the report only, 6 left out, and two lesson-only rules on any drive. Up to one line a minute. Being built on branch `coach-points`.
+**Without the adapter, always the socket drawing (2026-12-22):** the user saw the built screen on their phone and wants no last drive on it, only where the adapter goes, as the first time. The last engine check leaves it too. Both stay a tap away, in History and Scan. This replaces "version 2b" above and the first screen of the app-lab page.
+
+**The coaching points (2026-12-22):** the user approved the list: 15 said aloud (8 praise, 7 advice), 3 in the report only, 6 left out, and two lesson-only rules on any drive. Up to one line a minute.
 
 **What this replaces:** D37 (the one live screen's numbers, labels and warming page, and the grey engine), D39 (a drive plays when opened), D41 (Effort beside the line), D47 (the levels and the small window's contents), D53 (the row, its order and the big Record button), D54 (Scan opens on a list; the steps on a scan's face), D56 (one shared sheet), D58 (Off, Watch only, Speak rarely or often), and D63 where it differs (the health line in the top bar, Details as its own page). Each stays true of the app until the new screen is built.
 
-**Status:** approved: the live screen, the other screens and the coaching points. The points are being built; the screens are not. Nothing is merged or on the phone.
+**Status:** approved: the live screen, the other screens and the coaching points. Built, step 1 of 4: the live screen, the engine check and the coaching points; on the phone since 2026-12-22, not tried on the car. Coach, History and a drive, and Scan are not built.

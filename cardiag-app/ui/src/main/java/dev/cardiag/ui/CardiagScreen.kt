@@ -85,12 +85,12 @@ interface ScreenActions {
 /**
  * The whole app: the live car; one step deeper the list of past drives, the scan or the lessons; and one
  * deeper still, a past drive or a lesson; over the car or a past drive, the [sheet] raised there. [habits] are the names of what the [coach] may speak about. [lessons] are
- * listed with their last [practices], and [reading] is true while a lesson is read aloud. Away from the car the live
- * screen shows [home], and its engine [check] with it.
+ * listed with their last [practices], and [reading] is true while a lesson is read aloud. The live
+ * screen tells the engine [check].
  */
 @Composable
 fun CardiagScreen(
-    car: LiveSource, scanning: ScanSource, asked: StateFlow<ScanPress.Wish?>, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, home: StateFlow<Home?>, check: CheckSource,
+    car: LiveSource, scanning: ScanSource, asked: StateFlow<ScanPress.Wish?>, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, check: CheckSource,
     drives: List<PastDrive>, scans: List<PastScan>, sharing: Sharing, place: Place<Replay>, sheet: Sheet?, coach: StateFlow<CoachState>, habits: List<String>,
     lessons: LessonBook, practices: LessonsModel, reading: StateFlow<Boolean>, actions: ScreenActions,
 ) {
@@ -110,7 +110,7 @@ fun CardiagScreen(
         label = "screen",
     ) { shown ->
         when (shown) {
-            Place.Live -> LiveScreen(car, hearing, engine, nowMs, live, home, check, scans.isNotEmpty(), sheet, coach, habits, reading, actions)
+            Place.Live -> LiveScreen(car, hearing, engine, nowMs, live, check, scans.isNotEmpty(), sheet, coach, habits, reading, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
             Place.Scan -> kept.SaveableStateProvider("scans") { ScansScreen(scanning, state, scans, actions) }
             is Place.Session -> ScanScreen(shown, scanning, asked, state, scans, sharing, actions)
