@@ -7,6 +7,7 @@ import dev.cardiag.board.LinkEnd
 import dev.cardiag.board.OpenResult
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.live.CarListener
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.Flag
@@ -74,7 +75,7 @@ class Recorder internal constructor(
     override fun snapshot(): LiveSnapshot = stats.snapshot()
 
     /** Hears every real message, whether or not a drive is being recorded; never the sample drive's. */
-    @Volatile var coach: BoardListener? = null
+    @Volatile var coach: CarListener? = null
 
     /** The coach's flags, one for each time it spoke; outlined, with its words. */
     var coachFlags: () -> List<Flag> = { emptyList() }
@@ -202,8 +203,7 @@ class Recorder internal constructor(
         private var silent = true
 
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-            stats.onFrame(id, data, length, line, lineLength)
-            if (!isDemo) coach?.onFrame(id, data, length, line, lineLength)
+            stats.onFrame(id, data, length, line, lineLength, if (isDemo) null else coach)
             boardAsking.onFrame(id, data, length, line, lineLength)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return

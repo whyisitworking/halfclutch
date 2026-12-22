@@ -4,7 +4,6 @@ import dev.cardiag.board.BoardListener
 import dev.cardiag.board.SlcanParser
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Moment
-import dev.cardiag.coach.MomentMaker
 import dev.cardiag.coach.Motion
 import dev.cardiag.coach.SampleDrive
 import dev.cardiag.files.Canlog
@@ -135,31 +134,6 @@ class CarStateTest {
         car.reset()
         assertNull(car.known)
         assertNull(car.moment(clock).rpm)
-    }
-
-    /** The same moments the coach's own moment maker gave, message for message, on every capture and recorded drive. */
-    @Test fun sameMomentsAsTheMomentMaker() {
-        fun compare(name: String, feed: (BoardListener, (Long) -> Unit) -> Unit) {
-            var t = 0L
-            val made = mutableListOf<Moment>()
-            val maker = MomentMaker(profile, Motion(), { made += it }, { t }).also { it.decoding = true }
-            val ours = mutableListOf<CarMoment>()
-            val state = Feeder(CarState(profile), { t }) { ours += it }
-            val both = object : BoardListener {
-                override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-                    maker.onFrame(id, data, length, line, lineLength)
-                    state.onFrame(id, data, length, line, lineLength)
-                }
-                override fun onReply(text: String) = Unit
-                override fun onRefused() = Unit
-                override fun onDamaged() = Unit
-            }
-            feed(both) { t = it }
-            assertTrue("$name: ${made.size} moments", made.isNotEmpty())
-            assertEquals(name, made.map { CarMoment(it.tMs, it.rpm, it.kmh, it.effort, it.pedal, it.coolant, it.clutch, it.brake) }, ours)
-        }
-        for (capture in listOf("/idling.log", "/pull.log", "/engine-off.log")) compare(capture) { into, at -> play(capture, into, at) }
-        for (id in SampleDrive.ids()) compare(id) { into, at -> SampleDrive.play(id, into, null, at) }
     }
 
     /** A past drive keeps its values: a 2 s gap in the messages leaves what came before it to be asked for. */

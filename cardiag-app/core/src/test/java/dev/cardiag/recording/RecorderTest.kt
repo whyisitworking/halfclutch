@@ -1,6 +1,8 @@
 package dev.cardiag.recording
 
 import dev.cardiag.files.Canlog
+import dev.cardiag.live.CarListener
+import dev.cardiag.live.CarMoment
 import dev.cardiag.live.Flag
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -190,11 +192,8 @@ class RecorderTest {
 
     @Test fun coachDoesNotHearTheSample() {
         val heard = java.util.concurrent.atomic.AtomicInteger()
-        recorder.coach = object : BoardListener {
-            override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) { heard.incrementAndGet() }
-            override fun onReply(text: String) = Unit
-            override fun onRefused() = Unit
-            override fun onDamaged() = Unit
+        recorder.coach = object : CarListener {
+            override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) { heard.incrementAndGet() }
         }
         attach(sim(), demo = true); pass(2_000)
         assertEquals(0, heard.get())

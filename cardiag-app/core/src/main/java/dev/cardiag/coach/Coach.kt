@@ -1,6 +1,5 @@
 package dev.cardiag.coach
 
-import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.EngineRun
 import dev.cardiag.live.CarListener
@@ -40,9 +39,9 @@ data class CoachState(
 )
 
 /**
- * The coach: hears the car message by message ([heard], from a [CarState]; or [onFrame], which feeds a
- * CarState of its own), adds the phone's motion to make moments, runs the rules, speaks through one
- * [SpeechGate], and sums up each drive as a [DriveOutcome].
+ * The coach: hears the car message by message ([heard], from the recorder's [CarState]), adds the
+ * phone's motion to make moments, runs the rules, speaks through one [SpeechGate], and sums up each
+ * drive as a [DriveOutcome].
  *
  * One drive starts at the first moment with the engine turning, and ends when no message has come
  * for over 2 s ([EngineRun]). A stall does not end it. Off, or not [inFront], it does not watch.
@@ -66,13 +65,11 @@ class Coach(
     private val now: () -> Long,
     private val clock: (Long) -> String,
     private val wallNow: () -> Long,
-) : BoardListener, CarListener {
+) : CarListener {
     /** This drive's rules: the active ones, and a lesson's lesson-only ones. The detectors are rebuilt when they change. */
     private var rules: List<Rule>? = null
     private var detectors: List<Detector> = emptyList()
     private val phone = Motion()
-    /** The car as heard through [onFrame], only while in front; the recorder will feed [heard] from its own instead. */
-    private val car = CarState(profile)
     private val reading = Motion.Reading()
     /** The one voice's door; what to say comes from this drive's policy, the coach's or the lesson's. */
     private val gate = SpeechGate()
@@ -179,13 +176,6 @@ class Coach(
         save()
     }
 
-    override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) = act {
-        if (!front) return@act
-        val t = now()
-        val isCar = car.hear(id, data, length, t)
-        heardLocked(t, car.known, if (isCar && id == car.engine.id) car.moment(t) else null)
-    }
-
     /** One message from the car, on the board's thread. Not in front, the coach does not hear. */
     override fun heard(tMs: Long, known: Boolean?, moment: CarMoment?) = act { if (front) heardLocked(tMs, known, moment) }
 
@@ -198,9 +188,6 @@ class Coach(
         if (known != this.known) { this.known = known; changed = true }
     }
 
-    override fun onReply(text: String) = Unit
-    override fun onRefused() = Unit
-    override fun onDamaged() = Unit
 
     private fun watching() = on || chosen != null || practice != null
 
