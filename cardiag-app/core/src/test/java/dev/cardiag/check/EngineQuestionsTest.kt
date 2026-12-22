@@ -49,7 +49,9 @@ class EngineQuestionsTest {
         assertEquals(CheckState.NoAnswer, verdict(stored = "43 02"))
         assertEquals(CheckState.NoAnswer, verdict(null, null, null, null, null))
         // the others may be silent or refused
-        assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = null)), verdict(light = null, makers = "7F 18 11"))
+        assertEquals(CheckState.Done(EngineCheck(77, emptyList(), light = null, complete = true)), verdict(light = "7F 01 12", makers = "7F 18 11"))
+        assertEquals("the light and the count never came", CheckState.NoAnswer, verdict(light = null))
+        assertEquals("not now", CheckState.NoAnswer, verdict(light = "7F 01 22"))
         assertEquals("the permanent list never came", CheckState.NoAnswer, verdict(permanent = null))
         assertEquals("the maker's list never came", CheckState.NoAnswer, verdict(makers = null))
     }
@@ -72,6 +74,7 @@ class EngineQuestionsTest {
         assertTrue("the maker's own codes are not counted", complete(verdict(light = one, stored = "43 01 04 01", makers = "58 02 04 01 60 11 88 60")))
         assertTrue("18 refused outright", complete(verdict(light = one, stored = "43 01 04 01", makers = "7F 18 11")))
         assertFalse("more are counted", complete(verdict(light = "41 01 82 07 65 00", stored = "43 01 04 01")))
+        assertTrue("counting refused for good", complete(verdict(light = "7F 01 12", stored = "43 01 04 01")))
         assertFalse("nothing counted", complete(verdict(light = null, stored = "43 01 04 01")))
         assertFalse(complete(verdict(light = one, stored = "43 01 04 01", pending = null)))
         assertFalse(complete(verdict(light = one, stored = "43 01 04 01", makers = null)))
@@ -112,9 +115,9 @@ class EngineQuestionsTest {
         while (true) { val r = q.next() ?: return asked; asked += r; q.answered(reply(r, asked.count { it === r })) }
     }
 
-    @Test fun aLostReplyToAListIsAskedForOnceMore() {
+    @Test fun aLostReplyIsAskedForOnceMore() {
         val (light, stored, pending, permanent, makers) = EngineQuestions.CODES
-        val twice = listOf(light, stored, stored, pending, pending, permanent, permanent, makers, makers)
+        val twice = listOf(light, light, stored, stored, pending, pending, permanent, permanent, makers, makers)
         assertEquals("silent throughout", twice, asked { r, _ -> answer(r, null) })
         assertEquals("never sent", twice, asked { r, _ -> Answer(r, Outcome.NOT_SENT, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 0) })
         assertEquals("lost once", twice, asked { r, n -> answer(r, if (n == 1) null else "%02X 00".format(r.service + 0x40)) })
@@ -134,7 +137,7 @@ class EngineQuestionsTest {
     @Test fun aRefusalForNowIsAskedOnceMore() {
         val (light, stored, pending, permanent, makers) = EngineQuestions.CODES
         assertEquals(
-            listOf(light, stored, stored, pending, pending, permanent, permanent, makers, makers),
+            listOf(light, light, stored, stored, pending, pending, permanent, permanent, makers, makers),
             asked { r, _ -> answer(r, "7F %02X 21".format(r.service)) },
         )
     }

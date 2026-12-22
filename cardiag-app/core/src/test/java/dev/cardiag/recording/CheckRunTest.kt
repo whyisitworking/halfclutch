@@ -44,6 +44,7 @@ class CheckRunTest {
     private val recorder by lazy { Recorder(drives, verna, clock, { wall + clock.ms }, scans, kept) }
 
     @Volatile private var speed = 0
+    @Volatile private var rpm = 0
     @Volatile private var noSpeed = false
 
     /** The car in the profile, or with [stranger] another car: each of its ids every 50 ms, going at [speed]. */
@@ -52,7 +53,7 @@ class CheckRunTest {
         override fun get(index: Int): TimedLine {
             val id = verna.ids[index % verna.ids.size].let { if (noSpeed && it == SPEED_ID) verna.ids.first() else it }
             val data = IntArray(8)
-            if (id == SPEED_ID) data[6] = speed
+            if (id == SPEED_ID) { data[2] = (rpm * 4) and 0xFF; data[3] = (rpm * 4) shr 8; data[6] = speed }
             val shown = if (stranger && id == SPEED_ID) 0x17C else id
             return TimedLine(index / verna.ids.size * 50L, "t%03X8".format(shown) + data.joinToString("") { "%02X".format(it) })
         }
@@ -188,7 +189,7 @@ class CheckRunTest {
         until("asked") { recorder.check.value == CheckState.Checking }
         until("no answer") { recorder.check.value == CheckState.NoAnswer }
         steps(10_000)
-        assertEquals("each list twice, then no more", listOf(0, 1, 1, 2, 2, 3, 3, 4, 4).map { CODES[it] }, requests(b))
+        assertEquals("each list twice, then no more", listOf(0, 0, 1, 1, 2, 2, 3, 3, 4, 4).map { CODES[it] }, requests(b))
         assertEquals("the last finished one stays", before, recorder.lastCheck.value)
         assertEquals(before, kept.read())
     }
@@ -241,7 +242,7 @@ class CheckRunTest {
         engine.answer("03", 0x43, 0x00)
         speed = 0
         until("done") { done() != null }
-        assertEquals("what was answered is kept", CODES.take(2) + CODES.drop(1), requests(b))
+        assertEquals("from the start again", CODES.take(2) + CODES, requests(b))
         assertTrue(askedAt.all { it == 0 })
     }
 
@@ -255,13 +256,64 @@ class CheckRunTest {
         assertTrue("${recorder.check.value}", done()!!.check.complete)
     }
 
+    /**
+     * 03 is empty, then the go is interrupted ([between]) and the engine stores a code meanwhile: the empty answer is old,
+     * and must not make "no problems" with the later ones.
+     */
+    private fun aCodeStoredBetweenTwoGoes(between: (SimBoard) -> Unit) {
+        engine.silent("07")
+        val b = board()
+        attach(b)
+        until("07 asked, 03 empty") { requests(b).lastOrNull() == CODES[2] }
+        engine.answer("0101", 0x41, 0x01, 0x81, 0x0F, 0x80, 0x00)
+        engine.answer("03", 0x43, 0x01, 0x04, 0x01)
+        engine.answer("07", 0x47, 0x00)
+        between(b)
+        until("done") { done() != null }
+        assertEquals("all of them again", CODES, requests(b).takeLast(CODES.size))
+        assertEquals(listOf("P0401"), done()!!.check.stored.map { it.code })
+        assertTrue(done()!!.check.complete)
+    }
+
+    @Test fun aCodeStoredOnADriveBetweenTwoGoesIsFound() = aCodeStoredBetweenTwoGoes {
+        speed = 40
+        steps(300_000)
+        speed = 0
+    }
+
+    @Test fun aCodeStoredAroundAScanBetweenTwoGoesIsFound() = aCodeStoredBetweenTwoGoes {
+        recorder.startScan()
+        steps(20_000)
+        assertTrue("the scan runs", recorder.scan.value.running)
+        recorder.pauseScan()
+        until("paused") { !recorder.scan.value.running }
+    }
+
+    @Test fun aCodeStoredAsTheEngineStartsBetweenTwoGoesIsFound() = aCodeStoredBetweenTwoGoes { b ->
+        b.silence(true) // cranking: the car goes quiet
+        steps(1_500)
+        rpm = 850
+        b.silence(false)
+    }
+
+    /** Only the last go counts: what an earlier one found may be gone. */
+    @Test fun aProblemOnlyAnEarlierGoFoundIsNotTold() {
+        engine.answer("03", 0x43, 0x01, 0x04, 0x01)
+        engine.silent("07")
+        val b = board()
+        attach(b)
+        threeInterruptedGoes(b, CODES[2]) { engine.answer("03", 0x43, 0x00) }
+        assertEquals(CheckState.NoAnswer, recorder.check.value)
+    }
+
     /** Stop-and-go traffic: at most three goes, however many red lights. */
-    private fun threeInterruptedGoes(b: SimBoard, at: String) {
+    private fun threeInterruptedGoes(b: SimBoard, at: String, whileMoving: () -> Unit = {}) {
         repeat(3) { go ->
             until("go ${go + 1}") { requests(b).count { it == at } == go + 1 }
             assertEquals(CheckState.Checking, recorder.check.value)
             speed = 10
             pass(300)
+            whileMoving()
             if (go < 2) assertEquals(CheckState.Waiting, recorder.check.value)
             steps(2_000)
             speed = 0
@@ -456,7 +508,7 @@ class CheckRunTest {
         until("paused") { !recorder.scan.value.running }
         val scanned = requests(b).size
         until("done") { done() != null }
-        assertEquals("what was answered is kept", CODES.drop(1), requests(b).drop(scanned))
+        assertEquals("from the start again", CODES, requests(b).drop(scanned))
     }
 
     @Test fun aDriveGoesOnAskingAfterTheCheckAndKeepsWhatWasAsked() {
