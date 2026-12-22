@@ -65,6 +65,13 @@ internal class CarState(profile: CarProfile, keepMs: Long = 0, check: CarCheck =
         return isCar
     }
 
+    /**
+     * As [hear], and the one way from a message to a [CarMoment]: the moment at [tMs] if the car is known and [id] is
+     * its engine speed's; null otherwise. Read [known] after it.
+     */
+    fun heard(id: Int, data: ByteArray, length: Int, tMs: Long): CarMoment? =
+        if (hear(id, data, length, tMs) && id == engine.id) moment(tMs) else null
+
     /** The values at [tMs]. */
     fun moment(tMs: Long): CarMoment {
         val rpm = engine.fresh(tMs)

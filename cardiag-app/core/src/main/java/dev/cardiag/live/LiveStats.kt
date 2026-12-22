@@ -45,6 +45,31 @@ internal class LiveStats(
 
     @Synchronized override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
         val t = now()
+        count(t)
+        took(id, t, car.hear(id, data, length, t))
+    }
+
+    /**
+     * As [onFrame], then tells [listener] what the car said ([CarState.heard]), after letting go of the lock, so that
+     * its work never holds up a drawn frame. Null for messages nobody else may hear, such as the sample drive's.
+     */
+    fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int, listener: CarListener?) {
+        if (listener == null) return onFrame(id, data, length, line, lineLength)
+        val t: Long
+        val known: Boolean?
+        val moment: CarMoment?
+        synchronized(this) {
+            t = now()
+            count(t)
+            moment = car.heard(id, data, length, t)
+            known = car.known
+            took(id, t, known == true)
+        }
+        listener.heard(t, known, moment)
+    }
+
+    /** Counts a message of a past drive in its second. */
+    private fun count(t: Long) {
         seconds?.run {
             if (t / SECOND_MS != second) {
                 if (second >= 0) { add(t); set(0, size - 1, inSecond.toFloat()) }
@@ -53,7 +78,10 @@ internal class LiveStats(
             }
             inSecond++
         }
-        val known = car.hear(id, data, length, t)
+    }
+
+    /** What is kept beside the car's values, once the car has heard the message: [known] if it is the car in the profile. */
+    private fun took(id: Int, t: Long, known: Boolean) {
         if (car.lost) forgetLine()
         val bucket = t / BUCKET_MS
         val slot = (bucket % BUCKETS).toInt()
@@ -67,24 +95,6 @@ internal class LiveStats(
         if (!known) return
         if (id == engine.id) history.add(t, engine.now, torque.fresh(t)?.let { effort(it, engine.now) })
         if (id == coolant.id) noticeWarmth(coolant.now, t)
-    }
-
-    /**
-     * As [onFrame], then tells [listener] what the car said, after letting go of the lock, so that its work never
-     * holds up a drawn frame. Null for messages nobody else may hear, such as the sample drive's.
-     */
-    fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int, listener: CarListener?) {
-        if (listener == null) return onFrame(id, data, length, line, lineLength)
-        val t: Long
-        val known: Boolean?
-        val moment: CarMoment?
-        synchronized(this) {
-            onFrame(id, data, length, line, lineLength)
-            t = car.lastFrameAt
-            known = car.known
-            moment = if (known == true && id == engine.id) car.moment(t) else null
-        }
-        listener.heard(t, known, moment)
     }
 
     private fun noticeWarmth(celsius: Float, tMs: Long) {

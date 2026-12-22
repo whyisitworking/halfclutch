@@ -24,8 +24,7 @@ class CarStateTest {
     /** Feeds [state] as its owners do, and keeps a moment at each engine-speed message of the known car. */
     private class Feeder(val state: CarState, val now: () -> Long, val out: (CarMoment) -> Unit) : BoardListener {
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-            val t = now()
-            if (state.hear(id, data, length, t) && id == state.engine.id) out(state.moment(t))
+            state.heard(id, data, length, now())?.let(out)
         }
         override fun onReply(text: String) = Unit
         override fun onRefused() = Unit

@@ -12,8 +12,8 @@ class CarFeed(profile: CarProfile, private val listener: CarListener, private va
 
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
         val t = now()
-        val isCar = car.hear(id, data, length, t)
-        listener.heard(t, car.known, if (isCar && id == car.engine.id) car.moment(t) else null)
+        val moment = car.heard(id, data, length, t)
+        listener.heard(t, car.known, moment)
     }
 
     override fun onReply(text: String) = Unit
