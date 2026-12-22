@@ -10,7 +10,7 @@ import android.os.SystemClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.car.CarProfile
 import dev.cardiag.coach.Coach
-import dev.cardiag.coach.CoachLink
+import dev.cardiag.coach.CoachFiling
 import dev.cardiag.coach.Kind
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.LessonStore
@@ -131,8 +131,8 @@ class CardiagApp : Application() {
         scope.launch {
             // the coach's drive and the recording may each end first; what the coach said goes to the drive recorded with it
             combine(coach.state, recorder.state.map { it.driveId }.distinctUntilChanged(), ::Pair)
-                .runningFold(CoachLink()) { link, (c, id) -> link.next(c, id) }
-                .collect { link -> link.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
+                .runningFold(CoachFiling()) { filing, (c, id) -> filing.next(c, id) }
+                .collect { filing -> filing.save?.let { (drive, said) -> launch(Dispatchers.IO) { store.saveCoach(drive, said); library.refresh() } } }
         }
         // however the sample drive ends (Back, the app left), a lesson's example returns to its page; a real board
         // taking its place, being opened or read or refused, keeps the car in front

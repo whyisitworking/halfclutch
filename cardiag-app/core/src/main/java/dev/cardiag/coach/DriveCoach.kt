@@ -7,14 +7,14 @@ import kotlinx.serialization.Serializable
 data class DriveCoach(val summary: CoachSummary?, val review: LessonReview?)
 
 /**
- * Which recorded drive the coach's drive belongs to: the first one being recorded at any moment while the coach was
+ * Files what the coach said with the recorded drive its drive belongs to: the first one being recorded at any moment while the coach was
  * driving, so a recording begun mid-drive, or stopped before the engine, still gets it. Looked at again on every change
  * of either; [save] is the drive and what to keep in it, once, when the coach's drive has just ended with something said.
  */
-data class CoachLink(val drive: String? = null, val save: Pair<String, DriveCoach>? = null) {
-    fun next(coach: CoachState, recording: String?): CoachLink = when {
-        coach.driving -> CoachLink(drive ?: recording)
-        drive != null && (coach.summary != null || coach.review != null) -> CoachLink(save = drive to DriveCoach(coach.summary, coach.review))
-        else -> CoachLink()
+data class CoachFiling(val drive: String? = null, val save: Pair<String, DriveCoach>? = null) {
+    fun next(coach: CoachState, recording: String?): CoachFiling = when {
+        coach.driving -> CoachFiling(drive ?: recording)
+        drive != null && (coach.summary != null || coach.review != null) -> CoachFiling(save = drive to DriveCoach(coach.summary, coach.review))
+        else -> CoachFiling()
     }
 }
