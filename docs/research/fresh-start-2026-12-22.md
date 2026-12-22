@@ -40,7 +40,9 @@ The user: one number alone looks odd, and coolant temperature is nothing to act 
 | Coolant | Yes | Only as a sentence, while cold or too hot |
 | Road speed | Yes | No: it is on the dashboard |
 
-Proposed under the engine: **gear, revs, km per litre**. All three answer to what the driver's hand and foot do, and the coach talks about them.
+~~Proposed under the engine: gear, revs, km per litre.~~ Turned down by the user: hard to work out, and different in every car. That gives a rule for the live screen: **show only what any car can tell without a calculation.** Every petrol or diesel car reports its revs.
+
+Proposed instead: the revs alone, centred right under the engine as its caption, so they no longer look lost in a corner.
 
 ## Sizes that never move
 
