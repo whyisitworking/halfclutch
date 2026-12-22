@@ -45,8 +45,8 @@ internal fun LiveScreen(
     val state by car.state.collectAsStateWithLifecycle()
     val kept = Kept(state.marks, state.words, state.wordsLost, hearing)
     // "Saved" and the button's notice are not told again when the screen is shown again
-    remember(live) { live.shown(state, kept) }
-    val text = ticking(200, state) { liveText(live.saved(state), car.snapshot(), engine.hot, nowMs(), coach.value) }
+    val showing = remember { LiveModel.Showing() }
+    val text = ticking(200, state) { liveText(live.saved(state, showing), car.snapshot(), engine.hot, nowMs(), coach.value) }
     val readout = text.part { it.readout }
     val coaching by coach.collectAsStateWithLifecycle()
     CarScreen(
@@ -54,7 +54,7 @@ internal fun LiveScreen(
         top = { inks -> TopBar(text, inks, actions) },
         bottom = { inks ->
             Actions(text, inks, sheet == Sheet.Coach, coach, habits, actions)
-            Buttons(text, kept, live, inks, actions)
+            Buttons(text, kept, live, showing, inks, actions)
         },
         message = { inks -> DriveDoneOrMessage(text, readout, coaching, sheet == Sheet.DriveDone, reading, actions, inks) },
     )
@@ -101,12 +101,12 @@ private fun Actions(text: State<LiveText>, inks: Inks, coachOpen: Boolean, coach
 }
 
 @Composable
-private fun Buttons(text: State<LiveText>, kept: Kept, live: LiveModel, inks: Inks, actions: ScreenActions) {
+private fun Buttons(text: State<LiveText>, kept: Kept, live: LiveModel, showing: LiveModel.Showing, inks: Inks, actions: ScreenActions) {
     val action by text.part { it.action }
     val label by text.part { it.button }
     val awake by text.part { it.readout.awake }
     // said only once it is really on storage
-    val news by ticking(200, kept) { live.notice(kept) }
+    val news by ticking(200, kept) { live.notice(kept, showing) }
     val marking = action == MainAction.MARK
     val told = news.takeIf { marking }
     val listening = marking && kept.hearing.listening

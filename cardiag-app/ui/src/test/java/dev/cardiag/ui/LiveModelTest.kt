@@ -12,78 +12,88 @@ class LiveModelTest {
     private val recording = RecorderState(recording = true, savedMs = 5_000)
     private val stopped = recording.copy(recording = false)
 
+    private var showing = LiveModel.Showing()
+
     private fun kept(marks: Int = 0, words: Int = 0) = Kept(marks, words, 0, Hearing())
+    private fun saved(state: RecorderState) = model.saved(state, showing).savedMs
+    private fun notice(kept: Kept) = model.notice(kept, showing)
+
+    /** The screen is shown, with [state] and [kept] as they are now. */
+    private fun shown(state: RecorderState, kept: Kept) {
+        showing = LiveModel.Showing()
+        saved(state); notice(kept)
+    }
 
     @Test fun savedShowsForFourSecondsOncePerDrive() {
-        model.shown(RecorderState(), kept())
-        assertNull(model.saved(RecorderState()).savedMs)
-        assertEquals("while recording", 5_000L, model.saved(recording).savedMs)
+        shown(RecorderState(), kept())
+        assertNull(saved(RecorderState()))
+        assertEquals("while recording", 5_000L, saved(recording))
         now = 10_000
-        assertEquals("just after", 5_000L, model.saved(stopped).savedMs)
+        assertEquals("just after", 5_000L, saved(stopped))
         now = 13_999
-        assertEquals(5_000L, model.saved(stopped).savedMs)
+        assertEquals(5_000L, saved(stopped))
         now = 14_000
-        assertNull(model.saved(stopped).savedMs)
+        assertNull(saved(stopped))
         now = 30_000
-        assertNull("not again", model.saved(stopped).savedMs)
+        assertNull("not again", saved(stopped))
     }
 
     @Test fun savedIsNotShownWhenTheScreenIsShownAgain() {
-        model.shown(recording, kept())
-        model.saved(recording)
+        shown(recording, kept())
+        saved(recording)
         now = 1_000
-        model.saved(stopped)
-        model.shown(stopped, kept())
-        assertNull(model.saved(stopped).savedMs)
+        saved(stopped)
+        shown(stopped, kept())
+        assertNull(saved(stopped))
     }
 
     @Test fun aDriveThatEndedBeforeTheScreenWasShownIsNotSaid() {
-        model.shown(stopped, kept())
-        assertNull(model.saved(stopped).savedMs)
+        shown(stopped, kept())
+        assertNull(saved(stopped))
     }
 
     @Test fun eachDriveIsSavedOnce() {
-        model.shown(recording, kept())
-        model.saved(recording); model.saved(stopped)
+        shown(recording, kept())
+        saved(recording); saved(stopped)
         now = 1_000
         val second = RecorderState(recording = true, savedMs = 0)
-        assertEquals("a new drive shows its own", 0L, model.saved(second).savedMs)
+        assertEquals("a new drive shows its own", 0L, saved(second))
         now = 2_000
-        assertEquals(0L, model.saved(second.copy(recording = false)).savedMs)
+        assertEquals(0L, saved(second.copy(recording = false)))
         now = 6_000
-        assertNull(model.saved(second.copy(recording = false)).savedMs)
+        assertNull(saved(second.copy(recording = false)))
     }
 
     @Test fun aNoticeShowsForAMomentOnceWhatWasAskedIsDone() {
-        model.shown(RecorderState(), kept())
-        assertNull(model.notice(kept()))
-        assertEquals("Moment saved", model.notice(kept(marks = 1)))
+        shown(RecorderState(), kept())
+        assertNull(notice(kept()))
+        assertEquals("Moment saved", notice(kept(marks = 1)))
         now = 1_799
-        assertEquals(model.notice(kept(marks = 1)), "Moment saved")
+        assertEquals("Moment saved", notice(kept(marks = 1)))
         now = 1_800
-        assertNull(model.notice(kept(marks = 1)))
+        assertNull(notice(kept(marks = 1)))
     }
 
     @Test fun aNewNoticeTakesThePlaceOfTheLast() {
-        model.shown(RecorderState(), kept())
-        model.notice(kept(marks = 1))
+        shown(RecorderState(), kept())
+        notice(kept(marks = 1))
         now = 1_000
-        assertEquals("Words saved", model.notice(kept(marks = 1, words = 1)))
+        assertEquals("Words saved", notice(kept(marks = 1, words = 1)))
         now = 2_500
-        assertEquals("held from its own start", "Words saved", model.notice(kept(marks = 1, words = 1)))
+        assertEquals("held from its own start", "Words saved", notice(kept(marks = 1, words = 1)))
         now = 2_800
-        assertNull(model.notice(kept(marks = 1, words = 1)))
+        assertNull(notice(kept(marks = 1, words = 1)))
     }
 
     @Test fun nothingIsToldOfWhatWasDoneBeforeTheScreenWasShown() {
-        model.shown(RecorderState(), kept(marks = 3))
-        assertNull(model.notice(kept(marks = 3)))
+        shown(RecorderState(), kept(marks = 3))
+        assertNull(notice(kept(marks = 3)))
     }
 
     /** A change that says nothing hides what was being said, as before. */
     @Test fun aChangeWithNothingToSayEndsTheNotice() {
-        model.shown(RecorderState(), kept())
-        model.notice(kept(marks = 1))
-        assertNull(model.notice(Kept(1, 0, 0, Hearing(listening = true))))
+        shown(RecorderState(), kept())
+        notice(kept(marks = 1))
+        assertNull(notice(Kept(1, 0, 0, Hearing(listening = true))))
     }
 }
