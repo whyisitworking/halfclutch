@@ -63,6 +63,20 @@ In no milestone yet, for the user to place: plan 5 of the roadmap (frame timesta
 
 Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are, the Honda City's port, can2040's GPLv3 if the firmware is ever given out, the 120 Hz target while the phone is idle, and the piston speed.
 
+## 2026-12-23
+
+- **Five drives fetched from the phone; the first with the new look and `V1015` on the road.** Shared from History into the phone's Downloads, copied to `captures/phone-drives/shared-2026-12-23/` (never in git), byte-identical. No text VIN in them.
+
+  | Started | Length | Frames | Questions answered | Breaks ("cable") | Marks |
+  |---|---|---|---|---|---|
+  | 22 Dec 12:52 | 19:07 | 1,298,203 | 22,314 of 22,321 | 3 | 0 |
+  | 22 Dec 13:42 | 3:49 | 254,220 | 4,306 of 4,313 | 0 | 0 |
+  | 22 Dec 23:07 | 0:11 | 0 | none | – | 0 |
+  | 22 Dec 23:30 | 19:45 | 1,335,077 | 22,911 of 22,924 | 5 | 1 |
+  | 23 Dec 00:05 | 39:01 | 2,648,517 | 45,591 of 45,604 | 7 | 0 |
+
+  The last three are on the 22:43 build. Asking ran at about 19 a second and never stopped itself. **To look into:** 15 breaks of about 0.6 s in 82 minutes, each noted as "cable"; the cause is not known. What the engine check said is not in a drive's file.
+
 ## 2026-12-22
 
 - **Without the adapter, only the socket drawing (the user's, D64).** The last drive and the last engine check are gone from that screen. 1,094 tests, 0 failed; seen on the emulator with 16 drives stored. On the phone at 22:43 (the user's go-ahead), drives kept.
