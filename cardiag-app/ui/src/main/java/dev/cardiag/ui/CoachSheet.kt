@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -20,8 +19,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,33 +30,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Level
-import kotlinx.coroutines.flow.StateFlow
-
-/** The coach's speaker as [speakerIcon] says, its waves red while it speaks. */
-@Composable
-internal fun Speaker(state: CoachState, connected: Boolean, inks: Inks, size: Dp = 24.dp) {
-    val icon = speakerIcon(state, connected)
-    val tint = when (icon) {
-        SpeakerIcon.GREY -> inks.range.asleep.soft
-        SpeakerIcon.OFF -> inks.range.awake.soft
-        else -> inks.range.awake.ink
-    }
-    Box {
-        Image(painterResource(R.drawable.ic_speaker), null, Modifier.size(size), colorFilter = ColorFilter.tint(tint))
-        // grey keeps the setting's shape: crossed out when off, waves when it may speak
-        val over = when {
-            !state.on -> R.drawable.ic_speaker_off
-            state.level == Level.SILENT -> null
-            else -> R.drawable.ic_speaker_waves
-        }
-        if (over != null) Image(painterResource(over), null, Modifier.size(size), colorFilter = ColorFilter.tint(if (icon == SpeakerIcon.SPEAKING) inks.range.awake.red else tint))
-    }
-}
 
 @Composable
 internal fun CoachSheet(state: CoachState, habits: List<String>, actions: ScreenActions, close: () -> Unit) {
@@ -79,8 +52,19 @@ internal fun CoachSheet(state: CoachState, habits: List<String>, actions: Screen
             }
             text.lesson?.let { Lesson(it, text.lessonNote, c, actions) }
             if (text.settings) Settings(state, text, c, actions) else Words(NEEDS_CAR, Type.body, Modifier.padding(top = 4.dp)) { c.soft }
+            LessonsRow(c, actions::openLessons)
         }
     }
+}
+
+/** The way to the lessons, now that they have no icon of their own (D64). */
+@Composable
+private fun LessonsRow(c: PaperColors, open: () -> Unit) = Row(
+    Modifier.padding(top = 18.dp).fillMaxWidth().heightIn(min = 56.dp).pressable(clickLabel = "open the lessons", onClick = open).drawBehind { drawRect(c.rule, size = size.copy(height = 1.dp.toPx())) },
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Words("Lessons", Type.row, Modifier.weight(1f)) { c.ink }
+    Image(painterResource(R.drawable.ic_chevron), null, colorFilter = ColorFilter.tint(c.ink))
 }
 
 /** The lesson chosen or being practised, and beside it the way to let go of it; under it, grey, the [note]. */

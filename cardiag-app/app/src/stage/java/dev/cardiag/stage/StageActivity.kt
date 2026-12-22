@@ -16,6 +16,7 @@ import dev.cardiag.car.CarProfile
  * `--ez stranger true` pretends to be another car; `--ef speed 2` plays the messages faster; `--el from 10000 --el to 10050` repeats one moment;
  * `--ez answers true` pretends to be a board that can ask (V1015) on a parked car whose engine and one more module answer
  * a scan (with `stranger`, the Scan screen's two questions come first).
+ * `--es show coach` holds the live screen in one state instead, by a name from [StillActivity].
  * `--ez sayTest true` only has the coach's voice say one phrase.
  */
 class StageActivity : Activity() {
@@ -28,11 +29,16 @@ class StageActivity : Activity() {
             finish()
             return
         }
+        if (intent.hasExtra("show")) {
+            startActivity(Intent(this, StillActivity::class.java).putExtras(intent))
+            finish()
+            return
+        }
         val speed = intent.getFloatExtra("speed", 1f)
         val from = intent.getLongExtra("from", 0)
         val to = intent.getLongExtra("to", Long.MAX_VALUE)
         (application as CardiagApp).recorder.attach {
-            val lines = (application as CardiagApp).sampleDrive()
+            val lines = (application as CardiagApp).pieceOfDrive(DRIVE)
             val stranger = intent.getBooleanExtra("stranger", false)
             val played = lines.filter { it.tMs in from until to }.map { TimedLine(it.tMs - from, if (stranger) it.text.replace("t2C0", "t17C") else it.text) }
             if (intent.getBooleanExtra("answers", false)) {
@@ -50,3 +56,6 @@ class StageActivity : Activity() {
         finish()
     }
 }
+
+/** 77 seconds of a real drive, gzipped, cut where it ends as it begins (samples/README.md). */
+internal const val DRIVE = "drive.canlog"

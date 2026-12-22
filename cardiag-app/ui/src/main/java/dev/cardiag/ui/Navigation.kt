@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Where the user is: the live car; one step deeper the list of past drives (D41), the list of scans (D54) or the
- * lessons (D48); one deeper than the list, a drive being played; one deeper than the scans, one scan session; and one
+ * lessons (D48); one deeper than the list, a drive being played, the last of them also straight from the car (D64); one deeper than the scans, one scan session; and one
  * deeper than the lessons, a lesson.
  */
 sealed interface Place<out T> {
@@ -29,7 +29,8 @@ sealed interface Place<out T> {
      */
     data class Session(val scan: String?) : Place<Nothing> { override val depth = 2 }
 
-    data class Playing<T>(val drive: T) : Place<T> { override val depth = 2 }
+    /** A drive from the list or, [fromCar], the last one, opened at the car; Back returns there. */
+    data class Playing<T>(val drive: T, val fromCar: Boolean = false) : Place<T> { override val depth = 2 }
 }
 
 /** A sheet raised over a place: the coach's, on the car, or the one a drive's engine-off line opens, on the car or a past drive. */
@@ -51,7 +52,7 @@ class Navigation<T>(private val leave: (T) -> Unit) {
     /** The drive being played, if one is. */
     val playing: T? get() = (place.value as? Place.Playing)?.drive
 
-    /** The lesson whose example is playing as the sample drive, if one is. */
+    /** The lesson whose example is playing, if one is. */
     private var example: String? = null
 
     fun showDrives() {
@@ -90,7 +91,7 @@ class Navigation<T>(private val leave: (T) -> Unit) {
     }
 
     /**
-     * The sample drive has stopped. If it was a lesson's example and the car is still shown, back to that lesson,
+     * No example plays any more. If a lesson's did and the car is still shown, back to that lesson,
      * unless a real [board] took its place: then the car is what is wanted.
      */
     fun exampleEnded(board: Boolean) {
@@ -99,11 +100,12 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         if (place.value == Place.Live && !board) go(Place.Lesson(id))
     }
 
-    /** Plays [drive], from the list or in place of the one being played. From anywhere else it is let go at once. */
+    /** Plays [drive], from the list, from the car or in place of the one being played. From anywhere else it is let go at once. */
     fun play(drive: T) {
-        if (place.value != Place.Drives && place.value !is Place.Playing) return leave(drive)
+        val now = place.value
+        if (now != Place.Live && now != Place.Drives && now !is Place.Playing) return leave(drive)
         playing?.let(leave)
-        go(Place.Playing(drive))
+        go(Place.Playing(drive, fromCar = now == Place.Live || (now as? Place.Playing)?.fromCar == true))
     }
 
     fun openSheet(sheet: Sheet) {
@@ -116,7 +118,7 @@ class Navigation<T>(private val leave: (T) -> Unit) {
     }
 
     /**
-     * The place stays but is shown otherwise for a while: the sample drive's screen, which has no actions, or the small
+     * The place stays but is shown otherwise for a while: a lesson's example, which has no actions, or the small
      * window. A sheet raised over it is closed, so it is not raised again on coming back.
      */
     fun shownOtherwise() {
@@ -131,7 +133,7 @@ class Navigation<T>(private val leave: (T) -> Unit) {
             Place.Drives, Place.Scan, Place.Lessons -> go(Place.Live)
             is Place.Lesson -> go(Place.Lessons)
             is Place.Session -> go(Place.Scan)
-            is Place.Playing -> { leave(now.drive); go(Place.Drives) }
+            is Place.Playing -> { leave(now.drive); go(if (now.fromCar) Place.Live else Place.Drives) }
         }
         return true
     }

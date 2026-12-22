@@ -40,8 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Composable
 internal fun LessonScreen(lesson: Lesson, chosen: String?, car: RecorderState, reading: StateFlow<Boolean>, actions: ScreenActions) {
-    val range = paperRange()
-    val inks = remember(range) { Inks.awake(range) }
+    val colors = paperColors()
+    val inks = remember(colors) { Inks(colors) }
     Screen(inks) {
         BackBar("Lessons", "Back to the lessons", inks, actions::back)
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = MARGIN)) {
@@ -80,7 +80,7 @@ internal fun Listen(text: String, reading: StateFlow<Boolean>, inks: Inks, actio
     }
 }
 
-/** A small picture of an engine line beside what the moment shows; a press plays it as the sample drive, if it [plays]. */
+/** A small picture of an engine line beside what the moment shows; a press plays it, if it [plays]. */
 @Composable
 private fun ExampleRow(example: Example, plays: Boolean, inks: Inks, onPlay: () -> Unit) {
     Row(Modifier.padding(top = 14.dp).fillMaxWidth().pressable(plays, clickLabel = "play the example", onClick = onPlay).alpha(if (plays) 1f else .7f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -107,7 +107,7 @@ private fun Modifier.thumbnail(inks: Inks) = drawWithCache {
         lineTo(w * .92f, h * .36f)
     }
     onDrawBehind {
-        drawRoundRect(inks.range.awake.rule, Offset(line / 2, line / 2), Size(w - line, h - line), CornerRadius(4.dp.toPx()), Stroke(line))
+        drawRoundRect(inks.colors.rule, Offset(line / 2, line / 2), Size(w - line, h - line), CornerRadius(4.dp.toPx()), Stroke(line))
         drawPath(curve, inks.ink, style = Stroke(1.6.dp.toPx()))
     }
 }

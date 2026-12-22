@@ -5,19 +5,8 @@ import dev.cardiag.coach.CoachSummary
 import dev.cardiag.coach.LessonReview
 import dev.cardiag.coach.Level
 
-/** How the coach's speaker is drawn in the top bar. */
-enum class SpeakerIcon { OFF, SILENT, MAY_SPEAK, SPEAKING, GREY }
-
 /** [CoachState.known] is null until the car is known; only a car Cardiag can't read has no coach. */
 private fun canCoach(s: CoachState) = s.known != false
-
-fun speakerIcon(s: CoachState, connected: Boolean): SpeakerIcon = when {
-    !connected || !canCoach(s) -> SpeakerIcon.GREY
-    !s.on -> SpeakerIcon.OFF
-    s.level == Level.SILENT -> SpeakerIcon.SILENT
-    s.speaking != null -> SpeakerIcon.SPEAKING
-    else -> SpeakerIcon.MAY_SPEAK
-}
 
 /** The one line under the three levels. Rare is the drawing's; the others follow its form. */
 fun levelLine(l: Level): String = when (l) {
@@ -48,6 +37,9 @@ internal fun coachSheet(s: CoachState, names: List<String>) =
 
 /** The engine-off line: the lesson's headline, or else the summary's; none when the coach said nothing about the drive. */
 internal fun doneLine(review: LessonReview?, summary: CoachSummary?) = review?.headline() ?: summary?.headline()
+
+/** What a [doneLine] says of a drive that is named beside it: "Two things went well, one to improve." */
+internal fun plainResult(line: String) = line.removePrefix("Drive done: ").replaceFirstChar { it.uppercase() }
 
 internal const val SUMMARY_TITLE = "How the drive went"
 internal const val SUMMARY_FOOT = "Here until your next drive."

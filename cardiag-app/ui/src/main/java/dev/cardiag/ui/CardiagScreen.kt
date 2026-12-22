@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.cardiag.check.CheckSource
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Level
@@ -30,17 +31,21 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** What the user can ask for. */
 interface ScreenActions {
-    fun press(action: MainAction)
+    fun record()
+    /** Marks this moment; while the driver is being listened to, says that they are done. */
+    fun mark()
+    /** Android's question whether the app may use the adapter. */
+    fun allowAdapter()
     /** Mark what was felt when the finger came down, [heldMs] ago, and listen to what the driver says about it. */
     fun markAndListen(heldMs: Long)
-    /** The square beside the big button; the big button ends a drive only when its cable came out. */
+    /** Also ends a drive whose cable came out. */
     fun stopRecording()
     fun share(drive: DriveInfo)
     /** The list of past drives, one step deeper than the car. */
     fun openDrives()
-    /** Play a past drive. */
+    /** Play a past drive, from the list or, the last one, from the car. */
     fun open(drive: DriveInfo)
-    /** One step back: from a drive to the list, from a lesson to the lessons, from the list, the scan, the lessons or the sample to the car. */
+    /** One step back: from a drive to the list or the car, from a lesson to the lessons, from the list, the scan or the lessons to the car, from an example to its lesson. */
     fun back()
     /** The list of scans, one step deeper than the car (D54). Opening it sends nothing. */
     fun openScan()
@@ -56,6 +61,8 @@ interface ScreenActions {
     fun shareScan(scan: ScanInfo)
     /** The coach's switch and how often it may speak; kept between drives. */
     fun coach(on: Boolean, level: Level)
+    /** Silences the coach's voice, or lets it speak as often as it did before. */
+    fun muteCoach(mute: Boolean)
     /** The lessons, one step deeper than the car (D48). */
     fun openLessons()
     /** A lesson, one step deeper than the lessons. */
@@ -65,7 +72,7 @@ interface ScreenActions {
     fun stopListening()
     /** Chooses the lesson for the next drive, and goes back to the car. */
     fun practise(id: String)
-    /** Plays a lesson's example clip, an asset, as the sample drive. */
+    /** Plays a lesson's example clip, an asset, as if it were the car. */
     fun playExample(asset: String)
     /** Lets go of the lesson chosen or being practised. */
     fun stopLesson()
@@ -76,13 +83,14 @@ interface ScreenActions {
 }
 
 /**
- * The whole app: the live car; one step deeper the list of past drives, the scan, the lessons or the sample; and one
+ * The whole app: the live car; one step deeper the list of past drives, the scan or the lessons; and one
  * deeper still, a past drive or a lesson; over the car or a past drive, the [sheet] raised there. [habits] are the names of what the [coach] may speak about. [lessons] are
- * listed with their last [practices], and [reading] is true while a lesson is read aloud.
+ * listed with their last [practices], and [reading] is true while a lesson is read aloud. Away from the car the live
+ * screen shows [home], and its engine [check] with it.
  */
 @Composable
 fun CardiagScreen(
-    car: LiveSource, scanning: ScanSource, asked: StateFlow<ScanPress.Wish?>, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel,
+    car: LiveSource, scanning: ScanSource, asked: StateFlow<ScanPress.Wish?>, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, home: StateFlow<Home?>, check: CheckSource,
     drives: List<PastDrive>, scans: List<PastScan>, sharing: Sharing, place: Place<Replay>, sheet: Sheet?, coach: StateFlow<CoachState>, habits: List<String>,
     lessons: LessonBook, practices: LessonsModel, reading: StateFlow<Boolean>, actions: ScreenActions,
 ) {
@@ -102,7 +110,7 @@ fun CardiagScreen(
         label = "screen",
     ) { shown ->
         when (shown) {
-            Place.Live -> LiveScreen(car, hearing, engine, nowMs, live, sheet, coach, habits, reading, actions)
+            Place.Live -> LiveScreen(car, hearing, engine, nowMs, live, home, check, sheet, coach, habits, reading, actions)
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, sharing, actions) }
             Place.Scan -> kept.SaveableStateProvider("scans") { ScansScreen(scanning, state, scans, actions) }
             is Place.Session -> ScanScreen(shown, scanning, asked, state, scans, sharing, actions)
@@ -116,7 +124,7 @@ fun CardiagScreen(
             }
             is Place.Playing -> {
                 val past = drives.firstOrNull { it.info.id == shown.drive.player.drive.id }
-                ReplayScreen(shown.drive, past?.shape, past?.coach, state, nowMs, sheet == Sheet.DriveDone, reading, actions)
+                ReplayScreen(shown.drive, past?.shape, past?.coach, state, nowMs, shown.fromCar, sheet == Sheet.DriveDone, reading, actions)
             }
         }
     }

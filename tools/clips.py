@@ -2,7 +2,7 @@
 """Cut a clip from a sample drive: python3 clips.py <drive folder> <from s> <to s> <out>.
 
 Keeps the lines of the drive's raw-0.log.gz between the two times, moves their times so the
-clip starts at 0, and writes a gzipped canlog like the app's sample.canlog. Never writes samples/.
+clip starts at 0, and writes a gzipped canlog like the app's lesson examples. Never writes samples/.
 """
 import gzip
 import os

@@ -31,5 +31,5 @@ internal const val PRACTISE_LESSON = "Practise on the next drive"
 /** The foot of a lesson's page: Stop while the lesson is the one chosen or being practised, else Practise. */
 internal fun lessonFoot(stops: Boolean) = if (stops) STOP_LESSON else PRACTISE_LESSON
 
-/** A lesson's example plays as the sample drive, which takes the adapter's place, so only while none is connected. */
+/** A lesson's example takes the adapter's place, so only while none is connected. */
 internal fun examplePlays(car: RecorderState): Boolean = !car.connected

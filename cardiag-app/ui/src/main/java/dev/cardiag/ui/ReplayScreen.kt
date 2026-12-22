@@ -33,7 +33,7 @@ import java.time.LocalDate
 
 /** A past drive being played, and the engine that shows it. */
 class Replay(val player: DrivePlayer) {
-    internal val engine = EngineState(player, momentAt = player::advance, isWaiting = player::waiting, awake = true)
+    internal val engine = EngineState(player, momentAt = player::advance, isWaiting = player::waiting)
 
     /** Shows another moment at once, even where the screen is drawn only once a second, and stays on it until the player is let go. */
     internal fun show(atMs: Long) {
@@ -43,11 +43,11 @@ class Replay(val player: DrivePlayer) {
 }
 
 /**
- * A past drive on the same screen as the live car, with a way back above it and a way to move through it below. When
- * the coach said something about it, its engine-off line stands in the sentence's place, as on the live car.
+ * A past drive, played: the engine, its speed line and its numbers, with a way back above it and a way to move through it below. When
+ * the coach said something about it, its engine-off line stands in the sentence's place.
  */
 @Composable
-internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?, live: RecorderState, nowMs: () -> Long, open: Boolean, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?, live: RecorderState, nowMs: () -> Long, fromCar: Boolean, open: Boolean, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val player = replay.player
     val readout = ticking(200, replay) { replayReadout(player.snapshot(), replay.engine.hot, player.waiting) }
     val recording = ticking(200, live) { recordingElsewhere(live, nowMs()) }
@@ -55,12 +55,12 @@ internal fun ReplayScreen(replay: Replay, shape: DriveShape?, coach: DriveCoach?
     CarScreen(
         replay.engine, readout,
         top = { inks ->
-            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, "Back to history", inks, actions::back) {
+            BackBar(remember(player) { driveTitle(player.drive, LocalDate.now()) }, if (fromCar) "Back to the car" else "Back to history", inks, actions::back) {
                 Words(recording.value, Type.medium) { if (live.paused) inks.ink else inks.red }
             }
         },
         bottom = { inks -> Transport(replay, shape, inks) },
-        message = { inks -> DriveDoneOr(done, open, coach?.review, coach?.summary, null, reading, actions, inks) { Message(readout, inks) } },
+        message = { inks -> DriveDoneOr(done, open, coach?.review, coach?.summary, reading, actions, inks) { Message(readout, inks) } },
     )
 }
 

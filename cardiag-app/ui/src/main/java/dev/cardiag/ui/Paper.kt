@@ -19,17 +19,6 @@ internal val Night = PaperColors(
     metal = Color(0xFF283032), red = Color(0xFFF0553A), air = Color(0xFF7FA9C2),
 )
 
-/** The same screen asleep: nothing connected, so grey and dull. */
-internal val DayAsleep = PaperColors(
-    paper = Color(0xFFE3E1DC), ink = Color(0xFF97958F), soft = Color(0xFF5D5B55), rule = Color(0xFFCBC9C3),
-    metal = Color(0xFFD7D5D0), red = Color(0xFFA5A29C), air = Color(0xFFB1AFA9),
-)
-
-internal val NightAsleep = PaperColors(
-    paper = Color(0xFF17191A), ink = Color(0xFF5B6061), soft = Color(0xFF979C9D), rule = Color(0xFF2A2E2F),
-    metal = Color(0xFF212526), red = Color(0xFF555A5B), air = Color(0xFF4A4F50),
-)
-
 /** Mixes in plain sRGB, as the reference page does. */
 internal fun mix(a: Color, b: Color, amount: Float): Color {
     val k = amount.coerceIn(0f, 1f)
@@ -38,38 +27,26 @@ internal fun mix(a: Color, b: Color, amount: Float): Color {
     return Color(a.red + (b.red - a.red) * k, a.green + (b.green - a.green) * k, a.blue + (b.blue - a.blue) * k)
 }
 
-/** Day or night, asleep and awake. */
-@Immutable
-internal class PaperRange(val asleep: PaperColors, val awake: PaperColors)
-
-private val DayRange = PaperRange(DayAsleep, Day)
-private val NightRange = PaperRange(NightAsleep, Night)
-
 @Composable
-internal fun paperRange() = if (isSystemInDarkTheme()) NightRange else DayRange
+internal fun paperColors() = if (isSystemInDarkTheme()) Night else Day
 
 /**
- * The colours of this moment: [alive] goes from asleep (0) to awake (1), and [hot] warms the paper
- * and the first number. Both change with every frame, so **read these only while drawing**: in
- * `drawBehind`, in a canvas, or as the colour of a [Words]. Then a change redraws and rebuilds nothing.
+ * The [colors] of this moment: [hot] warms the paper and the first number of a past drive. It changes with every
+ * frame, so **read these only while drawing**: in `drawBehind`, in a canvas, or as the colour of a [Words]. Then a
+ * change redraws and rebuilds nothing.
  */
 @Immutable
-internal class Inks(val range: PaperRange, private val alive: () -> Float, private val hot: () -> Float) {
-    val ink get() = mix(range.asleep.ink, range.awake.ink, alive())
-    val soft get() = mix(range.asleep.soft, range.awake.soft, alive())
-    val red get() = mix(range.asleep.red, range.awake.red, alive())
-    val rule get() = mix(range.asleep.rule, range.awake.rule, alive())
+internal class Inks(val colors: PaperColors, private val hot: () -> Float = { 0f }) {
+    val ink get() = colors.ink
+    val soft get() = colors.soft
+    val red get() = colors.red
+    val rule get() = colors.rule
 
     /** The background. The whole of it warms a little when the engine works hard. */
-    val paper get() = mix(mix(range.asleep.paper, range.awake.paper, alive()), red, hot() * TINT)
+    val paper get() = mix(colors.paper, red, hot() * TINT)
 
     /** From ink to red with the engine's heat. */
     val heated get() = mix(ink, red, hot())
 
-    companion object {
-        const val TINT = .13f
-
-        /** Always awake, for what is the user's with or without an adapter. */
-        fun awake(range: PaperRange) = Inks(range, { 1f }, { 0f })
-    }
+    companion object { const val TINT = .13f }
 }

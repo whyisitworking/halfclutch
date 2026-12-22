@@ -10,7 +10,7 @@ import java.util.Locale
 /** "Today, 12:04 am" */
 internal fun driveTitle(drive: DriveInfo, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
     val at = Instant.ofEpochMilli(drive.startedAtMs).atZone(zone)
-    val title = "${Formats.day(at.toLocalDate(), today)}, ${Formats.driveTime(at, locale)}"
+    val title = Formats.dated(at, today, locale)
     return if (drive.demo) "Sample, " + title.replaceFirstChar { it.lowercase(locale) } else title
 }
 
@@ -26,4 +26,4 @@ internal fun lengthText(ms: Long): String {
 
 /** How the drive went, under its line in History: "Two things went well, one to improve." or "Lesson done: throttle control."; none without the coach's file. */
 internal fun coachLine(coach: DriveCoach?): String? =
-    coach?.let { doneLine(it.review, it.summary) }?.removePrefix("Drive done: ")?.replaceFirstChar { it.uppercase() }
+    coach?.let { doneLine(it.review, it.summary) }?.let(::plainResult)

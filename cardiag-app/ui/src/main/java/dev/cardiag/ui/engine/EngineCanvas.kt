@@ -1,5 +1,6 @@
 package dev.cardiag.ui.engine
 
+import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
@@ -27,8 +28,7 @@ import dev.cardiag.ui.R
 import dev.cardiag.live.Instruments
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.ui.MARGIN
-import dev.cardiag.ui.PaperRange
-import androidx.compose.ui.unit.Dp
+import dev.cardiag.ui.PaperColors
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
@@ -40,8 +40,7 @@ import kotlin.math.sin
  * What moves in the drawing of [car], live or past. It outlives the screen, so that a change of
  * theme does not restart the engine. [momentAt] turns the time of a frame into the moment to show:
  * the same for a live car, a place in the drive for a past one. While that moment stands still, so
- * does everything, unless it [isWaiting] to be read. Grey is for a missing adapter, so a past drive
- * is [awake] from the start.
+ * does everything, unless it [isWaiting] to be read.
  */
 @Stable
 class EngineState(
@@ -49,7 +48,6 @@ class EngineState(
     private val isConnected: () -> Boolean = { true },
     private val momentAt: (frameMs: Long) -> Long = { it },
     private val isWaiting: () -> Boolean = { false },
-    awake: Boolean = false,
 ) {
     internal var latest = LiveSnapshot.Empty
         private set
@@ -72,11 +70,11 @@ class EngineState(
     internal val dots = GasDots(1, cylinders)
     private val glow = Glow()
     private var seconds = 0f
-    private var waking = if (awake) 1f else 0f
+    private var waking = 0f
     private var waited = false
 
-    /** 0 asleep, 1 awake, already eased. Read it only while drawing. */
-    internal var alive by mutableFloatStateOf(waking)
+    /** 0 without the car, 1 with it, already eased: the engine fades in with the connection. Read it only while drawing. */
+    internal var alive by mutableFloatStateOf(0f)
         private set
 
     /** How red everything is. Read it only while drawing. */
@@ -90,7 +88,7 @@ class EngineState(
     /** The moment being shown, as something that can be followed. */
     internal val momentMs: Long get() { frame; return timeMs }
 
-    /** Nothing on the screen moved in the last [advance]: asleep or paused, and the colours have settled. */
+    /** Nothing on the screen moved in the last [advance]: not connected or paused, and the colours have settled. */
     internal var resting = false
         private set
 
@@ -131,18 +129,14 @@ class EngineState(
     }
 }
 
-/**
- * Moves [state] with every refresh of the screen, as fast as it goes, while the app is in front.
- * The small window is never in front, only [Lifecycle.State.STARTED], so it says so with [runsWhen].
- */
+/** Moves [state] with every refresh of the screen, as fast as it goes, while the app is in front. */
 @Composable
-internal fun RunEngine(state: EngineState, runsWhen: Lifecycle.State = Lifecycle.State.RESUMED) {
+internal fun RunEngine(state: EngineState) {
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    LaunchedEffect(state, owner, runsWhen) {
-        owner.lifecycle.repeatOnLifecycle(runsWhen) {
-            val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            if (still) while (true) { state.advance(0f, SystemClock.elapsedRealtime(), still = true); delay(1_000) }
+    LaunchedEffect(state, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (animationsOff(context)) while (true) { state.advance(0f, SystemClock.elapsedRealtime(), still = true); delay(1_000) }
             // the moment a frame stands for, on the clock the recordings use: evenly spaced, unlike the moment it is worked out
             val offset = SystemClock.elapsedRealtimeNanos() - System.nanoTime()
             var last = withFrameNanos { it }
@@ -157,48 +151,65 @@ internal fun RunEngine(state: EngineState, runsWhen: Lifecycle.State = Lifecycle
     }
 }
 
+/** The user turned animations off in the phone's settings. */
+internal fun animationsOff(context: Context) = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
 @Composable
-internal fun rememberEnginePainter(range: PaperRange, fullRpm: Float): EnginePainter {
+internal fun rememberEnginePainter(colors: PaperColors, fullRpm: Float): EnginePainter {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
-    return remember(range, fullRpm, fontScale) {
+    return remember(colors, fullRpm, fontScale) {
         fun face(id: Int) = checkNotNull(ResourcesCompat.getFont(context, id))
-        EnginePainter(range, face(R.font.barlow_medium), face(R.font.barlow_semibold), fontScale.coerceIn(1f, 1.25f), fullRpm)
+        EnginePainter(colors, face(R.font.barlow_medium), face(R.font.barlow_semibold), fontScale.coerceIn(1f, 1.25f), fullRpm)
     }
 }
 
-/** The moving engine with its speed line below. */
+/** A past drive's engine with its speed line below: the 390 x 500 drawing, in the middle of the space there is. */
 @Composable
 internal fun EngineCanvas(state: EngineState, painter: EnginePainter, modifier: Modifier = Modifier) {
     Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
-        inDrawingUnits(state, painter) { canvas ->
-            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.cylinders, state.dots, state.hot, state.connected)
-            painter.speedLine(canvas, state.latest, state.car.history, state.timeMs, state.car.flags(), state.hot, state.connected)
+        val scale = min(size.width / EnginePainter.WIDTH, size.height / EnginePainter.HEIGHT)
+        inDrawingUnits(state, painter, scale, top = 0f) { canvas ->
+            painter.warm(state.hot)
+            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.cylinders, state.dots, state.hot)
+            painter.pipeNames(canvas)
+            painter.speedLine(canvas, state.latest, state.car.history, state.timeMs, state.car.flags(), state.hot)
+        }
+    }
+}
+
+/** The live car's engine alone, standing on the foot of the space there is. All its heat stays inside it (D64). */
+@Composable
+internal fun LiveEngine(state: EngineState, painter: EnginePainter, modifier: Modifier = Modifier) {
+    Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
+        val high = EnginePainter.ENGINE_BOTTOM - EnginePainter.ENGINE_TOP
+        val scale = min(size.width / EnginePainter.WIDTH, size.height / high)
+        inDrawingUnits(state, painter, scale, top = size.height - EnginePainter.ENGINE_BOTTOM * scale) { canvas ->
+            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.cylinders, state.dots, state.hot * LIVE_HEAT, gasHot = state.hot)
         }
     }
 }
 
 /**
- * Fits the 390 x 500 drawing to the space there is, in the middle, and tells the painter where the screen's margins and edge fall.
- * [compact], for the small window, fits only the part from the layer's top down, to the full width, with a [margin] of its own.
+ * Draws in the drawing's own units, [scale] pixels each, 390 wide in the middle of the space there is and from [top]
+ * down, and tells the painter where the screen's margins and edge fall.
  */
-internal inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EnginePainter, compact: Boolean = false, margin: Dp = MARGIN, draw: (android.graphics.Canvas) -> Unit) {
+private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EnginePainter, scale: Float, top: Float, draw: (android.graphics.Canvas) -> Unit) {
     state.frame // read here, so that a new frame draws again
-    val top = if (compact) EnginePainter.LAYER_TOP else 0f
-    val scale = if (compact) size.height / (EnginePainter.HEIGHT - top) else min(size.width / EnginePainter.WIDTH, size.height / EnginePainter.HEIGHT)
-    val shift = if (compact) 0f else (size.width - EnginePainter.WIDTH * scale) / 2
+    if (scale <= 0) return
+    val shift = (size.width - EnginePainter.WIDTH * scale) / 2
     drawIntoCanvas {
         val canvas = it.nativeCanvas
         canvas.save()
-        canvas.translate(shift, 0f)
+        canvas.translate(shift, top)
         canvas.scale(scale, scale)
-        canvas.translate(0f, -top)
-        painter.prepare(scale, marginAt = (margin.toPx() - shift) / scale, penAt = (size.width - margin.toPx() - shift) / scale, edgeAt = -shift / scale, compact)
-        painter.dress(state.alive, state.hot)
+        painter.prepare(scale, marginAt = (MARGIN.toPx() - shift) / scale, penAt = (size.width - MARGIN.toPx() - shift) / scale, edgeAt = -shift / scale)
         draw(canvas)
         canvas.restore()
     }
 }
 
-private const val FRAMES_PER_SECOND = 120f
+internal const val FRAMES_PER_SECOND = 120f
 private const val RESTING_MS = 100L
+/** The live engine's metal glows a little less than a past drive's, as drawn in docs/design/app-lab-2026-12-22.html. */
+private const val LIVE_HEAT = .75f

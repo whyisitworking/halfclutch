@@ -36,13 +36,13 @@ data class Sharing(val packing: String? = null, val failed: String? = null, val 
  */
 @Composable
 internal fun DrivesScreen(drives: List<PastDrive>, sharing: Sharing, actions: ScreenActions) {
-    val range = paperRange()
-    val inks = remember(range) { Inks.awake(range) }
+    val colors = paperColors()
+    val inks = remember(colors) { Inks(colors) }
     val today = remember(drives) { LocalDate.now() }
     Screen(inks) {
         BackBar("History", "Back to the car", inks, actions::back)
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {
-            item(contentType = "line") { Line(inks.range.awake.ink) }
+            item(contentType = "line") { Line(inks.colors.ink) }
             if (drives.isEmpty()) item {
                 Words("Your drives will draw themselves here.", Type.row, Modifier.padding(top = 14.dp)) { inks.ink }
                 Words("Connect the adapter, press Record and go for a drive.", Type.body) { inks.soft }
@@ -68,6 +68,6 @@ private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks:
         }
         went?.let { Words(it, Type.body, Modifier.padding(bottom = 10.dp)) { inks.soft } }
         Spacer(Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(346f / 52f).driveLine(drive.shape, inks))
-        Line(inks.range.awake.rule)
+        Line(inks.colors.rule)
     }
 }

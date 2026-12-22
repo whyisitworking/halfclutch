@@ -55,12 +55,21 @@ class NavigationTest {
         assertEquals("drive 1", navigation.playing)
     }
 
-    @Test fun aDriveIsPlayedOnlyFromTheList() {
+    @Test fun aDriveIsNotPlayedFromElsewhere() {
         navigation.showScan(); navigation.play("drive 1")
         assertEquals(Place.Scan, navigation.place.value)
-        navigation.back(); navigation.play("drive 1")
-        assertEquals(Place.Live, navigation.place.value)
-        assertEquals("a drive refused is let go at once", listOf("drive 1", "drive 1"), left)
+        assertEquals("a drive refused is let go at once", listOf("drive 1"), left)
+    }
+
+    /** The last drive opens straight from the car (D64), and Back returns there, also after another took its place. */
+    @Test fun theLastDriveReturnsToTheCar() {
+        navigation.play("drive 1")
+        assertEquals(Place.Playing("drive 1", fromCar = true), navigation.place.value)
+        navigation.play("drive 2")
+        assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
+        assertEquals(listOf("drive 1", "drive 2"), left)
+        navigation.showDrives(); navigation.play("drive 3")
+        assertTrue(navigation.back()); assertEquals("from the list, to the list", Place.Drives, navigation.place.value)
     }
 
     @Test fun theListDoesNotOpenFromTheScan() {
@@ -98,7 +107,7 @@ class NavigationTest {
         assertTrue(navigation.back()); assertEquals(Place.Lessons, navigation.place.value)
     }
 
-    @Test fun theSampleFromTheCarStaysAtTheCar() {
+    @Test fun anExampleIsReturnedFromOnce() {
         navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded(board = false)
         navigation.back(); navigation.back()
         navigation.exampleEnded(board = false)
@@ -187,7 +196,7 @@ class NavigationTest {
         assertEquals(Sheet.DriveDone, navigation.sheet.value)
     }
 
-    /** The sample drive's screen, or the small window, shows the car without its sheet: it is closed, not raised again on coming back. */
+    /** An example's screen, or the small window, shows the car without its sheet: it is closed, not raised again on coming back. */
     @Test fun aSheetIsClosedWhenItsPlaceIsShownOtherwise() {
         navigation.openSheet(Sheet.Coach)
         navigation.shownOtherwise()

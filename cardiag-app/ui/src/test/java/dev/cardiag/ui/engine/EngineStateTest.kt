@@ -52,18 +52,25 @@ class EngineStateTest {
     /** What arrives last must still be drawn, though nothing else moves. */
     @Test fun itDoesNotRestWhileTheDriveIsStillBeingRead() {
         var waiting = true
-        val unread = EngineState(car { LiveSnapshot.Empty }, momentAt = { 5_000 }, isWaiting = { waiting }, awake = true)
-        for (t in 0..2_000L step 16) unread.advance(.016f, t)
+        val unread = EngineState(car { LiveSnapshot.Empty }, momentAt = { 5_000 }, isWaiting = { waiting })
+        for (t in 0..6_000L step 16) unread.advance(.016f, t)
         assertEquals(false, unread.resting)
         waiting = false
         val frame = unread.frame
-        unread.advance(.016f, 2_016)
+        unread.advance(.016f, 6_016)
         assertEquals(frame + 1, unread.frame)
-        unread.advance(.016f, 2_032)
+        unread.advance(.016f, 6_032)
         assertTrue(unread.resting)
     }
 
-    @Test fun aPastDriveIsInFullColourAtOnce() = assertEquals(1f, EngineState(car { LiveSnapshot.Empty }, awake = true).alive, 0f)
+    /** The live engine fades in with the connection, and out again without it. */
+    @Test fun itComesAndGoesWithTheConnection() {
+        assertEquals(0f, engine.alive, 0f)
+        run(1_000, 1_200); assertTrue(engine.alive in .001f.. .9f)
+        run(1_216, 6_000); assertEquals(1f, engine.alive, 0f)
+        connected = false
+        run(6_016, 12_000); assertEquals(0f, engine.alive, 0f)
+    }
 
     @Test(expected = IllegalArgumentException::class) fun anEngineTheDrawingHasNoRoomForIsRefused() { EngineState(car(listOf(1, 2, 3)) { LiveSnapshot.Empty }) }
 }

@@ -8,5 +8,14 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:taskAffinity="dev.cardiag.stage" />
+        <activity
+            android:name="dev.cardiag.stage.StillActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="userPortrait"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="dev.cardiag.still"
+            android:theme="@style/Theme.Cardiag" />
     </application>
 </manifest>

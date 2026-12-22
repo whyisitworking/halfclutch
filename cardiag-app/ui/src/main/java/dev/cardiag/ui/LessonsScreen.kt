@@ -26,8 +26,8 @@ private const val LEAD = "Each lesson explains one skill while you’re parked, 
  */
 @Composable
 internal fun LessonsScreen(book: LessonBook, last: StateFlow<Map<String, Practice?>>, coolantC: () -> Float?, chosen: String?, practising: Boolean, actions: ScreenActions) {
-    val range = paperRange()
-    val inks = remember(range) { Inks.awake(range) }
+    val colors = paperColors()
+    val inks = remember(colors) { Inks(colors) }
     val coolant by ticking(1_000, book, coolantC)
     // read off the main thread (LessonsModel)
     val practices by last.collectAsStateWithLifecycle()
@@ -38,13 +38,13 @@ internal fun LessonsScreen(book: LessonBook, last: StateFlow<Map<String, Practic
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(start = MARGIN, end = MARGIN, bottom = MARGIN)) {
             Words(LEAD, Type.lead) { inks.soft }
             Column(Modifier.padding(top = 14.dp)) {
-                Line(inks.range.awake.ink)
+                Line(inks.colors.ink)
                 for (row in rows) {
                     Column(Modifier.fillMaxWidth().pressable(clickLabel = "open the lesson") { actions.openLesson(row.id) }.padding(top = 12.dp, bottom = 13.dp).alpha(if (row.dimmed) .7f else 1f)) {
                         Words(row.title, Type.lessonRow) { if (row.dimmed) inks.soft else inks.ink }
                         Words("${row.line} ${row.`when`}", Type.rowLine, Modifier.padding(top = 2.dp)) { inks.soft }
                     }
-                    Line(inks.range.awake.rule)
+                    Line(inks.colors.rule)
                 }
             }
         }

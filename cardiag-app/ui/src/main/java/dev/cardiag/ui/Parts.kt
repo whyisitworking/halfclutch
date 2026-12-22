@@ -15,13 +15,18 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,10 +64,6 @@ internal object Type {
     val rowLine = body.copy(fontSize = 14.5.sp, lineHeight = 20.3.sp)
     /** Grey words under a bar: the lessons' lead, a scan's hint, the long sweep's words. */
     val lead = body.copy(lineHeight = 21.75.sp)
-    /** The line under Mark moment: smaller than the button's words, so both fit its 72 dp. */
-    val hint = body.copy(fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
-    /** An action's name under its icon, in the row above the big button. */
-    val actionName = unit.copy(fontWeight = medium.fontWeight, lineHeight = unit.fontSize * 1.2f)
     /** Words on a small button: Share in a scan's bar, Yes and No. */
     val smallButton = strong.copy(fontSize = 16.sp)
     /** A summary item's title and its line. */
@@ -71,9 +72,6 @@ internal object Type {
     /** A review table's headings, and a measure's name. */
     val tableHead = strong.copy(fontSize = 13.5.sp, textAlign = TextAlign.End)
     val tableLabel = body.copy(lineHeight = body.fontSize * 1.35f)
-    /** The small window's numbers and units. */
-    val pipNumber = number.copy(fontSize = 18.sp, lineHeight = 18.sp)
-    val pipUnit = unit.copy(fontSize = 11.sp, lineHeight = 11.sp)
     /** A scan's status, a step's name and what is under it, a module's id. */
     val status = row.copy(lineHeight = 24.6.sp)
     val step = row.copy(lineHeight = 22.sp)
@@ -82,7 +80,21 @@ internal object Type {
     /** A step's number in its round mark, and the mark of a step that failed. */
     val stepNumber = strong.copy(fontSize = 13.sp, lineHeight = 13.sp)
     val stepFailed = strong.copy(fontSize = 13.sp)
+
+    // The live screen's sizes are LiveSizes', in dp ([sized]), which count the phone's text size themselves.
+
+    private val even = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+    val live = strong.copy(lineHeight = 1.2.em, lineHeightStyle = even)
+    val liveBody = body.copy(lineHeight = 1.4.em, lineHeightStyle = even)
+    val liveCaption = live.copy(fontWeight = FontWeight.Medium)
+    val liveTime = live.copy(fontFamily = BarlowCondensed)
 }
+
+/** This style at [size], whatever the phone's text size: for a screen that has already counted it. */
+internal fun TextStyle.sized(size: Dp, density: Density) = with(density) { copy(fontSize = size.toSp()) }
+
+@Composable
+internal fun TextStyle.sized(size: Dp) = sized(size, LocalDensity.current)
 
 /** Text whose colour is read while drawing, so that a change of colour rebuilds nothing. */
 @Composable
