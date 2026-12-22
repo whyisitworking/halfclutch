@@ -1,7 +1,11 @@
 package dev.cardiag.recording
 
 import dev.cardiag.board.BoardPort
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 /** The phone's USB, as far as boards are concerned. */
 interface UsbDoor {
@@ -50,6 +54,11 @@ class BoardKeeper(
     /** The user wants Android's question. It is never asked unbidden: Android asks by itself when a board is plugged in. */
     fun ask() {
         usb.device()?.let { if (usb.allowed(it)) check() else usb.ask(it) }
+    }
+
+    /** Checks on every change of the user's state, and whenever a scan of [scans] starts or stops; on the main thread, until cancelled. */
+    suspend fun watch(scans: Flow<ScanState>) {
+        merge(user.state, scans.map { it.running }.distinctUntilChanged()).collect { check() }
     }
 
     fun check() {

@@ -144,9 +144,8 @@ class CardiagApp : Application() {
         }
         val scanLink = ScanSessionLink(scanPress, navigation)
         scope.launch { combine(recorder.scan, navigation.place, scanLink::step).collect() }
-        scope.launch { recorder.state.collect { boards.check() } }
         // a scan keeps the board open in the background, as a drive does
-        scope.launch { recorder.scan.map { it.running }.distinctUntilChanged().collect { boards.check() } }
+        scope.launch { boards.watch(recorder.scan) }
         scope.launch {
             combine(recorder.state, coach.state, Wanted::motion).distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
