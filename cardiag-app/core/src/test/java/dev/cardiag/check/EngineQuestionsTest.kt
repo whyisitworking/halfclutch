@@ -4,26 +4,27 @@ import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineQuestionsTest {
-    private var t = 0L
     private val names = CodeNames(mapOf("P0401" to "EGR too low"))
 
     private fun answer(r: Request, reply: String?, outcome: Outcome = Outcome.ANSWERED): Answer {
-        if (reply == null) return Answer(r, Outcome.NO_REPLY, null, 0, ByteArray(0), t)
+        if (reply == null) return Answer(r, Outcome.NO_REPLY, null, 0, ByteArray(0), 0)
         val b = reply.split(" ").map { it.toInt(16).toByte() }.toByteArray()
-        return if (b[0] == 0x7F.toByte()) Answer(r, Outcome.REFUSED, b[2].toInt(), b.size, b, t) else Answer(r, outcome, null, b.size, b, t)
+        return if (b[0] == 0x7F.toByte()) Answer(r, Outcome.REFUSED, b[2].toInt(), b.size, b, 0) else Answer(r, outcome, null, b.size, b, 0)
     }
 
     /** What the answers to 01 01, 03, 07, 0A and 18 come to; null is silence, 7F a refusal. */
     private fun verdict(light: String? = "41 01 00 07 65 00", stored: String? = "43 00", pending: String? = "47 00", permanent: String? = "7F 0A 11", makers: String? = "58 00"): CheckState {
-        val q = EngineQuestions(asksSpeed = false) { t }
-        for (reply in listOf(light, stored, pending, permanent, makers)) q.answered(answer(q.next()!!, reply))
+        val q = EngineQuestions()
+        for (reply in listOf(light, stored, pending, permanent, makers)) {
+            val asked = q.next()!!
+            q.answered(answer(asked, reply))
+            if (q.next() === asked) q.answered(answer(asked, reply))
+        }
         assertTrue(q.done)
         assertNull(q.next())
         return q.verdict(77, names)
@@ -34,7 +35,6 @@ class EngineQuestionsTest {
     @Test fun asksTheEngineTheFiveQuestionsOnce() {
         val sent = EngineQuestions.CODES.map { it.slcan() }
         assertEquals(listOf("t7E080201010000000000", "t7E080103000000000000", "t7E080107000000000000", "t7E08010A000000000000", "t7E08041800FF00000000"), sent)
-        assertEquals("t7E0802010D0000000000", EngineQuestions.SPEED.slcan())
     }
 
     /** The scan of 2026-12-22 (docs/TIMELINE.md): 03 and 07 empty, 18 00 FF 00 a count of 0. */
@@ -79,29 +79,23 @@ class EngineQuestionsTest {
     @Test fun aPermanentCodeAloneIsStored() =
         assertEquals(listOf(Problem("P0401", "EGR too low", Sureness.STORED, permanent = true)), problems(verdict(permanent = "4A 01 04 01")))
 
-    private fun EngineQuestions.speed(reply: String?) { assertSame(EngineQuestions.SPEED, next()); answered(answer(EngineQuestions.SPEED, reply)) }
-
-    @Test fun anotherCarsSpeedIsAskedUntilItHasStoodStillAndBeforeEachQuestion() {
-        val q = EngineQuestions(asksSpeed = true) { t }
-        q.speed("41 0D 00")
-        assertNull("waits", q.next())
-        assertFalse(q.parked)
-        t += EngineQuestions.STANDSTILL_MS
-        for (code in EngineQuestions.CODES) {
-            q.speed("41 0D 00")
-            assertTrue(q.parked)
-            assertSame(code, q.next())
-            q.answered(answer(code, null))
-        }
-        assertTrue(q.done)
+    /** The questions asked, each answered by [reply]: null is silence. */
+    private fun asked(reply: (Request, Int) -> Answer): List<Request> {
+        val q = EngineQuestions()
+        val asked = ArrayList<Request>()
+        while (true) { val r = q.next() ?: return asked; asked += r; q.answered(reply(r, asked.count { it === r })) }
     }
 
-    @Test fun anotherCarThatMovesOrDoesNotSayIsAskedNothingElse() {
-        for ((reply, why) in listOf("41 0D 01" to EngineQuestions.Stop.MOVING, "41 0D FF" to EngineQuestions.Stop.MOVING, null to EngineQuestions.Stop.SPEED_UNREAD, "7F 01 12" to EngineQuestions.Stop.SPEED_UNREAD)) {
-            val q = EngineQuestions(asksSpeed = true) { t }
-            q.speed(reply)
-            assertEquals(why, q.stop)
-            assertNull(q.next())
-        }
+    @Test fun aLostReplyTo03Or07IsAskedForOnceMore() {
+        val (light, stored, pending, permanent, makers) = EngineQuestions.CODES
+        val twice = listOf(light, stored, stored, pending, pending, permanent, makers)
+        assertEquals("silent throughout", twice, asked { r, _ -> answer(r, null) })
+        assertEquals("never sent", twice, asked { r, _ -> Answer(r, Outcome.NOT_SENT, Answer.REFUSED_BY_BOARD, 0, ByteArray(0), 0) })
+        assertEquals("lost once", twice, asked { r, n -> answer(r, if (n == 1) null else "%02X 00".format(r.service + 0x40)) })
+    }
+
+    @Test fun aRefusalOrABrokenReplyIsNotAskedAgain() {
+        assertEquals(EngineQuestions.CODES, asked { r, _ -> answer(r, "7F %02X 11".format(r.service)) })
+        assertEquals(EngineQuestions.CODES, asked { r, _ -> answer(r, "%02X 02".format(r.service + 0x40), Outcome.CUT_SHORT) })
     }
 }

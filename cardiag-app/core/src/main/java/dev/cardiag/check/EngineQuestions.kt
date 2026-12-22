@@ -7,58 +7,26 @@ import dev.cardiag.asking.Questions
 import dev.cardiag.asking.Request
 
 /**
- * What one check asks the engine computer, and what its answers come to. The questions, once each: 01 01 (the warning
+ * What one check asks the engine computer, and what its answers come to. The questions, in order: 01 01 (the warning
  * light and the number of codes), 03 (stored), 07 (pending), 0A (permanent) and 18 00 FF 00 (the maker's own, as the scan
- * asks it). With [asksSpeed], for a car whose broadcasts cannot be read, the road speed (01 0D) is asked first, until it
- * has been zero for [STANDSTILL_MS], and again before each question; anything else ends the asking ([stop]).
+ * asks it). Each is asked once, but 03 and 07, which "no problems" rests on, once more if no reply came or the request
+ * was never sent.
  */
-internal class EngineQuestions(val asksSpeed: Boolean, private val now: () -> Long) : Questions {
-    enum class Stop {
-        /** The car moves. */
-        MOVING,
-        /** The engine did not say how fast the car goes. */
-        SPEED_UNREAD,
-    }
-
+internal class EngineQuestions : Questions {
     private val answers = ArrayList<Answer>()
-    /** The road speed was asked since the last question, and was zero. */
-    private var speedIsZero = false
-    private var stillSince = -1L
-
-    /** The car is known to stand still: the questions about problems are being asked. */
-    var parked = !asksSpeed
-        private set
-
-    var stop: Stop? = null
-        private set
+    /** The question in hand has been asked again. */
+    private var again = false
 
     val done: Boolean get() = answers.size == CODES.size
 
     override val waitMs = WAIT_MS
 
-    override fun next(): Request? = when {
-        done || stop != null -> null
-        !asksSpeed || speedIsZero -> CODES[answers.size]
-        !parked && stillSince >= 0 && now() - stillSince < STANDSTILL_MS -> null
-        else -> SPEED
-    }
+    override fun next(): Request? = CODES.getOrNull(answers.size)
 
     override fun answered(answer: Answer) {
-        if (answer.request === SPEED) return speed(answer)
-        answers += answer
-        speedIsZero = false
-    }
-
-    private fun speed(answer: Answer) {
-        val kmh = if (answer.outcome == Outcome.ANSWERED) answer.bytes.getOrNull(2)?.toInt() else null
-        when {
-            kmh == null -> stop = Stop.SPEED_UNREAD
-            kmh != 0 -> stop = Stop.MOVING
-            else -> {
-                if (stillSince < 0) stillSince = now()
-                if (now() - stillSince >= STANDSTILL_MS) { parked = true; speedIsZero = true }
-            }
-        }
+        val lost = answer.outcome == Outcome.NO_REPLY || answer.outcome == Outcome.NOT_SENT
+        again = lost && !again && (answer.request.service == 0x03 || answer.request.service == 0x07)
+        if (!again) answers += answer
     }
 
     /**
@@ -91,10 +59,7 @@ internal class EngineQuestions(val asksSpeed: Boolean, private val now: () -> Lo
 
         /** In this order; [verdict] takes the answers apart by it. */
         val CODES: List<Request> = listOf(ask(0x01, 0x01), ask(0x03), ask(0x07), ask(0x0A), ask(0x18, 0x00, 0xFF, 0x00))
-        val SPEED: Request = ask(0x01, 0x0D)
 
-        /** How long the car must have stood still. */
-        const val STANDSTILL_MS = 3_000L
         /** As a scan waits for a module's answer. */
         private const val WAIT_MS = 1_500
         /** 01 01's first byte: the warning light; the other bits count the codes. */

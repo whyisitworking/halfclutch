@@ -12,11 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The reader's side of the engine check (D63, D64): once per plug-in, when the car has stood still for
- * [EngineQuestions.STANDSTILL_MS], it asks the engine whether it keeps any problems ([EngineQuestions]). It is the lane
+ * [STANDSTILL_MS], it asks the engine whether it keeps any problems ([EngineQuestions]). It is the lane
  * behind the scan and ahead of a drive's asking ([BoardAsking]): a scan taking the board, the car moving, going quiet or a
- * board fault stops it, and it starts over at a later standstill. A car the app knows is seen to stand still in its
- * broadcasts, as for a scan; any other car's engine is asked for its road speed, and while that is not zero or not told
- * nothing else is asked. A cable back within [PATIENCE_MS], as a drive waits for it, is the same plug-in. Everything
+ * board fault stops it, and it starts over at a later standstill. Only the car the app knows is asked: it is seen to
+ * stand still in its broadcasts, as for a scan. Any other car is asked nothing before its driver has answered a scan's
+ * two questions (D46, D49). A cable back within [PATIENCE_MS], as a drive waits for it, is the same plug-in. Everything
  * here runs on the reader thread; [keep] must not wait.
  */
 internal class CheckRun(
@@ -25,7 +25,8 @@ internal class CheckRun(
     private val now: () -> Long,
     private val wallClock: () -> Long,
     private val board: BoardAsking,
-    private val keep: (EngineCheck) -> Unit,
+    /** Whether the check is a pretend car's comes with it. */
+    private val keep: (EngineCheck, Boolean) -> Unit,
 ) : BoardAsking.Lane {
     private val mutableState = MutableStateFlow<CheckState>(CheckState.Waiting)
     val state: StateFlow<CheckState> = mutableState.asStateFlow()
@@ -33,9 +34,8 @@ internal class CheckRun(
     private var session: BoardSession? = null
     /** The asking under way. */
     private var asking: EngineQuestions? = null
-    /** How the check of this plug-in ended, and whether that car is one the app knows. */
+    /** How the check of this plug-in ended. */
     private var outcome: CheckState? = null
-    private var outcomeKnown: Boolean? = null
     /** When a board that asks last went. */
     private var goneAt = 0L
     /** Since when the known car has stood still, or -1. */
@@ -43,20 +43,22 @@ internal class CheckRun(
     /** Before this, nothing is tried again. */
     private var notBefore = Long.MIN_VALUE
     private var faults = 0
-    private var speedsUnread = 0
+    private var pretend = false
     private var lookAt = 0L
 
-    fun attached(session: BoardSession) {
+    fun attached(session: BoardSession, pretend: Boolean) {
         // a board too old to ask, or the sample's
         if (!session.asks) return
         this.session = session
         stillSince = -1
         lookAt = 0
-        if (now() - goneAt <= PATIENCE_MS) return
+        // a pretend car is a new one every time, and so is the car after it
+        val same = !pretend && !this.pretend && now() - goneAt <= PATIENCE_MS
+        this.pretend = pretend
+        if (same) return
         outcome = null
         notBefore = Long.MIN_VALUE
         faults = 0
-        speedsUnread = 0
     }
 
     /** The board is gone, or let go. */
@@ -76,52 +78,32 @@ internal class CheckRun(
         val t = now()
         if (t < lookAt) return
         lookAt = t + LOOK_MS
-        if (outcome != null) showOutcome() else if (mayStart(t) && t >= notBefore && !s.stopping && board.mayAsk(this)) start()
+        if (outcome != null) showOutcome() else if (stoodStill(t) && t >= notBefore && !s.stopping && board.mayAsk(this)) start()
     }
 
-    /** The outcome is shown once the car is recognised; a cable put back into another car starts over. */
+    /** The outcome is shown once the car is recognised; a cable put back into a car the app does not know shows none. */
     private fun showOutcome() {
         val known = stats.snapshot().known ?: return
-        if (known != outcomeKnown) {
-            outcome = null
-            notBefore = Long.MIN_VALUE
-        }
+        if (!known) outcome = null
         mutableState.value = outcome ?: CheckState.Waiting
     }
 
-    /** Whether the known car has stood still long enough, or another car may be asked for its speed: its own ids are settled. */
-    private fun mayStart(t: Long): Boolean {
-        val snap = stats.snapshot()
-        if (snap.standsStill != true) stillSince = -1 else if (stillSince < 0) stillSince = t
-        return when (snap.known) {
-            null -> false
-            true -> stillSince >= 0 && t - stillSince >= EngineQuestions.STANDSTILL_MS
-            false -> stats.broadcastIds() != null && t - stats.lastFrameAt <= QUIET_MS
-        }
+    private fun stoodStill(t: Long): Boolean {
+        if (stats.snapshot().standsStill != true) stillSince = -1 else if (stillSince < 0) stillSince = t
+        return stillSince >= 0 && t - stillSince >= STANDSTILL_MS
     }
 
     private fun start() {
-        val q = EngineQuestions(asksSpeed = stats.snapshot().known != true, now)
+        val q = EngineQuestions()
         board.open(this, q)
         asking = q
-        show(q)
-    }
-
-    private fun show(q: EngineQuestions) {
-        mutableState.value = if (q.parked) CheckState.Checking else CheckState.Waiting
+        mutableState.value = CheckState.Checking
     }
 
     private fun ask(s: BoardSession, q: EngineQuestions) {
         // looked at before every question, so none is sent to a car that moves
-        val still = if (q.asksSpeed) now() - stats.lastFrameAt <= QUIET_MS else stats.snapshot().standsStill == true
-        if (!still) return stop()
-        when (q.stop) {
-            EngineQuestions.Stop.MOVING -> return stop(MOVING_AGAIN_MS)
-            EngineQuestions.Stop.SPEED_UNREAD -> return if (++speedsUnread >= MOST_TRIES) stopForGood() else stop(AGAIN_MS)
-            null -> Unit
-        }
+        if (stats.snapshot().standsStill != true) return stop()
         if (q.done) return finish(q.verdict(wallClock(), names))
-        show(q)
         if (s.stopping || !board.ready()) return
         board.asker?.tick()
     }
@@ -137,18 +119,11 @@ internal class CheckRun(
         mutableState.value = CheckState.Waiting
     }
 
-    /** The engine never tells its speed: it is not asked again in this plug-in. */
-    private fun stopForGood() {
-        stop()
-        notBefore = Long.MAX_VALUE
-    }
-
     private fun finish(how: CheckState) {
         stop()
         outcome = how
-        outcomeKnown = stats.snapshot().known
         mutableState.value = how
-        if (how is CheckState.Done) keep(how.check)
+        if (how is CheckState.Done) keep(how.check, pretend)
     }
 
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
@@ -168,15 +143,12 @@ internal class CheckRun(
 
     private companion object {
         const val LOOK_MS = 100L
+        /** How long the car must have stood still. */
+        const val STANDSTILL_MS = 3_000L
         /** As long as a drive waits for its cable ([dev.cardiag.drive.DriveLifecycle]). */
         const val PATIENCE_MS = 60_000L
-        /** No message for this long: the car has gone quiet. */
-        const val QUIET_MS = 1_000L
-        /** After a board fault, a board that is not ready or a speed not told. */
+        /** After a board fault, or a board that is not ready. */
         const val AGAIN_MS = 60_000L
-        /** A car that moves is asked for its speed again after this. */
-        const val MOVING_AGAIN_MS = 15_000L
         const val MOST_FAULTS = 2
-        const val MOST_TRIES = 3
     }
 }

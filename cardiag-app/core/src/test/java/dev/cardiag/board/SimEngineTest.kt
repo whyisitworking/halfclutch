@@ -12,7 +12,7 @@ import org.junit.Test
 
 class SimEngineTest {
     private fun check(engine: SimEngine): CheckState {
-        val q = EngineQuestions(asksSpeed = false) { 0 }
+        val q = EngineQuestions()
         while (true) {
             val r = q.next() ?: break
             val b = engine.reply(r.payload.map { it.toInt() and 0xFF })!!.map { it.toByte() }.toByteArray()

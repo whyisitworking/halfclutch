@@ -3,6 +3,7 @@ package dev.cardiag.recording
 import dev.cardiag.asking.Answer
 import dev.cardiag.asking.Outcome
 import dev.cardiag.asking.Request
+import dev.cardiag.board.BoardPort
 import dev.cardiag.board.FakeClock
 import dev.cardiag.board.SimBoard
 import dev.cardiag.board.SimCar
@@ -70,13 +71,16 @@ class CheckRunTest {
 
     private fun board(stranger: Boolean = false, version: String = "V1015", openAfterMs: Long = 3_000) = SimBoard(
         Broadcast(stranger), clock, version = version, openAfterMs = openAfterMs,
-        car = { r -> askedAt += speed; if (r.payload.contentEquals(byteArrayOf(1, 0x0D)) && speedTold) reply(0x41, 0x0D, speed) else car.asBoardCar(r) },
+        car = { r ->
+            askedAt += speed
+            if (r.payload.joinToString("") { "%02X".format(it) } == lose) { lose = null; emptyList() } else car.asBoardCar(r)
+        },
         wait = { if (clock.ms < limit && recorder.backlog < 10_000 && recorder.scanBacklog < 10_000) clock.ms += it else Thread.sleep(1) },
     )
     /** The road speed at each request. */
     private val askedAt = java.util.concurrent.CopyOnWriteArrayList<Int>()
-    @Volatile private var speedTold = true
-    private fun reply(vararg b: Int) = listOf(TimedLine(5, "t7E88%02X".format(b.size) + b.joinToString("") { "%02X".format(it) } + "00".repeat(7 - b.size)))
+    /** The next reply to this request is lost. */
+    @Volatile private var lose: String? = null
 
     private fun eventually(what: String, test: () -> Boolean) {
         val deadline = System.nanoTime() + 60_000_000_000
@@ -102,8 +106,8 @@ class CheckRunTest {
         }
     }
 
-    private fun attach(port: SimBoard) {
-        recorder.attach { port }
+    private fun attach(port: SimBoard, pretend: Boolean = false) {
+        recorder.attach { if (pretend) object : BoardPort by port { override val pretend = true } else port }
         limit += 500
         eventually("listening") { recorder.state.value.link == Link.LISTENING }
     }
@@ -171,7 +175,7 @@ class CheckRunTest {
         until("asked") { recorder.check.value == CheckState.Checking }
         until("no answer") { recorder.check.value == CheckState.NoAnswer }
         steps(10_000)
-        assertEquals("once", CODES, requests(b))
+        assertEquals("03 and 07 twice, then no more", listOf(0, 1, 1, 2, 2, 3, 4).map { CODES[it] }, requests(b))
         assertEquals("the last finished one stays", before, recorder.lastCheck.value)
         assertEquals(before, kept.read())
     }
@@ -249,15 +253,41 @@ class CheckRunTest {
         assertEquals(CODES, requests(third))
     }
 
-    @Test fun aReplugIntoAnotherCarIsAsked() {
+    @Test fun aReplugIntoACarTheAppDoesNotKnowShowsNothing() {
         val first = board()
         attach(first)
         until("done") { done() != null }
         unplug(first)
         val second = board(stranger = true)
         attach(second)
+        steps(10_000)
+        assertEquals(CheckState.Waiting, recorder.check.value)
+        assertTrue(requests(second).isEmpty())
+    }
+
+    @Test fun oneLostReplyIsAskedForAgain() {
+        lose = "03"
+        val b = board()
+        attach(b)
+        until("done") { done() != null }
+        assertEquals(listOf(CODES[0], CODES[1]) + CODES.drop(1), requests(b))
+    }
+
+    /** The stage's car: its result is shown, never kept, and never taken for the next car's. */
+    @Test fun aPretendCarsCheckIsNotKept() {
+        val real = EngineCheck(3, emptyList())
+        kept.write(real)
+        val stage = board()
+        attach(stage, pretend = true)
+        until("done") { done() != null }
+        recorder.settle()
+        assertEquals(real, kept.read())
+        unplug(stage)
+        val b = board()
+        attach(b)
         until("asked") { done() != null }
-        assertTrue(requests(second).containsAll(CODES))
+        assertEquals(CODES, requests(b))
+        assertEquals(done()!!.check, kept.read())
     }
 
     @Test fun anOlderBoardIsNeverAsked() {
@@ -300,34 +330,14 @@ class CheckRunTest {
         assertEquals(all, requests(b).size)
     }
 
-    // ---- another car
-
-    @Test fun anotherCarStandingStillIsAskedItsSpeedBeforeEachQuestion() {
+    /** Nothing is asked of it before its driver has answered the two questions (D46, D49), standing or not. */
+    @Test fun aCarTheAppDoesNotKnowIsNeverAsked() {
         val b = board(stranger = true)
         attach(b)
-        until("done") { done() != null }
-        assertEquals(listOf(SPEED) + CODES.flatMap { listOf(SPEED, it) }, requests(b))
-    }
-
-    @Test fun anotherCarThatMovesIsAskedNothingButItsSpeed() {
-        speed = 40
-        val b = board(stranger = true)
-        attach(b)
-        steps(45_000)
+        steps(30_000)
+        assertTrue(requests(b).isEmpty() && "O" !in b.written)
         assertEquals(CheckState.Waiting, recorder.check.value)
-        assertTrue("${requests(b)}", requests(b).size in 2..4 && requests(b).all { it == SPEED })
-        assertEquals("L", opensAndCloses(b).last())
-        speed = 0
-        until("done") { done() != null }
-    }
-
-    @Test fun anotherCarThatDoesNotTellItsSpeedStaysWaiting() {
-        speedTold = false
-        val b = board(stranger = true)
-        attach(b)
-        steps(300_000)
-        assertEquals(CheckState.Waiting, recorder.check.value)
-        assertEquals(List(3) { SPEED }, requests(b))
+        assertNull(recorder.lastCheck.value)
     }
 
     // ---- beside a scan and a drive
@@ -414,7 +424,7 @@ class CheckRunTest {
     }
 
     @Test fun nothingOutsideTheAllowedServicesIsSentAndOnlyToTheEngine() {
-        val b = board(stranger = true)
+        val b = board()
         attach(b)
         until("done") { done() != null }
         val allowed = setOf(0x01, 0x03, 0x07, 0x0A, 0x18)
@@ -426,7 +436,6 @@ class CheckRunTest {
 
     private companion object {
         const val SPEED_ID = 0x316
-        const val SPEED = "t7E0802010D0000000000"
         const val DRIVE = "t7E080201050000000000"
         val CODES = listOf("t7E080201010000000000", "t7E080103000000000000", "t7E080107000000000000", "t7E08010A000000000000", "t7E08041800FF00000000")
     }

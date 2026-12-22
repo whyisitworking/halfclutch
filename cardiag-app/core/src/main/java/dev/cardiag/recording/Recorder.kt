@@ -155,7 +155,7 @@ class Recorder internal constructor(
                 open().use { port ->
                     val session = BoardSession(port, now)
                     me.session = session
-                    if (!me.replaced) read(me, session, demo)
+                    if (!me.replaced) read(me, session, demo, port.pretend)
                 }
             } catch (_: IOException) {
                 show(me, Link.NONE, demo = false)
@@ -183,7 +183,7 @@ class Recorder internal constructor(
         if (!me.replaced) mutableState.update { it.copy(link = link, demo = demo) }
     }
 
-    private fun read(me: Reader, session: BoardSession, isDemo: Boolean) {
+    private fun read(me: Reader, session: BoardSession, isDemo: Boolean, pretend: Boolean) {
         val opened = session.open()
         if (opened !is OpenResult.Ready) {
             show(me, when (opened) {
@@ -200,7 +200,7 @@ class Recorder internal constructor(
         val ear = Ear(me, isDemo)
         boardAsking.attached(session)
         scanRun.attached(session, opened.version)
-        checkRun?.attached(session)
+        checkRun?.attached(session, pretend)
         driveAsking.attached(session)
         var end = LinkEnd.STOPPED
         try {

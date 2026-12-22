@@ -8,7 +8,7 @@ import dev.cardiag.board.TimedLine
  * A pretend car that answers a scan, for looking at the Scan screen on the stage: the engine computer at [engine] and
  * one more module at [other] answer `01 00` and a handful of Mode 21 blocks, some of them long, and refuse the rest,
  * Mode 22 included, so the scan ends within minutes. Asked of every module at once (the first check of a car the app
- * does not know), the engine computer answers. About problems and its road speed the engine says what [about] does.
+ * does not know), the engine computer answers. About problems the engine says what [about] does.
  * Everything else stays silent.
  */
 internal class PretendCar(private val engine: Int, private val other: Int, private val about: SimEngine = SimEngine()) : (Request) -> List<TimedLine> {
@@ -19,7 +19,7 @@ internal class PretendCar(private val engine: Int, private val other: Int, priva
         val asked = if (from == engine) about.reply(p) else null
         val reply = when {
             asked != null -> asked.ifEmpty { return emptyList() }
-            p[0] == 0x01 && p.getOrNull(1) == 0x00 -> listOf(0x41, 0x00, 0x80, 0x08, 0x00, 0x00) // 01 and 0D
+            p[0] == 0x01 && p.getOrNull(1) == 0x00 -> listOf(0x41, 0x00, 0x80, 0x00, 0x00, 0x00)
             p[0] == 0x21 && p.getOrNull(1) in BLOCKS -> listOf(0x61, p[1]) + List(6 + p[1] * 9) { (it * 37 + p[1]) and 0xFF }
             else -> listOf(0x7F, p[0], if (p[0] == 0x22) 0x11 else 0x12)
         }
