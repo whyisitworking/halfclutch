@@ -60,6 +60,21 @@ kotlin {
     }
 }
 
+// The coach's voice is not in git, and the app only goes quiet without it. So no APK is made without all of it:
+// a fresh clone or worktree has none until tools/phonon.sh runs.
+val checkVoice by tasks.registering {
+    val app = layout.projectDirectory
+    val voice = listOf(
+        "src/main/jniLibs/arm64-v8a/libptts_ffi.so", "phonon/SOURCE.txt", "phonon/model/config.json",
+        "phonon/model/model.safetensors", "phonon/model/tokenizer.json", "phonon/model/voices/gDT1nz7Ie36ZhL-C.safetensors",
+    ).associateWith { app.file(it).asFile }
+    doLast {
+        val missing = voice.filterValues { !it.isFile }.keys
+        if (missing.isNotEmpty()) throw GradleException("The coach would be silent. Run tools/phonon.sh in cardiag-app; missing in app/: ${missing.joinToString()}")
+    }
+}
+tasks.withType<com.android.build.gradle.tasks.PackageAndroidArtifact>().configureEach { dependsOn(checkVoice) }
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":ui"))

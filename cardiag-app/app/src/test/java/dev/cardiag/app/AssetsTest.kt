@@ -44,5 +44,6 @@ class AssetsTest {
         assertEquals("Run tools/phonon.sh in cardiag-app to make app/phonon/", emptyList<String>(), missing)
         val source = File(phonon, "SOURCE.txt")
         assertTrue("Run tools/phonon.sh in cardiag-app to make app/phonon/", source.isFile && "18b05be638aeee7b1bcedc3a0db263a91276cdd8" in source.readText())
+        assertTrue("Run tools/phonon.sh in cardiag-app to make libptts_ffi.so", File("src/main/jniLibs/arm64-v8a/libptts_ffi.so").isFile)
     }
 }
