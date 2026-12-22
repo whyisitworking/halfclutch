@@ -1164,4 +1164,8 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 
 **Proposed in answer, not decided:** [research/fresh-start-2026-12-22.md](research/fresh-start-2026-12-22.md), with a page to play with, `docs/design/live-lab-2026-12-22.html` (three Record animations, one fixed layout, 24 new coaching points).
 
-**Status:** in discussion; nothing approved or built.
+**The other screens, drawn in the same style (2026-12-22):** [design/app-lab-2026-12-22.html](design/app-lab-2026-12-22.html), one phone to tap through. Every screen has its words at the top in the same place, one body, and one bar at the foot. Awaiting the user's view. New in it, and not decided: one page behind Scan for "is my car fine?" instead of a list of scans and a separate warning page; Coach with two choices only, what to work on and on or off; a drive opens on how it went and plays only when asked; Share asks who it is for.
+
+**The coaching points (2026-12-22):** the user approved the list: 15 said aloud (8 praise, 7 advice), 3 in the report only, 6 left out, and two lesson-only rules on any drive. Up to one line a minute. Being built on branch `coach-points`.
+
+**Status:** the live screen and the coaching points are agreed; the other screens are in discussion. Nothing is merged or on the phone.
