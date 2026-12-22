@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * The reader's side of the engine check (D63, D64): once per plug-in, when the car's ids are settled and it has stood
  * still for [STANDSTILL_MS], it asks the engine whether it keeps any problems ([EngineQuestions]). It is the lane behind
  * the scan and ahead of a drive's asking ([BoardAsking]): a scan taking the board, the car moving or going quiet, or a
- * board fault stops it, and it goes on where it was at a later standstill, in at most [MOST_GOES] goes; then what was
- * found is told. Only the car the app knows is asked: it is seen to stand still in its broadcasts, as for a scan. Any
+ * board fault stops it, and it starts over at a later standstill, in at most [MOST_GOES] goes; then what the last one
+ * found is told. Nothing is carried from one go to the next: an answer minutes old says nothing of the car now. Only the car the app knows is asked: it is seen to stand still in its broadcasts, as for a scan. Any
  * other car is asked nothing before its driver has answered a scan's two questions (D46, D49).
  *
  * The phone powers the board, so the cable can leave the car with no unplug seen: a car not heard for over [PATIENCE_MS],
@@ -34,10 +34,8 @@ internal class CheckRun(
     val state: StateFlow<CheckState> = mutableState.asStateFlow()
 
     private var session: BoardSession? = null
-    /** The questions of this plug-in, with the answers so far; null before the first go. */
-    private var questions: EngineQuestions? = null
-    /** A go is under way: the board is this lane's. */
-    private var asking = false
+    /** The go under way: the board is this lane's. */
+    private var asking: EngineQuestions? = null
     /** Goes that were stopped after something was sent. */
     private var goes = 0
     private var sendsBefore = 0
@@ -67,25 +65,24 @@ internal class CheckRun(
     /** The board is gone, or let go. */
     fun detached() {
         if (session == null) return
-        if (asking) stop()
+        if (asking != null) stop()
         mutableState.value = CheckState.Waiting
         session = null
     }
 
     /** A new plug-in: nothing is known of its car. */
     private fun forget() {
-        questions = null
         outcome = null
         goes = 0
         faults = 0
         notBefore = Long.MIN_VALUE
     }
 
-    override fun wants() = asking
+    override fun wants() = asking != null
 
     override fun tick() {
         val s = session ?: return
-        if (asking) return ask(s)
+        asking?.let { return ask(s, it) }
         val t = now()
         if (t < lookAt) return
         lookAt = t + LOOK_MS
@@ -111,18 +108,18 @@ internal class CheckRun(
     }
 
     private fun start() {
-        val q = questions ?: EngineQuestions().also { questions = it }
+        val q = EngineQuestions()
         if (!board.open(this, q)) return
-        asking = true
+        asking = q
         sendsBefore = sends()
         mutableState.value = CheckState.Checking
     }
 
     private fun sends() = board.asker?.sends ?: 0
 
-    private fun ask(s: BoardSession) {
+    private fun ask(s: BoardSession, q: EngineQuestions) {
         heardAt = stats.lastFrameAt
-        if (questions?.done == true) return finish()
+        if (q.done) return finish(q)
         // looked at before every question, so none is sent to a car that moves
         if (stats.snapshot().standsStill != true) return stop()
         if (s.stopping || !board.ready()) return
@@ -131,23 +128,24 @@ internal class CheckRun(
 
     /** Ends this go: back to listening, and to waiting for a standstill, at least [againMs] from now, unless it was the last. */
     private fun stop(againMs: Long = 0) {
+        val q = asking ?: return
         if (sends() != sendsBefore) goes++
-        if (goes >= MOST_GOES || faults >= MOST_FAULTS) return finish()
+        if (goes >= MOST_GOES || faults >= MOST_FAULTS) return finish(q)
         listen()
         notBefore = now() + againMs
         mutableState.value = CheckState.Waiting
     }
 
     private fun listen() {
-        asking = false
+        asking = null
         board.close(this)
         stillSince = -1
     }
 
-    /** Every question has its answer, or no more will be asked: tells what the answers come to. */
-    private fun finish() {
+    /** Every question has its answer, or this was the last go: tells what its answers come to. */
+    private fun finish(q: EngineQuestions) {
         listen()
-        val how = checkNotNull(questions).verdict(wallClock(), names)
+        val how = q.verdict(wallClock(), names)
         outcome = how
         mutableState.value = how
         // a pretend car's is only looked at
@@ -155,17 +153,17 @@ internal class CheckRun(
     }
 
     override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-        if (asking) board.asker?.onFrame(id, data, length)
+        if (asking != null) board.asker?.onFrame(id, data, length)
     }
 
     /** A request could not be put on the bus: tried once more later, and then no more. */
     override fun onStatus(flags: Int) {
-        if (flags and BoardSession.TX_FAULT == 0 || !asking) return
+        if (flags and BoardSession.TX_FAULT == 0 || asking == null) return
         faults++
         stop(AGAIN_MS)
     }
 
-    /** A scan took the board: the check goes on at a standstill after it. */
+    /** A scan took the board: the check starts over at a standstill after it. */
     override fun yielded() = stop()
 
     override fun notReady() = stop(AGAIN_MS)

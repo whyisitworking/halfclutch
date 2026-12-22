@@ -402,9 +402,13 @@ class DriveAskingTest {
         val b = SimBoard(broadcast, clock, version = "V1015", car = car.asBoardCar, openAfterMs = 0, wait = { clock.ms += it })
         val stats = LiveStats(verna, LineHistory(), clock)
         val scanClerk = ScanClerk(scans, clock, { wall }, ScanStates()).also { it.start() }
-        val driveClerk = DriveClerk(drives, clock, { wall }, MutableStateFlow(RecorderState()))
+        val state = MutableStateFlow(RecorderState())
+        val driveClerk = DriveClerk(drives, clock, { wall + clock.ms }, state).also { it.start() }
+        driveClerk.plugged(1015, demo = false)
+        driveClerk.record()
+        driveClerk.settle()
         val board = BoardAsking(clock)
-        val asking = DriveAsking(stats, scanClerk, driveClerk, { "a drive" }, board, clock)
+        val asking = DriveAsking(stats, scanClerk, driveClerk, { state.value.driveId }, board, clock)
         board.add(ahead)
         board.add(asking)
         val session = BoardSession(b, clock)
@@ -430,6 +434,7 @@ class DriveAskingTest {
             }
         } finally {
             scanClerk.quit()
+            driveClerk.quit()
         }
         return b
     }
@@ -465,6 +470,7 @@ class DriveAskingTest {
     /** The same as it opens the board again after a fault that was the bus going quiet. */
     @Test fun aDriveRefusedTheBoardAfterAFaultGoesOnLater() {
         scanned()
+        val paces = ArrayList<Float>()
         for (look in 1..5) {
             val ahead = Ahead()
             var quietAt = -1L
@@ -478,7 +484,10 @@ class DriveAskingTest {
             assertTrue("faulted", before > 5)
             assertEquals("look $look came", 0, ahead.looks)
             assertTrue("look $look: ${requests(b).size - before}", requests(b).size - before > 10)
+            paces += checkNotNull(newestDrive().asking).perSecond
         }
+        // the time it asked is counted once, whenever it was refused
+        assertTrue("$paces", paces.max() < paces.min() * 1.15f)
     }
 
     private companion object {

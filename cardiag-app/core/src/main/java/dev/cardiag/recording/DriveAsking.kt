@@ -226,7 +226,7 @@ internal class DriveAsking(
             faultAt = -1
             if (!b.off) {
                 if (s.stopping) return
-                try { if (!board.open(this, ours)) { yielded(); return } } catch (_: IOException) { return }
+                try { if (!board.open(this, ours)) { board.close(this); yielded(); return } } catch (_: IOException) { return }
             }
         }
         if (b.off) { off(b); return }

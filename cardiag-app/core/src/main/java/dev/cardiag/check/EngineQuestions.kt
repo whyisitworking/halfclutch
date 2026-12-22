@@ -9,7 +9,7 @@ import dev.cardiag.asking.Request
 /**
  * What one check asks the engine computer, and what its answers come to. The questions, in order: 01 01 (the warning
  * light and the number of codes), 03 (stored), 07 (pending), 0A (permanent) and 18 00 FF 00 (the maker's own, as the scan
- * asks it). Each is asked once; a list, once more if no reply came, the request was never sent, or the engine refused it
+ * asks it). Each is asked once, and once more if no reply came, the request was never sent, or the engine refused it
  * only for now.
  */
 internal class EngineQuestions : Questions {
@@ -26,14 +26,14 @@ internal class EngineQuestions : Questions {
     override fun answered(answer: Answer) {
         val unknown = answer.outcome == Outcome.NO_REPLY || answer.outcome == Outcome.NOT_SENT ||
             answer.outcome == Outcome.REFUSED && !answer.refusedForGood
-        again = unknown && !again && answer.request.service != 0x01
+        again = unknown && !again
         if (!again) answers += answer
     }
 
     /**
      * What the answers come to: all of them once [done], or those that came if the asking was given up before. Problems
-     * found are always told. "No problems" needs 03 and 07 answered in full, 0A and 18 too or refused for good, and nothing
-     * that says otherwise: the warning light on, or a count of codes.
+     * found are always told. "No problems" is always a full answer: 03 and 07 answered in full, 0A and 18 too or refused for
+     * good, and 01 01 answered with the light off and no codes counted, or refused for good.
      */
     fun verdict(atMs: Long, names: CodeNames): CheckState {
         val status = answers.getOrNull(0)
@@ -44,9 +44,9 @@ internal class EngineQuestions : Questions {
         val problems = merge(listOfNotNull(stored, makers, permanent, pending), permanent, names)
         val said = if (status?.outcome == Outcome.ANSWERED) status.bytes.getOrNull(2)?.toInt()?.and(0xFF) else null
         val listsCame = stored?.whole == true && pending?.whole == true && (permanent?.whole ?: refused(3)) && (makers?.whole ?: refused(4))
-        val none = listsCame && (said ?: 0) == 0
+        val none = listsCame && if (said != null) said == 0 else refused(0)
         if (problems.isEmpty() && !none) return CheckState.NoAnswer
-        val complete = listsCame && said != null && said and LIGHT.inv() == stored?.codes?.size
+        val complete = listsCame && if (said != null) said and LIGHT.inv() == stored?.codes?.size else refused(0)
         return CheckState.Done(EngineCheck(atMs, problems, light = said?.let { it and LIGHT != 0 }, complete))
     }
 
