@@ -150,6 +150,23 @@ class CarStateTest {
         assertEquals(791f, past.moment(before).rpm!!, 0f)
     }
 
+    /** A past drive is asked only for the screen's four values at a past moment: pedal, clutch and brake keep only their newest. */
+    @Test fun aReplayKeepsNoHistoryOfPedalClutchOrBrake() {
+        val past = CarState(profile, keepMs = 60_000)
+        val parser = SlcanParser(Feeder(past, { clock }) { moments += it })
+        fun send(id: Int, hex: String) { val text = "t%03X8%s\r".format(id, hex); parser.feed(text.toByteArray(), text.length) }
+        for (id in profile.ids) { send(id, "0000000000000000"); clock += 1 }
+        repeat(20) { send(engineId, "211B5C0C1B100000"); send(pedalId, "0000008000400000"); clock += 50 }
+        val before = clock - 500
+        send(engineId, "211B5C0C1B100000"); send(pedalId, "0000008000400000")
+        val m = past.moment(before)
+        assertNotNull(m.rpm)
+        assertNull(m.pedal); assertNull(m.clutch); assertNull(m.brake)
+        // the newest values are still given
+        assertNotNull(past.moment(clock).pedal)
+        assertEquals(true, past.moment(clock).clutch)
+    }
+
     @Test fun aCarNoLongerRightForgetsItsValues() {
         introduce()
         frame(engineId, "211B5C0C1B100000")
