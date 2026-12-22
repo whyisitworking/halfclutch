@@ -1094,3 +1094,17 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 **Not yet:** nothing tried on the car.
 
 **Status (2026-12-22):** built and tested (see TIMELINE 2026-12-22), committed and pushed on `cardiag-app`. `V1015` is flashed on the board and the M0 app is installed on the phone. The board screen's two new looks and the new words await the user's look.
+
+## D62. A fresh-user study steers the design (2026-12-22)
+
+**The user's (2026-12-22):** add a stage where an agent, in the role of an ordinary user who does not understand tech much and has a lot on their mind, is introduced to the app, uses it, and says where it felt intuitive and where it was confusing or convoluted. The user called it the most important step: it may steer the design, the features and other parts of the app a great deal.
+
+**How it runs (Claude's calls, open to the user):**
+- **The persona knows only what a real newcomer would:** a friend gave them the plug and said the app helps with the car. The agent reads no code, no docs and not the website; it judges only what the screen shows and says.
+- **On the emulator, never the user's phone.** The debug build's stage plays a real recorded drive on a pretend adapter (`StageActivity`), so the persona can "plug in", "drive", record, mark, scan and replay. A facilitator role sets each scene with adb; the persona's words are kept apart from the facilitator's notes.
+- **Tasks are life goals, not features:** "the car felt odd on the highway; find out what to tell the mechanic", not "open Scans".
+- **Output:** a think-aloud log with screenshots, every moment of confusion with how bad it was, what they expected instead, words they did not understand, what felt easy, and their top changes. Kept in `docs/research/`.
+- **When:** first on the app as it is (2026-12-22), before M4 draws anything; again after each milestone that changes what the user sees. M3 changes nothing visible, so it runs alongside.
+- **What it decides:** nothing by itself. Its findings go to the user as proposals; the user decides, and the house rule (draw, then ask, then build) still holds.
+
+**Status:** decided. First study run 2026-12-22: [research/fresh-user-2026-12-22.md](research/fresh-user-2026-12-22.md).
