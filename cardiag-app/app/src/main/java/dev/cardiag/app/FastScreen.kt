@@ -11,10 +11,8 @@ internal fun fastest(now: ScreenMode, all: List<ScreenMode>): ScreenMode =
     all.filter { it.width == now.width && it.height == now.height && it.perSecond > now.perSecond }.maxByOrNull { it.perSecond } ?: now
 
 /**
- * Asks for the fastest screen the phone has, for as long as this window is in front (D37). The drawing asks for its own
- * speed too, but that is only a hint: the user's phone dropped it 2.5 s after each touch, and frames were lost in the
- * change (seen as a stutter when a drive starts playing, 2026-12-23). Not [wanted] in the small window, where the screen
- * is another app's.
+ * Asks for the fastest screen the phone has, for as long as this window is in front (D37); the drawing's own wish for its
+ * speed is only a hint. Not [wanted] in the small window, where the screen is another app's.
  */
 internal fun Activity.keepScreenFast(wanted: Boolean) {
     val display = ContextCompat.getDisplayOrDefault(this)

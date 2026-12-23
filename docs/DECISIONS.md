@@ -575,7 +575,7 @@ No decision was ever recorded under this number (checked in git history, 2026-12
 - Show the values that can be read by listening: road speed, coolant temperature and engine effort, besides engine speed.
 - The engine line runs to about 4,500 rpm, where the red zone starts.
 - The pistons move at a quarter of real speed (they were 22 times slower). *Changed to a third by D39.*
-- Draw at 120 Hz. Battery does not matter. This replaces the 60 Hz rule. (Measured 2026-12-20: the user's phone gives 120 only for about 2.5 seconds after a touch, then 60, although the app keeps asking for 120.)
+- Draw at 120 Hz. Battery does not matter. This replaces the 60 Hz rule. (Measured 2026-12-20: the user's phone gives 120 only for about 2.5 seconds after a touch, then 60, although the app keeps asking for 120.) (Confirmed by the user 2026-12-23: 120 on Android's refresh-rate display and by eye. That 2026-12-20 reading is not to be relied on, and a lower rate is not to be proposed again.)
 - The "Dramatic" intensity: cylinders flare, the exhaust glows and pulses, the engine shakes, and the whole screen warms.
 - One screen. It is grey and dull when nothing is connected and comes alive when connected. The status reads "Not connected", "Connected" or "Recording". There is no Home screen. Past drives are a third page beside Engine and Recorder.
 - Parts of the real drives are the demo. They are kept in `samples/` and in the private GitHub repository.
