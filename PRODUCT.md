@@ -13,7 +13,7 @@ Native Kotlin and Jetpack Compose in `cardiag-app/`: a plain-Kotlin core, a Comp
 Ordinary drivers, not mechanics. The first is the user, driving their own Hyundai Verna 1.6 CRDi, often one-handed. Friends with other cars borrow the adapter next (D55). The technician is a second reader: they see the finished report, never the app.
 
 ## Product Purpose
-Cardiag has two purposes with equal weight (D57):
+Halfclutch has two purposes with equal weight (D57):
 
 1. **What the car said.** Record how the car behaves in real driving, and scan what its modules report, so an LLM can turn it into a simple report a technician can act on. Success is a driver asking for one specific thing, such as cleaning the EGR, instead of a general service.
 2. **How the car is driven.** A driving coach that speaks rarely while you drive, and short lessons (learn, practise, review) on throttle, brakes, fuel, clutch, gears and warm-up.
@@ -21,7 +21,7 @@ Cardiag has two purposes with equal weight (D57):
 Both come from the same recording. It also showcases optimising a car with AI.
 
 ## Positioning
-Service centres have the tools but test a parked car in a garage. Cardiag records the car on the road, in the owner's own hands, and tells the owner how they drive it.
+Service centres have the tools but test a parked car in a garage. Halfclutch records the car on the road, in the owner's own hands, and tells the owner how they drive it.
 
 ## Operating Context
 - The phone connects by USB cable to the RP2350 board on the car's OBD port. The phone runs on battery meanwhile.
@@ -42,7 +42,7 @@ Service centres have the tools but test a parked car in a garage. Cardiag record
 - Only the RP2350 adapter is supported. ELM327 adapters are not (D55).
 
 ## Brand Commitments
-- Working name: Cardiag.
+- Name: Halfclutch (D68). It was Cardiag until 2026-12-25; the code, the folders and the app id `dev.cardiag` keep the old name.
 - The look is defined by `website/page.html` (D37). The earlier frozen design is in `docs/design/approved/`.
 - Show, then ask: every new look is drawn on the website and approved before it is built.
 - Live presence is quiet, with rare surprises. The coach speaks rarely, and by design not at a busy moment (D47).

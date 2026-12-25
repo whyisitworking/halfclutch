@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     /** Some phones have no small window at all; then it is never asked for. */
     private val hasWindow by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
 
-    /** Only the known car, connected, keeps Cardiag going in a small window; never a lesson's example. */
+    /** Only the known car, connected, keeps Halfclutch going in a small window; never a lesson's example. */
     private fun knownCar(r: RecorderState, c: CoachState) = r.connected && !r.demo && c.known == true
 
     private fun windowParams(auto: Boolean): PictureInPictureParams {

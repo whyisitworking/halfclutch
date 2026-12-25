@@ -43,7 +43,7 @@ class ReplayWordsTest {
 
     @Test fun aCarItCannotReadIsNamedWhateverTheSwitch() {
         val stranger = LiveSnapshot(false, 1073, 40, 0, null, null, null, null)
-        for (on in listOf(true, false)) assertEquals("This car is new to Cardiag.", at(12, on = on, car = stranger).sentence)
+        for (on in listOf(true, false)) assertEquals("This car is new to Halfclutch.", at(12, on = on, car = stranger).sentence)
     }
 
     @Test fun underTheFingerTheNearestMomentIsShown() {

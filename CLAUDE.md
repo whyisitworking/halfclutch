@@ -1,4 +1,6 @@
-# cardiag
+# Halfclutch (cardiag)
+
+The name is Halfclutch wherever a user sees it. The code, folders, firmware and app id `dev.cardiag` keep the old name, Cardiag (D68).
 
 Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) over OBD-II, including manufacturer Mode 21/22 data, to find places to optimise.
 
@@ -18,7 +20,7 @@ Reading diagnostic and live data from a Hyundai Verna 1.6 CRDi (D4FB diesel) ove
 
 ## Layout
 
-- `cardiag-app/`: the Cardiag Android app (package `dev.cardiag`, D27, D36). It listens, and asks read-only (D46): scans of the car's modules, and asking during drives. Also the driving coach, trained instead of ruled (D65), its one switch and Practice (D66, D48). Three modules: `:core` (plain Kotlin), `:ui` (Compose), `:app` (Android). Build with `./gradlew :app:assembleDebug`; test with `./gradlew test`. Architecture: [cardiag-app/README.md](cardiag-app/README.md).
+- `cardiag-app/`: the Halfclutch Android app (package `dev.cardiag`, D27, D36). It listens, and asks read-only (D46): scans of the car's modules, and asking during drives. Also the driving coach, trained instead of ruled (D65), its one switch and Practice (D66, D48). Three modules: `:core` (plain Kotlin), `:ui` (Compose), `:app` (Android). Build with `./gradlew :app:assembleDebug`; test with `./gradlew test`. Architecture: [cardiag-app/README.md](cardiag-app/README.md).
 - `firmware/`: RP2350 adapter firmware (D10). `core/` is hardware-independent C; run its host tests with `make test` in `firmware/`. The CMake build makes two images (D60): `cardiag.uf2` for the car and `cardiag-bench.uf2` for the bench only. See [firmware/README.md](firmware/README.md).
 - `tools/`: Mac-side Python, standard library only. `canlog.py` is the logger and read-only asker for the RP2350 adapter (D19, D22); `pedals.py` checks the parked pedal test from a shared drive (D47); `clips.py` cuts a lesson example clip from a sample drive. Test all three with `python3 -m unittest` in `tools/`.
 - `website/`: the demo page, and the reference for how the app looks. Change `page.html`, then run `python3 website/build.py`.

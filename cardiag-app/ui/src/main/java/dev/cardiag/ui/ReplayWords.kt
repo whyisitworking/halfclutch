@@ -16,7 +16,7 @@ private val LiveSnapshot.unreadable get() = known == false && framesPerSecond > 
 internal fun replayWords(
     caption: String, on: Boolean, said: List<Remark>?, atMs: Long, fromMs: Long, held: Boolean, nearMs: Long, car: LiveSnapshot, heat: Float, waiting: Boolean,
 ): LiveWords {
-    val own = LiveWords(caption, doing(car, heat) ?: when { car.unreadable -> "This car is new to Cardiag."; waiting -> "One moment."; else -> "Nothing was recorded here." }, announced = false)
+    val own = LiveWords(caption, doing(car, heat) ?: when { car.unreadable -> "This car is new to Halfclutch."; waiting -> "One moment."; else -> "Nothing was recorded here." }, announced = false)
     if (!on || car.unreadable) return own
     if (held) return nearest(said.orEmpty(), atMs, nearMs)?.let { LiveWords(caption, it.text, key = it.tMs, announced = false) } ?: own
     if (said == null) return LiveWords(caption, "Reading the drive.")

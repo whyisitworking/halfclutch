@@ -1,4 +1,6 @@
-# Cardiag
+# Halfclutch
+
+Called Cardiag until 2026-12-25; the code and the app id `dev.cardiag` keep that name (D68).
 
 An Android app that shows a car's engine live, records every message the car sends, scans the car's modules, and coaches the driver. It connects by USB to the RP2350 adapter in [`firmware/`](../firmware). What is planned next is in [`docs/REVIEW-2026-12-22.md`](../docs/REVIEW-2026-12-22.md) (milestones M1–M7).
 

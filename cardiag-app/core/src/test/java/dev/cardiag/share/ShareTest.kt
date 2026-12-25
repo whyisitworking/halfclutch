@@ -91,8 +91,8 @@ class ShareTest {
     /** Named by when it began, by the phone's clock and zone, the same in any language. */
     @Test fun aSharesNameIsWhatAndWhen() {
         val zone = ZoneId.of("Asia/Kolkata")
-        assertEquals("Cardiag 2026-12-22 14.03.07.zip", ShareName.of(DriveInfo("1", 1_797_928_387_000), zone))
-        assertEquals("Cardiag scan 2026-12-22 14.03.07.zip", ShareName.of(ScanInfo(id = "1", car = "c", startedAtMs = 1_797_928_387_000, engine = ScanEngine.OFF), zone))
-        assertEquals("Cardiag 1970-01-01 00.00.00.zip", ShareName.of(DriveInfo("1", 0), ZoneId.of("UTC")))
+        assertEquals("Halfclutch 2026-12-22 14.03.07.zip", ShareName.of(DriveInfo("1", 1_797_928_387_000), zone))
+        assertEquals("Halfclutch scan 2026-12-22 14.03.07.zip", ShareName.of(ScanInfo(id = "1", car = "c", startedAtMs = 1_797_928_387_000, engine = ScanEngine.OFF), zone))
+        assertEquals("Halfclutch 1970-01-01 00.00.00.zip", ShareName.of(DriveInfo("1", 0), ZoneId.of("UTC")))
     }
 }

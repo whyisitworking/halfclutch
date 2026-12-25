@@ -52,7 +52,7 @@ class LiveWordsTest {
             plugged.copy(storageFailed = true) to "The drive couldn’t be saved. Check the space on this phone, then record again.",
             plugged.copy(appFault = true) to "A fault in the app stopped the drive. What came before is saved. Record again.",
             drive.copy(storageLow = true) to "Less than 500 MB left. Marks are still saved, but no messages.",
-            RecorderState(Link.NOT_OUR_BOARD) to "This isn’t a Cardiag adapter. The app has left it alone.",
+            RecorderState(Link.NOT_OUR_BOARD) to "This isn’t a Halfclutch adapter. The app has left it alone.",
             RecorderState(Link.TOO_OLD) to "This adapter needs newer software. Update it, then plug it in again.",
         )
         // nothing hides a failure as it happens: not the coach speaking, a drive just saved, or problems found

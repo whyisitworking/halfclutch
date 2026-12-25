@@ -1237,3 +1237,19 @@ An answered probe always keeps the offer. So does a probe refused in a different
 **Not decided:** running the long sweep during drives, to save fuel and the battery. It waits until a module really answers Mode 22; none on the Verna has.
 
 **Status:** Built 2026-12-25. Replaying the 22 December scan leaves no module to sweep. Not installed on the phone, not tried on the car.
+
+## D68. The name is Halfclutch (2026-12-25)
+
+**Decision (the user's):** the project is called Halfclutch, no longer Cardiag. The user asked for a cool, simple name and chose it from three: Halfclutch, Heeltoe and Featherfoot.
+
+**Why this one:** "half clutch" is what driving schools in India teach first, so a beginner knows it. Cardiag sounded like car diagnostics; the coach is now the heart of the app.
+
+**What changes (told to the user before the choice):** what people see: the app's name and sentences, the names of shared files, the website and the living docs.
+
+**What stays:** the app id `dev.cardiag`. With another id the phone would take it for a different app, and the recorded drives would not carry over. Also the names in the code, the folders and the firmware files. Dated docs keep the name they were written with.
+
+**Still says "cardiag":** the adapter's own screen, until its firmware is next changed; the project folder and the GitHub repository, which are the user's to rename.
+
+**Checked (2026-12-25):** the Play Store in India showed no app called Halfclutch. halfclutch.com is registered to someone; halfclutch.app had no registration record. **Not checked:** trademarks.
+
+**Status:** Built 2026-12-25. Not installed on the phone.

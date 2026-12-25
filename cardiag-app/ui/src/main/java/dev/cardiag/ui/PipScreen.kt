@@ -31,7 +31,7 @@ import dev.cardiag.recording.LiveSource
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Cardiag in a small window over another app (D64): whether it is recording and for how long, and under it what the
+ * Halfclutch in a small window over another app (D64): whether it is recording and for how long, and under it what the
  * coach said last, or what failed. Nothing else. Drawn for a window 236 dp wide, and scaled to the one there is.
  */
 @Composable

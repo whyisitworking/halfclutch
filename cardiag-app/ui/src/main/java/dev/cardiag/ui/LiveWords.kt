@@ -83,7 +83,7 @@ internal fun failure(r: RecorderState): LiveWords? = when {
     r.link == Link.NEEDS_PERMISSION -> failed(ADAPTER, "Tap to allow the adapter. Tick “always” and Android asks only once.", Tap.ALLOW)
     r.paused -> failed(ADAPTER, "The cable came out. Push it back in within a minute to carry on.")
     else -> trouble(r) ?: when (r.link) {
-        Link.NOT_OUR_BOARD -> failed(ADAPTER, "This isn’t a Cardiag adapter. The app has left it alone.")
+        Link.NOT_OUR_BOARD -> failed(ADAPTER, "This isn’t a Halfclutch adapter. The app has left it alone.")
         Link.TOO_OLD -> failed(ADAPTER, "This adapter needs newer software. Update it, then plug it in again.")
         else -> null
     }

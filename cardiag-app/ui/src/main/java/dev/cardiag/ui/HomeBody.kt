@@ -19,7 +19,7 @@ internal fun HomeBody(link: Link, sizes: LiveSizes, colors: PaperColors, modifie
     SocketDrawing(colors, Modifier.fillMaxWidth())
     // one that is there is not to be plugged in: the sentence says how it stands
     if (link == Link.NONE) Words("Plug it in, then switch on the ignition.", Type.live.sized(sizes.body.dp), Modifier.padding(top = 14.dp, bottom = 6.dp)) { colors.ink }
-    Words("The other end of the cable goes into your phone. Cardiag only reads. It can’t change anything in your car.", Type.liveBody.sized((sizes.body * SMALL).dp)) { colors.soft }
+    Words("The other end of the cable goes into your phone. Halfclutch only reads. It can’t change anything in your car.", Type.liveBody.sized((sizes.body * SMALL).dp)) { colors.soft }
 }
 
 /** In a car the app cannot read (D40, D64): what works all the same, in place of an engine that would stand still. */
