@@ -27,7 +27,7 @@ Rewritten on 2026-12-22 (M1 of the review) so that every line is true today. The
   - asking during drives for what the scan found (D46);
   - the driving coach (D47), tried on real drives and judged useless by the user (2026-12-24), and six lessons (D48), not yet tried on a drive; since 2026-12-25 the new coach (D65) in its place;
   - shares of drives and scans with every VIN masked (D40, D46, D52).
-- **Not built yet:** one drive's details, the file for an LLM, voice to text (the recorded words are stored but never used), a trouble-codes screen, readable scan results (M5); one Coach with a lesson as its focus (D58) and one player in History without the sample drive (D59) (M4); other cars (D55, M6).
+- **Not built yet:** one drive's details, the file for an LLM, voice to text (the recorded words are stored but never used), a trouble-codes screen, readable scan results (M5); one Coach with a lesson as its focus (D58) and one player in History without the sample drive (D59) (M4); other cars and the guided car setup (D55, D69, M6).
 
 ## Next
 
@@ -45,7 +45,7 @@ The milestones of [REVIEW-2026-12-22.md](REVIEW-2026-12-22.md), in order. Each s
    - a short drive with asking;
    - a coached drive (Rare level, Maps in front): the D56 History line, the one review sheet, the "Hold to say what happened" hint, the voice through the car's speakers, the phone's heat after 30 minutes;
    - a lesson drive, to tune pedal-jab and cold-effort;
-   - the parked pedal test, for the clutch and brake bits;
+   - the parked pedal test, for the clutch and brake bits, widened to the setup's steps (D69): reverse, indicators, headlights, seatbelt, handbrake and steering;
    - on the same drive: compare speed and temperature with the dashboard, check the "likely" broadcast values against Mode 01, pull and replug the cable, and long-press Mark moment a few times at different speeds and with music, for the voice-to-text choice;
    - bring back the scan and drive shares; if the link drops again, save the phone's log at once.
 4. ~~**M3. One of each**~~ built 2026-12-22 (see that day), except the replay-stutter fix. Was: before any new feature: one asking owner, one decoder, one drive lifecycle, one speech gate, the shared storage pieces, the read-only list in one place, ELM Check archived (done 2026-12-22). Behaviour unchanged; an independent review after. With the storage pieces, the data and storage review: **a drive from History stutters in its first second of replay** (seen by the user, 2026-12-22); trace it on the phone with the benchmark build, time a 40-minute and a one-hour drive, and let the numbers decide D45.
@@ -54,7 +54,7 @@ The milestones of [REVIEW-2026-12-22.md](REVIEW-2026-12-22.md), in order. Each s
 5. **M4 and M5, taking turns (D57).**
    - M4: D58 and D59 drawn on the website first and approved, then built; the website gains the screens it does not draw yet; the review's smaller questions.
    - M5: one drive's details, deleting a drive, D45 (decide first), phases and statistics, the file for an LLM, scan results in plain words, voice to text.
-6. **M6. Other cars (D55):** the standard values as a generic driver, faster asking, road speed from 0D; then the Baleno and the Honda City.
+6. **M6. Other cars (D55), now the next release (D69, the user's):** the app learns a car it does not know by a guided setup ([plan](superpowers/specs/2026-12-25-car-setup-design.md)). First, tests at the cars: a 5-minute parked recording in the Verna, and a short scan of the Honda City. Then the standard values as a generic driver, road speed from 0D, the drawings for approval, and the build. Faster asking (D55) stays in M6.
 7. **M7. Hardware, when the user wants it:** a release signing key before M5 keeps anything worth keeping; the LCD check (colours, offset, the 180° turn); the D44/D50 dot board; the ESP32-S3 and the PCB stay put off.
 
 **Set aside by the user on 2026-12-22, to visit later. Don't start on these unasked.** From another session's work:
@@ -67,6 +67,8 @@ In no milestone yet, for the user to place: plan 5 of the roadmap (frame timesta
 Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are, the Honda City's port, can2040's GPLv3 if the firmware is ever given out, the 120 Hz target while the phone is idle, and the piston speed.
 
 ## 2026-12-25
+
+**Car setup planned for the next release (D69).** A car the app does not know is learned by a guided setup, manual or automatic, with the gears confirmed by the user. The online car list is put off. [The plan](superpowers/specs/2026-12-25-car-setup-design.md); nothing drawn or built.
 
 **The long sweep is no longer offered for a module that refuses everything alike (D67, the user's).** Replaying the real 22 December scan, 7C6 drops out and no module is left to sweep. Built and tested; not on the phone.
 

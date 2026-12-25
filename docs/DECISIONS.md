@@ -1253,3 +1253,27 @@ An answered probe always keeps the offer. So does a probe refused in a different
 **Checked (2026-12-25):** the Play Store in India showed no app called Halfclutch. halfclutch.com is registered to someone; halfclutch.app had no registration record. **Not checked:** trademarks.
 
 **Status:** Built 2026-12-25. Not installed on the phone.
+
+## D69. The app learns a car it does not know, by a guided setup (2026-12-25)
+
+**The user's:**
+- A car the app does not know gets a step-by-step setup, shown and spoken: press the pedals, change gear, use the indicators, headlights, steering and so on. The app does by itself whatever it can. Progress is kept if the user quits midway.
+- It supports automatics as well as manuals.
+- In a manual, the user confirms the gears, in case the app infers them wrongly.
+- Cars that send nothing on their own, like the Honda City, are scanned first; the app then keeps reading what answered while the user does each step.
+- The online list of known cars, and sharing to it, is put off. For now the app learns only the car it is in and keeps the result on the phone.
+- It is built in the next release.
+- The app must not have to guess both whether a pedal was pressed and which data shows it: the user tells it the first. The clutch step is also where the user says the car is an automatic.
+- While the app works by itself, it shows short changing phrases such as "Knowing your car" and "Discovering the controls", each true of what it is doing. Technicalities stay out of sight, without spoon-feeding. A richer animated setup was turned down as too much.
+
+**Claude's calls, open to the user:**
+- Only the pedals, engine speed and road speed are needed; everything else can be skipped.
+- The user tells the app by holding a button on the screen while the pedal is down; for anything done by hand, by a tap afterwards.
+- The app says the gear it thinks it is, and the user confirms or corrects at the next standstill, never while moving.
+- The coach stays off in automatics until it has been taught on automatic drives.
+
+**It changes** D55: the standard values become a step of this work, and per-car tables are first made by the setup, on the phone. Sharing tables between users stays "later", as D55 had it.
+
+**The plan:** [2026-12-25-car-setup-design.md](superpowers/specs/2026-12-25-car-setup-design.md).
+
+**Status:** Planned. Nothing drawn or built. First come the tests at the cars.
