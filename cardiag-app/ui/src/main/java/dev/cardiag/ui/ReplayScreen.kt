@@ -134,7 +134,7 @@ internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, ca
     val moving by ticking(500, live) { live.connected && (car.snapshot().speed ?: 0f) >= MOVING_KMH }
     // nor into the microphone
     SideEffect { replay.aloud = if (moving || hearing.listening) emptyList() else shown }
-    // turned on, the coach begins to listen here, not with what it said before
+    // turned on, the coach begins here, not with what it said before
     val was = remember(replay) { booleanArrayOf(coach.on) }
     LaunchedEffect(coach.on) { if (was[0] != coach.on) { was[0] = coach.on; replay.fromMs = player.positionMs } }
 
@@ -151,14 +151,15 @@ internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, ca
     }
     val words = now.value.let { w -> dragged?.let { LiveWords(w.caption, it, announced = false) } ?: w }
 
+    val overEngine = remember { OverEngine() }
     RunEngine(replay.engine)
     Paper(sizes, colors) {
         Column {
             Column(Modifier.padding(horizontal = sizes.margin.dp)) {
                 CaptionRow(words.caption, coach.on, sizes, colors, actions, "Back to the drive’s page")
-                Sentence(words, sizes, colors, still)
+                Sentence(words, sizes, colors, still, overEngine.sentence, low = true)
             }
-            EngineOver(replay.engine, paused = false, words, sizes, colors, still, Modifier.fillMaxWidth().weight(1f)) {
+            EngineOver(replay.engine, paused = false, words, sizes, colors, still, Modifier.fillMaxWidth().weight(1f).then(overEngine.room(sizes))) {
                 WholeLine(replay, playing, past.shape, shown, marks, (LANDS_DP * dpMs).toLong(), sizes.margin.dp, colors)
             }
             val notices = remember(replay) { Notices(nowMs) }

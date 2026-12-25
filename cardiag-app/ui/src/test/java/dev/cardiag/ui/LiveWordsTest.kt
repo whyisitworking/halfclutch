@@ -142,8 +142,8 @@ class LiveWordsTest {
         assertEquals("one this version does not have", "Working on everything", working("gone", book))
     }
 
-    @Test fun theCoachSaysItListens() {
-        says("Working on everything", "I’m listening.", null, words(drive, c = on, check = none))
+    @Test fun theCoachSaysItWillSpeak() {
+        says("Working on everything", "Just drive. I’ll speak up when it helps.", null, words(drive, c = on, check = none))
         assertEquals("only while recording", "No engine problems.", words(plugged, c = on, check = none).sentence)
         assertEquals("nor of a car it can’t read", "New car", words(drive, stranger, on.copy(known = false)).caption)
     }

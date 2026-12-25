@@ -19,7 +19,7 @@ class ReplayWordsTest {
         replayWords("23 Dec", on, said, s * 1_000L, from * 1_000L, held, nearMs = 1_000, car, 0f, waiting)
 
     @Test fun theCoachsWordsComeWhenItSaidThem() {
-        assertEquals("I’m listening.", at(9).sentence)
+        assertEquals("No comments here yet.", at(9).sentence)
         assertEquals("one", at(10).sentence)
         assertFalse(at(14).soft); assertTrue(at(15).soft)
         assertEquals("they stay until the next", listOf("one", "two", "two"), listOf(29, 30, 500).map { at(it).sentence })
@@ -28,8 +28,8 @@ class ReplayWordsTest {
 
     /** What was said before the place playing goes on from belongs to another moment. */
     @Test fun nothingFromBeforeWherePlayingBegan() {
-        assertEquals("I’m listening.", at(12, from = 11).sentence)
-        assertEquals("I’m listening.", at(10, from = 10).sentence)
+        assertEquals("No comments here yet.", at(12, from = 11).sentence)
+        assertEquals("No comments here yet.", at(10, from = 10).sentence)
         assertEquals("two", at(31, from = 11).sentence)
     }
 

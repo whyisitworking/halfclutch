@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 COMMIT=18b05be638aeee7b1bcedc3a0db263a91276cdd8
 MODEL_REVISION=92741c5b07d085ff840e26fea8ce43110b87852f
 VOICES_REVISION=48cc4f312168a83651a71485b58640f09ad4bc36
-VOICE=m9MxpY6IUGXtWp76.safetensors
+VOICE=0zLApsZfVLLNaEGl.safetensors
 SRC=build/phonon/xn-ptts
 LIBS=app/src/main/jniLibs/arm64-v8a
 OUT=app/phonon

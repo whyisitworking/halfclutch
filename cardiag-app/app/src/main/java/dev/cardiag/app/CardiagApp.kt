@@ -177,7 +177,7 @@ class CardiagApp : Application() {
 
     private companion object {
         /** The coach's voice, a file in the model's folder of voices. */
-        const val VOICE = "m9MxpY6IUGXtWp76.safetensors"
+        const val VOICE = "0zLApsZfVLLNaEGl.safetensors"
         const val LET_GO_AFTER_MS = 5_000L
         const val TICK_MS = 250L
         const val ON = "on"

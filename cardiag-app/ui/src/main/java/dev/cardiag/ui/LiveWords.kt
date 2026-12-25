@@ -59,7 +59,7 @@ internal class LiveFacts(
 internal fun liveWords(f: LiveFacts): LiveWords =
     pressing(f.recorder, f.coach, f.working, f.ended, f.troubleSinceMs, f.nowMs)
         ?: example(f)
-        ?: listening(f)
+        ?: quiet(f)
         ?: saved(f)
         ?: own(f)
         ?: (if (middle(f.recorder, f.car) == Middle.HOME) homeWords(f) else beside(f))
@@ -116,16 +116,17 @@ internal fun lastLine(coach: CoachState, working: String, ended: LiveModel.Ended
     return LiveWords(working, words, arrives = true, soft = nowMs - atMs >= SOFT_AFTER_MS, key = atMs, announced = false)
 }
 
-internal const val LISTENING = "I’m listening."
+/** Until its first words: it speaks by itself, and hears nobody. */
+private const val WILL_SPEAK = "Just drive. I’ll speak up when it helps."
 internal const val COACH_OFF = "The coach is off."
 
 /** What the coach works on, as every caption says it: the lesson [focus], or everything. */
 internal fun working(focus: String?, lessons: LessonBook) = "Working on ${focus?.let(lessons::lesson)?.title?.lowercase() ?: "everything"}"
 
-/** While recording a car the coach knows: that it listens, until it first speaks, or for a moment that it is off. */
-private fun listening(f: LiveFacts): LiveWords? = when {
+/** While recording a car the coach knows: that it will speak, until it first does, or for a moment that it is off. */
+private fun quiet(f: LiveFacts): LiveWords? = when {
     !f.recorder.recording || f.coach.known != true -> null
-    f.coach.on -> LiveWords(f.working, LISTENING, arrives = true)
+    f.coach.on -> LiveWords(f.working, WILL_SPEAK, arrives = true)
     f.nowMs - f.recorder.sinceMs < OFF_FOR_MS -> LiveWords(DRIVE, COACH_OFF, arrives = true)
     else -> null
 }

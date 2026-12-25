@@ -26,6 +26,7 @@ class LiveSizesTest {
         assertEquals("the page's distance and line", 10f to 84f, p.gap to p.line)
         val spare = room - 332 - 10 - 84
         assertEquals(spare * .4f, p.above, .01f)
+        assertEquals("the sentence ends 16 dp above it (the user, 2026-12-25)", p.above - 16, of(844, 1f).lower(390f, room), .01f)
         assertEquals(spare * .6f, room - p.above - p.engine - p.gap - p.line, .01f)
     }
 
@@ -34,6 +35,7 @@ class LiveSizesTest {
         for (font in listOf(1f, 1.3f, 2f)) place(640, font, 360f).let {
             assertEquals("engine at $font", 332f * 360 / 390, it.engine, .01f)
             assertTrue("above at $font", it.above >= 16f)
+            assertTrue("never up at $font", of(640, font).run { lower(360f, 640 - top - caption - words - Pen.ROW - foot) } >= 0f)
             assertTrue("line at $font", it.line >= 24f)
         }
         val tight = of(844, 1f).place(390f, 332 + 16 + 5 + 84f)

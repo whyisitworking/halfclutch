@@ -771,7 +771,7 @@ No decision was ever recorded under this number (checked in git history, 2026-12
 - A Coach switch and three voice levels: Silent, Rare (default), Often.
 - A short summary after the drive: what went well, what to improve. A highlight video later.
 - When another app is in front, Cardiag carries on in picture-in-picture: the engine-speed line with effort under it, rpm and % effort, the speaker icon (version B of the drawings).
-- Phonon 31M runs on the phone and speaks everything, instead of recorded phrases. The voice is Imogen for now. *(Changed by the user on 2026-12-22: the voice is Lottie.)*
+- Phonon 31M runs on the phone and speaks everything, instead of recorded phrases. The voice is Imogen for now. *(Changed by the user on 2026-12-22: the voice is Lottie; on 2026-12-25: Trevor, D70.)*
 
 **Why:** the app already reads what the driver does with the throttle, effort, engine speed and road speed; the phone adds motion. Everything but road judgement can be checked. The user, an experienced driver, will judge the advice.
 
@@ -1248,11 +1248,13 @@ An answered probe always keeps the offer. So does a probe refused in a different
 
 **What stays:** the app id `dev.cardiag`. With another id the phone would take it for a different app, and the recorded drives would not carry over. Also the names in the code, the folders and the firmware files. Dated docs keep the name they were written with.
 
-**Still says "cardiag":** the adapter's own screen, until its firmware is next changed; the project folder and the GitHub repository, which are the user's to rename.
+**Still says "cardiag":** the adapter's own screen, until its firmware is next changed.
+
+**Renamed too, at the user's request (2026-12-25):** the GitHub repository, now `whyisitworking/halfclutch` (GitHub forwards the old address), and the project folder, now `~/Documents/Projects/halfclutch`. A link with the old folder's name points to it, so that sessions and tools opened before keep working; it can go once none is left.
 
 **Checked (2026-12-25):** the Play Store in India showed no app called Halfclutch. halfclutch.com is registered to someone; halfclutch.app had no registration record. **Not checked:** trademarks.
 
-**Status:** Built 2026-12-25. Not installed on the phone.
+**Status:** Built 2026-12-25, and on the user's phone since that evening.
 
 ## D69. The app learns a car it does not know, by a guided setup (2026-12-25)
 
@@ -1277,3 +1279,21 @@ An answered probe always keeps the offer. So does a probe refused in a different
 **The plan:** [2026-12-25-car-setup-design.md](superpowers/specs/2026-12-25-car-setup-design.md).
 
 **Status:** Planned. Nothing drawn or built. First come the tests at the cars.
+
+## D70. The coach's voice, first words and place on the screen (2026-12-25)
+
+**The user's:**
+- The voice is Trevor, no longer Lottie.
+- "I'm listening." goes: it sends the wrong message. What to write instead was left to Claude.
+- The coach's comments stand just above the engine, not at the top of the screen.
+
+**Claude's calls, open to the user:**
+- Until its first words on a drive the coach's line is "Just drive. I'll speak up when it helps." The app hears nobody there; only Mark moment uses the microphone, and that keeps "Listening…". In playback the line is "No comments here yet."
+- Everything said over the engine moves down, not only the coach's words, so that the sentence has one place there. Its last line ends 16 dp above the engine. The engine stays where D64 put it, and so do the caption and the Coach switch.
+- Screens without the engine (no car, a new car, the lists) keep the sentence at the top, over what it introduces.
+
+**It changes** D47 (the voice) and D64 (the sentence's place).
+
+**Pictures:** [design/comments-above-engine-2026-12-25.png](design/comments-above-engine-2026-12-25.png), from the app on an emulator.
+
+**Status:** Built 2026-12-25, and on the user's phone since that evening; not yet judged by the user.

@@ -37,10 +37,10 @@ import androidx.compose.ui.unit.em
 
 /**
  * The live screen's one sentence, in a room [sizes] fixes: it starts large and shrinks until it fits, so nothing below
- * it moves. One that can be tapped ends in a small chevron. Words that arrive while the screen is shown come one after the other, unless animations are off ([still]).
+ * it moves. Over the engine it stands [low], at the foot of its room. One that can be tapped ends in a small chevron. Words that arrive while the screen is shown come one after the other, unless animations are off ([still]).
  */
 @Composable
-internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier) {
+internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, low: Boolean = false) {
     val measurer = rememberTextMeasurer()
     val count = remember(words.sentence) { words.sentence.split(' ').size }
     val whole = WORD_MS + (count - 1) * NEXT_WORD_MS
@@ -66,8 +66,10 @@ internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, s
             }
             onDrawBehind {
                 val color = lerp(colors.ink, colors.soft, softness)
-                if (passed.value == 1f) { drawText(set, color); chevron(set, colors.soft) }
-                else arriving(set, color, colors.soft, passed.value * whole)
+                translate(top = if (low) (size.height - set.size.height).coerceAtLeast(0f) else 0f) {
+                    if (passed.value == 1f) { drawText(set, color); chevron(set, colors.soft) }
+                    else arriving(set, color, colors.soft, passed.value * whole)
+                }
             }
         },
     )

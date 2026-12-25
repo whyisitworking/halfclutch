@@ -20,7 +20,7 @@ internal fun replayWords(
     if (!on || car.unreadable) return own
     if (held) return nearest(said.orEmpty(), atMs, nearMs)?.let { LiveWords(caption, it.text, key = it.tMs, announced = false) } ?: own
     if (said == null) return LiveWords(caption, "Reading the drive.")
-    val last = said.lastOrNull { it.tMs in fromMs + 1..atMs } ?: return LiveWords(caption, LISTENING, arrives = true, key = fromMs)
+    val last = said.lastOrNull { it.tMs in fromMs + 1..atMs } ?: return LiveWords(caption, "No comments here yet.", arrives = true, key = fromMs)
     return LiveWords(caption, last.text, arrives = true, soft = atMs - last.tMs >= SOFT_AFTER_MS, key = last.tMs, announced = false)
 }
 

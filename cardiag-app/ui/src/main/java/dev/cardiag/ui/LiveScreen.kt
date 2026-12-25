@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -28,13 +29,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -44,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.check.CheckSource
@@ -86,22 +91,23 @@ internal fun LiveScreen(
     val middle by now.part { it.second }
 
     val rise = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val overEngine = remember { OverEngine() }
     RunEngine(engine)
     Paper(sizes, colors) {
         Column {
             Column(Modifier.padding(horizontal = sizes.margin.dp)) {
                 CaptionRow(words.caption, coaching.on.takeIf { middle == Middle.ENGINE && !state.demo }, sizes, colors, actions, if (state.demo) "End the example" else null)
                 val tap = words.tap
-                Sentence(words, sizes, colors, still, if (tap == null) Modifier else Modifier.pressable(clickLabel = tap.label) {
+                Sentence(words, sizes, colors, still, (if (middle == Middle.ENGINE) overEngine.sentence else Modifier).then(if (tap == null) Modifier else Modifier.pressable(clickLabel = tap.label) {
                     when (tap) {
                         Tap.ALLOW -> actions.allowAdapter()
                         Tap.DRIVE_DONE -> live.ended?.drive?.let(actions::openSaved)
                         Tap.SCAN -> actions.openScan()
                     }
-                })
+                }), low = middle == Middle.ENGINE)
             }
             AnimatedContent(
-                middle, Modifier.fillMaxWidth().weight(1f),
+                middle, Modifier.fillMaxWidth().weight(1f).then(overEngine.room(sizes)),
                 transitionSpec = {
                     // the engine fades in by itself, in its place
                     val comes = if (targetState == Middle.ENGINE) EnterTransition.None else fadeIn(tween(BODY_MS, easing = COMES)) + slideInVertically(tween(BODY_MS, easing = COMES)) { rise }
@@ -129,6 +135,18 @@ internal fun rememberLiveSizes(): LiveSizes {
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     return remember(density, window) { LiveSizes(window.height / density.density, density.fontScale) }
+}
+
+/** Brings the sentence down to just above the engine, whose [room] is laid out in the same pass; the engine stays where [LiveSizes.place] puts it. */
+internal class OverEngine {
+    private var lower by mutableIntStateOf(0)
+    val sentence = Modifier.offset { IntOffset(0, lower) }
+
+    @Composable
+    fun room(sizes: LiveSizes): Modifier {
+        val density = LocalDensity.current
+        return Modifier.onSizeChanged { with(density) { lower = sizes.lower(it.width.toDp().value, it.height.toDp().value).dp.roundToPx() } }
+    }
 }
 
 /** The engine over its [line], live or past, where [LiveSizes.place] puts them. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */

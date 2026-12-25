@@ -47,6 +47,9 @@ internal data class LiveSizes(private val heightDp: Float, private val fontScale
         return Placed(above, maxOf(0f, engine - (short - nearer - lower)), gap - nearer, line - lower)
     }
 
+    /** How far the sentence's room moves down over the engine, to end just above it: what is spare there stands over the sentence (the user, 2026-12-25). */
+    fun lower(width: Float, room: Float) = place(width, room).above - ABOVE
+
     /** From the sentence's room down: the space above the engine, the engine, the space under it, and its line's height. */
     data class Placed(val above: Float, val engine: Float, val gap: Float, val line: Float)
 
