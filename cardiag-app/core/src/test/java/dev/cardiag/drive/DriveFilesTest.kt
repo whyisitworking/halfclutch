@@ -1,7 +1,5 @@
 package dev.cardiag.drive
 
-import dev.cardiag.coach.CoachSummary
-import dev.cardiag.coach.DriveCoach
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -155,15 +153,18 @@ class DriveFilesTest {
         assertEquals(1, after.marks(info.id).size)
     }
 
-    @Test fun keepsWhatTheCoachSaid() {
+    @Test fun aPastDriveCanBeMarked() {
         val store = store()
-        val writer = store.create(1_000, 1011, demo = false).apply { close() }
-        assertNull("none until it has spoken", store.coach(writer.id))
-        val said = DriveCoach(CoachSummary(5, 12, "Twelve minutes.", emptyList(), listOf(CoachSummary.Item("r", "T", "l"))), null)
-        store.saveCoach(writer.id, said)
-        assertEquals(said, store().coach(writer.id))
-        File(folder.root, "${writer.id}/coach.json").writeText("{\"summary\":")
-        assertNull("damaged reads as none", store.coach(writer.id))
+        val writer = store.create(1_000, 1011, demo = false).apply { mark(Mark(9_000, "you", "button")); close() }
+        store.mark(writer.id, Mark(4_000, "you", "button"))
+        assertEquals(listOf(9_000L, 4_000L), store().marks(writer.id).map { it.tMs })
+    }
+
+    @Test fun motionThatLacksAReadingIsLeftOut() {
+        val store = store()
+        val writer = store.create(1_000, 1011, demo = false).apply { motion("0,,,,.1,.2,.3,"); motion("100,1,2,3,.1,.2,.3,"); motion("200,1,2"); close() }
+        assertEquals(listOf(100L), store.motion(writer.id).map { it.tMs })
+        assertEquals(listOf(1f, 2f, 3f, .1f, .2f, .3f), store.motion(writer.id).single().v.toList())
     }
 
     @Test fun halfWrittenMarkIsSkipped() {

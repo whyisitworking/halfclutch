@@ -21,6 +21,12 @@ Status as of 2026-12-22.
 |---|---|---|
 | `live-screen-real-drive.html` | The livelier screen played from a real drive | Led to D37; superseded by `website/page.html` |
 
+## One drive, one coach, one switch
+
+| File | What it shows | Status |
+|---|---|---|
+| `one-drive-2026-12-25.html` | D66: the same screen for driving and for playing a past drive, with one Coach switch; the real 23 December drive and the coach's voice | Approved 2026-12-25 (D66) |
+
 ## `approved/` (frozen; do not edit)
 
 | File | What it shows | Status |

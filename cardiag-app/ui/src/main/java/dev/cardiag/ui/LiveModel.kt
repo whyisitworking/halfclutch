@@ -7,18 +7,14 @@ import dev.cardiag.recording.RecorderState
 
 /**
  * What the live screen remembers from one moment to the next, timed by [nowMs]: the drive saved last, since when a
- * cable is out, a car says nothing or something went wrong, and the bar's notice for 1.8 s once a mark or words are really on storage. It is
- * told of every change with [follow], whether or not the screen is shown. A notice is not told again when the screen is
- * shown again: each time it is, it asks with a new [Showing]. On the screen's thread only.
+ * cable is out, a car says nothing or something went wrong. It is told of every change with [follow], whether or not
+ * the screen is shown. On the screen's thread only.
  */
 class LiveModel(private val nowMs: () -> Long) {
-    /** One time the screen is shown; what was marked before it is not told. */
-    class Showing
+    /** The recording [drive] that was saved, [lengthMs] long. */
+    internal data class Ended(val atMs: Long, val lengthMs: Long, val drive: String?)
 
-    /** A recording that was saved, [lengthMs] long; [coached] if the coach was watching, so that its result is this drive's. */
-    internal data class Ended(val atMs: Long, val lengthMs: Long, val coached: Boolean)
-
-    /** The drive saved last, until another is recorded, the coach's next drive begins or an adapter is plugged in again. */
+    /** The drive saved last, until it is [opened], another is recorded, the coach's next drive begins or an adapter is plugged in again. */
     internal var ended: Ended? = null
         private set
 
@@ -42,21 +38,13 @@ class LiveModel(private val nowMs: () -> Long) {
 
     private var recorder = RecorderState()
     private var driving = false
-    /** The coach watched some of the drive being recorded. */
-    private var coached = false
-
-    private var noticeShowing: Showing? = null
-    private var seen: Kept? = null
-    private var news: String? = null
-    private var newsUntilMs = Long.MIN_VALUE
 
     fun follow(state: RecorderState, coach: CoachState, check: CheckState) {
         val before = recorder
         val savedMs = state.savedMs
-        if (state.recording) coached = coach.driving || before.recording && coached
         when {
             state.recording -> ended = null
-            before.recording -> ended = savedMs?.let { Ended(nowMs(), it, coached) }
+            before.recording -> ended = savedMs?.let { Ended(nowMs(), it, before.driveId) }
             state.connected && !before.connected || coach.driving && !driving -> ended = null
         }
         pausedAtMs = if (state.paused) pausedAtMs ?: nowMs() else null
@@ -79,26 +67,35 @@ class LiveModel(private val nowMs: () -> Long) {
         return if (checked == CheckState.Waiting && nowMs() - asNowSinceMs < stands) answer ?: checked else checked
     }
 
-    /** What the bar says for a moment, from what is [kept] now; null when nothing new was done [showing] the screen. */
-    internal fun notice(kept: Kept, showing: Showing): String? {
-        if (showing !== noticeShowing) {
-            noticeShowing = showing
-            seen = kept
-            news = null
-        }
-        val before = seen
-        if (kept != before) {
-            news = before?.let { notice(it, kept) }
-            seen = kept
-            newsUntilMs = nowMs() + NOTICE_MS
-        }
-        return news.takeIf { nowMs() < newsUntilMs }
-    }
+    /** The drive saved last was looked at: it is no news any more. */
+    fun opened() { ended = null }
 
     private companion object {
-        const val NOTICE_MS = 1_800L
         /** As long as the check keeps its answer for a silent car, and how soon it gives it back. */
         const val SILENCE_MS = 60_000L
         const val BACK_MS = 1_000L
     }
+}
+
+/**
+ * What the bar says for 1.8 s, by [nowMs], once a mark or words are really on storage. One for each time the bar is
+ * shown: what was marked before it is not told.
+ */
+internal class Notices(private val nowMs: () -> Long) {
+    private var seen: Kept? = null
+    private var news: String? = null
+    private var untilMs = Long.MIN_VALUE
+
+    /** From what is [kept] now; null when nothing new was done. */
+    fun of(kept: Kept): String? {
+        val before = seen
+        if (kept != before) {
+            news = before?.let { notice(it, kept) }
+            seen = kept
+            untilMs = nowMs() + NOTICE_MS
+        }
+        return news.takeIf { nowMs() < untilMs }
+    }
+
+    private companion object { const val NOTICE_MS = 1_800L }
 }

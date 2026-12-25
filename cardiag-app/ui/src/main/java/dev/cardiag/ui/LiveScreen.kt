@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.check.CheckSource
 import dev.cardiag.coach.CoachState
-import dev.cardiag.coach.Level
+import dev.cardiag.coach.LessonBook
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
@@ -68,8 +68,8 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Composable
 internal fun LiveScreen(
-    car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, check: CheckSource, anyScans: Boolean, sheet: Sheet?,
-    coach: StateFlow<CoachState>, habits: List<String>, reading: StateFlow<Boolean>, actions: ScreenActions,
+    car: LiveSource, hearing: Hearing, engine: EngineState, nowMs: () -> Long, live: LiveModel, check: CheckSource, anyScans: Boolean,
+    coach: StateFlow<CoachState>, lessons: LessonBook, actions: ScreenActions,
 ) {
     val colors = paperColors()
     val sizes = rememberLiveSizes()
@@ -79,7 +79,7 @@ internal fun LiveScreen(
     val coaching by coach.collectAsStateWithLifecycle()
     val checked by check.check.collectAsStateWithLifecycle()
     val facts = {
-        LiveFacts(state, car.snapshot(), coaching, live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, nowMs(), engine.hot) { Formats.checkTime(it.atMs, System.currentTimeMillis()) }
+        LiveFacts(state, car.snapshot(), coaching, working(coaching.focus, lessons), live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, nowMs(), engine.hot) { Formats.checkTime(it.atMs, System.currentTimeMillis()) }
     }
     val now = ticking(200, listOf(state, coaching, checked)) { facts().let { liveWords(it) to middle(it.recorder, it.car) } }
     val words by now.part { it.first }
@@ -87,15 +87,15 @@ internal fun LiveScreen(
 
     val rise = with(LocalDensity.current) { 12.dp.roundToPx() }
     RunEngine(engine)
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(colors.paper) }) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(top = sizes.top.dp, bottom = sizes.foot.dp)))) {
+    Paper(sizes, colors) {
+        Column {
             Column(Modifier.padding(horizontal = sizes.margin.dp)) {
-                Caption(words.caption, state.demo, coaching.takeIf { it.on && middle == Middle.ENGINE && !state.demo }, sizes, colors, actions)
+                CaptionRow(words.caption, coaching.on.takeIf { middle == Middle.ENGINE && !state.demo }, sizes, colors, actions, if (state.demo) "End the example" else null)
                 val tap = words.tap
                 Sentence(words, sizes, colors, still, if (tap == null) Modifier else Modifier.pressable(clickLabel = tap.label) {
                     when (tap) {
                         Tap.ALLOW -> actions.allowAdapter()
-                        Tap.DRIVE_DONE -> actions.openSheet(Sheet.DriveDone)
+                        Tap.DRIVE_DONE -> live.ended?.drive?.let(actions::openSaved)
                         Tap.SCAN -> actions.openScan()
                     }
                 })
@@ -110,7 +110,9 @@ internal fun LiveScreen(
                 label = "middle",
             ) { shown ->
                 when (shown) {
-                    Middle.ENGINE -> Engine(engine, state.paused, words, sizes, colors, still)
+                    Middle.ENGINE -> EngineOver(engine, state.paused, words, sizes, colors, still) {
+                        ThinLine(engine, colors, sizes.margin.dp, Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last few seconds" })
+                    }
                     Middle.HOME -> HomeBody(state.link, sizes, colors, Modifier.fillMaxSize())
                     Middle.NEW_CAR -> NewCarBody(sizes, colors, Modifier.fillMaxSize())
                 }
@@ -120,8 +122,6 @@ internal fun LiveScreen(
             if (state.demo && !state.recording) Spacer(row.height(Pen.ROW.dp)) else Foot(state, hearing, engine, nowMs, live, can(state, middle, anyScans), sizes, colors, still, actions, row)
         }
     }
-    if (sheet == Sheet.Coach) CoachSheet(coaching, habits, actions) { actions.closeSheet(Sheet.Coach) }
-    DriveDoneSheet(sheet == Sheet.DriveDone, words.tap == Tap.DRIVE_DONE, coaching.review, coaching.summary, SUMMARY_FOOT, reading, actions)
 }
 
 @Composable
@@ -131,26 +131,9 @@ internal fun rememberLiveSizes(): LiveSizes {
     return remember(density, window) { LiveSizes(window.height / density.density, density.fontScale) }
 }
 
-/** What the sentence is about; the way back from an example; and at the right, while the [coach] is on, its voice to mute. */
+/** The engine over its [line], live or past, where [LiveSizes.place] puts them. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */
 @Composable
-private fun Caption(caption: String, example: Boolean, coach: CoachState?, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) {
-    Row(Modifier.fillMaxWidth().height(sizes.caption.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (example) CaptionIcon(R.drawable.ic_back, "End the example", colors, Modifier.absoluteOffset(x = (-12).dp), actions::back)
-        Words(caption, Type.liveCaption.sized(sizes.captionText.dp), Modifier.weight(1f), maxLines = 1) { colors.soft }
-        if (coach != null) {
-            val muted = coach.level == Level.SILENT
-            CaptionIcon(if (muted) R.drawable.ic_coach_muted else R.drawable.ic_coach, if (muted) "Unmute the coach" else "Mute the coach", colors, Modifier.absoluteOffset(x = 12.dp)) { actions.muteCoach(!muted) }
-        }
-    }
-}
-
-@Composable
-private fun CaptionIcon(icon: Int, label: String, colors: PaperColors, modifier: Modifier, onClick: () -> Unit) =
-    Box(modifier.size(48.dp).pressable(onClick = onClick), contentAlignment = Alignment.Center) { Image(painterResource(icon), label, colorFilter = ColorFilter.tint(colors.ink)) }
-
-/** The engine over its line, where [LiveSizes.place] puts them. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */
-@Composable
-private fun Engine(engine: EngineState, paused: Boolean, words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean) {
+internal fun EngineOver(engine: EngineState, paused: Boolean, words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, line: @Composable () -> Unit) {
     val dim = remember { Animatable(0f) }
     val arrives = arrivesNow(words, still)
     LaunchedEffect(words.sentence, words.key) {
@@ -162,21 +145,18 @@ private fun Engine(engine: EngineState, paused: Boolean, words: LiveWords, sizes
     }
     Layout({
         LiveEngine(
-            engine, rememberEnginePainter(colors, engine.car.redLineRpm),
+            engine, rememberEnginePainter(colors),
             Modifier.graphicsLayer {
                 clip = true
                 val faded = if (paused) DIMMED + (1 - DIMMED) * engine.alive else engine.alive
                 alpha = minOf(faded, 1 - (1 - DIMMED) * dim.value)
             }.semantics { role = Role.Image; contentDescription = "The engine, moving with the real one" },
         )
-        ThinLine(
-            engine, colors, sizes.margin.dp,
-            Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last few seconds" },
-        )
-    }) { (drawing, line), room ->
+        line()
+    }, modifier) { (drawing, below), room ->
         val at = sizes.place(room.maxWidth.toDp().value, room.maxHeight.toDp().value)
         val drawn = drawing.measure(Constraints.fixed(room.maxWidth, at.engine.dp.roundToPx()))
-        val under = line.measure(Constraints.fixed(room.maxWidth, at.line.dp.roundToPx()))
+        val under = below.measure(Constraints.fixed(room.maxWidth, at.line.dp.roundToPx()))
         layout(room.maxWidth, room.maxHeight) {
             drawn.place(0, at.above.dp.roundToPx())
             under.place(0, (at.above + at.engine + at.gap).dp.roundToPx())
@@ -191,9 +171,9 @@ private fun Foot(
     sizes: LiveSizes, colors: PaperColors, still: Boolean, actions: ScreenActions, modifier: Modifier,
 ) {
     val kept = Kept(state.marks, state.words, state.wordsLost, hearing)
-    val showing = remember { LiveModel.Showing() }
+    val notices = remember { Notices(nowMs) }
     // said only once it is really on storage
-    val mark: State<MarkWords> = ticking(200, kept to state.paused) { markWords(state.paused, hearing.listening, live.notice(kept, showing)) }
+    val mark: State<MarkWords> = ticking(200, kept to state.paused) { markWords(state.paused, hearing.listening, notices.of(kept)) }
     val time = ticking(200, state) { recordedMs(state, live.pausedAtMs, nowMs()) / 1000 * 1000 }
     RecordRow(state, can, mark, time, { (engine.momentMs - state.sinceMs) / 1000f }, sizes, colors, still, actions, modifier)
 }

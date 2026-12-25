@@ -53,26 +53,10 @@ internal object Type {
 
     // Every other size a screen uses, named here so that no screen sets one.
 
-    /** A sheet's title, as the drawing's: Barlow Condensed, 26. Coach, the summary, a lesson's review. */
-    val title = number.copy(fontSize = 26.sp, lineHeight = 28.6.sp)
-    /** A lesson's title on its page. */
-    val lessonTitle = number.copy(fontSize = 34.sp, lineHeight = 35.7.sp)
-    /** A lesson's sentences and its review's: a little larger than the summary's lines. */
-    val lessonBody = body.copy(fontSize = 15.5.sp, lineHeight = 23.25.sp)
-    /** A lesson's title in the list. */
-    val lessonRow = row.copy(lineHeight = 22.1.sp)
-    /** The grey line under a row's title, as on the reference page. */
-    val rowLine = body.copy(fontSize = 14.5.sp, lineHeight = 20.3.sp)
     /** Grey words under a bar: the lessons' lead, a scan's hint, the long sweep's words. */
     val lead = body.copy(lineHeight = 21.75.sp)
     /** Words on a small button: Share in a scan's bar, Yes and No. */
     val smallButton = strong.copy(fontSize = 16.sp)
-    /** A summary item's title and its line. */
-    val itemTitle = strong.copy(lineHeight = strong.fontSize * 1.35f)
-    val itemLine = body.copy(lineHeight = body.fontSize * 1.42f)
-    /** A review table's headings, and a measure's name. */
-    val tableHead = strong.copy(fontSize = 13.5.sp, textAlign = TextAlign.End)
-    val tableLabel = body.copy(lineHeight = body.fontSize * 1.35f)
     /** A scan's status, a step's name and what is under it, a module's id. */
     val status = row.copy(lineHeight = 24.6.sp)
     val step = row.copy(lineHeight = 22.sp)

@@ -22,12 +22,12 @@ class WantedTest {
         assertEquals(true, Wanted.motion(listening.copy(recording = true, demo = true), CoachState()))
     }
 
-    @Test fun motionIsWatchedForTheCoachOrALessonWithTheCarThere() {
+    @Test fun motionIsWatchedForTheCoachWithTheCarThere() {
         assertEquals(true, Wanted.motion(listening, CoachState(on = true)))
-        assertEquals(true, Wanted.motion(silent, CoachState(lessonId = "throttle")))
+        assertEquals(true, Wanted.motion(silent, CoachState(on = true, focus = "throttle")))
         assertEquals("not the sample", false, Wanted.motion(listening.copy(demo = true), CoachState(on = true)))
-        assertEquals("not without the car", false, Wanted.motion(none, CoachState(on = true, lessonId = "throttle")))
-        assertEquals("not for nothing", false, Wanted.motion(listening, CoachState()))
+        assertEquals("not without the car", false, Wanted.motion(none, CoachState(on = true)))
+        assertEquals("not for nothing", false, Wanted.motion(listening, CoachState(focus = "throttle")))
     }
 
     @Test fun theServiceRunsForARealRecordingOrAScanOfTheCar() {

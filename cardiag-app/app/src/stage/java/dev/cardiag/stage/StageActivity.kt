@@ -31,7 +31,7 @@ class StageActivity : Activity() {
         if (intent.getBooleanExtra("sayTest", false)) {
             val app = application as CardiagApp
             val asked = SystemClock.elapsedRealtime()
-            app.voice.say("Next long stop, try neutral.") { ok -> Log.i("sayTest", "ok=$ok after ${SystemClock.elapsedRealtime() - asked} ms") }
+            app.voice.say("Bit early for 3rd. Hold 2nd a little longer.") { ok -> Log.i("sayTest", "ok=$ok after ${SystemClock.elapsedRealtime() - asked} ms") }
             finish()
             return
         }

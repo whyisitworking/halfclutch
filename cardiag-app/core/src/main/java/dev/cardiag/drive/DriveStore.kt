@@ -1,7 +1,6 @@
 package dev.cardiag.drive
 
 import dev.cardiag.share.writeDriveZip
-import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.BUFFER
 import dev.cardiag.files.Canlog
 import dev.cardiag.files.newFolder
@@ -9,6 +8,7 @@ import dev.cardiag.files.writeAtomic
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.io.OutputStream
 
 /** All drives on storage, one folder each. A crash loses at most what came after the last flush. */
@@ -37,15 +37,17 @@ class DriveStore(private val root: File, private val appVersion: String, private
     /** The sound kept for the mark at [tMs], which may not exist. */
     fun wordsFile(id: String, tMs: Long) = folder(id).wordsFile(tMs)
 
-    /** Keeps what the coach said about the drive, off the board's thread. A write that fails keeps nothing: the drive simply has none. */
-    fun saveCoach(id: String, coach: DriveCoach) = try {
-        folder(id).writeCoach(coach)
-    } catch (_: IOException) {
-        // storage full, or the drive's folder gone
-    }
+    /** Marks a moment of a past drive, after those it has. Throws IOException if storage refuses. */
+    fun mark(id: String, mark: Mark) = folder(id).run { RandomAccessFile(marksFile, "rw").use { file ->
+        val end = file.length()
+        // a row a crash cut short is closed first, so that it does not take this one with it
+        val cut = end > 0 && file.run { seek(end - 1); read() } != '\n'.code
+        file.seek(end)
+        file.write(if (cut) byteArrayOf('\n'.code.toByte()) + rowOf(mark) else rowOf(mark))
+    } }
 
-    /** What the coach said about the drive; null when it said nothing, or the file is damaged. */
-    fun coach(id: String): DriveCoach? = folder(id).readCoach()
+    /** The phone's motion during the drive, oldest first. */
+    internal fun motion(id: String): List<MotionRow> = folder(id).readMotion()
 
     /** Drives that a crash left open, or whose notes are damaged. Quick. */
     fun unfinished(): List<String> = ids().filter { folder(it).notes.read()?.ended != true }
@@ -65,7 +67,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
         folder(id).eachMessage(wanted, each = each)
 
     /**
-     * Writes a drive as one zip: raw.log with its pieces joined, the notes (coach.json too) as they are, and [extra]
+     * Writes a drive as one zip: raw.log with its pieces joined, the notes as they are, and [extra]
      * files. Only messages whose id is [wanted] go in. The raw log has every VIN in [vins], and any VIN
      * found in its own replies (up to 16 different ones), blanked (D46): the replies a drive asked for may hold the car's identity.
      * Two passes over the raw log, a third only when it holds a VIN not in [vins]; all stream, so memory is only that of
@@ -84,7 +86,7 @@ class DriveStore(private val root: File, private val appVersion: String, private
             }
             out.flush()
         }
-        writeDriveZip(to, folder.header(info(id)), source, vins, listOf(folder.notes.file, folder.marksFile, folder.motionFile, folder.coachFile), extra)
+        writeDriveZip(to, folder.header(info(id)), source, vins, listOf(folder.notes.file, folder.marksFile, folder.motionFile), extra)
     }
 
     /** A file kept beside a drive that can always be worked out again. */

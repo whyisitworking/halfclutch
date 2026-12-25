@@ -3,8 +3,6 @@ package dev.cardiag.live
 import dev.cardiag.board.BoardListener
 import dev.cardiag.board.SlcanParser
 import dev.cardiag.car.CarProfile
-import dev.cardiag.coach.Moment
-import dev.cardiag.coach.Motion
 import dev.cardiag.coach.SampleDrive
 import dev.cardiag.files.Canlog
 import org.junit.Assert.assertEquals
@@ -92,7 +90,7 @@ class CarStateTest {
         for (id in SampleDrive.ids()) {
             val got = ArrayList<CarMoment>()
             var t = 0L
-            SampleDrive.play(id, Feeder(CarState(profile), { t }) { got += it }, null) { t = it }
+            SampleDrive.play(id, Feeder(CarState(profile), { t }) { got += it }, { _, _, _, _, _, _, _ -> }) { t = it }
             assertTrue("$id: ${got.size} moments", got.size >= 10_000)
             assertTrue(id, got.zipWithNext().all { (a, b) -> b.tMs >= a.tMs })
             assertTrue(id, got.all { it.rpm != null })

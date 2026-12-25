@@ -1,7 +1,0 @@
-driving false known true
-said 2
-22762 rough-shift praise
-617309 rough-shift
-flags 22762 rough-shift praise, 617309 rough-shift
-summary {"endedAtMs":880332,"minutes":14,"description":"14 minutes, town and open road","well":[{"ruleId":"slipping-clutch","title":"Clean clutch on pull-aways","line":"Clutch fully up before power, all 45 times"},{"ruleId":"late-upshift","title":"Changing up in time","line":"Changed up in time, all 36 times"}],"improve":[{"ruleId":"riding-clutch","title":"Clutch held while moving","line":"Clutch held down for long spells 24 of 66 times","reason":"less control, no engine braking","saidAt":"Not said aloud"},{"ruleId":"accel-then-brake","title":"Power, then brake","line":"Brake straight after power 15 of 34 times","reason":"wastes fuel and brakes","saidAt":"Not said aloud"}]}
-lessons {"records":{"gears":{"lessonId":"gears","endedAtWallMs":1882582,"minutes":14,"values":{"rough-shift":0.025,"rough-shift:medianUpshiftRpm":1807.75},"chances":{"rough-shift":40,"rough-shift:medianUpshiftRpm":40}}},"review":{"lessonId":"gears","title":"Smooth gear changes","description":"14 minutes, town and open road","rows":[{"label":"Rough upshifts","thisDrive":"1 of 40","lastTime":"—"},{"label":"Usual upshift","thisDrive":"1,800 rpm","lastTime":"—"}],"change":"Your first practice of this lesson; the next one is compared with it.","next":"pause a moment for the revs to drop, then let the clutch up gently through the bite."}}

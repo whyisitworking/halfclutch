@@ -1,28 +1,21 @@
 package dev.cardiag.ui
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.PastDrive
-import java.time.LocalDate
+import kotlin.math.roundToInt
 
 /**
  * The drive or scan being packed for sharing, the last one that could not be ([noRoom] when the phone was full), and a
@@ -30,44 +23,43 @@ import java.time.LocalDate
  */
 data class Sharing(val packing: String? = null, val failed: String? = null, val inUse: String? = null, val noRoom: Boolean = false)
 
-/**
- * Every past drive, newest first, each with its own line and a way to send it somewhere; a press
- * plays it. They are the user's with or without an adapter, so this screen never sleeps.
- */
+/** History (D66): every past drive, newest first, with how it went and its line; a press opens its page. */
 @Composable
-internal fun DrivesScreen(drives: List<PastDrive>, sharing: Sharing, actions: ScreenActions) {
-    val colors = paperColors()
-    val inks = remember(colors) { Inks(colors) }
+internal fun DrivesScreen(drives: List<PastDrive>, actions: ScreenActions) {
     val today = today()
-    Screen(inks) {
-        BackBar("History", "Back to the car", inks, actions::back)
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = MARGIN, vertical = 8.dp)) {
-            item(contentType = "line") { Line(inks.colors.ink) }
-            if (drives.isEmpty()) item {
-                Words("Your drives will draw themselves here.", Type.row, Modifier.padding(top = 14.dp)) { inks.ink }
-                Words("Connect the adapter, press Record and go for a drive.", Type.body) { inks.soft }
-            }
-            items(drives, key = { it.info.id }, contentType = { "drive" }) { DriveRow(it, today, sharing, inks, actions::open, actions::share) }
+    Page("History", if (drives.isEmpty()) "Your drives will draw themselves here." else "Your drives.", "Back to the car", actions) { sizes, colors ->
+        if (drives.isEmpty()) item { Plain("Connect the adapter, press Record and go for a drive.", sizes, colors.soft) }
+        itemsIndexed(drives, key = { _, it -> it.info.id }, contentType = { _, _ -> "drive" }) { i, drive ->
+            val title = remember(drive.info, today) { driveTitle(drive.info, today) }
+            val went = remember(drive) { headline(drive) }
+            Item(
+                title, went, sizes, colors, Modifier.pressable(clickLabel = "see how it went") { actions.open(drive.info) },
+                first = i == 0, right = lengthText(drive.info.lengthMs),
+            ) { Spacer(Modifier.padding(top = 8.dp).fillMaxWidth().height(46.dp).driveShape(drive, colors)) }
         }
     }
 }
 
-@Composable
-private fun DriveRow(drive: PastDrive, today: LocalDate, sharing: Sharing, inks: Inks, onOpen: (DriveInfo) -> Unit, onShare: (DriveInfo) -> Unit) {
-    val info = drive.info
-    val title = remember(info, today) { driveTitle(info, today) }
-    val went = remember(drive.coach) { coachLine(drive.coach) }
-    val free = sharing.packing == null
-    Column(Modifier.pressable(clickLabel = "play this drive") { onOpen(info) }.padding(top = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Words(title, Type.row, Modifier.weight(1f)) { inks.ink }
-            Words(shareWord(info.id, sharing, idle = lengthText(info.lengthMs)), Type.row) { inks.ink }
-            Box(Modifier.offset(x = 15.dp).size(48.dp).pressable(free) { onShare(info) }, contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.ic_share), "Share the drive of $title", colorFilter = ColorFilter.tint(if (free) inks.ink else inks.soft))
-            }
-        }
-        went?.let { Words(it, Type.body, Modifier.padding(bottom = 10.dp)) { inks.soft } }
-        Spacer(Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(346f / 52f).driveLine(drive.shape, inks))
-        Line(inks.colors.rule)
+/** A whole drive's engine speed as one thin line in ink, with a flag at each moment the user marked. */
+private fun Modifier.driveShape(drive: PastDrive, colors: PaperColors) = drawWithCache {
+    val rpm = drive.shape?.rpm
+    val high = size.height
+    fun y(v: Float) = high - 4.dp.toPx() - (v / FULL_RPM).coerceAtMost(1f) * (high - 14.dp.toPx())
+    val line = Path()
+    rpm?.forEachIndexed { i, v -> val x = size.width * i / rpm.lastIndex; if (i == 0) line.moveTo(x, y(v)) else line.lineTo(x, y(v)) }
+    val poles = drive.marks.map { t ->
+        val k = (t.toFloat() / drive.info.lengthMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+        Offset(size.width * k, y(rpm?.let { it[(k * it.lastIndex).roundToInt()] } ?: 0f))
+    }
+    val pennants = Path().apply { for (p in poles) pennant(p.x, 1.dp.toPx(), 11.dp.toPx(), 8.dp.toPx()) }
+    onDrawBehind {
+        drawPath(line, colors.ink, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round))
+        for (p in poles) drawLine(colors.ink, p, Offset(p.x, 1.dp.toPx()), 2.dp.toPx())
+        drawPath(pennants, colors.ink)
     }
 }
+
+/** A flag's cloth, pointing right from its pole at [x]. */
+internal fun Path.pennant(x: Float, top: Float, wide: Float, high: Float) { moveTo(x, top); lineTo(x + wide, top + high / 2); lineTo(x, top + high); close() }
+
+private const val FULL_RPM = 3_600f

@@ -1,8 +1,6 @@
 {
   "firingOrder": [1, 3, 4, 2],
   "redLineRpm": 4500,
-  "coldBelowCelsius": 75,
-  "warmFromCelsius": 85,
   "bus": {
     "bitsPerSecond": 500000,
     "idBits": 11

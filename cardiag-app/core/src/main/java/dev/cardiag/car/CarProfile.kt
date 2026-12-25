@@ -58,8 +58,6 @@ class CarProfile private constructor(
     private data class ProfileFile(
         val firingOrder: List<Int>,
         val redLineRpm: Float,
-        val coldBelowCelsius: Float,
-        val warmFromCelsius: Float,
         val ids: List<String>,
         val signals: List<Signal>,
         val engineComputer: EngineComputer? = null,
@@ -74,8 +72,6 @@ class CarProfile private constructor(
 
     /** Where the red zone of the rev counter starts. */
     val redLineRpm: Float get() = file.redLineRpm
-    val coldBelowCelsius: Float get() = file.coldBelowCelsius
-    val warmFromCelsius: Float get() = file.warmFromCelsius
 
     /** The id the engine computer is asked on; null when the profile does not say. */
     val engineRequestId: Int? = file.engineComputer?.request?.toInt(16)

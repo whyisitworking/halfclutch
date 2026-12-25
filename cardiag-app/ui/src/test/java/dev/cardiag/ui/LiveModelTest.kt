@@ -14,19 +14,19 @@ class LiveModelTest {
     private var now = 0L
     private val model = LiveModel { now }
     private val plugged = RecorderState(Link.LISTENING)
-    private val recording = plugged.copy(recording = true)
+    private val recording = plugged.copy(recording = true, driveId = "7")
     private val saved = plugged.copy(savedMs = 5_000)
 
-    private var showing = LiveModel.Showing()
+    private var notices = Notices { now }
     private val coach = CoachState()
 
     private fun kept(marks: Int = 0, words: Int = 0) = Kept(marks, words, 0, Hearing())
-    private fun notice(kept: Kept) = model.notice(kept, showing)
+    private fun notice(kept: Kept) = notices.of(kept)
     private fun at(ms: Long, state: RecorderState, c: CoachState = coach, check: CheckState = CheckState.Waiting) { now = ms; model.follow(state, c, check) }
 
     /** The screen is shown, with [kept] as it is now. */
     private fun shown(kept: Kept) {
-        showing = LiveModel.Showing()
+        notices = Notices { now }
         notice(kept)
     }
 
@@ -34,7 +34,7 @@ class LiveModelTest {
         at(0, plugged); assertNull(model.ended)
         at(1_000, recording); assertNull(model.ended)
         at(9_000, saved)
-        assertEquals(LiveModel.Ended(9_000, 5_000, coached = false), model.ended)
+        assertEquals(LiveModel.Ended(9_000, 5_000, "7"), model.ended)
         at(12_000, saved.copy(drives = 3))
         assertEquals("not from each later change", 9_000L, model.ended?.atMs)
         at(20_000, recording)
@@ -64,12 +64,11 @@ class LiveModelTest {
         assertNull(model.ended)
     }
 
-    @Test fun whetherTheCoachWatchedTheRecording() {
-        val driving = coach.copy(driving = true)
-        at(0, recording, driving); at(1_000, recording, coach); at(2_000, saved)
-        assertEquals("some of it", true, model.ended?.coached)
-        at(3_000, recording); at(4_000, saved)
-        assertEquals("none of the next", false, model.ended?.coached)
+    @Test fun aDriveLookedAtIsNoNews() {
+        at(0, recording); at(1_000, saved)
+        model.opened()
+        assertNull(model.ended)
+        at(2_000, saved.copy(drives = 3)); assertNull(model.ended)
     }
 
     @Test fun anAdapterPluggedInAgainStartsAfresh() {
@@ -135,6 +134,11 @@ class LiveModelTest {
         assertEquals("Moment saved", notice(kept(marks = 1)))
         now = 1_800
         assertNull(notice(kept(marks = 1)))
+    }
+
+    @Test fun aMarkStorageRefusedIsSaid() {
+        shown(kept())
+        assertEquals("Moment not saved", notice(kept().copy(marksLost = 1)))
     }
 
     @Test fun aNewNoticeTakesThePlaceOfTheLast() {

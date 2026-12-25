@@ -1175,3 +1175,46 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 **What this replaces:** D37 (the one live screen's numbers, labels and warming page, and the grey engine), D39 (a drive plays when opened), D41 (Effort beside the line), D47 (the levels and the small window's contents), D53 (the row, its order and the big Record button), D54 (Scan opens on a list; the steps on a scan's face), D56 (one shared sheet), D58 (Off, Watch only, Speak rarely or often), and D63 where it differs (the health line in the top bar, Details as its own page). Each stays true of the app until the new screen is built.
 
 **Status:** approved: the live screen, the other screens and the coaching points. Built, step 1 of 4: the live screen, the engine check and the coaching points; on the phone since 2026-12-22, not tried on the car. Coach, History and a drive, and Scan are not built.
+
+## D65. The new coach comments live, on the phone, without online AI (2026-12-24)
+
+**Decided by the user,** after the coach of D47 failed its first real use and Claude's hand-made coaching of the same drive was "perfectly spot on":
+- **The live comment is the product.** A beginner reading about a moment later "won't cut it"; an immediate comment "would make the world of difference". A review after the drive is the extra.
+- **No online AI.** It costs too much, and the internet comes and goes in India. The coach must run on a midrange phone. This keeps "no internet permission".
+- **No hand-written if-else rules for the judgement.** Limits picked by hand are what made the old coach call normal driving a fault.
+- **The core first.** Safety limits, wording and other finishing touches come after the coach can tell a real moment from an ordinary one.
+
+**Agreed as the first step:** Claude marks the recorded drives and the user corrects the marks. They are kept in [research/coach-marks.json](research/coach-marks.json) as training examples.
+
+**Proposed by Claude, not decided:** plain arithmetic turns the signals into meaningful ones (gear, revs needed, slowing, a jolt from the road); a small trained model, looking at the last several seconds, decides between a mistake, something done well and nothing worth saying; boosted trees and a small neural network are both trained and the better one on drives neither has seen is kept. Speed on a midrange phone is not measured. *(The design settled this: see below.)*
+
+**What it changes:** D47's fixed rules are to be replaced; until then they stay in the app, and no more are added.
+
+**The design, approved by the user (2026-12-25):** [2026-12-25-learned-coach-design.md](superpowers/specs/2026-12-25-learned-coach-design.md). Boosted trees judge moments found by arithmetic; corrections only at first, when at least 70 % sure; a line is said only if its own words are true. It must pass an exam on two new drives, judged by the user, before any app work starts. **Changed by the user the same day:** crude first, finishing touches at the end; the coach may speak often, praise included. So no limit on how often it talks for now, and the clean rewrite and the formal exam wait ([plan](superpowers/plans/2026-12-25-teach-and-exam.md)). Two questions are still open: voice notes in shares, and rolling with the clutch down.
+
+**Built crude into the app (2026-12-25):** the trees run in Kotlin on the phone, live and on past drives. They were taught without the drive of 23 December, so that drive stays a fair test. The fixed rules of D47, their levels, limits, summaries and reviews are gone from the app.
+
+**Status:** Active. In the app, not yet heard in the car.
+
+## D66. One drive, one coach, one switch (2026-12-25)
+
+**The user's:** the coach should be heard when an old drive is played from History, with a switch to turn it on and off there; and nobody should meet two ways of doing the same thing on two screens, even if the design has to change at its root.
+
+**Drawn, and approved by the user the same day ("Build it"):** [design/one-drive-2026-12-25.html](design/one-drive-2026-12-25.html), a page to tap through that plays the real drive of 23 December with the crude coach's 67 comments in the app's voice. It builds on D64's approved screens.
+
+**What was double:** the speaker on the live screen (mute) and the coach's own on/off; the same picture on that speaker and on the Coach icon; a different bar for driving and for playing; three ways to reach a moment (Play in a list, "Go to a mark", the seek bar); and no coach at all in playback.
+
+**Proposed (the designer's calls):**
+- A drive is one screen, now or past: words, engine, line, bar, each in the same place. For a past one Stop becomes Pause, and the line shows the whole drive and can be dragged. Mark moment works in both.
+- One Coach switch, top right, wherever the coach can speak: live, playing a drive, and Practice. One setting for all three. It replaces the mute, "Turn the coach off" and the levels. For quiet, the phone's volume. Only the switch turns the coach on or off; choosing what to practise doesn't.
+- Off means no voice and no coach's words; the engine's words stand there instead. A drive made with the coach off can be coached afterwards.
+- The row's Coach becomes **Practice**: what to work on.
+- A drive's page gathers what the coach said by kind; a time opens that moment.
+
+**It changes** D39 and D64 (the seek bar and "Go to a mark"), D58 and D63 (the Coach page's on/off), D64 (the row's name).
+
+**Built (2026-12-25)** as drawn, for all but Scan, which keeps its present look. Kept though not in the drawing: a lesson's "See an example".
+
+**Added in building:** while one thing is being worked on, a past drive tells only of that, and of the moment whose time was pressed on its page.
+
+**Status:** Active. On the user's phone since 2026-12-25; not yet judged by the user.

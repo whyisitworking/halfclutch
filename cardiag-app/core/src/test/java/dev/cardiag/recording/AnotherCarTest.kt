@@ -53,7 +53,6 @@ class AnotherCarTest {
         assertEquals(false, s.known); assertEquals(17, s.types)
         assertTrue("${s.framesPerSecond}", s.framesPerSecond > 1_000)
         assertEquals(LineHistory.Window().also { history.read(0, it) }.count, 0)
-        assertNull(stats.warmAtMs)
     }
 
     /** Only the car's end of the adapter is moved, so the phone never sees a new connection. */

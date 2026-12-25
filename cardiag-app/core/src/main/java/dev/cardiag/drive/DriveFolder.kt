@@ -1,6 +1,5 @@
 package dev.cardiag.drive
 
-import dev.cardiag.coach.DriveCoach
 import dev.cardiag.files.Canlog
 import dev.cardiag.files.NEWLINE
 import dev.cardiag.files.InfoFile
@@ -17,32 +16,32 @@ import java.io.IOException
 
 /**
  * The files of one drive: drive.json, raw-0.log.gz (then raw-1 and so on after each pause; see
- * [newRawPart]), marks.jsonl, motion.csv, words-<time of the mark>.wav for each time the driver spoke, and coach.json
- * once the coach has said how the drive went.
+ * [newRawPart]), marks.jsonl, motion.csv and words-<time of the mark>.wav for each time the driver spoke.
  */
 internal class DriveFolder(val path: File) {
     val marksFile = File(path, "marks.jsonl")
     val motionFile = File(path, "motion.csv")
     /** drive.json. */
     val notes = InfoFile(File(path, "drive.json"), DriveInfo.serializer())
-    val coachFile = File(path, "coach.json")
     fun wordsFile(tMs: Long) = File(path, "words-$tMs.wav")
-
-    /** Null when there is none, or it is damaged. */
-    fun readCoach(): DriveCoach? = try {
-        if (coachFile.exists()) storedJson.decodeFromString<DriveCoach>(coachFile.readText()) else null
-    } catch (_: IOException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null // a SerializationException is one
-    }
-
-    fun writeCoach(coach: DriveCoach) = writeAtomic(coachFile, storedJson.encodeToString(coach).toByteArray())
 
     fun readMarks(): List<Mark> {
         if (!marksFile.exists()) return emptyList()
         return marksFile.readLines().mapNotNull { row ->
             try { storedJson.decodeFromString<Mark>(row) } catch (_: SerializationException) { null } // half written in a crash
+        }
+    }
+
+    /** The phone's motion, oldest first; a row that lacks a reading, or was cut short, is left out. */
+    fun readMotion(): List<MotionRow> {
+        if (!motionFile.exists()) return emptyList()
+        return motionFile.useLines { rows ->
+            rows.drop(1).mapNotNull { row ->
+                val parts = row.split(',')
+                val tMs = parts[0].toLongOrNull()
+                val v = parts.drop(1).take(6).mapNotNull(String::toFloatOrNull)
+                if (tMs == null || v.size < 6) null else MotionRow(tMs, v.toFloatArray())
+            }.toList()
         }
     }
 
@@ -97,3 +96,6 @@ internal class DriveFolder(val path: File) {
         }
     }
 }
+
+/** The phone's acceleration (m/s², with gravity) and spin (rad/s), each along its three sides, at [tMs] of a drive. */
+internal class MotionRow(val tMs: Long, val v: FloatArray)

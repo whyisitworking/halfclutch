@@ -4,41 +4,7 @@ import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.words.Hearing
-import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
-
-/** The numbers and the sentence below a past drive's engine. */
-internal data class Readout(
-    val numbers: List<Pair<String, String>>,
-    val sentence: String,
-    /** What to know about it, if anything. */
-    val detail: String = "",
-)
-
-/** What is shown of a past drive at one moment. [heat] is how red the engine looks, so that the words say what the eye sees. [waiting] means that moment is still being read. */
-internal fun replayReadout(s: LiveSnapshot, heat: Float, waiting: Boolean, locale: Locale = Locale.getDefault()) = Readout(
-    numbers = numbers(s, NumberFormat.getIntegerInstance(locale)),
-    sentence = doing(s, heat) ?: when { s.unreadable -> "This car is new to Cardiag."; waiting -> "One moment."; else -> "Nothing was recorded here." },
-    detail = if (s.unreadable) "Its messages can be recorded, but not read yet." else "",
-)
-
-/** Messages come, but from a car that is not the one the app can read. */
-private val LiveSnapshot.unreadable get() = known == false && framesPerSecond > 0
-
-private fun numbers(s: LiveSnapshot, number: NumberFormat): List<Pair<String, String>> = when {
-    s.unreadable -> listOf(
-        number.format(s.framesPerSecond) to "messages/s",
-        "${s.types}" to "types",
-        number.format(s.errors) to if (s.errors == 1) "error" else "errors",
-    )
-    else -> listOf(
-        // engine speed to the nearest ten; a dash for what is not known
-        (s.engine?.let { number.format((it / 10).roundToInt() * 10) } ?: "–") to "rpm",
-        (s.speed?.let { "${it.roundToInt()}" } ?: "–") to "km/h",
-        (s.coolant?.let { "${it.roundToInt()}" } ?: "–") to "°C coolant",
-    )
-}
 
 internal const val HEARING = "Hearing your car."
 internal const val ENGINE_OFF = "The ignition is on and the engine is off."
@@ -59,11 +25,11 @@ internal fun doing(s: LiveSnapshot, heat: Float): String? {
 internal fun recordingElsewhere(state: RecorderState, nowMs: Long) = when {
     state.paused -> "Recording paused"
     state.recording -> "Recording ${clock(nowMs - state.sinceMs)}"
-    else -> ""
+    else -> null
 }
 
 /** What has been kept of this drive's moments, and whether the driver is being listened to. */
-internal data class Kept(val marks: Int, val words: Int, val wordsLost: Int, val hearing: Hearing)
+internal data class Kept(val marks: Int, val words: Int, val wordsLost: Int, val hearing: Hearing, val marksLost: Int = 0)
 
 /** What the bar says for a moment, once what was asked is really done; null if nothing new was. */
 internal fun notice(before: Kept, after: Kept): String? = when {
@@ -71,6 +37,7 @@ internal fun notice(before: Kept, after: Kept): String? = when {
     after.wordsLost > before.wordsLost -> "Words not saved"
     after.hearing.endedWith(Hearing.Problem.NOTHING_HEARD, before.hearing) -> "Nothing heard"
     after.hearing.endedWith(Hearing.Problem.NO_MICROPHONE, before.hearing) -> "Microphone is off"
+    after.marksLost > before.marksLost -> "Moment not saved"
     after.marks > before.marks -> "Moment saved"
     else -> null
 }
@@ -89,10 +56,10 @@ internal fun markWords(paused: Boolean, listening: Boolean, told: String?) = whe
 }
 
 /** What the row can do now; the rest is dimmed. */
-internal data class Can(val scan: Boolean, val coach: Boolean, val record: Boolean)
+internal data class Can(val scan: Boolean, val practice: Boolean, val record: Boolean)
 
 /** Scan opens for a car to scan, or for past scans to look at. */
-internal fun can(r: RecorderState, middle: Middle, anyScans: Boolean) = Can(scan = r.connected || anyScans, coach = middle != Middle.NEW_CAR, record = r.connected)
+internal fun can(r: RecorderState, middle: Middle, anyScans: Boolean) = Can(scan = r.connected || anyScans, practice = middle != Middle.NEW_CAR, record = r.connected)
 
 /** How long the recording is: it stands still while the cable is out, since [pausedAtMs], and once it is saved. */
 internal fun recordedMs(r: RecorderState, pausedAtMs: Long?, nowMs: Long): Long = when {
@@ -106,6 +73,9 @@ internal fun spokenTime(paused: Boolean, ms: Long): String {
     val min = ms / 60_000
     return "${if (paused) "Paused" else "Recording"}, ${if (min < 1) "less than a minute" else if (min == 1L) "1 minute" else "$min minutes"}"
 }
+
+/** The place in a past drive for TalkBack, in whole minutes too. */
+internal fun spokenPlace(ms: Long): String = (ms / 60_000).let { if (it < 1) "In the first minute" else if (it == 1L) "At 1 minute" else "At $it minutes" }
 
 /** The small window's first line. */
 internal fun pipTime(r: RecorderState, pausedAtMs: Long?, nowMs: Long): String = when {

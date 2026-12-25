@@ -11,11 +11,7 @@ object SampleDrive {
 
     fun ids(): List<String> = root.listFiles { f -> File(f, "raw-0.log.gz").exists() }!!.map { it.name }.sorted()
 
-    /** Feeds the drive's messages to [into] and its motion rows to [motion], in time order. [clock] is set before each. */
-    fun play(id: String, into: BoardListener, motion: Motion?, clock: (Long) -> Unit) =
-        play(id, into, { t, ax, ay, az, gx, gy, gz -> motion?.hear(t, ax, ay, az, gx, gy, gz) }, clock)
-
-    /** As above, giving each motion row (time, then acceleration and spin) to [motion]. */
+    /** Feeds the drive's messages to [into] and its motion rows (time, then acceleration and spin) to [motion], in time order. [clock] is set before each. */
     fun play(id: String, into: BoardListener, motion: (Long, Float, Float, Float, Float, Float, Float) -> Unit, clock: (Long) -> Unit) {
         val rows = File(root, "$id/motion.csv").takeIf { it.exists() }?.readLines()?.drop(1)?.map { it.split(",") }
             // a row may lack some readings (one early row has no acceleration); it is left out

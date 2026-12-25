@@ -40,6 +40,11 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice 
     private val issued = AtomicLong()
     private val stoppedThrough = AtomicLong()
 
+    /** Loads the model now, so that the first phrase does not wait for it. */
+    override fun ready() {
+        if (!failed) worker.execute { load() }
+    }
+
     override fun say(text: String, done: (ok: Boolean) -> Unit) {
         if (failed) return done(false)
         val mine = issued.incrementAndGet()

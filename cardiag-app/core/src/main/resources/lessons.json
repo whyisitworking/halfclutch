@@ -3,233 +3,85 @@
     {
       "id": "throttle",
       "title": "Throttle control",
-      "line": "Smooth on the accelerator.",
+      "line": "Squeeze the pedal in, and ease it out.",
       "learn": [
         "This engine has a turbo and strong pull low down. A quick stab at the pedal arrives a moment later as a shove, once the boost builds, and the drivetrain takes up its slack with a jolt. A sudden lift does the reverse. The fuel stops almost at once, the engine starts to brake, and the car pitches forward. Asking for hard work low in the revs makes the engine labour before the turbo can help.",
         "Good throttle control is a pedal that moves over a second or so, not in a blink, both going on and coming off. Squeeze in, let the revs and the boost build, then hold steady. Ease off the same way, so the car settles before the engine starts to slow it. When you want real effort, have the revs in the middle of the band, from about seventeen hundred to about twenty eight hundred, where this engine pulls best. Well under that, a lower gear does the job better than more pedal.",
-        "The coach reads the accelerator position and the engine's effort. It cannot feel the car move, only what the pedal and the engine are doing. It listens for a press from rest to well down in a fraction of a second, for a lift from well down to nothing just as fast, and for hard work at low revs."
+        "The coach reads the accelerator, the revs and the engine's effort. On a drive it speaks when you press hard while the revs are still low and the engine struggles. It does not speak about jabs or sudden lifts yet, so watch for those yourself."
       ],
-      "listensFor": [
-        "A quick jab on the accelerator from rest",
-        "Dropping off the accelerator all at once while moving",
-        "Hard work at low revs, where a lower gear would help"
-      ],
-      "example": { "asset": "lesson-throttle.canlog", "line": "A sudden lift off the accelerator at 1:48 of a drive." },
-      "rules": ["pedal-jab", "sudden-lift", "straining"],
-      "measures": [
-        {
-          "ruleId": "pedal-jab",
-          "label": "Jabs on the accelerator",
-          "better": "Fewer jabs on the accelerator than last time.",
-          "worse": "More jabs on the accelerator than last time.",
-          "next": "squeeze the accelerator in over a second or so, not in a blink."
-        },
-        {
-          "ruleId": "sudden-lift",
-          "label": "Sudden lifts",
-          "better": "Fewer sudden lifts off the accelerator than last time.",
-          "worse": "More sudden lifts off the accelerator than last time.",
-          "next": "let the accelerator up slowly, so the car settles before the engine slows it."
-        }
-      ],
-      "minChances": 5,
-      "nextWhenClean": "keep the pedal smooth, and try it in heavier traffic, where it is harder."
+      "example": {
+        "asset": "lesson-throttle.canlog",
+        "line": "A sudden lift off the accelerator at 1:48 of a drive."
+      }
     },
     {
       "id": "brakes",
       "title": "Brake control",
-      "line": "Slowing evenly, starting early.",
+      "line": "Lift off early, then brake softly.",
       "learn": [
         "In this car, rolling in gear with your foot off the accelerator uses next to no fuel, because the engine is being turned by the road. So every second of slowing done by lifting off is free. Braking straight after the accelerator turns fuel you just paid for into heat in the discs. Hard stops also wear the pads and discs.",
         "Good brake control has a gap between lifting off and braking, often several seconds when you can see the stop coming. The car rolls in gear, the revs fall, and the engine does no work. Then the brake comes on gently, firms up a little, and eases near the end, so the car stops without a nod. The slowing stays well short of an emergency stop.",
-        "The brake signal is only on or off, so the coach cannot tell how hard you press. It judges how firmly you slowed from the road speed. It judges how early you lifted from the time between leaving the accelerator and touching the brake. It listens for slowing that is harder than a brisk stop, and for the brake coming on straight after the accelerator."
+        "The brake signal is only on or off, so the coach judges how firmly you slowed from the road speed. On a drive it speaks when hard acceleration goes straight into the brakes, and when you brake in a bend, which it feels through the phone. It also says when you slowed gently."
       ],
-      "listensFor": [
-        "Slowing harder than a brisk stop",
-        "The brake straight after the accelerator, with no rolling between"
-      ],
-      "example": { "asset": "lesson-brakes.canlog", "line": "A hard stop at 4:51 of a drive." },
-      "rules": ["hard-braking", "accel-then-brake"],
-      "measures": [
-        {
-          "ruleId": "hard-braking",
-          "label": "Hard braking",
-          "better": "Fewer hard stops than last time.",
-          "worse": "More hard stops than last time.",
-          "next": "start braking earlier and more softly, and ease off just before the car stops."
-        },
-        {
-          "ruleId": "accel-then-brake",
-          "label": "Brake straight after power",
-          "better": "More often you lifted off before braking than last time.",
-          "worse": "More often the brake came straight after the accelerator than last time.",
-          "next": "lift off as soon as you see the need to slow, and let the car roll before you brake."
-        }
-      ],
-      "minChances": 5,
-      "nextWhenClean": "keep lifting off early, and see how many stops you can make with only a light touch of the brake."
+      "example": {
+        "asset": "lesson-brakes.canlog",
+        "line": "A hard stop at 4:51 of a drive."
+      }
     },
     {
       "id": "fuel",
       "title": "Fuel-saving habits",
-      "line": "Easy revs, coasting in gear, less idling.",
+      "line": "Lift right off when you want to slow.",
       "learn": [
         "Fuel saving in this car comes down to a few habits. Change up at easy revs. Lift right off when you want to slow, and roll in gear. Do not idle at long waits. The car does not report the fuel it uses, so the coach judges the habits, not the fuel.",
         "This diesel makes its pull low down, so revving it out in the lower gears gains little and burns more. Rolling in gear with your foot off uses next to no fuel, because the road turns the engine. A foot still resting on the pedal while the car slows throws that away. Accelerating and then braking straight away pays for speed only to throw it away.",
         "Good looks like upshifts in gentle driving somewhere between sixteen hundred and two and a half thousand revs, so the next gear lands where the engine pulls. Not much lower than that, or the engine labours. When the road ahead slows, the foot comes right off, the clutch stays up, and the car rolls in gear. At a long wait, a minute or more, the engine is switched off.",
-        "The coach notes the revs at each upshift and reports the middle one for the drive. It listens for the car slowing down while the accelerator is still pressed, with the brake and the clutch both off. It listens for long idling while the car stands, and for the brake straight after the accelerator."
+        "On a drive the coach speaks when this goes well: when you hold one steady speed, and when you lift off and let the car roll in gear. It does not speak yet about long idling, or about a foot left on the pedal while the car slows."
       ],
-      "listensFor": [
-        "The revs at which you change up",
-        "Slowing down with the accelerator still pressed",
-        "Long idling while the car stands",
-        "The brake straight after the accelerator"
-      ],
-      "example": { "asset": "lesson-fuel.canlog", "line": "Slowing with the foot still on the accelerator at 12:26 of a drive." },
-      "rules": ["slowing-on-power", "long-idle", "accel-then-brake"],
-      "measures": [
-        {
-          "ruleId": "rough-shift",
-          "label": "Usual upshift",
-          "evidence": "medianUpshiftRpm",
-          "unit": "rpm",
-          "better": "You changed up at easier revs than last time.",
-          "worse": "You changed up at higher revs than last time.",
-          "next": "change up sooner in gentle driving, once the revs are in the easy band."
-        },
-        {
-          "ruleId": "slowing-on-power",
-          "label": "Slowing on the pedal",
-          "better": "More often you lifted right off to slow than last time.",
-          "worse": "More often the pedal stayed pressed while the car slowed than last time.",
-          "next": "when you want to slow, take your foot right off and let the car roll in gear."
-        },
-        {
-          "ruleId": "long-idle",
-          "label": "Long idling",
-          "better": "Less long idling than last time.",
-          "worse": "More long idling than last time.",
-          "next": "at a long wait, switch the engine off."
-        }
-      ],
-      "minChances": 5,
-      "nextWhenClean": "keep the same habits on a longer drive, where they add up."
+      "example": {
+        "asset": "lesson-fuel.canlog",
+        "line": "Slowing with the foot still on the accelerator at 12:26 of a drive."
+      }
     },
     {
       "id": "clutch",
       "title": "Clutch control",
-      "line": "Quick, clean use of the clutch.",
+      "line": "Clutch up as soon as the gear is in.",
       "learn": [
         "The clutch plate wears while it slips with power going through it. The release bearing wears whenever the pedal is held down. Holding the clutch in while moving also takes away engine braking, and with it the free slowing you get from rolling in gear.",
         "Good looks like a gear change where the clutch is down for a second or two, and the power comes back once the pedal is fully up. Pulling away from a standstill needs some slip, and the coach leaves pull-aways alone. Rolling towards a stop, the clutch stays up in gear until the revs are near idle, and only then goes down. At a wait longer than a few seconds, select neutral and take your foot off.",
-        "The clutch signal is only up or down, with no bite point. So the coach times how long the pedal is down, and watches the accelerator and the road speed meanwhile. It listens for the clutch held down while rolling, and for power on while the clutch is down, away from a pull-away. It listens for the clutch held down while the car stands, and for the clutch going down long before a stop."
+        "The clutch signal is only up or down, with no bite point. On a drive the coach speaks when you wait for a long time with the clutch held down. It does not speak yet about holding or slipping the clutch while you move, so watch for those yourself."
       ],
-      "listensFor": [
-        "The clutch held down while rolling",
-        "Power on while the clutch is down, away from a pull-away",
-        "The clutch held down while the car stands",
-        "The clutch going down long before a stop"
-      ],
-      "example": { "asset": "lesson-clutch.canlog", "line": "The clutch held down while the car moves at 7:00 of a drive." },
-      "rules": ["riding-clutch", "slipping-clutch", "clutch-waiting", "early-clutch"],
-      "measures": [
-        {
-          "ruleId": "riding-clutch",
-          "label": "Clutch held while moving",
-          "better": "The clutch was held down while moving less often than last time.",
-          "worse": "The clutch was held down while moving more often than last time.",
-          "next": "let the clutch right up as soon as the gear is in."
-        },
-        {
-          "ruleId": "slipping-clutch",
-          "label": "Power on a slipping clutch",
-          "better": "Less power on a slipping clutch than last time.",
-          "worse": "More power on a slipping clutch than last time.",
-          "next": "let the clutch fully up before you add power."
-        },
-        {
-          "ruleId": "clutch-waiting",
-          "label": "Clutch down at stops",
-          "better": "More often the clutch was up at the stops than last time.",
-          "worse": "More often the clutch was held down at the stops than last time.",
-          "next": "at a stop of more than a few seconds, select neutral and take your foot off."
-        }
-      ],
-      "minChances": 5,
-      "nextWhenClean": "keep the clutch work brief, and try it in stop and go traffic, where it is harder."
+      "example": {
+        "asset": "lesson-clutch.canlog",
+        "line": "The clutch held down while the car moves at 7:00 of a drive."
+      }
     },
     {
       "id": "gears",
       "title": "Smooth gear changes",
-      "line": "Revs that match the road when the clutch comes up.",
+      "line": "Let the revs drop, then the clutch up.",
       "learn": [
         "This diesel pulls hard from low revs, so revs that do not match the road when the clutch comes up arrive as a shunt through the engine mounts and the gearbox. On an upshift the revs must fall to suit the next gear before the clutch bites. On a downshift they must rise, which a blip of the accelerator gives you. A rough change wears the synchromesh, the clutch and the mounts.",
         "Good looks like an upshift in normal driving somewhere between sixteen hundred and two and a half thousand revs. There is a short pause while the revs drop, then a clutch release that is quick through the free travel and gentle through the bite. Just after the clutch is up, the revs carry on from where the road puts them, with no sudden step. A downshift gets a blip, so the revs rise before the clutch comes up.",
-        "The car does not report its gear, so the coach works it out from the revs and the road speed. It judges upshifts, not downshifts. At each upshift it notes the revs where you began the change. Then it listens for a jump in the revs, or a jolt the phone can feel, in the moment after the clutch comes up."
+        "The car does not report its gear, so the coach works it out from the revs and the road speed. On a drive it speaks when you change up too early, when the gear is too high for the speed, and when you change up and brake straight after. It also says when a change up was clean, and when you matched the revs going down."
       ],
-      "listensFor": [
-        "A jump in the revs as the clutch comes up after an upshift",
-        "A jolt as the drive takes up",
-        "The revs at which you change up"
-      ],
-      "example": { "asset": "lesson-gears.canlog", "line": "A rough change of gear at 3:06 of a drive." },
-      "rules": ["rough-shift"],
-      "measures": [
-        {
-          "ruleId": "rough-shift",
-          "label": "Rough upshifts",
-          "better": "Fewer rough upshifts than last time.",
-          "worse": "More rough upshifts than last time.",
-          "next": "pause a moment for the revs to drop, then let the clutch up gently through the bite."
-        },
-        {
-          "ruleId": "rough-shift",
-          "label": "Usual upshift",
-          "evidence": "medianUpshiftRpm",
-          "unit": "rpm",
-          "better": "Your upshifts came at easier revs than last time.",
-          "worse": "Your upshifts came at higher revs than last time.",
-          "next": "change up a little sooner in normal driving, once the revs are in the easy band."
-        }
-      ],
-      "minChances": 5,
-      "nextWhenClean": "keep the upshifts smooth, with the clutch gentle through the bite even when you are in a hurry."
+      "example": {
+        "asset": "lesson-gears.canlog",
+        "line": "A rough change of gear at 3:06 of a drive."
+      }
     },
     {
       "id": "warm-up",
       "title": "Warm-up",
-      "line": "For a cold start.",
-      "coldOnly": true,
+      "line": "Drive off gently until it's warm.",
       "learn": [
         "Warm-up is how you drive while the engine is cold. There is no need to idle it warm. The kindest warm-up is to drive off gently and keep the revs and the effort modest until the engine is warm.",
         "The turbo spins on the same oil as the bearings, and cold oil is slow to reach them. A cold diesel also burns its fuel less cleanly. Idling makes little heat, so a warm-up while parked takes a long time and does little. Light driving warms the engine much sooner. The coolant warms first and the oil follows it, so the gauge reading warm is the least you should wait for.",
         "Good looks like moving off soon after starting, changing up early, and keeping the revs well under about two and a half thousand. Hold back from hard work, such as a full pull up a hill or an overtake, until the temperature gauge has come up.",
-        "The coach reads the coolant temperature, and listens only while it is below warm. It listens for high revs and for hard work from the engine while it is cold. Once the engine is warm there is nothing left to listen for. So this lesson suits the first drive of the day, from a cold start."
+        "The coach cannot judge a cold engine yet, so it says nothing about this on a drive. This one is only to listen to, or to read."
       ],
-      "listensFor": [
-        "High revs while the engine is cold",
-        "Hard work from the engine while it is cold"
-      ],
-      "example": null,
-      "rules": ["cold-revs", "cold-effort"],
-      "measures": [
-        {
-          "ruleId": "cold-revs",
-          "label": "High revs while cold",
-          "better": "Fewer high revs on the cold engine than last time.",
-          "worse": "More high revs on the cold engine than last time.",
-          "next": "change up early and keep the revs low until the engine is warm."
-        },
-        {
-          "ruleId": "cold-effort",
-          "label": "Hard work while cold",
-          "better": "Less hard work on the cold engine than last time.",
-          "worse": "More hard work on the cold engine than last time.",
-          "next": "leave hills and overtakes for when the engine is warm, or take them gently."
-        }
-      ],
-      "minChances": 5,
-      "nextWhenClean": "keep the same gentle start on every cold morning."
+      "example": null
     }
   ]
 }

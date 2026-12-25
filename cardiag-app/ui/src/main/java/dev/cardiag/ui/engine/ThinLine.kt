@@ -70,7 +70,7 @@ private class ThinLinePainter(private val ink: Int) {
         canvas.drawCircle(pen, now, DOT, solid)
         for (i in flags.indices) {
             val flag = flags[i]
-            if (!flag.byYou || flag.tMs > nowMs) continue
+            if (flag.tMs > nowMs) continue
             val at = x(flag.tMs)
             if (at < -PENNANT) continue
             val foot = thinLineY(speedAt(flag.tMs), height)

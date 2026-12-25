@@ -35,9 +35,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -59,7 +61,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.cos
 
 /**
- * The foot of the live screen (D64): Scan, History, Coach and Record, which opens into the bar with Stop at the left,
+ * The foot of the live screen (D64, D66): Scan, History, Practice and Record, which opens into the bar with Stop at the left,
  * Mark moment in all the rest, and the time and the light at the right. The recorder alone says which it is, so a
  * recording that begins or ends for any reason moves the same way, and one already going is open at once. [Pen] says
  * how it looks at each point of the way; its progress is read only while drawing. [pulse] is the time of the light, in s.
@@ -100,7 +102,7 @@ internal fun RecordRow(
     }
     Icon(0, "Scan", can.scan, R.drawable.ic_scan, actions::openScan)
     Icon(1, "History", true, R.drawable.ic_history, actions::openDrives)
-    Icon(2, "Coach", can.coach, R.drawable.ic_coach) { actions.openSheet(Sheet.Coach) }
+    Icon(2, "Practice", can.practice, R.drawable.ic_practice, actions::openPractice)
     Icon(Pen.RECORD, "Record", can.record, null, actions::record)
 
     Spacer(Modifier.fillMaxSize().drawBehind { bar(pen, progress.value, width, colors) })
@@ -108,7 +110,7 @@ internal fun RecordRow(
     if (barTaps) Box(Modifier.size(Pen.ROW.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" })
     val text = rememberBarText(width)
     Mark(mark, text, time, Modifier.absolutePadding(left = MARK_LEFT.dp).fillMaxSize(), barTaps, { pen.markAlpha(progress.value) }, colors, actions)
-    Time(time, state.paused, barTaps, text, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = TIME_RIGHT.dp).graphicsLayer { alpha = pen.timeAlpha(progress.value) })
+    Time(time, { spokenTime(state.paused, it) }, barTaps, text, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = TIME_RIGHT.dp).graphicsLayer { alpha = pen.timeAlpha(progress.value) })
     Spacer(Modifier.fillMaxSize().drawBehind {
         val lit = if (state.paused) PAUSED_LIGHT else if (still) 1f else .55f + .45f * cos(pulse() * 3.2f)
         signs(pen, progress.value, width, colors, record = if (can.record) 1f else OFF, light = lit)
@@ -168,10 +170,30 @@ private fun Notice(words: String, size: Float, colors: PaperColors) = BasicText(
 
 /** On its own, because it is rebuilt every second. */
 @Composable
-private fun Time(ms: State<Long>, paused: Boolean, read: Boolean, text: BarText, colors: PaperColors, modifier: Modifier) {
+private fun Time(ms: State<Long>, said: (Long) -> String, read: Boolean, text: BarText, colors: PaperColors, modifier: Modifier) {
     val shown by ms.part(::clock)
-    val spoken by ms.part { spokenTime(paused, it) }
+    val spoken by ms.part(said)
     Words(shown, Type.liveTime.sized((TIME * text.scale).dp), modifier.clearAndSetSemantics { if (read) contentDescription = spoken }, maxLines = 1) { colors.paper }
+}
+
+/** The bar of a past drive (D66), where the open bar of a recording stands: Pause or Play in Stop's place, Mark moment, and the time of the moment shown. */
+@Composable
+internal fun PastBar(playing: Boolean, mark: State<MarkWords>, time: State<Long>, toggle: () -> Unit, colors: PaperColors, actions: ScreenActions, modifier: Modifier = Modifier) =
+    BoxWithConstraints(modifier.fillMaxWidth().height(Pen.ROW.dp).drawBehind {
+        drawRoundRect(colors.ink, cornerRadius = CornerRadius(4.dp.toPx()))
+        drawRect(colors.paper, Offset(72.dp.toPx(), 16.dp.toPx()), Size(1.dp.toPx(), 40.dp.toPx()), .35f)
+    }) {
+        val text = rememberBarText(maxWidth.value)
+        Box(Modifier.size(Pen.ROW.dp).pressable(onClick = toggle).semantics { contentDescription = if (playing) "Pause" else "Play" }.drawBehind { playOrPause(playing, colors) })
+        Mark(mark, text, time, Modifier.absolutePadding(left = MARK_LEFT.dp).fillMaxSize(), true, { 1f }, colors, actions)
+        Time(time, ::spokenPlace, true, text, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = PAST_TIME_RIGHT.dp))
+    }
+
+private fun DrawScope.playOrPause(playing: Boolean, colors: PaperColors) = translate((size.width - 24.dp.toPx()) / 2, (size.height - 24.dp.toPx()) / 2) {
+    scale(density, Offset.Zero) {
+        if (playing) for (x in listOf(5f, 14f)) drawRect(colors.paper, Offset(x, 2f), Size(5f, 20f))
+        else drawPath(Path().apply { moveTo(5f, 1.5f); lineTo(21f, 12f); lineTo(5f, 22.5f); close() }, colors.paper)
+    }
 }
 
 /** The line the dot draws, which swells into the bar. */
@@ -213,6 +235,8 @@ private const val ICON = 64f
 // the bar, from left to right: Stop, Mark moment, the time, the light
 private const val MARK_LEFT = 73f
 private const val TIME_RIGHT = 42f
+/** Without the light, the time stands where it would. */
+private const val PAST_TIME_RIGHT = 20f
 /** The least between the words and the time. */
 private const val APART = 10f
 private const val LABEL = 19f

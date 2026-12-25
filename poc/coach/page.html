@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your eight other drives, marked</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3efe6;--card:#fbf9f3;--ink:#14181a;--soft:#55564d;--rule:#d5d0c3;--good:#1d6f45;--fix:#b92c15;--ask:#7a5200;--quiet:#3f5a78}
+@media(prefers-color-scheme:dark){:root{--bg:#121617;--card:#1a2021;--ink:#e6e8df;--soft:#a3aba6;--rule:#343c3d;--good:#6cc795;--fix:#ff7d64;--ask:#e6b654;--quiet:#9dbbe0}}
+*{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--ink);font:400 17px/1.5 Barlow,"Avenir Next",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:860px;margin:0 auto;padding:32px 18px 80px}h1{font-size:clamp(28px,5vw,40px);line-height:1.1;text-wrap:balance}.lead{margin:12px 0 22px;max-width:62ch}
+.over{position:sticky;top:0;background:var(--bg);padding:8px 0 10px;border-bottom:1px solid var(--rule);z-index:2}
+canvas{display:block;width:100%;touch-action:pan-y}.read{font-size:14px;color:var(--soft);min-height:21px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-top:4px}.g{color:var(--good)}.f{color:var(--fix)}.q{color:var(--ask)}.h{color:var(--quiet)}.say{margin-top:8px;font-weight:600}.ans{width:100%;font-weight:600}.ans input{display:block;width:100%;min-height:44px;margin-top:4px;padding:0 12px;font:inherit;font-weight:400;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:6px}.ans input:focus-visible{outline:3px solid var(--ask);outline-offset:2px}.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.pick button{text-align:left;line-height:1.25;padding:7px 12px}.pick small{display:block;font-size:14px;font-weight:400}.key b,.tag b{font-weight:700}
+article{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:18px;margin-top:18px;scroll-margin-top:215px}
+.tag{font-size:15px;font-weight:600}h2{font-size:22px;line-height:1.25;margin:2px 0 8px}article p{max-width:62ch}.do{margin-top:8px;font-weight:600}.also{margin-top:8px;font-size:15px;color:var(--soft)}
+button{font:600 16px inherit;font-family:inherit;color:inherit;background:none;border:1px solid var(--soft);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}button:focus-visible,textarea:focus-visible{outline:3px solid var(--ask);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.also button{min-height:36px;padding:0 9px;margin:0 4px 4px 0;border-color:var(--rule);font-size:15px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+article canvas{margin-top:12px}textarea{width:100%;min-height:110px;margin-top:8px;padding:12px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--soft);border-radius:6px}.end{margin-top:34px}
+</style></head><body><main>
+<h1>Your eight other drives, moment by moment</h1>
+<p class="lead">20 to 22 December, two hours of driving. I read every second and marked what a good coach should notice, including moments where it should say nothing. These marks will teach the model, so a wrong one matters. Fix what I got wrong, answer the questions if you remember, then press “The rest are right”.</p>
+<div class="pick" id="pick" role="group" aria-label="Choose a drive"></div>
+<div class="over"><canvas id="ov" height="120" role="img" aria-label="Road speed over the whole drive, with each moment marked"></canvas><div class="read" id="rd"></div>
+<div class="key"><span class="g"><b>✓</b> Done well</span><span class="f"><b>!</b> Could be better</span><span class="q"><b>?</b> Only you know</span><span class="h"><b>–</b> Stay quiet</span><span id="cnt"></span></div></div>
+<div id="list"></div>
+<section class="end"><div class="row" style="margin:0 0 28px"><button id="rest">The rest are right</button><button id="next">Next drive</button></div><h2>What did I miss?</h2><p>Anything a coach should have said that isn’t here, in any of the drives. A rough time or place is enough.</p><textarea id="miss" aria-label="What did I miss?"></textarea><div class="row"><button id="copy">Copy my answers</button></div><p class="read" id="ok" role="status"></p><textarea id="out" hidden readonly aria-label="Your answers"></textarea></section>
+</main><script>
+/*DATA*/
+const F=5;let S=0,D=R[0],M=D.m,N=D.k.length;const $=q=>document.querySelector(q),two=n=>String(n).padStart(2,'0'),T=s=>two(s/60|0)+':'+two(Math.floor(s%60));
+const V={good:['✓','Done well','g','--good'],fix:['!','Could be better','f','--fix'],ask:['?','Only you know','q','--ask'],quiet:['–','Stay quiet','h','--quiet']};
+let A={};try{A=JSON.parse(localStorage.cardiagEight||'{}')}catch(e){}const keep=()=>{try{localStorage.cardiagEight=JSON.stringify(A)}catch(e){}count()};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function fit(c,h){const w=c.clientWidth,r=devicePixelRatio||1;c.width=w*r;c.height=h*r;c.style.height=h+'px';const x=c.getContext('2d');x.scale(r,r);x.font='13px "Avenir Next",system-ui,sans-serif';return[x,w]}
+const say=i=>{const g=D.c[i];return `${T(i/F)}  ·  ${D.k[i]} km/h  ·  ${(D.r[i]*10).toLocaleString('en')} rpm  ·  accelerator ${D.p[i]}%${g&2?'  ·  brake':''}${g&1?'  ·  clutch':''}`};
+let hits=[];
+function over(at){const c=$('#ov'),[x,w]=fit(c,120),X=i=>i/(N-1)*w,Y=v=>104-v/90*72;x.strokeStyle=css('--rule');x.fillStyle=css('--soft');x.lineWidth=1;
+for(const v of[0,40,80]){x.beginPath();x.moveTo(0,Y(v)+.5);x.lineTo(w,Y(v)+.5);x.stroke();}
+const L=N/F/60,sp=L<6?1:L<12?2:L<25?5:w<500?10:5;for(let m=sp;m<L-sp*.2;m+=sp)x.fillText(m+' min',X(m*60*F)-14,118);
+x.strokeStyle=css('--ink');x.lineWidth=1.5;x.beginPath();for(let i=0;i<N;i+=3)x.lineTo(X(i),Y(D.k[i]));x.stroke();
+x.textAlign='left';for(const v of[40,80]){const t=v+' km/h',q=x.measureText(t).width;x.fillStyle=css('--bg');x.fillRect(0,Y(v)-15,q+5,14);x.fillStyle=css('--soft');x.fillText(t,2,Y(v)-4)}
+hits=[];let last=[-99,-99];x.textAlign='center';x.font='700 13px system-ui';M.forEach((m,j)=>{const px=Math.min(w-8,Math.max(8,X(m.t*F)));const row=px-last[0]>15?0:px-last[1]>15?1:0;last[row]=px;const y=9+row*15;x.fillStyle=css('--bg');x.beginPath();x.arc(px,y,9,0,7);x.fill();x.fillStyle=css(V[m.v][3]);x.beginPath();x.arc(px,y,7.5,0,7);x.fill();x.fillStyle=css('--bg');x.fillText(V[m.v][0],px,y+4.5);hits.push([px,y,j])});
+if(at!=null){x.strokeStyle=css('--soft');x.lineWidth=1;x.beginPath();x.moveTo(X(at),24);x.lineTo(X(at),104);x.stroke()}}
+function near(e){const r=$('#ov').getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;let b=null,d=17;for(const h of hits){const q=Math.hypot(h[0]-px,h[1]-py);if(q<d){d=q;b=h[2]}}return[b,Math.max(0,Math.min(N-1,Math.round(px/r.width*(N-1))))]}
+$('#ov').onpointermove=e=>{const[b,i]=near(e);over(i);$('#rd').textContent=b!=null?`${T(M[b].t)}  ·  ${M[b].n}`:say(i);$('#ov').style.cursor=b!=null?'pointer':'default'};
+$('#ov').onpointerleave=()=>{over();$('#rd').textContent='Tap a mark to go to it.'};$('#ov').onclick=e=>{const[b]=near(e);if(b!=null)$('#m'+b).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+
+function det(c,t,at,d=0){const b=6,a=Math.max(12,d+6),i0=Math.max(0,Math.round((t-b)*F)),i1=Math.min(N-1,Math.round((t+a)*F)),[x,w]=fit(c,226),X=i=>(i-i0)/(i1-i0)*w;x.fillStyle=css('--rule');x.globalAlpha=.55;x.fillRect(X(t*F)-1,0,Math.max(3,X((t+Math.max(d,1))*F)-X(t*F)),204);x.globalAlpha=1;
+const line=(arr,top,h,max,name,unit,mul)=>{x.strokeStyle=css('--rule');x.lineWidth=1;x.beginPath();x.moveTo(0,top+h+.5);x.lineTo(w,top+h+.5);x.stroke();x.strokeStyle=css('--ink');x.lineWidth=2;x.beginPath();let hi=-1,k=i0;for(let i=i0;i<=i1;i++)max=Math.max(max,arr[i]);for(let i=i0;i<=i1;i++){x.lineTo(X(i),top+h-arr[i]/max*h);if(arr[i]>hi){hi=arr[i];k=i}}x.stroke();x.fillStyle=css('--soft');x.fillText(name+', highest '+(hi*mul).toLocaleString('en')+unit,0,top-4)};
+line(D.k,18,42,20,'Speed',' km/h',1);line(D.r,82,42,100,'Engine speed',' rpm',10);line(D.p,146,26,40,'Accelerator','%',1);
+for(const[bit,y,n]of[[2,180,'Brake'],[1,194,'Clutch']]){x.fillStyle=css('--soft');x.fillText(n,0,y+9);x.fillStyle=css('--ink');for(let i=i0;i<=i1;i++)if(D.c[i]&bit&&X(i)>=46)x.fillRect(X(i),y+1,Math.ceil(w/(i1-i0))+1,8)}
+x.fillStyle=css('--soft');x.fillText(T(i0/F),0,222);x.textAlign='right';x.fillText(T(i1/F),w,222);x.textAlign='left';
+if(at!=null){x.strokeStyle=css('--soft');x.lineWidth=1;x.beginPath();x.moveTo(X(at),6);x.lineTo(X(at),206);x.stroke()}return[i0,i1]}
+let cv=[];const key=m=>D.id+' '+T(m.t);
+function list(){cv=[];$('#list').textContent='';M.forEach((m,j)=>{const v=V[m.v],e=document.createElement('article');e.id='m'+j;e.innerHTML=`<div class="tag ${v[2]}"><b>${v[0]}</b> ${v[1]}  ·  <span class="tm">${T(m.t)}</span></div><h2>${m.n}</h2><p>${m.w}</p>${m.a?`<p class="say">I’d say: “${m.a}”</p>`:''}<canvas role="img" aria-label="Speed, engine speed, accelerator, brake and clutch around ${T(m.t)}"></canvas><div class="read"></div>${m.also.length?`<div class="also">The same at: ${m.also.map(t=>`<button data-t="${t}">${T(t)}</button>`).join('')}</div>`:''}<div class="row"></div>`;$('#list').append(e);
+const c=e.querySelector('canvas'),rd=e.querySelector('.read'),s={c,t:m.t,d:m.d};cv.push(s);c.onpointermove=p=>{const b=c.getBoundingClientRect(),r=det(c,s.t,null,s.d),i=Math.max(r[0],Math.min(r[1],Math.round(r[0]+(p.clientX-b.left)/b.width*(r[1]-r[0]))));det(c,s.t,i,s.d);rd.textContent=say(i)};c.onpointerleave=()=>{det(c,s.t,null,s.d);rd.textContent=''};
+e.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const on=b.getAttribute('aria-pressed')=='true';e.querySelectorAll('[data-t]').forEach(z=>z.setAttribute('aria-pressed',false));b.setAttribute('aria-pressed',!on);s.t=on?m.t:+b.dataset.t;det(c,s.t,null,s.d)});
+if(m.v=='ask'){const l=document.createElement('label');l.className='ans';l.textContent='Your answer';const f=document.createElement('input');f.value=A[key(m)]||'';f.oninput=()=>{A[key(m)]=f.value.trim();keep()};l.append(f);e.querySelector('.row').append(l);return}
+for(const n of['Right','Wrong','Don’t remember']){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',A[key(m)]==n);b.onclick=()=>{A[key(m)]=A[key(m)]==n?'':n;marks();keep()};e.querySelector('.row').append(b)}})}
+function marks(){M.forEach((m,j)=>document.querySelectorAll('#m'+j+' .row button').forEach(z=>z.setAttribute('aria-pressed',A[key(m)]==z.textContent)))}
+const done=r=>r.m.filter(m=>A[r.id+' '+T(m.t)]).length;
+function pick(){$('#pick').textContent='';R.forEach((r,i)=>{const b=document.createElement('button');b.innerHTML=`${r.name}<small>${r.min} min, ${done(r)} of ${r.m.length} marked</small>`;b.setAttribute('aria-pressed',i==S);b.onclick=()=>go(i);$('#pick').append(b)})}
+function count(){$('#cnt').textContent=R.reduce((a,r)=>a+done(r),0)+' of '+R.reduce((a,r)=>a+r.m.length,0)+' marked in all';pick()}
+const all=()=>{over();cv.forEach(s=>det(s.c,s.t,null,s.d))};
+function go(i){S=i;D=R[i];M=D.m;N=D.k.length;list();count();all();$('#rd').textContent='Tap a mark to go to it.';$('#next').hidden=i==R.length-1;scrollTo(0,0)}
+$('#rest').onclick=()=>{M.forEach(m=>{if(m.v!='ask'&&!A[key(m)])A[key(m)]='Right'});marks();keep();$('#ok').textContent=''};$('#next').onclick=()=>go(S+1);
+$('#miss').value=A.miss||'';$('#miss').oninput=()=>{A.miss=$('#miss').value;keep()};
+$('#copy').onclick=async()=>{const s='My marks for the eight drives:\n'+R.map(r=>{const g=r.m.map(m=>[m,A[r.id+' '+T(m.t)]]),o=g.filter(x=>x[1]!='Right'),c=g.filter(x=>x[0].v!='ask');return `${r.name}: ${c.filter(x=>x[1]=='Right').length} of ${c.length} right`+o.map(x=>`\n  ${T(x[0].t)} ${x[0].n}: ${x[1]||(x[0].v=='ask'?'not answered':'not marked')}`).join('')}).join('\n')+'\nMissed: '+(A.miss||'nothing written');$('#out').value=s;try{await navigator.clipboard.writeText(s);$('#ok').textContent='Copied. Paste it into our chat.'}catch(e){$('#out').hidden=false;$('#out').select();$('#ok').textContent='Copy the text below and paste it into our chat.'}};
+addEventListener('resize',all);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',all);go(0);
+</script></body></html>

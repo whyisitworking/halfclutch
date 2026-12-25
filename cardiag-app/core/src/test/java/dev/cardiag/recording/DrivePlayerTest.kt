@@ -81,7 +81,9 @@ class DrivePlayerTest {
 
     @Test fun playsByItselfAndStopsAtTheEnd() {
         val p = play().read()
-        assertTrue(p.playing.value)
+        assertFalse("opened at rest", p.playing.value)
+        p.play()
+        assertTrue(p.moves)
         assertEquals(0, p.advance(50_000))
         assertEquals(500, p.advance(50_500))
         var t = 50_500L
@@ -94,7 +96,7 @@ class DrivePlayerTest {
     }
 
     @Test fun pausedTimeStandsStill() {
-        val p = play().read()
+        val p = play().read().apply { play() }
         p.advance(1_000); p.advance(1_500); p.pause()
         assertEquals(500, p.advance(9_000))
         p.play()
@@ -102,7 +104,7 @@ class DrivePlayerTest {
     }
 
     @Test fun goesWhereTheFingerIsAndOnFromThere() {
-        val p = play().read()
+        val p = play().read().apply { play() }
         p.advance(1_000)
         p.hold(8_000)
         assertEquals("it waits for the finger", 8_000, p.advance(1_500))
@@ -115,7 +117,7 @@ class DrivePlayerTest {
 
     /** A phone that slept, or an app left behind, must not skip part of the drive. */
     @Test fun aLongSilenceOfTheClockIsNotPlayed() {
-        val p = play().read()
+        val p = play().read().apply { play() }
         p.advance(1_000)
         assertEquals(0, p.advance(600_000))
         assertEquals(1_000, p.advance(601_000))
@@ -123,13 +125,22 @@ class DrivePlayerTest {
 
     @Test fun showsYourMarksAndNothingWhereNothingWasRecorded() {
         val p = play(pull.filter { it.tMs !in 5_000L..8_000L }, marks = listOf(2_000, 9_000)).read()
-        assertEquals(listOf(2_000L, 9_000L), p.flags().filter { it.byYou }.map { it.tMs })
+        assertEquals(listOf(2_000L, 9_000L), p.flags().map { it.tMs })
         p.hold(7_000); assertNull(p.snapshot().engine)
         p.hold(9_000); assertTrue(p.snapshot().engine!! > 0)
     }
 
+    @Test fun aPastDriveCanBeMarkedAsItPlays() {
+        val p = play(marks = listOf(2_000, 9_000)).read()
+        p.hold(4_000)
+        assertFalse("held", p.moves)
+        assertTrue(p.mark())
+        assertEquals(listOf(2_000L, 4_000L, 9_000L), p.flags().map { it.tMs })
+        assertEquals(listOf(2_000L, 9_000L, 4_000L), store.marks(p.drive.id).map { it.tMs })
+    }
+
     @Test fun anEmptyDriveCanBeOpened() {
-        val p = play(emptyList()).read()
+        val p = play(emptyList()).read().apply { play() }
         assertNull(p.snapshot().engine)
         p.advance(0); p.advance(100)
         assertFalse(p.playing.value)
@@ -144,7 +155,7 @@ class DrivePlayerTest {
     /** Opened, and nothing read yet; [read] then reads it all. */
     private inner class Unread {
         lateinit var read: () -> Unit
-        val player = run { record(); DrivePlayer(store.list().single(), store, verna) { read = it } }
+        val player = run { record(); DrivePlayer(store.list().single(), store, verna) { read = it } }.apply { play() }
     }
 
     @Test fun timeWaitsForWhatHasNotBeenRead() {
@@ -166,5 +177,40 @@ class DrivePlayerTest {
         assertFalse(p.playing.value)
         unread.read()
         p.hold(5_000); assertNull(p.snapshot().engine)
+    }
+
+
+    /** The same as in the car: a moment and words can be added to a drive long after it, and are there the next time. */
+    @Test fun marksAndWordsAreKeptWithThePastDrive() {
+        val p = play(marks = listOf(4_000)).read()
+        p.hold(2_000)
+        assertTrue(p.mark())
+        p.keep(2_000, ShortArray(1_600))
+        assertEquals(listOf(2_000L, 4_000L), p.marks.value.map { it.tMs })
+        assertEquals(DrivePlayer.Notes(marks = 1, words = 1), p.notes.value)
+        assertEquals(setOf(2_000L, 4_000L), store.marks(p.drive.id).map { it.tMs }.toSet())
+        assertTrue(store.wordsFile(p.drive.id, 2_000).length() > 3_200)
+        p.close()
+        assertFalse("nothing is kept once it is closed", p.open)
+    }
+
+    /** What the first coach marked by itself is not the driver's moment. */
+    @Test fun onlyTheDriversMarksAreShown() {
+        store.create(1, 1011, demo = false).run {
+            for (l in pull) frame(l.tMs, l.text.toByteArray(), l.text.length)
+            mark(Mark(1_000, "coach", "remark")); mark(Mark(3_000, "you", "button")); close()
+        }
+        val p = DrivePlayer(store.list().single(), store, verna).also { player = it }.read()
+        assertEquals(listOf(3_000L), p.marks.value.map { it.tMs })
+    }
+
+    /** A crash cut the last row short: a mark made afterwards must not be lost with it. */
+    @Test fun aMarkAfterARowCutShortIsKept() {
+        record(marks = listOf(1_000, 2_000))
+        val id = store.list().single().id
+        val file = folder.root.walk().single { it.name == "marks.jsonl" }
+        file.writeBytes(file.readBytes().dropLast(5).toByteArray())
+        store.mark(id, Mark(3_000, "you", "button"))
+        assertEquals(listOf(1_000L, 3_000L), store.marks(id).map { it.tMs })
     }
 }

@@ -30,23 +30,12 @@ internal fun mix(a: Color, b: Color, amount: Float): Color {
 @Composable
 internal fun paperColors() = if (isSystemInDarkTheme()) Night else Day
 
-/**
- * The [colors] of this moment: [hot] warms the paper and the first number of a past drive. It changes with every
- * frame, so **read these only while drawing**: in `drawBehind`, in a canvas, or as the colour of a [Words]. Then a
- * change redraws and rebuilds nothing.
- */
+/** The [colors], as the scans' screens hand them on. */
 @Immutable
-internal class Inks(val colors: PaperColors, private val hot: () -> Float = { 0f }) {
+internal class Inks(val colors: PaperColors) {
     val ink get() = colors.ink
     val soft get() = colors.soft
     val red get() = colors.red
     val rule get() = colors.rule
-
-    /** The background. The whole of it warms a little when the engine works hard. */
-    val paper get() = mix(colors.paper, red, hot() * TINT)
-
-    /** From ink to red with the engine's heat. */
-    val heated get() = mix(ink, red, hot())
-
-    companion object { const val TINT = .13f }
+    val paper get() = colors.paper
 }

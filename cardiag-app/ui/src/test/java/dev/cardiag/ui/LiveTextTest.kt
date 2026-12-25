@@ -9,7 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import dev.cardiag.ui.engine.EngineMotion
-import java.util.Locale
 
 class LiveTextTest {
     @Test fun theBarSaysWhatWasDoneOnceItIs() {
@@ -33,36 +32,25 @@ class LiveTextTest {
     }
 
     private fun car(rpm: Float = 1_452f, speed: Float = 38f, effort: Float = .12f) = LiveSnapshot(true, 1073, 17, 0, rpm, speed, effort, 88.5f)
-    private fun text(s: LiveSnapshot, heat: Float = EngineMotion.heat(s.effort ?: 0f), waiting: Boolean = false) = replayReadout(s, heat, waiting, Locale.US)
+    private fun does(s: LiveSnapshot, heat: Float = EngineMotion.heat(s.effort ?: 0f)) = doing(s, heat)
     private val recording = RecorderState(link = Link.LISTENING, recording = true, sinceMs = 10_000)
     private val paused = recording.copy(link = Link.NONE, paused = true)
 
-    @Test fun theNumbersOfTheReferencePage() = assertEquals(listOf("1,450" to "rpm", "38" to "km/h", "89" to "°C coolant"), text(car()).numbers)
-
-    @Test fun whatAPastDrivesEngineWasDoing() {
-        assertEquals("The ignition is on and the engine is off.", text(car(rpm = 0f, speed = 0f)).sentence)
-        assertEquals("Idling, steady.", text(car(rpm = 780f, speed = 0f)).sentence)
-        assertEquals("Cruising.", text(car()).sentence)
-        assertEquals("Pulling.", text(car(effort = .3f)).sentence)
-        assertEquals("Working hard.", text(car(effort = .6f)).sentence)
-        assertEquals("the engine still glows just after a pull", "Working hard.", text(car(effort = 0f), heat = .9f).sentence)
-        val nothing = LiveSnapshot(true, 0, 17, 0, null, null, null, null)
-        assertEquals("One moment.", text(nothing, waiting = true).sentence)
-        assertEquals("Nothing was recorded here.", text(nothing).sentence)
-        assertEquals("–", text(nothing).numbers[0].first)
-    }
-
-    @Test fun aPastDriveOfAnotherCarShowsItsMessages() = text(LiveSnapshot(false, 1073, 40, 0, null, null, null, null)).let {
-        assertEquals(listOf("1,073" to "messages/s", "40" to "types", "0" to "errors"), it.numbers)
-        assertEquals("This car is new to Cardiag.", it.sentence)
-        assertEquals("Its messages can be recorded, but not read yet.", it.detail)
+    @Test fun whatTheEngineIsDoing() {
+        assertEquals("The ignition is on and the engine is off.", does(car(rpm = 0f, speed = 0f)))
+        assertEquals("Idling, steady.", does(car(rpm = 780f, speed = 0f)))
+        assertEquals("Cruising.", does(car()))
+        assertEquals("Pulling.", does(car(effort = .3f)))
+        assertEquals("Working hard.", does(car(effort = .6f)))
+        assertEquals("the engine still glows just after a pull", "Working hard.", does(car(effort = 0f), heat = .9f))
+        assertEquals("not known", null, does(LiveSnapshot(true, 0, 17, 0, null, null, null, null)))
     }
 
     /** Watching an old drive must not make anyone forget the one being recorded (the user, 2026-12-20). */
     @Test fun aPastDriveSaysWhatIsBeingRecorded() {
         assertEquals("Recording 00:42", recordingElsewhere(recording, 52_000))
         assertEquals("Recording paused", recordingElsewhere(paused, 52_000))
-        assertEquals("a saved drive is no news here", "", recordingElsewhere(RecorderState(savedMs = 42_000), 52_000))
+        assertEquals("a saved drive is no news here", null, recordingElsewhere(RecorderState(savedMs = 42_000), 52_000))
     }
 
     /** With the adapter the phone never dims, recording or not (the user, 2026-12-20). */
@@ -83,10 +71,10 @@ class LiveTextTest {
 
     @Test fun whatTheRowCanDo() {
         val connected = RecorderState(Link.LISTENING)
-        assertEquals(Can(scan = true, coach = true, record = true), can(connected, Middle.ENGINE, anyScans = false))
-        assertEquals("nothing to scan and nothing to look at", Can(scan = false, coach = true, record = false), can(RecorderState(), Middle.HOME, anyScans = false))
-        assertEquals("past scans open without the adapter", Can(scan = true, coach = true, record = false), can(RecorderState(), Middle.HOME, anyScans = true))
-        assertEquals(Can(scan = true, coach = false, record = true), can(connected, Middle.NEW_CAR, anyScans = false))
+        assertEquals(Can(scan = true, practice = true, record = true), can(connected, Middle.ENGINE, anyScans = false))
+        assertEquals("nothing to scan and nothing to look at", Can(scan = false, practice = true, record = false), can(RecorderState(), Middle.HOME, anyScans = false))
+        assertEquals("past scans open without the adapter", Can(scan = true, practice = true, record = false), can(RecorderState(), Middle.HOME, anyScans = true))
+        assertEquals(Can(scan = true, practice = false, record = true), can(connected, Middle.NEW_CAR, anyScans = false))
     }
 
     /** The time stands still with the cable out, and once the drive is saved while the bar closes. */
@@ -103,6 +91,12 @@ class LiveTextTest {
         assertEquals("Recording, less than a minute", spokenTime(false, 59_000))
         assertEquals("Recording, 1 minute", spokenTime(false, 119_000))
         assertEquals("Paused, 62 minutes", spokenTime(true, 3_725_000))
+    }
+
+    @Test fun thePlaceInADriveAsTalkBackSaysIt() {
+        assertEquals("In the first minute", spokenPlace(59_000))
+        assertEquals("At 1 minute", spokenPlace(60_000))
+        assertEquals("At 35 minutes", spokenPlace(35 * 60_000L + 5_000))
     }
 
     @Test fun theSmallWindowsFirstLine() {

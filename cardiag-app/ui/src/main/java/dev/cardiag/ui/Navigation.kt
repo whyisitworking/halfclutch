@@ -5,9 +5,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Where the user is: the live car; one step deeper the list of past drives (D41), the list of scans (D54) or the
- * lessons (D48); one deeper than the list, a drive being played, the last of them also straight from the car (D64); one deeper than the scans, one scan session; and one
- * deeper than the lessons, a lesson.
+ * Where the user is: the live car; one step deeper History (D41), the list of scans (D54) or Practice (D66); one deeper
+ * than History, a past drive's page, the last of them also straight from the car; deeper still, that drive being
+ * played; one deeper than the scans, one scan session; and one deeper than Practice, or than the drive whose page
+ * leads to it, a lesson.
  */
 sealed interface Place<out T> {
     val depth: Int
@@ -19,9 +20,9 @@ sealed interface Place<out T> {
     /** The list of scans (D54). */
     data object Scan : Place<Nothing> { override val depth = 1 }
 
-    data object Lessons : Place<Nothing> { override val depth = 1 }
+    data object Practice : Place<Nothing> { override val depth = 1 }
 
-    data class Lesson(val id: String) : Place<Nothing> { override val depth = 2 }
+    data class Lesson<T>(val id: String, val from: Drive<T>? = null) : Place<T> { override val depth get() = if (from == null) 2 else 3 }
 
     /**
      * One scan session (D54): [scan] is its id, or null for the new one being started. Where the user is, and nothing
@@ -29,31 +30,33 @@ sealed interface Place<out T> {
      */
     data class Session(val scan: String?) : Place<Nothing> { override val depth = 2 }
 
-    /** A drive from the list or, [fromCar], the last one, opened at the car; Back returns there. */
-    data class Playing<T>(val drive: T, val fromCar: Boolean = false) : Place<T> { override val depth = 2 }
-}
+    /** What a past drive was like, from History or, [fromCar], the last one, opened at the car; Back returns there. */
+    data class Drive<T>(val drive: T, val fromCar: Boolean = false) : Place<T> { override val depth = 2 }
 
-/** A sheet raised over a place: the coach's, on the car, or the one a drive's engine-off line opens, on the car or a past drive. */
-enum class Sheet { Coach, DriveDone }
+    /** The drive of the page [from], being played. */
+    data class Playing<T>(val from: Drive<T>) : Place<T> {
+        val drive get() = from.drive
+        override val depth = 3
+    }
+}
 
 /**
  * Moves between the [Place]s, one step at a time, so no other way between them can be written.
- * [leave] lets go of a drive that is no longer played. It outlives the screen, so turning the phone
+ * [leave] lets go of a drive that is no longer looked at. It outlives the screen, so turning the phone
  * does not start a drive over. A lesson's example plays at the car, and when it ends the lesson's page comes back.
- * A [sheet] belongs to the place it was opened at: Back closes it first, and leaving the place closes it.
  */
 class Navigation<T>(private val leave: (T) -> Unit) {
     private val mutablePlace = MutableStateFlow<Place<T>>(Place.Live)
     val place: StateFlow<Place<T>> = mutablePlace.asStateFlow()
 
-    private val mutableSheet = MutableStateFlow<Sheet?>(null)
-    val sheet: StateFlow<Sheet?> = mutableSheet.asStateFlow()
+    /** The drive whose page is shown, if one is. */
+    val shown: T? get() = (place.value as? Place.Drive)?.drive
 
     /** The drive being played, if one is. */
     val playing: T? get() = (place.value as? Place.Playing)?.drive
 
     /** The lesson whose example is playing, if one is. */
-    private var example: String? = null
+    private var example: Place.Lesson<T>? = null
 
     fun showDrives() {
         if (place.value == Place.Live) go(Place.Drives)
@@ -75,18 +78,27 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         if (place.value == Place.Session(null)) go(Place.Session(scan))
     }
 
-    fun showLessons() {
-        if (place.value == Place.Live) go(Place.Lessons)
+    /** From the car, or once a lesson was chosen to work on, from its page. */
+    fun showPractice() {
+        when (val now = place.value) {
+            Place.Live -> go(Place.Practice)
+            is Place.Lesson -> { now.from?.let { leave(it.drive) }; go(Place.Practice) }
+            else -> Unit
+        }
     }
 
+    /** A lesson, from Practice or from the page of a drive that needs it. */
     fun openLesson(id: String) {
-        if (place.value == Place.Lessons) go(Place.Lesson(id))
+        when (val now = place.value) {
+            Place.Practice -> go(Place.Lesson(id))
+            is Place.Drive -> go(Place.Lesson(id, now))
+            else -> Unit
+        }
     }
 
     /** From a lesson's page, to the car, where its example plays; [exampleEnded] returns to the page. */
     fun playExample() {
-        val lesson = place.value as? Place.Lesson ?: return
-        example = lesson.id
+        example = place.value as? Place.Lesson ?: return
         go(Place.Live)
     }
 
@@ -95,52 +107,38 @@ class Navigation<T>(private val leave: (T) -> Unit) {
      * unless a real [board] took its place: then the car is what is wanted.
      */
     fun exampleEnded(board: Boolean) {
-        val id = example ?: return
+        val lesson = example ?: return
         example = null
-        if (place.value == Place.Live && !board) go(Place.Lesson(id))
+        if (place.value == Place.Live && !board) go(lesson) else lesson.from?.let { leave(it.drive) }
     }
 
-    /** Plays [drive], from the list, from the car or in place of the one being played. From anywhere else it is let go at once. */
-    fun play(drive: T) {
+    /** The page of [drive], from History, from the car or in place of the one shown. From anywhere else it is let go at once. */
+    fun open(drive: T) {
         val now = place.value
-        if (now != Place.Live && now != Place.Drives && now !is Place.Playing) return leave(drive)
-        playing?.let(leave)
-        go(Place.Playing(drive, fromCar = now == Place.Live || (now as? Place.Playing)?.fromCar == true))
+        if (now != Place.Live && now != Place.Drives && now !is Place.Drive) return leave(drive)
+        shown?.let(leave)
+        go(Place.Drive(drive, fromCar = now == Place.Live || (now as? Place.Drive)?.fromCar == true))
     }
 
-    fun openSheet(sheet: Sheet) {
-        mutableSheet.value = sheet
+    /** Plays the drive whose page is shown. False when none is. */
+    fun play(): Boolean {
+        val page = place.value as? Place.Drive ?: return false
+        go(Place.Playing(page))
+        return true
     }
 
-    /** Closes [sheet], if it is the one open. */
-    fun closeSheet(sheet: Sheet) {
-        mutableSheet.compareAndSet(sheet, null)
-    }
-
-    /**
-     * The place stays but is shown otherwise for a while: a lesson's example, which has no actions, or the small
-     * window. A sheet raised over it is closed, so it is not raised again on coming back.
-     */
-    fun shownOtherwise() {
-        mutableSheet.value = null
-    }
-
-    /** One step back: a sheet closes first. False at the live car with no sheet, where Back is not the app's to take. */
+    /** One step back. False at the live car, where Back is not the app's to take. */
     fun back(): Boolean {
-        if (mutableSheet.value != null) { mutableSheet.value = null; return true }
         when (val now = place.value) {
             Place.Live -> return false
-            Place.Drives, Place.Scan, Place.Lessons -> go(Place.Live)
-            is Place.Lesson -> go(Place.Lessons)
+            Place.Drives, Place.Scan, Place.Practice -> go(Place.Live)
+            is Place.Lesson -> go(now.from ?: Place.Practice)
             is Place.Session -> go(Place.Scan)
-            is Place.Playing -> { leave(now.drive); go(if (now.fromCar) Place.Live else Place.Drives) }
+            is Place.Playing -> go(now.from)
+            is Place.Drive -> { leave(now.drive); go(if (now.fromCar) Place.Live else Place.Drives) }
         }
         return true
     }
 
-    /** Every move goes here, so that a sheet never outlives its place. */
-    private fun go(to: Place<T>) {
-        if (to != mutablePlace.value) mutableSheet.value = null
-        mutablePlace.value = to
-    }
+    private fun go(to: Place<T>) { mutablePlace.value = to }
 }

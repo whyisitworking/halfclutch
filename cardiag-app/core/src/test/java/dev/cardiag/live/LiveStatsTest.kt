@@ -88,24 +88,6 @@ class LiveStatsTest {
 
     private fun meetTheCar() = verna.ids.forEach { if (it != verna.coolant!!.id) stats.onFrame(it, ByteArray(8), 8, ByteArray(0), 0) }
 
-    @Test fun saysOnceWhenTheEngineHasWarmedUp() {
-        fun coolant(c: Int) { clock.ms += 10; stats.onFrame(0x329, byteArrayOf(0, ((c + 48) / .75).toInt().toByte(), 0, 0, 0, 0, 0, 0), 8, ByteArray(0), 0) }
-        meetTheCar()
-        for (c in 40..84) coolant(c)
-        assertNull(stats.warmAtMs)
-        coolant(87)
-        val at = stats.warmAtMs
-        assertEquals(clock.ms, at)
-        coolant(60); coolant(90)
-        assertEquals(at, stats.warmAtMs)
-    }
-
-    @Test fun anEngineThatWasAlreadyWarmIsNoNews() {
-        meetTheCar()
-        for (c in listOf(86, 90, 84, 92)) { clock.ms += 10; stats.onFrame(0x329, byteArrayOf(0, ((c + 48) / .75).toInt().toByte(), 0, 0, 0, 0, 0, 0), 8, ByteArray(0), 0) }
-        assertNull(stats.warmAtMs)
-    }
-
     @Test fun damagedLinesAreErrors() {
         stats.onDamaged()
         assertEquals(1, stats.snapshot(clock.ms).errors)

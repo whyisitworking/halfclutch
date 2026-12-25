@@ -1,0 +1,900 @@
+{
+ "about": "Moments a driving coach should notice, marked by Claude from the recorded signals. Seconds are from the start of each recording. kind: good, fix, ask (only the driver knows), quiet (looks like a mistake; say nothing). Time not covered was read and judged not worth a word.",
+ "drives": [
+  {
+   "drive": 1797705265871,
+   "started": "20 December, 00:04 2026",
+   "lengthS": 880,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "fix",
+     "fromS": 2,
+     "toS": 4,
+     "name": "Pulling in 3rd at 25 km/h",
+     "what": "You came off the brake still in 3rd and pressed the accelerator 42% down. The engine was below 1,000 rpm, so it had little to give.",
+     "say": "You’re in 3rd. Take 2nd.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 16,
+     "toS": 18,
+     "name": "A clean change into 3rd",
+     "what": "You held 2nd to 32 km/h and 2,290 rpm. The clutch came up at 1,360 rpm, exactly what 3rd needed.",
+     "say": "Good change.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "quiet",
+     "fromS": 92,
+     "toS": 99,
+     "name": "Hard braking for a speed breaker",
+     "what": "52 down to 4 km/h, one of the hardest brakes in these drives. About 5 seconds in, at 8 km/h, the phone felt a bump, and another at 4 km/h. It looks like front wheels, then back wheels.",
+     "say": null,
+     "alsoAtS": [
+      288,
+      510
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 282,
+     "toS": 285,
+     "name": "Revs matched, 4th to 3rd",
+     "what": "With the clutch down you lifted the revs from about 920 to 1,240. 3rd needed about 1,210.",
+     "say": "Nice, you matched the revs.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 321,
+     "toS": 337,
+     "name": "Sprinting towards a slow-down",
+     "what": "You pulled to 68 km/h with your foot up to 70% down, lifted off, and 4 seconds later were braking down to 4 km/h.",
+     "say": "That speed was wasted. Ease off sooner.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 484,
+     "toS": 486,
+     "name": "Asking 4th to pull at 40 km/h",
+     "what": "After braking you pressed the accelerator 50% down while still in 4th, at under 1,100 rpm.",
+     "say": "You’re in 4th. Take 3rd.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 644,
+     "toS": 668,
+     "name": "Holding a steady speed",
+     "what": "24 seconds between 30 and 36 km/h in 3rd, with a light, calm foot and no brake or clutch.",
+     "say": null,
+     "alsoAtS": [
+      490,
+      776
+     ]
+    }
+   ]
+  },
+  {
+   "drive": 1797707105762,
+   "started": "20 December, 00:35 2026",
+   "lengthS": 449,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "good",
+     "fromS": 132,
+     "toS": 135,
+     "name": "Revs matched, 4th to 3rd",
+     "what": "With the clutch down you lifted the revs from about 940 to 1,270. 3rd needed about 1,250.",
+     "say": "Nice, you matched the revs.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 192,
+     "toS": 222,
+     "name": "Into 4th, then settled",
+     "what": "You changed up at 45 km/h and then held 43 to 49 for 28 seconds with a light foot.",
+     "say": "That’s a lovely steady pace.",
+     "alsoAtS": [
+      167
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 234,
+     "toS": 248,
+     "name": "A gentle stop",
+     "what": "From about 41 km/h to standing in 14 seconds, with soft braking all the way. A second reviewer disagreed: the clutch was down for 13 of those seconds. You decide.",
+     "say": "Smooth stop.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 320,
+     "toS": 434,
+     "name": "Two minutes standing with the engine on",
+     "what": "You stood for 2 minutes 20 seconds in one go, most of it in neutral with only the brake pressed. Would you switch the engine off for a wait like that?",
+     "say": null,
+     "alsoAtS": []
+    }
+   ]
+  },
+  {
+   "drive": 1797708944534,
+   "started": "20 December, 01:05 2026",
+   "lengthS": 312,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "ask",
+     "fromS": 73,
+     "toS": 75,
+     "name": "Into 3rd, then slowing down",
+     "what": "You changed into 3rd at 27 km/h, barely touched the accelerator, and were braking about 5 seconds later. Was something ahead?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 140,
+     "toS": 144,
+     "name": "Changed up, then braked",
+     "what": "You changed into 3rd at 29 km/h, pressed the accelerator 35% down, and were on the brake 2 seconds after the clutch came up.",
+     "say": "You changed up, then braked. Look further ahead.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 163,
+     "toS": 165,
+     "name": "A clean change into 3rd",
+     "what": "You held 2nd to 31 km/h and 2,130 rpm, and the change took 1 second with the revs landing right.",
+     "say": "Good change.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 227,
+     "toS": 253,
+     "name": "Clutch held down while waiting",
+     "what": "You stood still for 26 seconds with the clutch pressed, then let it go and waited in neutral.",
+     "say": "Long wait. Take neutral and rest your foot.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 283,
+     "toS": 287,
+     "name": "Two presses while standing still",
+     "what": "The accelerator went about half down twice, only for a moment each time, and the revs reached about 1,340. Was that a test?",
+     "say": null,
+     "alsoAtS": []
+    }
+   ]
+  },
+  {
+   "drive": 1797757771006,
+   "started": "20 December, 14:39 2026",
+   "lengthS": 601,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "fix",
+     "fromS": 174,
+     "toS": 185,
+     "name": "Hard pull, then the brake",
+     "what": "23 to 41 km/h with your foot 63% down, then the brake 1 second after lifting off, down to 16 km/h.",
+     "say": "That speed was wasted. Ease off sooner.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 329,
+     "toS": 330,
+     "name": "A stab with the clutch down",
+     "what": "The accelerator went to the floor for a moment while you rolled at 3 km/h with the clutch pressed. Did your foot slip?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 347,
+     "toS": 354,
+     "name": "Hard pull, change up, brake",
+     "what": "22 to 50 km/h with your foot 84% down and 3,300 rpm in 2nd. You changed into 3rd and were braking 1 second later.",
+     "say": "Hard pull, then straight to the brake. Use half of that.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 391,
+     "toS": 398,
+     "name": "Flat out from 38 to 75 km/h",
+     "what": "You were on the floor in 3rd, starting as you came out of a bend. Were you overtaking?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 409,
+     "toS": 418,
+     "name": "Slowed down before the bend",
+     "what": "You let the speed fall to 53 km/h before a long bend, touched the brake only for a moment, and held 51 to 53 all the way through.",
+     "say": "Nice. You slowed before the bend.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 430,
+     "toS": 432,
+     "name": "Revs matched, 4th to 3rd",
+     "what": "One of your closest matches. 3rd needed about 1,520 rpm at 39 km/h, and you had 1,540.",
+     "say": "Lovely, you matched the revs.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "quiet",
+     "fromS": 456,
+     "toS": 475,
+     "name": "Creeping along with the clutch",
+     "what": "20 seconds between 3 and 15 km/h, mostly on the clutch and brake. In slow traffic there is no better way.",
+     "say": null,
+     "alsoAtS": []
+    }
+   ]
+  },
+  {
+   "drive": 1797766759849,
+   "started": "20 December, 17:09 2026",
+   "lengthS": 2420,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "ask",
+     "fromS": 60,
+     "toS": 64,
+     "name": "Revving while standing still",
+     "what": "You were standing with the brake pressed and took the engine to almost 3,200 rpm. At 13:29 you did it twice more. Was this a test?",
+     "say": null,
+     "alsoAtS": [
+      809
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 200,
+     "toS": 206,
+     "name": "Into 3rd too early",
+     "what": "You changed up at 24 km/h and 1,590 rpm. The engine landed at about 950 and took 2 seconds to start pulling. A second reviewer would have said nothing here, because your foot was light. You decide.",
+     "say": "Bit early for 3rd. Hold 2nd a little longer.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 731,
+     "toS": 752,
+     "name": "Clutch held down while waiting",
+     "what": "You stood still for 21 seconds with the clutch pressed before letting it go.",
+     "say": "Long wait. Take neutral and rest your foot.",
+     "alsoAtS": [
+      1859
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 875,
+     "toS": 877,
+     "name": "Revs matched, 3rd to 2nd",
+     "what": "With the clutch down you lifted the revs from about 930 to 1,575. 2nd needed about 1,630.",
+     "say": "Nice, you matched the revs.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 895,
+     "toS": 905,
+     "name": "To the floor, then the brake",
+     "what": "Nearly flat out in 2nd to 46 km/h and 3,050 rpm, then the brake less than a second after lifting off, down to 7. The phone then felt a hard bump.",
+     "say": "That speed was wasted. Ease off sooner.",
+     "alsoAtS": [
+      834
+     ]
+    },
+    {
+     "kind": "quiet",
+     "fromS": 1145,
+     "toS": 1148,
+     "name": "A slow but clean change",
+     "what": "The clutch stayed down for 2.3 seconds, about twice your usual. But you brought the revs back up before letting it go, so the car took it smoothly.",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 1179,
+     "toS": 1182,
+     "name": "Changed up, then braked",
+     "what": "You changed into 3rd at 28 km/h and were on the brake half a second after the clutch came up.",
+     "say": "You changed up, then braked. Look further ahead.",
+     "alsoAtS": [
+      2230
+     ]
+    },
+    {
+     "kind": "quiet",
+     "fromS": 1783,
+     "toS": 1795,
+     "name": "Rolling with the clutch down",
+     "what": "12 seconds at 10 to 14 km/h with the clutch pressed. In stop-and-go traffic, and just before setting off again, it isn’t worth a word.",
+     "say": null,
+     "alsoAtS": [
+      1452
+     ]
+    },
+    {
+     "kind": "quiet",
+     "fromS": 1910,
+     "toS": 1914,
+     "name": "Braking for a bump",
+     "what": "29 down to 16 km/h, then the phone felt a hard bump just under 4 seconds after you touched the brake.",
+     "say": null,
+     "alsoAtS": [
+      2280
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 2112,
+     "toS": 2154,
+     "name": "Your longest calm stretch",
+     "what": "42 seconds between 26 and 32 km/h in 3rd, with a very light foot.",
+     "say": "That’s a lovely steady pace.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 2162,
+     "toS": 2175,
+     "name": "A gentle stop",
+     "what": "From 27 km/h to standing in 13 seconds, with soft braking and the clutch already up for the last part.",
+     "say": "Smooth stop.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "quiet",
+     "fromS": 2253,
+     "toS": 2266,
+     "name": "The phone moved, not the car",
+     "what": "The phone’s sensors look like violent cornering, but the car was going straight at about 23 km/h and the phone itself was tilting. Somebody probably picked it up.",
+     "say": null,
+     "alsoAtS": []
+    }
+   ]
+  },
+  {
+   "drive": 1797924136984,
+   "started": "22 December, 12:52 2026",
+   "lengthS": 1147,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "fix",
+     "fromS": 212,
+     "toS": 221,
+     "name": "To the floor, then the brake",
+     "what": "31 to 42 km/h with your foot 88% down in 2nd, then the brake 2 seconds after lifting off, down to 24.",
+     "say": "That speed was wasted. Ease off sooner.",
+     "alsoAtS": [
+      728
+     ]
+    },
+    {
+     "kind": "ask",
+     "fromS": 462,
+     "toS": 467,
+     "name": "A sudden, firm brake",
+     "what": "From a calm 32 km/h down to 14 in about 3 seconds, then off again. The phone felt no bump. Did something get in your way?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 815,
+     "toS": 818,
+     "name": "Revs matched, 3rd to 2nd",
+     "what": "With the clutch down you lifted the revs from about 900 to 1,260. 2nd needed about 1,300.",
+     "say": "Nice, you matched the revs.",
+     "alsoAtS": [
+      747,
+      792
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 830,
+     "toS": 863,
+     "name": "Holding a steady speed",
+     "what": "33 seconds between 38 and 44 km/h in 3rd, with small, calm movements of the accelerator.",
+     "say": "That’s a lovely steady pace.",
+     "alsoAtS": [
+      413
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 871,
+     "toS": 873,
+     "name": "Pulling in 3rd at 26 km/h",
+     "what": "After slowing down you pressed the accelerator 51% down while still in 3rd, at about 1,050 rpm.",
+     "say": "You’re in 3rd. Take 2nd.",
+     "alsoAtS": [
+      405
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 975,
+     "toS": 978,
+     "name": "Changed up, then braked",
+     "what": "You changed into 3rd at 28 km/h, never touched the accelerator, and braked half a second later.",
+     "say": "You changed up, then braked. Look further ahead.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 1002,
+     "toS": 1003,
+     "name": "A stab at the accelerator",
+     "what": "To the floor and back within half a second at 24 km/h. The car hardly noticed. Did your foot slip, or was it a test?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 1036,
+     "toS": 1051,
+     "name": "Let the car slow down by itself",
+     "what": "After a pull to 48 km/h you eased off and drifted down to 34 over 15 seconds before touching the brake.",
+     "say": "Nice, let it roll.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 1112,
+     "toS": 1131,
+     "name": "Clutch held down while waiting",
+     "what": "You stood still for 19 seconds with the clutch pressed.",
+     "say": "Long wait. Take neutral and rest your foot.",
+     "alsoAtS": []
+    }
+   ]
+  },
+  {
+   "drive": 1797927167159,
+   "started": "22 December, 13:42 2026",
+   "lengthS": 229,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "fix",
+     "fromS": 92,
+     "toS": 144,
+     "name": "Speeding up and braking, three times",
+     "what": "43 to 59 km/h, 37 to 52, then 33 to 55, all in 45 seconds, and each time you braked it away again.",
+     "say": "You keep speeding up and braking. Pick one speed.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 177,
+     "toS": 179,
+     "name": "Revs matched, 3rd to 2nd",
+     "what": "With the clutch down you lifted the revs from about 920 to 1,450. 2nd needed about 1,500.",
+     "say": "Nice, you matched the revs.",
+     "alsoAtS": []
+    }
+   ]
+  },
+  {
+   "drive": 1797962424530,
+   "started": "22 December, 23:30 2026",
+   "lengthS": 1185,
+   "confirmed": false,
+   "moments": [
+    {
+     "kind": "good",
+     "fromS": 72,
+     "toS": 75,
+     "name": "Revs matched on the way down",
+     "what": "You lifted the revs a long way, from about 930 to 1,690. 2nd needed about 1,730.",
+     "say": "Lovely, you matched the revs.",
+     "alsoAtS": [
+      650
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 293,
+     "toS": 324,
+     "name": "Holding a steady speed",
+     "what": "31 seconds between 27 and 33 km/h in 3rd, with a light, calm foot.",
+     "say": "That’s a lovely steady pace.",
+     "alsoAtS": [
+      454,
+      912,
+      1064
+     ]
+    },
+    {
+     "kind": "quiet",
+     "fromS": 544,
+     "toS": 548,
+     "name": "Hard braking for a bump",
+     "what": "58 down to 25 km/h. The phone felt a hard bump just under 4 seconds after you touched the brake.",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 548,
+     "toS": 550,
+     "name": "Pulling away from a bump in 3rd",
+     "what": "The bump had slowed you to 25 km/h. You pressed the accelerator 48% down in 3rd, at about 1,000 rpm. You did the same at 10:20.",
+     "say": "After a bump, take 2nd.",
+     "alsoAtS": [
+      620
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 565,
+     "toS": 573,
+     "name": "To the floor, then the brake",
+     "what": "24 to 47 km/h flat out in 2nd, then the brake 2 seconds after lifting off, down to 29 and over another bump.",
+     "say": "That speed was wasted. Ease off sooner.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 666,
+     "toS": 673,
+     "name": "Flat out from 42 to 77 km/h",
+     "what": "You were on the floor in 3rd for about 4 seconds, then came straight off. Were you overtaking?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 676,
+     "toS": 685,
+     "name": "Let the car slow down by itself",
+     "what": "You rolled in gear from 70 to 54 km/h without the brake. The engine needs almost no fuel for that.",
+     "say": "Nice, let it roll. That’s nearly free.",
+     "alsoAtS": [
+      709
+     ]
+    },
+    {
+     "kind": "ask",
+     "fromS": 748,
+     "toS": 788,
+     "name": "Five bursts in 40 seconds",
+     "what": "You pressed hard and lifted off five times between 47 and 77 km/h. Were you overtaking, was it traffic, or was it on purpose?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 792,
+     "toS": 797,
+     "name": "The hardest hit in these drives",
+     "what": "You braked hard from 66 km/h, and at around 47 the phone felt a jolt about twice as strong as any other here. Was it a pothole, or a speed breaker you saw late?",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "quiet",
+     "fromS": 805,
+     "toS": 808,
+     "name": "A slow but clean change",
+     "what": "The clutch stayed down for 2.2 seconds. But you brought the revs back up before letting it go, so the car took it smoothly.",
+     "say": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 878,
+     "toS": 882,
+     "name": "Flat out in 2nd to 3,470 rpm",
+     "what": "29 to 46 km/h in 2nd, the highest revs of this drive, and on to 54 in 3rd. Then you eased off and drifted back down to 33 over the next 21 seconds.",
+     "say": "Easy. You don’t need that much.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 983,
+     "toS": 987,
+     "name": "Changed up, then braked",
+     "what": "You changed into 3rd at 28 km/h, pressed the accelerator for a second, and were on the brake.",
+     "say": "You changed up, then braked. Look further ahead.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 1031,
+     "toS": 1035,
+     "name": "Into 3rd at 22 km/h, then braked",
+     "what": "The engine landed below 900 rpm, and you were braking about half a second later.",
+     "say": "You changed up, then braked. Stay in 2nd.",
+     "alsoAtS": []
+    }
+   ]
+  },
+  {
+   "drive": 1797964527902,
+   "started": "23 December, 00:05 2026",
+   "confirmed": "2026-12-24, all right, by the driver",
+   "moments": [
+    {
+     "kind": "fix",
+     "fromS": 30,
+     "toS": null,
+     "name": "Floored it, then braked",
+     "what": "You went flat to the floor in 2nd: 26 to 47 km/h and 3,500 rpm in about 3 seconds. Then your foot came off all at once and you were braking 2 seconds later.",
+     "advice": "If you can see you will need to slow down, use half as much accelerator.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 157,
+     "toS": null,
+     "name": "Too slow for 4th",
+     "what": "You had slowed to 33 km/h in 4th, about 900 rpm, and pressed the accelerator before changing down.",
+     "advice": "Under about 38 km/h, take 3rd first, then press.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 328,
+     "toS": null,
+     "name": "Pulling away in 3rd",
+     "what": "You braked to 17 km/h and carried on in 3rd. The engine dropped to about 800 rpm with your foot 42% down.",
+     "advice": "Below about 20 km/h, take 2nd.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 525,
+     "toS": null,
+     "name": "Braking in the bend",
+     "what": "The phone felt the strongest cornering of the drive here, at about 38 km/h, and you were on the brake through the middle of it.",
+     "advice": "Finish braking before you turn in, then hold a light accelerator through the bend.",
+     "alsoAtS": [
+      627,
+      1576
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 597,
+     "toS": null,
+     "name": "Into 3rd much too early",
+     "what": "You changed up at 22 km/h. The engine fell to about 890 rpm, and 3 seconds later you were 61% down on the accelerator.",
+     "advice": "Hold 2nd to about 28 km/h.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 635,
+     "toS": null,
+     "name": "Asking 4th to pull at 30 km/h",
+     "what": "After braking you pressed the accelerator 39% down while still in 4th, at about 850 rpm. The change to 3rd came a second and a half later.",
+     "advice": "Change down first, then press.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "ask",
+     "fromS": 697,
+     "toS": null,
+     "name": "The hardest braking of the drive",
+     "what": "You went from the accelerator to a firm brake in 0.3 seconds, 44 down to 10 km/h. 17:54 was nearly the same.",
+     "advice": "That speed of reaction usually means something happened ahead. If it was a surprise, good reflexes. If not, brake earlier and softer.",
+     "alsoAtS": [
+      1074
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 823,
+     "toS": null,
+     "name": "Sprinting between slow-downs",
+     "what": "6 to 31 km/h with your foot 61% down, then braking back to 9 km/h eight seconds later. 14:39 was similar: 10 to 35 km/h, then back to 11. It looks like speed bumps, but I can’t see them.",
+     "advice": "Reach about 25 and hold it. You lose almost no time and save the brakes.",
+     "alsoAtS": [
+      879
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 837,
+     "toS": null,
+     "name": "Heavy foot at 10 km/h in 2nd",
+     "what": "Five times you let the clutch up in 2nd at 10 to 15 km/h, at about 850 rpm, with the accelerator nearly half down.",
+     "advice": "Feed the accelerator in gently until about 1,200 rpm, then press.",
+     "alsoAtS": [
+      797,
+      878,
+      906,
+      1441
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 1129,
+     "toS": null,
+     "name": "Your steadiest stretch",
+     "what": "39 seconds between 44 and 49 km/h in 4th, with small, calm movements of the accelerator and no brake or clutch.",
+     "advice": null,
+     "alsoAtS": [
+      1002
+     ]
+    },
+    {
+     "kind": "ask",
+     "fromS": 1197,
+     "toS": null,
+     "name": "Brake, then hard on the accelerator",
+     "what": "You braked for 2 seconds, lost only about 3 km/h, then went straight to 72% accelerator.",
+     "advice": "If a gap opened up, fine. Otherwise lifting off would have been enough.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 1348,
+     "toS": null,
+     "name": "Into 3rd at just the right time",
+     "what": "You held 2nd to 30 km/h and 2,150 rpm. The engine landed at about 1,470 and pulled cleanly, even with your foot 57% down.",
+     "advice": null,
+     "alsoAtS": [
+      709,
+      1911,
+      2077
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 1444,
+     "toS": null,
+     "name": "Into 3rd too early",
+     "what": "Changed up at 24 km/h. The engine landed under 1,200 rpm while you were still pressing. Compare it with 22:28.",
+     "advice": "Hold 2nd until about 2,000 rpm, or 28 to 30 km/h.",
+     "alsoAtS": [
+      826,
+      881,
+      946,
+      1080
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 1489,
+     "toS": null,
+     "name": "Lifted early, then braked",
+     "what": "You came off the accelerator about 5 seconds before the brake and let the car lose the first of its speed by itself.",
+     "advice": null,
+     "alsoAtS": [
+      1837
+     ]
+    },
+    {
+     "kind": "ask",
+     "fromS": 1543,
+     "toS": null,
+     "name": "Two hard pulls with a brake between",
+     "what": "34 to 58 km/h with your foot nearly flat, a short brake, then nearly flat again up to 71.",
+     "advice": "If the first pull had to be braked away, it was wasted. What happened here?",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 1775,
+     "toS": null,
+     "name": "A proper rev-matched downshift",
+     "what": "With the clutch down you raised the revs from about 930 to 1,500, exactly what 3rd needed at 38 km/h, so the change was smooth. That takes skill.",
+     "advice": null,
+     "alsoAtS": [
+      1498,
+      1647
+     ]
+    },
+    {
+     "kind": "ask",
+     "fromS": 1781,
+     "toS": null,
+     "name": "Fast bursts, then rolling back",
+     "what": "You pulled hard from 40 to 88 km/h, lifted off, and were back at 60 within 20 seconds, without braking. The other three went the same way: a hard pull, then rolling off the speed.",
+     "advice": "If it was overtaking, fine. If not, a gentler pull to 60 gets you there on less fuel.",
+     "alsoAtS": [
+      448,
+      1722,
+      2078
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 1926,
+     "toS": null,
+     "name": "Stabbing the accelerator",
+     "what": "From nothing to 55% in about 0.3 seconds, in 3rd at 27 km/h and under 1,100 rpm.",
+     "advice": "Squeeze it over a second. At that speed, 2nd would also pull better.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 1986,
+     "toS": null,
+     "name": "Pulling hard in 3rd at 28 km/h",
+     "what": "Your foot was 66% down at about 1,100 rpm. The engine was working close to its limit just to get going.",
+     "advice": "Take 2nd here.",
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 2009,
+     "toS": null,
+     "name": "Your cleanest change up",
+     "what": "3rd to 4th in 0.9 seconds, 2,300 rpm landing at 1,650, with no speed lost.",
+     "advice": null,
+     "alsoAtS": [
+      1204,
+      2048
+     ]
+    },
+    {
+     "kind": "good",
+     "fromS": 2100,
+     "toS": null,
+     "name": "The best moment of the drive",
+     "what": "You lifted off at 83 km/h and rolled in gear for 22 seconds, down to 45, before touching the brake for the stop. The engine needs almost no fuel for that.",
+     "advice": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "good",
+     "fromS": 2133,
+     "toS": null,
+     "name": "Clutch up at the stop",
+     "what": "You stood for 26 seconds with your foot off the clutch for most of it.",
+     "advice": null,
+     "alsoAtS": []
+    },
+    {
+     "kind": "fix",
+     "fromS": 2180,
+     "toS": null,
+     "name": "Rolling with the clutch down",
+     "what": "In the slow traffic at the end you held the clutch down for about 9 seconds at a time while still moving.",
+     "advice": "For more than a few seconds, take neutral and lift your foot.",
+     "alsoAtS": [
+      2219,
+      2065
+     ]
+    },
+    {
+     "kind": "fix",
+     "fromS": 2300,
+     "toS": null,
+     "name": "Revving while parked",
+     "what": "The car was standing still and you jabbed the accelerator to 2,740 rpm, 20 seconds before switching off.",
+     "advice": "It does nothing for the engine. This one I’d guess was on purpose.",
+     "alsoAtS": []
+    }
+   ]
+  }
+ ]
+}

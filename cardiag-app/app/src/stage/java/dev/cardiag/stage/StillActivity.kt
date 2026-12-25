@@ -15,8 +15,6 @@ import dev.cardiag.check.EngineCheck
 import dev.cardiag.check.Problem
 import dev.cardiag.check.Sureness
 import dev.cardiag.coach.CoachState
-import dev.cardiag.coach.CoachSummary
-import dev.cardiag.coach.Level
 import dev.cardiag.live.Flag
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.Link
@@ -28,7 +26,6 @@ import dev.cardiag.ui.PipScreen
 import dev.cardiag.ui.Place
 import dev.cardiag.ui.ScreenActions
 import dev.cardiag.ui.Sharing
-import dev.cardiag.ui.Sheet
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +41,7 @@ class StillActivity : ComponentActivity() {
         val recorder: RecorderState = RecorderState(Link.LISTENING), val coach: CoachState = CoachState(known = true),
         val check: CheckState = CheckState.Waiting,
         /** Follows the recorder saying it was recording just before. */
-        val justSaved: Boolean = false, val stranger: Boolean = false, val engineOff: Boolean = false, val sheet: Sheet? = null,
+        val justSaved: Boolean = false, val stranger: Boolean = false, val engineOff: Boolean = false,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,7 +61,7 @@ class StillActivity : ComponentActivity() {
         }
         val coach = MutableStateFlow(still.coach)
         val live = LiveModel(SystemClock::elapsedRealtime).apply {
-            if (still.justSaved) follow(still.recorder.copy(recording = true), still.coach.copy(driving = true), still.check)
+            if (still.justSaved) follow(still.recorder.copy(recording = true, driveId = "1"), still.coach.copy(driving = true), still.check)
             follow(still.recorder, still.coach, still.check)
         }
         val check = object : CheckSource {
@@ -79,7 +76,7 @@ class StillActivity : ComponentActivity() {
             if (intent.getBooleanExtra("window", false)) PipScreen(car, coach, live, SystemClock::elapsedRealtime)
             else CardiagScreen(
                 car, app.recorder, app.scanPress.wish, Hearing(), engine, SystemClock::elapsedRealtime, live, check, emptyList(), emptyList(), Sharing(),
-                Place.Live, still.sheet, coach, app.spokenHabits, app.lessons, app.practices, app.reader.reading, actions,
+                Place.Live, coach, app.lessons, app.reader.reading, actions,
             )
         }
     }
@@ -93,12 +90,10 @@ class StillActivity : ComponentActivity() {
         val now = SystemClock.elapsedRealtime()
         val wall = System.currentTimeMillis()
         val parked = RecorderState(Link.LISTENING)
-        val drive = parked.copy(recording = true, sinceMs = now - 754_000)
-        val on = CoachState(on = true, level = Level.OFTEN, known = true)
+        val drive = parked.copy(recording = true, sinceMs = now - 754_000, driveId = "1")
+        val on = CoachState(on = true, known = true)
         fun said(words: String, agoMs: Long = 0) = on.copy(driving = true, lastSaid = words to now - agoMs)
         fun done(vararg problems: Problem) = CheckState.Done(EngineCheck(wall - 20_000, problems.toList(), light = problems.any { it.sureness == Sureness.STORED }, complete = true))
-        val item = CoachSummary.Item("a", "Smooth braking", "All 31 times")
-        val summary = CoachSummary(0, 23, "23 minutes, town and open road", listOf(item, item), listOf(item))
         val egr = Problem("P0401", "Exhaust recirculation (EGR) is too low", Sureness.STORED)
         return when (show) {
             "ready" -> Still(parked)
@@ -108,16 +103,16 @@ class StillActivity : ComponentActivity() {
             "one" -> Still(parked, on, done(egr))
             "two" -> Still(parked, on, done(egr, egr.copy(code = "P1188", name = null)))
             "partly" -> Still(parked, on, CheckState.Done(EngineCheck(wall, listOf(egr), complete = false)))
-            "older" -> Still(parked, on.copy(summary = summary), engineOff = true)
             "hours" -> Still(drive.copy(sinceMs = now - 7_234_000), on, done())
             "possible" -> Still(parked, on, done(egr.copy(sureness = Sureness.PENDING)))
             "noanswer" -> Still(parked, on, CheckState.NoAnswer)
             "promise" -> Still(drive, on, done())
-            "coach" -> Still(drive, said("Slowing down? Lift off the pedal."))
-            "long" -> Still(drive, said("Back there, holding the clutch up until you’re nearly stopped is kinder to it.").copy(practising = true, lesson = "Smooth gear changes", lessonId = "gears"))
-            "soft" -> Still(drive, said("Slowing down? Lift off the pedal.", 10_000))
-            "muted" -> Still(drive, on.copy(level = Level.SILENT))
-            "saved" -> Still(parked.copy(savedMs = 1_380_000), on.copy(summary = summary), done(), justSaved = true, engineOff = true)
+            "coach" -> Still(drive, said("Bit early for 3rd. Hold 2nd a little longer."))
+            "long" -> Still(drive, said("You changed up, then braked straight away. Look further ahead before you change.").copy(focus = "gears"))
+            "soft" -> Still(drive, said("Bit early for 3rd. Hold 2nd a little longer.", 10_000))
+            "off" -> Still(drive.copy(sinceMs = now), on.copy(on = false))
+            "offlater" -> Still(drive, on.copy(on = false))
+            "saved" -> Still(parked.copy(savedMs = 1_380_000), on, done(), justSaved = true, engineOff = true)
             "silent" -> Still(parked.copy(link = Link.SILENT), engineOff = true)
             "cable" -> Still(drive.copy(link = Link.NONE, paused = true), on)
             "permission" -> Still(RecorderState(Link.NEEDS_PERMISSION))
@@ -130,7 +125,6 @@ class StillActivity : ComponentActivity() {
             "first" -> Still(RecorderState())
             "stranger" -> Still(parked, stranger = true)
             "example" -> Still(parked.copy(demo = true))
-            "sheet" -> Still(parked, on, done(), sheet = Sheet.Coach)
             else -> error("nothing is called \"$show\" here")
         }
     }

@@ -20,25 +20,62 @@ class NavigationTest {
     }
 
     @Test fun backGoesOneStepAtATime() {
-        navigation.showDrives(); navigation.play("drive 1")
-        assertEquals(Place.Playing("drive 1"), navigation.place.value)
+        navigation.showDrives(); navigation.open("drive 1")
+        assertEquals(Place.Drive("drive 1"), navigation.place.value)
+        assertTrue(navigation.play())
+        assertEquals("drive 1", navigation.playing); assertNull(navigation.shown)
+        assertTrue(navigation.back()); assertEquals("from playing it, to its page", "drive 1", navigation.shown)
+        assertEquals("which still has it", emptyList<String>(), left)
         assertTrue(navigation.back()); assertEquals(Place.Drives, navigation.place.value)
-        assertEquals("a drive no longer played is let go", listOf("drive 1"), left)
+        assertEquals("a drive no longer looked at is let go", listOf("drive 1"), left)
         assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
         assertFalse("Back at the car is Android's", navigation.back())
     }
 
-    @Test fun anotherDriveTakesThePlaceOfTheOneBeingPlayed() {
-        navigation.showDrives(); navigation.play("drive 1"); navigation.play("drive 2")
+    @Test fun anotherDriveTakesThePlaceOfTheOneShown() {
+        navigation.showDrives(); navigation.open("drive 1"); navigation.open("drive 2")
         assertEquals(listOf("drive 1"), left)
-        assertEquals("drive 2", navigation.playing)
+        assertEquals("drive 2", navigation.shown)
+    }
+
+    @Test fun onlyADriveShownIsPlayed() {
+        assertFalse(navigation.play())
+        navigation.showDrives(); assertFalse(navigation.play())
+        assertEquals(Place.Drives, navigation.place.value)
+        navigation.open("drive 1"); navigation.play()
+        assertFalse(navigation.play())
+        navigation.open("drive 2")
+        assertEquals("not in the middle of another", "drive 1", navigation.playing)
+        assertEquals(listOf("drive 2"), left)
     }
 
     @Test fun theListOpensOnlyFromTheCar() {
-        navigation.showDrives(); navigation.play("drive 1"); navigation.showDrives()
-        assertEquals("drive 1", navigation.playing)
+        navigation.showDrives(); navigation.open("drive 1"); navigation.showDrives()
+        assertEquals("drive 1", navigation.shown)
         navigation.back(); navigation.back()
-        assertNull(navigation.playing)
+        assertNull(navigation.shown)
+    }
+
+    /** From the page of a drive that needs it, a lesson comes back to that page. */
+    @Test fun aLessonFromADriveReturnsToIt() {
+        navigation.showDrives(); navigation.open("drive 1"); navigation.openLesson("gears")
+        assertEquals(3, navigation.place.value.depth)
+        assertTrue(navigation.back()); assertEquals(Place.Drive("drive 1"), navigation.place.value)
+        assertEquals(emptyList<String>(), left)
+        navigation.openLesson("gears"); navigation.showPractice()
+        assertEquals("chosen to work on", Place.Practice, navigation.place.value)
+        assertEquals("the drive is let go", listOf("drive 1"), left)
+        assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
+    }
+
+    @Test fun anExampleFromADrivesLesson() {
+        val lesson = Place.Lesson("gears", Place.Drive("drive 1"))
+        navigation.showDrives(); navigation.open("drive 1"); navigation.openLesson("gears"); navigation.playExample(); navigation.exampleEnded(board = false)
+        assertEquals(lesson, navigation.place.value)
+        assertEquals(emptyList<String>(), left)
+        navigation.playExample(); navigation.exampleEnded(board = true)
+        assertEquals("a real adapter came", Place.Live, navigation.place.value)
+        assertEquals("nothing leads back to the drive", listOf("drive 1"), left)
     }
 
     @Test fun theScanIsOneStepDeeperThanTheCar() {
@@ -51,24 +88,24 @@ class NavigationTest {
     @Test fun theScanOpensOnlyFromTheCar() {
         navigation.showDrives(); navigation.showScan()
         assertEquals(Place.Drives, navigation.place.value)
-        navigation.play("drive 1"); navigation.showScan()
-        assertEquals("drive 1", navigation.playing)
+        navigation.open("drive 1"); navigation.showScan()
+        assertEquals("drive 1", navigation.shown)
     }
 
-    @Test fun aDriveIsNotPlayedFromElsewhere() {
-        navigation.showScan(); navigation.play("drive 1")
+    @Test fun aDriveIsNotOpenedFromElsewhere() {
+        navigation.showScan(); navigation.open("drive 1")
         assertEquals(Place.Scan, navigation.place.value)
         assertEquals("a drive refused is let go at once", listOf("drive 1"), left)
     }
 
     /** The last drive opens straight from the car (D64), and Back returns there, also after another took its place. */
     @Test fun theLastDriveReturnsToTheCar() {
-        navigation.play("drive 1")
-        assertEquals(Place.Playing("drive 1", fromCar = true), navigation.place.value)
-        navigation.play("drive 2")
+        navigation.open("drive 1")
+        assertEquals(Place.Drive("drive 1", fromCar = true), navigation.place.value)
+        navigation.open("drive 2")
         assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
         assertEquals(listOf("drive 1", "drive 2"), left)
-        navigation.showDrives(); navigation.play("drive 3")
+        navigation.showDrives(); navigation.open("drive 3")
         assertTrue(navigation.back()); assertEquals("from the list, to the list", Place.Drives, navigation.place.value)
     }
 
@@ -77,38 +114,38 @@ class NavigationTest {
         assertEquals(Place.Scan, navigation.place.value)
     }
 
-    @Test fun aLessonIsOneStepDeeperThanTheLessons() {
-        navigation.showLessons(); navigation.openLesson("throttle")
-        assertEquals(Place.Lesson("throttle"), navigation.place.value)
-        assertTrue(navigation.back()); assertEquals(Place.Lessons, navigation.place.value)
+    @Test fun aLessonIsOneStepDeeperThanPractice() {
+        navigation.showPractice(); navigation.openLesson("throttle")
+        assertEquals(Place.Lesson<String>("throttle"), navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Practice, navigation.place.value)
         assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
         assertFalse(navigation.back())
     }
 
-    @Test fun theLessonsOpenOnlyFromTheCar() {
-        navigation.showScan(); navigation.showLessons()
+    @Test fun practiceOpensOnlyFromTheCar() {
+        navigation.showScan(); navigation.showPractice()
         assertEquals(Place.Scan, navigation.place.value)
-        navigation.back(); navigation.showDrives(); navigation.showLessons()
+        navigation.back(); navigation.showDrives(); navigation.showPractice()
         assertEquals(Place.Drives, navigation.place.value)
     }
 
     @Test fun aLessonOpensOnlyFromTheLessons() {
         navigation.openLesson("throttle")
         assertEquals(Place.Live, navigation.place.value)
-        navigation.showLessons(); navigation.openLesson("throttle"); navigation.openLesson("brakes")
-        assertEquals(Place.Lesson("throttle"), navigation.place.value)
+        navigation.showPractice(); navigation.openLesson("throttle"); navigation.openLesson("brakes")
+        assertEquals(Place.Lesson<String>("throttle"), navigation.place.value)
     }
 
     @Test fun aLessonsExampleReturnsToItsLesson() {
-        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample()
         assertEquals("the example plays at the car", Place.Live, navigation.place.value)
         navigation.exampleEnded(board = false)
-        assertEquals(Place.Lesson("throttle"), navigation.place.value)
-        assertTrue(navigation.back()); assertEquals(Place.Lessons, navigation.place.value)
+        assertEquals(Place.Lesson<String>("throttle"), navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Practice, navigation.place.value)
     }
 
     @Test fun anExampleIsReturnedFromOnce() {
-        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded(board = false)
+        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded(board = false)
         navigation.back(); navigation.back()
         navigation.exampleEnded(board = false)
         assertEquals("an example is returned from once", Place.Live, navigation.place.value)
@@ -119,7 +156,7 @@ class NavigationTest {
     }
 
     @Test fun anExampleEndedElsewhereLeavesTheScreenAsItIs() {
-        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample()
         navigation.showDrives(); navigation.exampleEnded(board = false)
         assertEquals(Place.Drives, navigation.place.value)
         navigation.back(); navigation.exampleEnded(board = false)
@@ -127,7 +164,7 @@ class NavigationTest {
     }
 
     @Test fun aBoardTakingOverFromAnExampleKeepsTheCar() {
-        navigation.showLessons(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample()
         navigation.exampleEnded(board = true)
         assertEquals(Place.Live, navigation.place.value)
         navigation.exampleEnded(board = false)
@@ -158,53 +195,5 @@ class NavigationTest {
         assertEquals("a session with its scan keeps it", Place.Session("s2"), navigation.place.value)
         navigation.back(); navigation.sessionStarted("s4")
         assertEquals("nowhere else", Place.Scan, navigation.place.value)
-    }
-
-    @Test fun backClosesASheetBeforeItMoves() {
-        navigation.openSheet(Sheet.Coach)
-        assertEquals(Sheet.Coach, navigation.sheet.value)
-        assertTrue("the sheet is the app's to close, even at the car", navigation.back())
-        assertNull(navigation.sheet.value); assertEquals(Place.Live, navigation.place.value)
-        navigation.showDrives(); navigation.play("drive 1"); navigation.openSheet(Sheet.DriveDone)
-        assertTrue(navigation.back())
-        assertEquals("the drive is still played", Place.Playing("drive 1"), navigation.place.value)
-        assertEquals(emptyList<String>(), left)
-        assertTrue(navigation.back()); assertEquals(Place.Drives, navigation.place.value)
-    }
-
-    @Test fun aSheetIsGoneAfterLeavingItsPlace() {
-        navigation.openSheet(Sheet.Coach); navigation.showLessons()
-        assertNull(navigation.sheet.value)
-        navigation.back()
-        assertNull("not open again on coming back", navigation.sheet.value)
-        navigation.showDrives(); navigation.play("drive 1"); navigation.openSheet(Sheet.DriveDone); navigation.play("drive 2")
-        assertNull("another drive is another place", navigation.sheet.value)
-    }
-
-    @Test fun aSheetIsClosedOnlyWhenItIsTheOneOpen() {
-        navigation.openSheet(Sheet.Coach)
-        navigation.closeSheet(Sheet.DriveDone)
-        assertEquals(Sheet.Coach, navigation.sheet.value)
-        navigation.closeSheet(Sheet.Coach)
-        assertNull(navigation.sheet.value)
-    }
-
-    @Test fun aSheetOpenedWhereNothingMovesStaysOpen() {
-        navigation.openSheet(Sheet.DriveDone); navigation.showSession("s1"); navigation.openLesson("throttle")
-        assertEquals("nothing moved", Sheet.DriveDone, navigation.sheet.value)
-        navigation.exampleEnded(board = false)
-        assertEquals(Sheet.DriveDone, navigation.sheet.value)
-    }
-
-    /** An example's screen, or the small window, shows the car without its sheet: it is closed, not raised again on coming back. */
-    @Test fun aSheetIsClosedWhenItsPlaceIsShownOtherwise() {
-        navigation.openSheet(Sheet.Coach)
-        navigation.shownOtherwise()
-        assertNull(navigation.sheet.value)
-        assertEquals("the place stays", Place.Live, navigation.place.value)
-        navigation.showDrives(); navigation.play("drive 1"); navigation.openSheet(Sheet.DriveDone)
-        navigation.shownOtherwise()
-        assertNull(navigation.sheet.value)
-        assertEquals(Place.Playing("drive 1"), navigation.place.value)
     }
 }

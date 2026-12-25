@@ -8,10 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.cardiag.recording.Link
 
@@ -38,19 +34,3 @@ internal fun NewCarBody(sizes: LiveSizes, colors: PaperColors, modifier: Modifie
 private fun Body(sizes: LiveSizes, modifier: Modifier, content: @Composable () -> Unit) = Column(
     modifier.padding(top = sizes.bodyTop.dp, bottom = sizes.bodyFoot.dp).verticalScroll(rememberScrollState()).padding(horizontal = sizes.margin.dp),
 ) { content() }
-
-/** A line of the body between two rules: a [title] and what is known of it under it. One that does not work yet has its title [dimmed]. */
-@Composable
-private fun Item(title: String, line: String, sizes: LiveSizes, colors: PaperColors, dimmed: Boolean = false, first: Boolean = false) = Column(
-    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.drawBehind {
-        val rule = 1.dp.toPx()
-        if (first) drawRect(colors.ink, size = size.copy(height = rule))
-        drawRect(colors.rule, Offset(0f, size.height - rule), size.copy(height = rule))
-    }.padding(vertical = 13.dp),
-) {
-    Words(title, Type.live.sized((sizes.body * 1.06f).dp), Modifier.alpha(if (dimmed) OFF else 1f)) { colors.ink }
-    Words(line, Type.liveBody.sized((sizes.body * SMALL).dp)) { colors.soft }
-}
-
-/** The grey lines, beside the others. */
-private const val SMALL = .94f

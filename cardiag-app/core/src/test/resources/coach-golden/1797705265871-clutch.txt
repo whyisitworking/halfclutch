@@ -1,8 +1,0 @@
-driving false known true
-said 3
-22762 riding-clutch
-371757 riding-clutch
-699503 riding-clutch
-flags 22762 riding-clutch, 371757 riding-clutch, 699503 riding-clutch
-summary {"endedAtMs":880332,"minutes":14,"description":"14 minutes, town and open road","well":[{"ruleId":"slipping-clutch","title":"Clean clutch on pull-aways","line":"Clutch fully up before power, all 45 times"},{"ruleId":"late-upshift","title":"Changing up in time","line":"Changed up in time, all 36 times"}],"improve":[{"ruleId":"riding-clutch","title":"Clutch held while moving","line":"Clutch held down for long spells 24 of 66 times","reason":"less control, no engine braking","saidAt":"c22762"},{"ruleId":"accel-then-brake","title":"Power, then brake","line":"Brake straight after power 15 of 34 times","reason":"wastes fuel and brakes","saidAt":"Not said aloud"}]}
-lessons {"records":{"clutch":{"lessonId":"clutch","endedAtWallMs":1882582,"minutes":14,"values":{"riding-clutch":0.36363637,"slipping-clutch":0.0},"chances":{"riding-clutch":66,"slipping-clutch":45,"clutch-waiting":0}}},"review":{"lessonId":"clutch","title":"Clutch control","description":"14 minutes, town and open road","rows":[{"label":"Clutch held while moving","thisDrive":"24 of 66","lastTime":"—"},{"label":"Power on a slipping clutch","thisDrive":"0 of 45","lastTime":"—"},{"label":"Clutch down at stops","thisDrive":"—","lastTime":"—"}],"change":"Your first practice of this lesson; the next one is compared with it.","next":"let the clutch right up as soon as the gear is in."}}

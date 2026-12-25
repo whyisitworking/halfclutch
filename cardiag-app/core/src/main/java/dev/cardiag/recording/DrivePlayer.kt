@@ -4,16 +4,18 @@ import dev.cardiag.car.CarCheck
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.drive.Mark
 import dev.cardiag.live.Flag
 import dev.cardiag.live.Instruments
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
-import dev.cardiag.live.WarmthFlag
-import dev.cardiag.live.markedByYou
+import dev.cardiag.words.WordKeeper
+import dev.cardiag.words.wav
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.Closeable
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -22,11 +24,11 @@ import kotlin.concurrent.thread
  * Plays a past drive. A thread of its own reads the drive once, through everything a live car's
  * messages go through, and keeps all that the drawing needs; the messages themselves are not kept.
  * So any moment read so far can be shown at once, forwards or backwards. It has no clock: whoever
- * draws says how time passes, by [advance]. All but the reading belongs to the main thread.
+ * draws says how time passes, by [advance]. It is opened at rest, so that it is ready when [play] is pressed. All but the reading belongs to the main thread.
  */
 class DrivePlayer internal constructor(
     val drive: DriveInfo, private val store: DriveStore, private val profile: CarProfile, inBackground: (read: () -> Unit) -> Unit,
-) : Instruments, Closeable {
+) : Instruments, WordKeeper, Closeable {
     constructor(drive: DriveInfo, store: DriveStore, profile: CarProfile) : this(drive, store, profile, { read -> thread(name = "drive reader") { read() } })
 
     val lengthMs = drive.lengthMs.coerceAtLeast(1)
@@ -34,14 +36,19 @@ class DrivePlayer internal constructor(
     override val firingOrder = profile.firingOrder
     override val history = LineHistory.whole(lengthMs)
     @Volatile private var stats = stats(CarCheck(profile))
-    private val warmth = WarmthFlag()
 
-    private val mutablePlaying = MutableStateFlow(true)
+    private val mutablePlaying = MutableStateFlow(false)
     val playing: StateFlow<Boolean> = mutablePlaying.asStateFlow()
     private val mutableMarks = MutableStateFlow<List<Flag>>(emptyList())
 
     /** The moments the user marked in this drive. */
     val marks: StateFlow<List<Flag>> = mutableMarks.asStateFlow()
+
+    /** How many marks and words were kept with this drive since it was opened, and how many storage refused. */
+    data class Notes(val marks: Int = 0, val words: Int = 0, val wordsLost: Int = 0, val marksLost: Int = 0)
+
+    private val mutableNotes = MutableStateFlow(Notes())
+    val notes: StateFlow<Notes> = mutableNotes.asStateFlow()
 
     /** The moment being shown, counted from the start of the drive. */
     var positionMs = 0L
@@ -62,7 +69,8 @@ class DrivePlayer internal constructor(
 
     private fun read() {
         try {
-            mutableMarks.value = store.marks(drive.id).filter { it.by == "you" }.map { markedByYou(it.tMs) }
+            val kept = store.marks(drive.id).filter { it.by == "you" }.map { Flag(it.tMs) }
+            mutableMarks.update { now -> (now + kept).sortedBy { it.tMs } }
         } catch (_: IOException) {
             // the drive can be played without them
         }
@@ -73,7 +81,7 @@ class DrivePlayer internal constructor(
     }
 
     override fun snapshot(): LiveSnapshot = stats.snapshot(positionMs).let { if (drive.damagedLines == 0) it else it.copy(errors = drive.damagedLines) }
-    override fun flags(): List<Flag> = warmth.beside(marks.value, stats.warmAtMs)
+    override fun flags(): List<Flag> = marks.value
 
     /** It is now [clockMs], on any clock that runs evenly. Returns the moment of the drive to show. */
     fun advance(clockMs: Long): Long {
@@ -105,6 +113,29 @@ class DrivePlayer internal constructor(
     fun letGo() {
         held = false
         clock = null
+    }
+
+    /** It moves by itself: playing, and not held at a moment. */
+    val moves get() = playing.value && !held
+
+    /** Marks the moment [atMs] of the drive, for good. False when storage refuses. */
+    fun mark(atMs: Long = positionMs): Boolean = try {
+        store.mark(drive.id, Mark(atMs, by = "you", kind = "button"))
+        mutableMarks.value = (marks.value + Flag(atMs)).sortedBy { it.tMs }
+        mutableNotes.update { it.copy(marks = it.marks + 1) }
+        true
+    } catch (_: IOException) {
+        mutableNotes.update { it.copy(marksLost = it.marksLost + 1) }
+        false
+    }
+
+    override val open get() = !closed
+
+    override fun keep(atMs: Long, samples: ShortArray) = try {
+        store.saveWords(drive.id, atMs, wav(samples))
+        mutableNotes.update { it.copy(words = it.words + 1) }
+    } catch (_: IOException) {
+        mutableNotes.update { it.copy(wordsLost = it.wordsLost + 1) }
     }
 
     override fun close() {

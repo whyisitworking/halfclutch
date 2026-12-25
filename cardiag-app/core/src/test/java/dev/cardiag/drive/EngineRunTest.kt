@@ -59,11 +59,4 @@ class EngineRunTest {
         // back in front, the engine's next turn is a new drive
         assertTrue(run.starts(800f))
     }
-
-    @Test fun nobodyWatchingEnds() {
-        assertFalse(run.endsUnwatched())
-        run.starts(800f)
-        assertTrue(run.endsUnwatched())
-        assertFalse(run.running)
-    }
 }

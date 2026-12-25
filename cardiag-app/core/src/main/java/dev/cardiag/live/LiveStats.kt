@@ -34,11 +34,6 @@ internal class LiveStats(
     private val bucketOf = LongArray(BUCKETS) { -1 }
     private var types = 0
     private var errors = 0
-    private var coldest = Float.NaN
-
-    /** When the engine reached full warmth in this connection; null if it has not, or already was warm. */
-    @Volatile var warmAtMs: Long? = null
-        private set
 
     /** When the last message came. */
     val lastFrameAt get() = car.lastFrameAt
@@ -94,12 +89,6 @@ internal class LiveStats(
         if (!seen[id]) { seen[id] = true; types++ }
         if (!known) return
         if (id == engine.id) history.add(t, engine.now, torque.fresh(t)?.let { effort(it, engine.now) })
-        if (id == coolant.id) noticeWarmth(coolant.now, t)
-    }
-
-    private fun noticeWarmth(celsius: Float, tMs: Long) {
-        if (coldest.isNaN() || celsius < coldest) coldest = celsius
-        if (warmAtMs == null && coldest < profile.coldBelowCelsius && celsius >= profile.warmFromCelsius) warmAtMs = tMs
     }
 
     override fun onReply(text: String) = Unit
@@ -140,8 +129,6 @@ internal class LiveStats(
 
     /** What is kept beside the car's values, forgotten with them. */
     private fun forgetLine() {
-        coldest = Float.NaN
-        warmAtMs = null
         history.clear()
     }
 

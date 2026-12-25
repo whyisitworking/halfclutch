@@ -16,7 +16,6 @@ import dev.cardiag.live.CarListener
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.Flag
-import dev.cardiag.live.WarmthFlag
 import dev.cardiag.live.LineHistory
 import dev.cardiag.scan.ScanStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,26 +91,11 @@ class Recorder internal constructor(
     /** Hears every real message, whether or not a drive is being recorded; never the sample drive's. */
     @Volatile var coach: CarListener? = null
 
-    /** The coach's flags, one for each time it spoke; outlined, with its words. */
-    var coachFlags: () -> List<Flag> = { emptyList() }
-
     /** The ids the car broadcasts, once they are settled, which name it among the scans ([ScanStore.carFor]); null before. */
     fun broadcastIds(): Set<Int>? = stats.broadcastIds()
 
-    private val warmth = WarmthFlag()
-    private var joined: Joined? = null
-
-    /** Asked for on every frame, so a new list is made only when one of the two changed. */
-    override fun flags(): List<Flag> {
-        val own = warmth.beside(clerk.flags, stats.warmAtMs)
-        // the coach's flags belong to the car, not to the sample
-        val coach = if (mutableState.value.demo) emptyList() else coachFlags()
-        if (coach.isEmpty()) return own
-        val j = joined?.takeIf { it.own === own && it.coach === coach } ?: Joined(own, coach).also { joined = it }
-        return j.all
-    }
-
-    private class Joined(val own: List<Flag>, val coach: List<Flag>) { val all = own + coach }
+    /** The moments marked on this drive. */
+    override fun flags(): List<Flag> = clerk.flags
 
     /** Starts recording a drive; not while a scan runs, which is a session of its own. */
     fun record() { if (!scanState.value.running) clerk.record() }

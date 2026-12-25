@@ -1,9 +1,8 @@
 package dev.cardiag.recording
 
 import dev.cardiag.car.CarProfile
-import dev.cardiag.coach.CoachSummary
-import dev.cardiag.coach.DriveCoach
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.drive.Mark
 import dev.cardiag.files.Canlog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +24,7 @@ class DriveLibraryTest {
     private val verna = CarProfile.verna()
     private val state = MutableStateFlow(RecorderState())
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val library by lazy { DriveLibrary(store, DriveShapes(store, verna), state, scope, Dispatchers.Default) }
+    private val library by lazy { DriveLibrary(store, DriveShapes(store, verna), DriveRemarks(store, verna), state, scope, Dispatchers.Default) }
 
     @After fun end() = scope.cancel()
 
@@ -44,13 +43,14 @@ class DriveLibraryTest {
         assertTrue(drives.all { it.shape!!.rpm.max() > 3_000 })
     }
 
-    @Test fun aDriveCarriesWhatTheCoachSaid() {
+    @Test fun aDriveCarriesItsMarksAlsoThoseMadeLater() {
         val id = record(1_000)
-        until { it.size == 1 && it.single().coach == null }
-        val said = DriveCoach(CoachSummary(5, 12, "Twelve minutes.", emptyList(), emptyList()), null)
-        store.saveCoach(id, said)
+        until { it.size == 1 && it.single().said != null }
+        store.mark(id, Mark(4_000, "you", "button"))
         library.refresh()
-        assertEquals(said, until { it.single().coach != null }.single().coach)
+        val drive = until { it.single().marks.isNotEmpty() }.single()
+        assertEquals(listOf(4_000L), drive.marks)
+        assertTrue("what was worked out stays", drive.said != null && drive.shape != null)
     }
 
     @Test fun theDriveBeingRecordedIsNotAPastOne() {
