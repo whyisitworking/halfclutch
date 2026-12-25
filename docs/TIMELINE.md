@@ -11,7 +11,7 @@ Rewritten on 2026-12-22 (M1 of the review) so that every line is true today. The
 - **What Cardiag is for (D57).** Two purposes with equal weight: a report of what the car said, written by an LLM from the drives and scans for a technician to act on; and a driving coach with lessons. [PRODUCT.md](../PRODUCT.md) says this.
 - **The car, as measured (D13; scan of 2026-12-22).** ISO 15765-4 CAN, 11-bit, 500 kbit/s. Four modules answer diagnostic questions:
   - 7E0, the engine, a Bosch EDC17: KWP2000 Mode 21 (37 ids, whole blocks up to 114 bytes), service 1A (14 identity records), Mode 01 (60 standard values, including engine speed, air flow, rail pressure, load, EGR, boost and DPF), Mode 09 (VIN, kept private). It refuses Mode 22. It reported no trouble codes with the engine off.
-  - 7D1, the ABS module (identity "RBK ABS 1.1"). 7C6 refuses everything with 0x22. 7D2 refuses with 0x80 and 0x11. What 7C6 and 7D2 are is not known.
+  - 7D1, the ABS module (identity "RBK ABS 1.1"). 7C6 refuses everything with 0x22, so the app no longer offers it the long sweep (D67). 7D2 refuses with 0x80 and 0x11. What 7C6 and 7D2 are is not known.
   - The engine answers fast: a Mode 01 reply starts about 6 ms after the question.
 - **OBD port (photo, 2026-12-12).** Contacts in pins 4, 5, 6, 12, 14 and 16. One CAN bus (6 and 14), no K-line. Pin 12 is unknown; leave it unconnected.
 - **The adapter (D10, D26, D44).** A Waveshare RP2350-LCD-1.47 with can2040, and a Waveshare SN65HVD230 CAN board used as shipped apart from its headers, with its 120 Ω end resistor (R2) removed (the user, 2026-12-22). It connects to the phone or the Mac by USB. It runs `V1015` (D61): listen-only at start; it asks only read-only services (D2, widened by D22, D46, D52) of ids it has not heard, and only after hearing the car steadily for 3 s. The bench commands live in a separate `cardiag-bench.uf2` that never goes in the car (D60). It asked the car 3,109 questions on 2026-12-22 (as `V1014`).
@@ -40,7 +40,7 @@ The milestones of [REVIEW-2026-12-22.md](REVIEW-2026-12-22.md), in order. Each s
    - ~~Q4 of the review~~ answered by D63: voice notes saved and played at their flag; the coach's flags saved as marks.
 3. **M2. The next car visit.** In order:
    - the board on the phone with no car (nothing is sent; the screen says the car is silent);
-   - the scan with the engine off, then at idle; the engine module should give well over 40 answers;
+   - the scan with the engine off, then at idle, where 7C6 may answer Mode 22 (D67); the engine module should give well over 40 answers;
    - a short drive with asking;
    - a coached drive (Rare level, Maps in front): the D56 History line, the one review sheet, the "Hold to say what happened" hint, the voice through the car's speakers, the phone's heat after 30 minutes;
    - a lesson drive, to tune pedal-jab and cold-effort;
@@ -66,6 +66,8 @@ In no milestone yet, for the user to place: plan 5 of the roadmap (frame timesta
 Left open on purpose: the 17 Mode 21 ids refused with 0x79, what 7C6 and 7D2 are, the Honda City's port, can2040's GPLv3 if the firmware is ever given out, the 120 Hz target while the phone is idle, and the piston speed.
 
 ## 2026-12-25
+
+**The long sweep is no longer offered for a module that refuses everything alike (D67, the user's).** Replaying the real 22 December scan, 7C6 drops out and no module is left to sweep. Built and tested; not on the phone.
 
 **One drive, one coach, one switch: drawn, and approved by the user (D66).** The user wants the coach in History's playback, with a switch, and no two ways of doing one thing. [The page](design/one-drive-2026-12-25.html) plays the real 23 December drive with the crude coach's comments spoken in the app's voice. No app code changed.
 

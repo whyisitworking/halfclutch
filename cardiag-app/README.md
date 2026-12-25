@@ -77,7 +77,7 @@ adapter --USB--> board reader thread --> LiveStats --(one snapshot per drawn fra
 
 `Request` is one read-only question and can only be made for the allowed services. `Asker` sends one at a time and settles it on its reply (`Replies` puts multi-frame answers together from any module). A request the board refused, or one to an id the car uses, is stored as `NOT_SENT`, never as a silence (D61).
 
-`ScanPlan` decides a scan's order: a first check; the sweep for modules (`01 00`, `1A 80` and `22 F190` at each unheard id); then each module's questions (`ModuleQuestions`): 01, 02, 03, 07, 09, 1A and 21, then 06, 0A, 18 and 19 (with `19 04` and `19 06` for each code of the `19 02` reply, at most 32), and last the Mode 22 probe. The 0000–FFFF Mode 22 sweep is `LongSweep`, asked only when the user starts it (D54).
+`ScanPlan` decides a scan's order: a first check; the sweep for modules (`01 00`, `1A 80` and `22 F190` at each unheard id); then each module's questions (`ModuleQuestions`): 01, 02, 03, 07, 09, 1A and 21, then 06, 0A, 18 and 19 (with `19 04` and `19 06` for each code of the `19 02` reply, at most 32), and last the Mode 22 probe. The 0000–FFFF Mode 22 sweep is `LongSweep`, asked only when the user starts it (D54), and never of a module that refuses everything alike (D67).
 
 `DriveQuestions` is what a drive keeps asking: the Mode 21 and 22 blocks and Mode 01 PIDs that answered in the car's scans, except identification blocks, support lists and any block that held the VIN. Drives never ask 02, 03, 06, 07, 09, 0A, 18, 19 or 1A. `Backoff` slows down any question the car stops answering. `DriveAsking` runs it during a drive, beside the recording, and its counts go into `drive.json` (`asking`).
 

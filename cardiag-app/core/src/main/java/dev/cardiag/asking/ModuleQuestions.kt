@@ -5,7 +5,8 @@ package dev.cardiag.asking
  * listed PID, 02 freeze frames, 03, 07, 09 lists and types, 1A 00..FF, 21 00..FF, then D52's trouble-code services: 06
  * support lists then each listed MID, 0A, 18 00 FF 00 and 18 02 FF 00, 19 01 FF, 19 02 FF, 19 0A and 19 03, then for each
  * code in the 19 02 reply (at most [MAX_CODES]) 19 04 and 19 06 with record FF. Last, the Mode 22 probe: a probe answered
- * or refused with a code other than 0x11 (silence or odd replies mean no 22) makes the module one that [takesMode22]. Its
+ * or refused with a code other than 0x11 (silence or odd replies mean no 22) makes the module one that [takesMode22],
+ * unless it refuses everything alike: then the refusal says nothing about Mode 22 (D67). Its
  * 0000..FFFF sweep is not asked here: it is the optional long sweep (D54, [LongSweep]).
  * A list that is not answered skips the questions that follow from it. Stages fill a small queue lazily, so a replay costs constant time per step.
  */
@@ -26,11 +27,25 @@ internal class ModuleQuestions(private val id: Int) {
     /** The codes of the 19 02 reply, 3 bytes each, in reply order, each once; null if 19 02 was not answered. */
     private var codes19: List<Int>? = null
     private var probes = 0
-    private var probesShowService = false
+    private var probeAnswered = false
+    /** The codes the probes were refused with. */
+    private val probeCodes = mutableSetOf<Int>()
+    /** The other services: those that answered anything, those that refused anything, and the codes they refused with. */
+    private val answeredServices = mutableSetOf<Int>()
+    private val refusedServices = mutableSetOf<Int>()
+    private val otherCodes = mutableSetOf<Int>()
     private var pending: Request? = null
 
-    /** A Mode 22 probe was answered, or refused with a code other than 0x11: the long sweep may ask it (D54). */
-    val takesMode22: Boolean get() = probesShowService
+    /** A Mode 22 probe was answered, or refused with a code other than 0x11 that means something: the long sweep may ask it (D54, D67). */
+    val takesMode22: Boolean get() = probeAnswered || (probeCodes.any { it != NOT_SUPPORTED } && !refusesAlike)
+
+    /**
+     * One and the same code for the probes and for every refusal of the other services, at least [ALIKE_SERVICES] of
+     * them, with at most one service that ever answered: a module on a real car refused with 0x22 whatever it was asked,
+     * but for one answer (D67). Silence counts neither way.
+     */
+    private val refusesAlike: Boolean
+        get() = probeCodes.size == 1 && otherCodes == probeCodes && refusedServices.size >= ALIKE_SERVICES && answeredServices.size <= 1
 
     /** How many of this module's questions have their answer. */
     var asked = 0
@@ -91,7 +106,11 @@ internal class ModuleQuestions(private val id: Int) {
         if (!p.payload.contentEquals(a.request.payload)) return
         pending = null
         asked++
-        val b = a.bytes
+        if (p.service != 0x22) when (a.outcome) {
+            Outcome.ANSWERED -> answeredServices += p.service
+            Outcome.REFUSED -> { refusedServices += p.service; a.code?.let { otherCodes += it } }
+            else -> {}
+        }
         when (p.service) {
             0x01, 0x09, 0x06 -> {
                 val pid = p.payload.getOrElse(1) { 0 }.toInt() and 0xFF
@@ -100,7 +119,8 @@ internal class ModuleQuestions(private val id: Int) {
             0x19 -> if ((p.payload[1].toInt() and 0xFF) == 0x02) codes19 = codesOf(a)
             0x22 -> if (probes < PROBES.size) {
                 probes++
-                if (a.outcome == Outcome.ANSWERED || (a.outcome == Outcome.REFUSED && a.code != NOT_SUPPORTED)) probesShowService = true
+                if (a.outcome == Outcome.ANSWERED) probeAnswered = true
+                if (a.outcome == Outcome.REFUSED) a.code?.let { probeCodes += it }
             }
         }
     }
@@ -150,6 +170,8 @@ internal class ModuleQuestions(private val id: Int) {
         private val STATUSES_18 = listOf(0x00, 0x02)
         internal val PROBES = listOf(0xF190, 0xF187, 0xF189, 0xF18C)
         private const val NOT_SUPPORTED = 0x11
+        /** This many services besides 22 must have refused before a module can be said to refuse everything alike. */
+        private const val ALIKE_SERVICES = 3
         private val AHEAD = mapOf(
             Stage.FREEZE to 1, Stage.SERVICES to 2, Stage.LISTS_09 to 1, Stage.MODE_1A to 256, Stage.MODE_21 to 256, Stage.PROBE_22 to 4,
             Stage.LISTS_06 to 1, Stage.PERMANENT_0A to 1, Stage.CODES_18 to 2, Stage.CODES_19 to 4,

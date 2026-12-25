@@ -320,6 +320,58 @@ class ScanPlanTest {
         assertEquals(4, asked.size)
     }
 
+    /** Refuses [services] and the Mode 22 probes with [code], as 7C6 did in the first scan on the car (2026-12-22). */
+    private fun refusesAlike(car: Car, code: Int, vararg services: String) {
+        val m = car.module(0x7E1)
+        for (s in services) m[s] = code
+        for (p in listOf("22F190", "22F187", "22F189", "22F18C")) m[p] = code
+        for (b in 0..255) { m["1A%02X".format(b)] = Silent; m["21%02X".format(b)] = if (b < 28) Silent else code }
+    }
+
+    private val EVERY = arrayOf("0100", "020200", "03", "07", "0900", "0600", "0A", "1800FF00", "1802FF00", "1901FF", "1902FF", "190A", "1903")
+
+    private fun offered(car: Car): List<Int> = ScanPlan(true, ENGINE).also { run(it, car) }.progress().mode22
+
+    @Test fun aModuleThatRefusesEverythingAlikeIsNotOfferedTheLongSweep() {
+        val car = engineOnly()
+        refusesAlike(car, 0x22, *EVERY)
+        car.modules[0x7E1]!!["1A88"] = listOf(0x5A, 0x88, 0xFF, 0xFF) // the one answer it gave
+        assertEquals(emptyList<Int>(), offered(car))
+        val asked = afterSweep(run(ScanPlan(true, ENGINE, longSweep = true), car)).filter { it.to == 0x7E1 && it.service == 0x22 }
+        assertEquals("only the probes", 4, asked.size)
+    }
+
+    @Test fun aModuleThatRefusesEverythingButAnswersAProbeIsOffered() {
+        val car = engineOnly()
+        refusesAlike(car, 0x22, *EVERY)
+        car.modules[0x7E1]!!["22F187"] = listOf(0x62, 0xF1, 0x87, 0x31)
+        assertEquals(listOf(0x7E1), offered(car))
+    }
+
+    @Test fun aModuleThatRefusesMode22UnlikeTheRestIsOffered() {
+        val car = engineOnly()
+        refusesAlike(car, 0x22, *EVERY)
+        car.modules[0x7E1]!!["22F187"] = 0x31
+        assertEquals("one probe refused unlike the others", listOf(0x7E1), offered(car))
+        refusesAlike(car, 0x22, *EVERY)
+        car.modules[0x7E1]!!["03"] = 0x11
+        assertEquals("another service refused as unsupported", listOf(0x7E1), offered(car))
+    }
+
+    @Test fun aModuleThatAnswersOtherServicesIsOffered() {
+        val car = engineOnly()
+        refusesAlike(car, 0x31, *EVERY)
+        car.modules[0x7E1]!!["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)
+        car.modules[0x7E1]!!["03"] = listOf(0x43, 0x00)
+        assertEquals(listOf(0x7E1), offered(car))
+    }
+
+    @Test fun aModuleSilentOnMostServicesIsOffered() {
+        val car = engineOnly()
+        refusesAlike(car, 0x31) // only 21 and the probes are refused: too little to tell
+        assertEquals(listOf(0x7E1), offered(car))
+    }
+
     @Test fun moduleRefusingOneProbeWith0x31GetsTheSweep() {
         val car = engineOnly()
         car.module(0x7E1)["0100"] = listOf(0x41, 0x00, 0, 0, 0, 0)

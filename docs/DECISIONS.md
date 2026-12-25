@@ -1218,3 +1218,22 @@ The website also draws the lessons page Lessons opens (D48's second drawing: the
 **Added in building:** while one thing is being worked on, a past drive tells only of that, and of the moment whose time was pressed on its page.
 
 **Status:** Active. On the user's phone since 2026-12-25; not yet judged by the user.
+
+## D67. No long sweep for a module that refuses everything alike (2026-12-25)
+
+**Decision (the user's):** the app stops offering the long sweep (D54) for a module that refuses everything.
+
+**The rule (Claude's call):** a module is left out when all of these hold:
+- no Mode 22 probe was answered, and the probes were all refused with one code;
+- every refusal of the other services carried that same code, from at least three services;
+- at most one other service ever answered. Silence counts neither way.
+
+An answered probe always keeps the offer. So does a probe refused in a different way from the rest, such as 0x31 (no such id) from a module that says 0x11 (not supported) elsewhere.
+
+**Why:** in the first scan 7C6 refused with 0x22 (conditions not correct) whatever it was asked: 01, 02, 03, 06, 07, 09, 0A, 18, 19, 21 and 22. It was silent to 1A, apart from one answer (`1A 88`: `FF FF`), and to 28 of the 256 Mode 21 ids. The app took 0x22 for a sign of Mode 22 and offered an hour that would have gathered nothing.
+
+**What it does not rule out:** 7C6 may answer with the engine running. A new scan at idle asks the probes again and brings the offer back if they are answered. Old scans are judged by this rule when opened, without asking the car.
+
+**Not decided:** running the long sweep during drives, to save fuel and the battery. It waits until a module really answers Mode 22; none on the Verna has.
+
+**Status:** Built 2026-12-25. Replaying the 22 December scan leaves no module to sweep. Not installed on the phone, not tried on the car.
