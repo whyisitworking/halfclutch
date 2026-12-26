@@ -31,7 +31,7 @@ def configs(n):
         c = {k: v[rng.integers(len(v))] for k, v in OPT.items()}
         if 6 <= c['rounds'] * c['rate'] <= 25: C.append(c)
     return C
-N = list(DRIVES)
+N = [x for x in DRIVES if x in 'ABCDEFGHI']   # the drives in marks.json, which this tunes on
 def inner(a): i, g, h = a; tr = np.where((D != g) & (D != h) & (Y < 3))[0]; te = np.where((D == g) | (D == h))[0]; return a, te, run(tr, te, configs(48)[i])
 def outer(a): i, h, s = a; te = np.where(D == h)[0]; return a, te, run(np.where((D != h) & (Y < 3))[0], te, configs(48)[i], s)
 if __name__ == '__main__':

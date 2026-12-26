@@ -82,5 +82,5 @@ class DriveLifecycle {
         return Effect.END
     }
 
-    private companion object { const val PATIENCE_MS = 60_000L }
+    internal companion object { const val PATIENCE_MS = 60_000L }
 }

@@ -22,8 +22,8 @@ class NavigationTest {
     /** What a swipe shows before it is let go is where it then leads. */
     @Test fun behindIsWhereBackLeads() {
         val drive = Place.Drive("drive 1")
-        val all = listOf(Place.Drives, Place.Scan, Place.Practice, Place.Session("s"), Place.Lesson<String>("l"), Place.Lesson("l", drive), drive, Place.Drive("drive 1", fromCar = true), Place.Playing(drive))
-        val behind = listOf(Place.Live, Place.Live, Place.Live, Place.Scan, Place.Practice, drive, Place.Drives, Place.Live, drive)
+        val all = listOf(Place.Drives, Place.Scan, Place.Coach, Place.Session("s"), Place.Lesson<String>("l"), Place.Lesson("l", drive), drive, Place.Drive("drive 1", fromCar = true), Place.Playing(drive))
+        val behind = listOf(Place.Live, Place.Live, Place.Live, Place.Scan, Place.Coach, drive, Place.Drives, Place.Live, drive)
         assertEquals(behind, all.map { it.behind() })
         assertEquals("one step up each, to where they came from", emptyList<Any>(), all.filter { it.behind()!!.depth >= it.depth })
         assertNull("Android's", Place.Live.behind())
@@ -72,10 +72,8 @@ class NavigationTest {
         assertEquals(3, navigation.place.value.depth)
         assertTrue(navigation.back()); assertEquals(Place.Drive("drive 1"), navigation.place.value)
         assertEquals(emptyList<String>(), left)
-        navigation.openLesson("gears"); navigation.showPractice()
-        assertEquals("chosen to work on", Place.Practice, navigation.place.value)
-        assertEquals("the drive is let go", listOf("drive 1"), left)
-        assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
+        navigation.openLesson("gears"); navigation.showCoach()
+        assertEquals("the coach is a step from the car alone", Place.Lesson("gears", Place.Drive("drive 1")), navigation.place.value)
     }
 
     @Test fun anExampleFromADrivesLesson() {
@@ -124,38 +122,38 @@ class NavigationTest {
         assertEquals(Place.Scan, navigation.place.value)
     }
 
-    @Test fun aLessonIsOneStepDeeperThanPractice() {
-        navigation.showPractice(); navigation.openLesson("throttle")
+    @Test fun aLessonIsOneStepDeeperThanTheCoach() {
+        navigation.showCoach(); navigation.openLesson("throttle")
         assertEquals(Place.Lesson<String>("throttle"), navigation.place.value)
-        assertTrue(navigation.back()); assertEquals(Place.Practice, navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Coach, navigation.place.value)
         assertTrue(navigation.back()); assertEquals(Place.Live, navigation.place.value)
         assertFalse(navigation.back())
     }
 
-    @Test fun practiceOpensOnlyFromTheCar() {
-        navigation.showScan(); navigation.showPractice()
+    @Test fun theCoachOpensOnlyFromTheCar() {
+        navigation.showScan(); navigation.showCoach()
         assertEquals(Place.Scan, navigation.place.value)
-        navigation.back(); navigation.showDrives(); navigation.showPractice()
+        navigation.back(); navigation.showDrives(); navigation.showCoach()
         assertEquals(Place.Drives, navigation.place.value)
     }
 
     @Test fun aLessonOpensOnlyFromTheLessons() {
         navigation.openLesson("throttle")
         assertEquals(Place.Live, navigation.place.value)
-        navigation.showPractice(); navigation.openLesson("throttle"); navigation.openLesson("brakes")
+        navigation.showCoach(); navigation.openLesson("throttle"); navigation.openLesson("brakes")
         assertEquals(Place.Lesson<String>("throttle"), navigation.place.value)
     }
 
     @Test fun aLessonsExampleReturnsToItsLesson() {
-        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.showCoach(); navigation.openLesson("throttle"); navigation.playExample()
         assertEquals("the example plays at the car", Place.Live, navigation.place.value)
         navigation.exampleEnded(board = false)
         assertEquals(Place.Lesson<String>("throttle"), navigation.place.value)
-        assertTrue(navigation.back()); assertEquals(Place.Practice, navigation.place.value)
+        assertTrue(navigation.back()); assertEquals(Place.Coach, navigation.place.value)
     }
 
     @Test fun anExampleIsReturnedFromOnce() {
-        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded(board = false)
+        navigation.showCoach(); navigation.openLesson("throttle"); navigation.playExample(); navigation.exampleEnded(board = false)
         navigation.back(); navigation.back()
         navigation.exampleEnded(board = false)
         assertEquals("an example is returned from once", Place.Live, navigation.place.value)
@@ -166,7 +164,7 @@ class NavigationTest {
     }
 
     @Test fun anExampleEndedElsewhereLeavesTheScreenAsItIs() {
-        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.showCoach(); navigation.openLesson("throttle"); navigation.playExample()
         navigation.showDrives(); navigation.exampleEnded(board = false)
         assertEquals(Place.Drives, navigation.place.value)
         navigation.back(); navigation.exampleEnded(board = false)
@@ -174,7 +172,7 @@ class NavigationTest {
     }
 
     @Test fun aBoardTakingOverFromAnExampleKeepsTheCar() {
-        navigation.showPractice(); navigation.openLesson("throttle"); navigation.playExample()
+        navigation.showCoach(); navigation.openLesson("throttle"); navigation.playExample()
         navigation.exampleEnded(board = true)
         assertEquals(Place.Live, navigation.place.value)
         navigation.exampleEnded(board = false)

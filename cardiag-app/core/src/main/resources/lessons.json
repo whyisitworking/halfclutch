@@ -7,7 +7,7 @@
       "learn": [
         "This engine has a turbo and strong pull low down. A quick stab at the pedal arrives a moment later as a shove, once the boost builds, and the drivetrain takes up its slack with a jolt. A sudden lift does the reverse. The fuel stops almost at once, the engine starts to brake, and the car pitches forward. Asking for hard work low in the revs makes the engine labour before the turbo can help.",
         "Good throttle control is a pedal that moves over a second or so, not in a blink, both going on and coming off. Squeeze in, let the revs and the boost build, then hold steady. Ease off the same way, so the car settles before the engine starts to slow it. When you want real effort, have the revs in the middle of the band, from about seventeen hundred to about twenty eight hundred, where this engine pulls best. Well under that, a lower gear does the job better than more pedal.",
-        "The coach reads the accelerator, the revs and the engine's effort. On a drive it speaks when you press hard while the revs are still low and the engine struggles. It does not speak about jabs or sudden lifts yet, so watch for those yourself."
+        "The coach reads the accelerator, the revs and the engine's effort. On a drive it speaks when you press hard while the revs are still low and the engine struggles. It also tells you when you press it suddenly. It does not speak about sudden lifts yet, so watch for those yourself."
       ],
       "example": {
         "asset": "lesson-throttle.canlog",
@@ -49,8 +49,8 @@
       "line": "Clutch up as soon as the gear is in.",
       "learn": [
         "The clutch plate wears while it slips with power going through it. The release bearing wears whenever the pedal is held down. Holding the clutch in while moving also takes away engine braking, and with it the free slowing you get from rolling in gear.",
-        "Good looks like a gear change where the clutch is down for a second or two, and the power comes back once the pedal is fully up. Pulling away from a standstill needs some slip, and the coach leaves pull-aways alone. Rolling towards a stop, the clutch stays up in gear until the revs are near idle, and only then goes down. At a wait longer than a few seconds, select neutral and take your foot off.",
-        "The clutch signal is only up or down, with no bite point. On a drive the coach speaks when you wait for a long time with the clutch held down. It does not speak yet about holding or slipping the clutch while you move, so watch for those yourself."
+        "Good looks like a gear change where the clutch is down for a second or two, and the power comes back once the pedal is fully up. Pulling away from a standstill needs some slip. Rolling towards a stop, the clutch stays up in gear until the revs are near idle, and only then goes down. At a wait longer than a few seconds, select neutral and take your foot off.",
+        "The clutch signal is only up or down, with no bite point. On a drive the coach speaks when you wait with the clutch held down, and about how you move off. It does not speak yet about holding or slipping the clutch while you move, so watch for those yourself."
       ],
       "example": {
         "asset": "lesson-clutch.canlog",
@@ -64,7 +64,7 @@
       "learn": [
         "This diesel pulls hard from low revs, so revs that do not match the road when the clutch comes up arrive as a shunt through the engine mounts and the gearbox. On an upshift the revs must fall to suit the next gear before the clutch bites. On a downshift they must rise, which a blip of the accelerator gives you. A rough change wears the synchromesh, the clutch and the mounts.",
         "Good looks like an upshift in normal driving somewhere between sixteen hundred and two and a half thousand revs. There is a short pause while the revs drop, then a clutch release that is quick through the free travel and gentle through the bite. Just after the clutch is up, the revs carry on from where the road puts them, with no sudden step. A downshift gets a blip, so the revs rise before the clutch comes up.",
-        "The car does not report its gear, so the coach works it out from the revs and the road speed. On a drive it speaks when you change up too early, when the gear is too high for the speed, and when you change up and brake straight after. It also says when a change up was clean, and when you matched the revs going down."
+        "The car does not report its gear, so the coach works it out from the revs and the road speed. On a drive it tells you which gear to take when the revs ask for another. It also speaks when you change up too early, when the gear is too high for the speed, and when you change up and brake straight after. And it says when a change up was clean, and when you matched the revs going down."
       ],
       "example": {
         "asset": "lesson-gears.canlog",
@@ -79,7 +79,7 @@
         "Warm-up is how you drive while the engine is cold. There is no need to idle it warm. The kindest warm-up is to drive off gently and keep the revs and the effort modest until the engine is warm.",
         "The turbo spins on the same oil as the bearings, and cold oil is slow to reach them. A cold diesel also burns its fuel less cleanly. Idling makes little heat, so a warm-up while parked takes a long time and does little. Light driving warms the engine much sooner. The coolant warms first and the oil follows it, so the gauge reading warm is the least you should wait for.",
         "Good looks like moving off soon after starting, changing up early, and keeping the revs well under about two and a half thousand. Hold back from hard work, such as a full pull up a hill or an overtake, until the temperature gauge has come up.",
-        "The coach cannot judge a cold engine yet, so it says nothing about this on a drive. This one is only to listen to, or to read."
+        "The car tells the coach how warm the coolant is. On a drive it speaks when the revs go high while the engine is still cold. It cannot feel how warm the oil is, so give that a few minutes more."
       ],
       "example": null
     }

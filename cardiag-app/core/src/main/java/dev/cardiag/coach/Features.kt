@@ -5,7 +5,7 @@ package dev.cardiag.coach
  * the arithmetic are those of poc/coach (live.py's `cuts`, tune.py's `rich`).
  */
 internal object Features {
-    const val COUNT = 361
+    const val COUNT = 364
     /** Rows of the window before the moment, and from it on. */
     private const val BEFORE = 100
     const val AFTER = 15

@@ -9,6 +9,7 @@ import android.media.AudioTrack
 import android.os.SystemClock
 import android.system.Os
 import android.util.Log
+import dev.cardiag.coach.Chime
 import dev.cardiag.coach.CoachVoice
 import java.io.File
 import java.util.concurrent.Executors
@@ -45,12 +46,12 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice 
         if (!failed) worker.execute { load() }
     }
 
-    override fun say(text: String, done: (ok: Boolean) -> Unit) {
+    override fun say(text: String, chime: Chime?, done: (ok: Boolean) -> Unit) {
         if (failed) return done(false)
         val mine = issued.incrementAndGet()
         worker.execute {
             val ok = try {
-                speak(text) { mine <= stoppedThrough.get() }
+                speak(text, chime) { mine <= stoppedThrough.get() }
             } catch (t: Throwable) {
                 Log.w(TAG, "speaking failed", t)
                 false
@@ -66,7 +67,7 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice 
     }
 
     /** True if the whole phrase was played. */
-    private fun speak(text: String, stopped: () -> Boolean): Boolean {
+    private fun speak(text: String, chime: Chime?, stopped: () -> Boolean): Boolean {
         if (stopped()) return false
         val tts = load() ?: return false
         val track = track ?: return false
@@ -78,18 +79,20 @@ class PhononVoice(private val context: Context, voiceFile: String) : CoachVoice 
             val start = track.playbackHeadPosition
             track.play()
             var written = 0
-            tts.speak(text) { pcm ->
+            fun play(pcm: FloatArray): Boolean {
                 // A blocking write could wait for ever on a speaker that stop() paused
                 var at = 0
                 while (at < pcm.size && !stopped()) {
                     val n = track.write(pcm, at, pcm.size - at, AudioTrack.WRITE_NON_BLOCKING)
-                    if (n < 0) return@speak false
+                    if (n < 0) return false
                     at += n
                     if (at < pcm.size) Thread.sleep(10)
                 }
                 written += at
-                !stopped()
+                return !stopped()
             }
+            if (chime != null && !play(chime.notes(RATE))) return false
+            tts.speak(text, ::play)
             // The last pieces are still in the speaker: wait for them, or for a stop
             val giveUpAt = SystemClock.elapsedRealtime() + written * 1_000L / RATE + 1_000
             while (!stopped() && track.playbackHeadPosition - start < written && SystemClock.elapsedRealtime() < giveUpAt) Thread.sleep(20)

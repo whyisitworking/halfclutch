@@ -2,6 +2,7 @@ package dev.cardiag.recording
 
 import dev.cardiag.board.BoardListener
 import dev.cardiag.car.CarProfile
+import dev.cardiag.coach.Reason
 import dev.cardiag.coach.Remark
 import dev.cardiag.coach.SampleDrive
 import dev.cardiag.coach.Trees
@@ -24,7 +25,7 @@ class DriveRemarksTest {
     /** Records a real drive as the app does, while a coach in the car listens to it; its remarks. */
     private fun record(): List<Remark> {
         val live = ArrayList<Remark>()
-        val watcher = Watcher(Trees.load()) { live += it }
+        val watcher = Watcher(Trees.load()) { live.add(it) }
         val car = CarState(verna)
         var now = 0L
         val writer = store.create(1, 1011, demo = false)
@@ -46,22 +47,25 @@ class DriveRemarksTest {
     @Test fun aPastDriveSaysWhatItSaidInTheCarAndKeepsIt() {
         val live = record().filter { it.tMs > 15_150 }
         val drive = store.list().single()
-        val said = DriveRemarks(store, verna).of(drive)!!
+        val notes = DriveRemarks(store, verna).of(drive)!!
+        val said = notes.said
+        assertTrue("${notes.dots.size}", notes.dots.size > said.size && notes.dots.zipWithNext().all { (a, b) -> a.tMs < b.tMs })
         assertTrue("${said.size}", said.size > 5)
         // the car takes a second or two to be known, and a past one is known from the start; only the wording may be one turn on
         assertEquals(live.map { it.tMs to it.reason }, said.filter { it.tMs > 15_150 }.map { it.tMs to it.reason })
+        assertTrue("${notes.polish.size}", notes.polish.isNotEmpty() && notes.polish.size < said.size && notes.polish.all { it.again || it.reason == Reason.HARDSTOP })
         val kept = store.cacheFile(drive.id, "said.bin")
         assertTrue(kept.exists())
         val at = kept.lastModified()
-        assertEquals(said, DriveRemarks(store, verna).of(drive))
+        assertEquals(notes, DriveRemarks(store, verna).of(drive))
         assertEquals("read back, not worked out again", at, kept.lastModified())
         kept.writeBytes(kept.readBytes().copyOf(30))
-        assertEquals("a damaged one is made again", said, DriveRemarks(store, verna).of(drive))
+        assertEquals("a damaged one is made again", notes, DriveRemarks(store, verna).of(drive))
     }
 
     @Test fun anotherCarHasNone() {
         store.create(1, 1011, demo = false).run { val l = "t12380102030405060708".toByteArray(); for (t in 0L..20_000L step 10) frame(t, l, l.size); close() }
-        assertEquals(emptyList<Remark>(), DriveRemarks(store, verna).of(store.list().single()))
+        assertEquals(DriveNotes(emptyList(), emptyList(), emptyList()), DriveRemarks(store, verna).of(store.list().single()))
     }
 
     /** Given up half way, it says nothing and keeps nothing, so that half a drive never passes for a whole one. */

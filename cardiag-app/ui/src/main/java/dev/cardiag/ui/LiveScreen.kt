@@ -72,7 +72,7 @@ internal fun LiveScreen(
     val checked by check.check.collectAsStateWithLifecycle()
     val facts = {
         LiveFacts(
-            state, car.snapshot(), coaching, working(coaching.focus, lessons), live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, nowMs(), engine.hot,
+            state, car.snapshot(), coaching, working(coaching, lessons), live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, nowMs(), engine.hot,
             live.coachSetMs, live.autoSetMs, live.untold,
         ) { Formats.checkTime(it.atMs, System.currentTimeMillis()) }
     }
@@ -100,7 +100,7 @@ internal fun LiveScreen(
             ) { shown ->
                 when (shown) {
                     Middle.ENGINE -> EngineOver(engine, state.paused, words, sizes, colors, still) {
-                        ThinLine(engine, colors, LiveSizes.MARGIN.dp, Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last minute" })
+                        ThinLine(engine, { if (state.demo) emptyList() else live.dots() }, still, colors, LiveSizes.MARGIN.dp, Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last minute" })
                     }
                     Middle.HOME -> HomeBody(state.link, sizes, colors, Modifier.fillMaxSize())
                     Middle.NEW_CAR -> NewCarBody(sizes, colors, Modifier.fillMaxSize())

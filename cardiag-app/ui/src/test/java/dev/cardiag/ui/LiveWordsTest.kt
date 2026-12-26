@@ -33,8 +33,9 @@ class LiveWordsTest {
 
     /** Said at [atMs], and still being said unless it was [over]. */
     private fun line(atMs: Long, act: String = "x", why: String = "y", over: Long? = null) = Said(Remark(atMs, atMs, Reason.EARLY, "$why. $act", act, why), atMs, over)
-    private val quietCoach = CoachState(known = true)
-    private val on = CoachState(CoachMode.SPEAKS, known = true)
+    private val all = book.lessons.map { it.id }.toSet()
+    private val on = CoachState(CoachMode.FEEDBACK, all, known = true)
+    private val passive = on.copy(mode = CoachMode.PASSIVE)
     private val said = on.copy(driving = true, lastSaid = line(now - 1_000, "Hold 2nd a bit longer.", "Bit early for 3rd"))
     private fun found(vararg s: Sureness, light: Boolean? = null, complete: Boolean = true) = CheckState.Done(EngineCheck(0, s.map { Problem("P0401", null, it) }, light, complete))
     private val none = found()
@@ -43,10 +44,10 @@ class LiveWordsTest {
     private val endedBefore = LiveModel.Ended(now - 60_000, 42_000, "7")
 
     private fun words(
-        r: RecorderState = plugged, s: LiveSnapshot = running, c: CoachState = quietCoach, check: CheckState = CheckState.Waiting,
+        r: RecorderState = plugged, s: LiveSnapshot = running, c: CoachState = on, check: CheckState = CheckState.Waiting,
         ended: LiveModel.Ended? = null, quietSince: Long? = if (r.link == Link.SILENT) 0 else null, troubleSince: Long? = now - 1_000,
         coachSet: Long? = null, autoSet: Long? = null, untold: Boolean = false,
-    ) = liveWords(LiveFacts(r, s, c, working(c.focus, book), check, ended, quietSince, troubleSince, now, 0f, coachSet, autoSet, untold) { "just now" })
+    ) = liveWords(LiveFacts(r, s, c, working(c, book), check, ended, quietSince, troubleSince, now, 0f, coachSet, autoSet, untold) { "just now" })
 
     private fun says(title: String, under: String, tap: Tap?, got: LiveWords) = assertEquals(Triple(title, under, tap), Triple(got.title, got.under, got.tap))
 
@@ -117,7 +118,7 @@ class LiveWordsTest {
         says("Ready when you are.", "Your car", null, words())
         says("The engine is off.", "The ignition is on", null, words(s = off))
         says("Hearing your car.", "Your car", null, words(s = unclear))
-        says("Recording this drive.", "Your car", null, words(drive, c = CoachState()))
+        says("Recording this drive.", "Your car", null, words(drive, c = on.copy(known = null)))
         says("New to Halfclutch.", "I can record it, but not read it yet", null, words(s = stranger))
         says("The car is quiet.", "Normal with the ignition off", null, words(plugged.copy(link = Link.SILENT), off))
         assertEquals("not in the moment before the first message", "Hearing your car.", words(plugged.copy(link = Link.SILENT), unclear, quietSince = now - 500).title)
@@ -140,24 +141,27 @@ class LiveWordsTest {
         fun title(ago: Long, over: Long?, r: RecorderState = drive) = words(r, c = said.copy(lastSaid = line(now - ago, over = over?.let { now - it }))).title
         assertEquals("a long one, still being said", "x", title(9_000, null))
         assertEquals("x", title(9_000, 3_999))
-        assertEquals("", title(9_000, 4_000))
-        assertEquals("a voice that never ends", "", title(16_000, null))
-        says("", "Working on everything", null, words(drive, c = said.copy(lastSaid = line(now - 9_000, over = now - 5_000))))
+        assertEquals("Just drive.", title(9_000, 4_000))
+        assertEquals("a voice that never ends", "Just drive.", title(16_000, null))
+        says("Just drive.", "This drive", null, words(drive, c = said.copy(lastSaid = line(now - 9_000, over = now - 5_000))))
         assertEquals("on a drive that is not recorded too", "x", title(9_000, 3_999, plugged))
         assertEquals("and then as if nothing was said", "Ready when you are.", title(9_000, 4_000, plugged))
         assertEquals("the drive is over", "Ready when you are.", words(plugged, c = said.copy(driving = false)).title)
     }
 
     @Test fun theLessonWorkedOnIsNamed() {
-        assertEquals("Working on smooth gear changes", words(drive, c = on.copy(focus = "gears")).under)
-        assertEquals("one this version does not have", "Working on everything", working("gone", book))
+        assertEquals("Working on smooth gear changes", words(drive, c = on.copy(focus = setOf("gears"))).under)
+        assertEquals("Working on 2 skills", working(on.copy(focus = setOf("gears", "fuel")), book))
+        assertEquals("none, or one this version does not have", listOf("This drive", "This drive"), listOf(emptySet(), setOf("gone")).map { working(on.copy(focus = it), book) })
+        assertEquals("passive, whatever is on", listOf("Taking notes", "From my notes"), listOf(false, true).map { working(passive.copy(focus = setOf("gears")), book, past = it) })
     }
 
     @Test fun theCoachSaysItWillSpeak() {
         fun at(ms: Long, c: CoachState = on) = words(drive.copy(sinceMs = now - ms), c = c, check = none)
-        says("Just drive.", "I’ll speak up when it helps", null, at(4_999))
-        says("", "Working on everything", null, at(5_000))
-        says("Just drive.", "Comments only on the screen", null, at(0, on.copy(mode = CoachMode.SILENT)))
+        says("Just drive.", "I’ll talk you through it", null, at(4_999))
+        says("Just drive.", "This drive", null, at(5_000))
+        says("Just drive.", "No lesson is on, so I’ll be quiet", null, at(0, on.copy(focus = emptySet())))
+        says("Just drive.", "I’ll speak up if a habit is back", null, at(0, on.copy(mode = CoachMode.POLISH)))
         assertEquals("only while recording", "No engine problems.", words(plugged, c = on, check = none).title)
         assertEquals("nor of a car it can’t read", "New to Halfclutch.", words(drive, stranger, on.copy(known = false)).title)
     }
@@ -165,35 +169,30 @@ class LiveWordsTest {
     /** In a drive and out of it, what was pressed last is answered, after anything that failed (D73). */
     @Test fun aPressOfTheCoachsButtonIsAnswered() {
         fun at(ago: Long, mode: CoachMode, r: RecorderState = drive, auto: Long? = null, c: CoachState = on) = words(r, c = c.copy(mode = mode), check = none, coachSet = now - ago, autoSet = auto)
-        says("Coach silent.", "Comments only on the screen", null, at(0, CoachMode.SILENT))
-        says("Coach off.", "Nothing said, nothing shown", null, at(4_999, CoachMode.OFF))
-        says("Coach on.", "I’ll speak up when it helps", null, at(0, CoachMode.SPEAKS, plugged))
-        assertEquals("No engine problems.", at(5_000, CoachMode.SPEAKS, plugged).title)
-        assertEquals("Auto-record was pressed after it", "Auto-record is off.", at(2_000, CoachMode.SPEAKS, plugged, auto = now - 1_000).title)
-        assertEquals("Plug it back in.", at(0, CoachMode.SILENT, cableOut).title)
-        assertEquals("what was said before it is over", "Coach silent.", at(1_000, CoachMode.SILENT, c = said.copy(lastSaid = line(now - 2_000))).title)
-        assertEquals("what comes after it is not", "x", at(2_000, CoachMode.SILENT, c = said.copy(lastSaid = line(now - 1_000, over = now + 500))).title)
+        says("Polish.", "Only when a mistake comes back", null, at(0, CoachMode.POLISH))
+        says("Passive.", "I’ll take notes and say nothing", null, at(4_999, CoachMode.PASSIVE))
+        says("Feedback.", "I’ll talk you through the drive", null, at(0, CoachMode.FEEDBACK, plugged))
+        assertEquals("No engine problems.", at(5_000, CoachMode.FEEDBACK, plugged).title)
+        assertEquals("Auto-record was pressed after it", "Auto-record is off.", at(2_000, CoachMode.FEEDBACK, plugged, auto = now - 1_000).title)
+        assertEquals("Plug it back in.", at(0, CoachMode.PASSIVE, cableOut).title)
+        assertEquals("what was said before it is over", "Polish.", at(1_000, CoachMode.POLISH, c = said.copy(lastSaid = line(now - 2_000))).title)
+        assertEquals("what comes after it is not", "x", at(2_000, CoachMode.POLISH, c = said.copy(lastSaid = line(now - 1_000, over = now + 500))).title)
     }
 
-    /** Silent, a screen reader says what nobody else does. */
-    @Test fun silentWordsAreAnnounced() = assertEquals(listOf(false, true), listOf(CoachMode.SPEAKS, CoachMode.SILENT).map { words(drive, c = said.copy(mode = it)).announced })
-
-    /** Off, it says so as the drive begins, and then the engine's own words stand there, as for a past drive (D66). */
-    @Test fun aDriveWithTheCoachOff() {
-        fun at(ms: Long, check: CheckState = none) = words(drive.copy(sinceMs = now - ms), c = quietCoach, check = check)
-        says("The coach is off.", "This drive", null, at(2_999, two))
-        says("Idling, steady.", "This drive", null, at(3_000))
-        assertFalse("they change all the time", at(3_000).announced)
-        assertEquals("problems are told first", "2 engine problems.", at(3_000, two).title)
-        assertEquals("turned off, it does not leave its words standing", "Idling, steady.", words(drive, c = said.copy(mode = CoachMode.OFF)).title)
+    /** It says what it will do as the drive begins, and then nothing at all until the drive is over (D76). */
+    @Test fun aPassiveDrive() {
+        fun at(ms: Long) = words(drive.copy(sinceMs = now - ms), c = passive, check = none)
+        says("Just drive.", "I’ll take notes", null, at(4_999))
+        says("Just drive.", "Taking notes", null, at(5_000))
+        assertEquals("made passive, it does not leave its words standing", "Just drive.", words(drive, c = said.copy(mode = CoachMode.PASSIVE)).title)
+        says("Drive saved.", "Tap to see my notes", Tap.DRIVE_DONE, words(c = passive, check = none, ended = justEnded))
     }
 
     // ---- recording by itself
 
     @Test fun aDriveThatBeganByItselfSaysSoFirst() {
         fun at(ms: Long, c: CoachState = on) = words(drive.copy(sinceMs = now - ms, byItself = true), c = c, check = none).title
-        assertEquals(listOf("Recording this drive.", "Just drive.", "Just drive.", ""), listOf(4_999L, 5_000L, 9_999L, 10_000L).map { at(it) })
-        assertEquals(listOf("Recording this drive.", "The coach is off.", "Idling, steady."), listOf(4_999L, 5_000L, 8_000L).map { at(it, quietCoach) })
+        assertEquals(listOf("Recording this drive.", "Just drive.", "Just drive.", "Just drive."), listOf(4_999L, 5_000L, 9_999L, 10_000L).map { at(it) })
         assertEquals("the coach comes first", "Hold 2nd a bit longer.", at(100, said))
     }
 
@@ -266,7 +265,7 @@ class LiveWordsTest {
     @Test fun theSmallWindowSaysTheCoachsLastWordsOrAFailure() {
         assertEquals("Hold 2nd a bit longer.", pipWords(drive, said, null, null, now, null))
         assertEquals("Plug it back in.", pipWords(cableOut, said, null, null, now, null))
-        assertEquals("said before the coach was silenced", "", pipWords(drive, said.copy(mode = CoachMode.SILENT), null, null, now, coachSetMs = now))
+        assertEquals("said before the coach was silenced", "", pipWords(drive, said.copy(mode = CoachMode.PASSIVE), null, null, now, coachSetMs = now))
         assertEquals("and nothing else", "", pipWords(drive, on, null, null, now, null))
     }
 }

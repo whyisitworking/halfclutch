@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import dev.cardiag.check.CheckState
 import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.Dot
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
 
@@ -10,7 +11,7 @@ import dev.cardiag.recording.RecorderState
  * cable is out, a car says nothing or something went wrong. It is told of every change with [follow], whether or not
  * the screen is shown. On the screen's thread only.
  */
-class LiveModel(private val nowMs: () -> Long) {
+class LiveModel(private val nowMs: () -> Long, /** What the driver did lately, as dots (D76). */ internal val dots: () -> List<Dot> = { emptyList() }) {
     /** The recording [drive] that was saved, [lengthMs] long. */
     internal data class Ended(val atMs: Long, val lengthMs: Long, val drive: String?)
 

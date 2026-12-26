@@ -1391,3 +1391,95 @@ An answered probe always keeps the offer. So does a probe refused in a different
 **While building (Claude's):** a separate review found that a swipe given up and the arrow pressed at the same moment could leave the app showing one page while being on another; fixed, with tests that fail without the fix. An older fault went too: Back pressed twice quickly while the car is shown could let go of the adapter for a moment, also during a recording.
 
 **Status:** Built 2026-12-26, on the user's phone since 14:42 that day; how smooth it is there is for the user to say. Before Android 14 the pages change when the swipe is let go, as before.
+
+## D76. The coach comes first: three modes, lessons as its focus, a dot for everything (2026-12-26)
+
+**The user's:**
+
+- **Three modes:** Feedback, Polish and Passive. In Passive the coach is there, comments on nothing and only notes things down. The button on Home cycles among them.
+- **Lessons are the coach's focus.** Several can be on at once, and there is no "Everything". A press on a lesson's row turns it on or off; a separate icon opens its page, which stays as it is, its button turning the lesson on or off.
+- **Every moment is one coloured dot** on the line: red bad, yellow fine, green good, and lilac later for the exceptional. No sound for a dot. The dots must be much denser than what the coach notices today.
+- **How it sounds:** like a witty best friend, actually human. The content stays whole and the wit is subtle. The lines approved are in [coach-voice-2026-12-26.html](design/coach-voice-2026-12-26.html): each says what happened and what to do; a repeated mistake is explained another way; one put right is told what got better.
+- No long press to reach the coach's page. Sounds are left to Claude. The phone is mounted, in view.
+
+**Claude's calls, open to the user:** the coach's page takes Practice's place in the bottom row; Polish speaks only when a mistake comes back; Passive has no dots until the drive is over, and takes the place of both silent and off; good sits above the line and bad below, because red and green look alike to many colour-blind people; whole-drive lines leave out the fine ones; two sounds, both good news (a mistake put right, an exceptional moment); red only when sure; lilac measured, and taught last; the coach needs closer spotting and more marks to learn from, not more judges ([tests](research/coaching-as-a-game-2026-12-26.md)).
+
+**It will change** D66 (Practice in the bottom row), D73 (on, silent, off), and D58's one lesson at a time.
+
+**Status:** The voice is approved. The screens are [drawn](design/coach-first-2026-12-26.html) ([pictures](design/coach-first-2026-12-26.png)) and approved by the user the same day, with Passive in place of both silent and off, and without a running score for now. Built the same evening and put on the user's phone at 19:16, before its separate review, because the user was about to drive.
+
+**Decided while building (Claude's, open to the user):** the coach now also speaks of high revs on a cold engine, and asks "You okay?" after a stop harder than any on the nine drives (4.5 m/s²); Passive shows its notes in writing when a past drive is played; mistakes put right are one group on a drive's page; a first start is in Feedback with all six lessons on, and what was silent or off before is Passive; one judge, not several, because asking it to be surer does the same as a second one. After an emergency stop it asks in Polish too, the first time as well; a silence of up to a minute, as from a loose cable, is the same drive for the coach as it is for the recorder.
+
+## D77. Plain words, more of them, and sooner (2026-12-26)
+
+**Decided by the user after the first drives with D76:** the coach stops trying to be funny and speaks simply and clearly; in Feedback it says much more ("I want to be micromanaged. Don't hesitate"); and a simple line stays at the top while nothing is being said. This replaces the light humour of D76 and, for the title, the emptying of D71.
+
+**Also wanted:** an Android Auto app, and later a wireless adapter. How is open.
+
+**Proposed by Claude, approved by the user the same evening ("Start with the coach"):** short lines; cues before the driver presses ("Take second."); speaking when 40 % sure instead of 50 %; and "Just drive." as the line that stays.
+
+**Proposed by Claude, parked by the user:** a wireless adapter on Bluetooth LE before Android Auto, which would change D23's Wi-Fi. Samples: [coach-plainer](design/coach-plainer-2026-12-26.html). Numbers and sources: [drive-feedback-2026-12-26](research/drive-feedback-2026-12-26.md).
+
+**Decided by the user the same evening:** the coach stays on boosted trees, after a [test against a neural network](research/drive-feedback-2026-12-26.md) on all judged moments. The test is run again as drives are added.
+
+**Chosen while building:**
+
+- A cue is arithmetic, not judgement: too few revs for third or higher, or enough for the next gear. It gives no dot, counts nowhere on a drive's page, and is not said in Polish.
+- "Third now." only with a steady foot on the accelerator, and not just after a change down. A change up it asked for is never called too early.
+- After "Take second." the driver has 3 seconds before a word about the gear: "Still in third. Take second.", once. Told twice for nothing, the cue waits a minute.
+- No praise for driving on in a gear that is too high.
+- The same mistake is not named twice within 5 seconds, and a gear is called too high only while the revs are still low.
+- A lift is not green when the braking right after it is red.
+- In a past drive the line that stays is "No comment here."
+
+**Open:** should holding the clutch down while rolling above 15 km/h be corrected? Left out until the user says.
+
+**Status:** built, with the trees taught again on eleven drives.
+
+## D78. The see-through car, with the engine as its last view (2026-12-26)
+
+**Decided by the user,** after seeing the car on the web demo:
+
+- **The see-through car takes the engine drawing's place,** with views to swipe through: Low at the door, Driver's door, Driver's eyes, and **Engine**, today's engine drawing. It was to be retired; the user, who likes it, kept it as the fourth view the same day.
+- **From Driver's eyes one zooms into the engine** (the user's idea). The camera ends where the car's four cylinders stand as the engine drawing has them, at the same point of their strokes, and that drawing then fades in. The engine turns at a third of its real speed in every view (D41). At first the car's turned at a seventh, and the user saw that the two did not match.
+- **The car's engine has the engine drawing's parts and measures** (2026-12-27). The user found that the zoom ended in a completely different thing, and chose to add to the car over simplifying the drawing. Always there: the crankshaft with its webs and pins, pistons with rings, tapered rods, valves, heat and blur, and the two pipes, faint and without outlines. Only during the zoom: the walls' thickness and the injectors, while the round shapes go flat and the red line through the crankshaft fades. The air and exhaust dots come with the drawing.
+- **Ink for what matters, panels for the rest:** pedals, lever, gears, pistons and the red power line are sharp; the body, cabin, wheels and road are translucent, without outlines.
+- **A sedan, in the same close views,** so that the pedals and the engine keep their size. The roof and boot stay out of the picture.
+- **The steering wheel** stands in its true place; from the driver's eyes it is only a thin, faint rim.
+- **The car sits lower,** away from the coach's words. The view's name, its dots and the speed line sit lower too, by 28 (the user, later the same day; at first the line was to stay).
+
+- **The road's dashed line runs under the middle of the car** (chosen after seeing it beside a two-way road, the same day).
+- **What does not matter is faded, the steering wheel most of all.** Claude's reading of it, open to the user: the body, cabin, wheels and casings are fainter, and of the gears only the pair in use is sharp.
+- **The engine stands away from the driver's controls,** for depth. The engine is drawn 24 cm further ahead than it was, and lines get thinner with distance. Bringing the pedals nearer as well was tried and undone the same day (next point).
+- **The pedals stand where a real car has them, on short stems** (the user, who turned down three other drawings). Placed by Claude against the car as drawn: the pads about halfway between the front axle and the steering wheel, 70 cm ahead of the seat, just above the floor, low enough to leave the gearbox clear in Low at the door. No measured figures were found. The pads stay larger than life.
+
+- **Six forward gears** (the user, of their own car). At first five were drawn.
+
+**Open:** the gearbox's side, which is assumed; where reverse is on the knob; 5th and 6th gear cannot be told yet, because no recorded drive goes above 4th; how fast it draws on the phone.
+
+**D42 and D43** (the engine drawing) stay as they are, in the fourth view.
+
+**Status:** drawn on the web demo ([the views](design/see-through-four-views-2026-12-26.png), [the zoom](design/see-through-engine-zoom-2026-12-26.png)). The user approved the look (2026-12-26); the plan is [superpowers/plans/2026-12-26-see-through-car.md](superpowers/plans/2026-12-26-see-through-car.md), approved the same day, to start once the coach work of D77 is committed. Nothing built in the app.
+
+## D79. Small corrections, and nothing said twice (2026-12-27)
+
+**Decided by the user:** Feedback was still too quiet. Of three versions [to listen to](design/coach-how-much-2026-12-27.html) they chose the second: the coach also corrects small things in what was neither good nor bad, and does not praise what was merely fine. The same thing noticed again soon is one with the first time and is not said again, and no line begins before the last has ended.
+
+**Wanted by the user:** a setting that also says what a mistake does to the car, so that a new driver knows why.
+
+**How it is built:**
+
+- Seven small corrections, worked out from the car's own numbers ("Press the accelerator more slowly.", "That was a bit hard. Brake a little softer."), only of a moment judged neither good nor bad, only once it is over, and not within 15 seconds of an emergency stop.
+- They have a yellow dot, as before, and are not listed or counted on a drive's page. Polish does not say them.
+- What asks for the same thing is not said again within 10 seconds, or 30 after two in vain, unless the gear has changed. Still in the gear, it is then "Still in third. Take second."
+- "Steady speed" is praised at most every two minutes. A foot lifted off well is praised too, once the car has rolled three seconds without the brake.
+- How long a line takes is reckoned from its letters, measured on the real voice. Before, the longer ones were reckoned up to a second and a half too short.
+- The dots go by every mistake seen, told or not, so they are the same in every mode.
+
+**Withdrawn after two rounds of a separate review the same night:** "Clutch up more slowly.", because the road speed cannot show a jerk, "Clutch later. Let the engine slow you." and "Less gas as the clutch comes up." Measured strictly, "clutch later" fitted one stop of the eleven judged drives, which had been marked good, and "less gas" none. The first version also asked for softer braking in the middle of an emergency stop, and took the place of real mistakes. Without what was false, the coach speaks 2.2 times a minute of moving on the seven latest drives, not 3.2: as often as before. More that is true would need words for what was fine, the third version. **The user, told these numbers (2026-12-27):** "No, keep it as is".
+
+**Proposed by Claude, waiting for the user:** "Tell me why", a switch under the three modes on the Coach page, off at first; the reason is said the first time a mistake comes on each drive. [Samples and pictures](design/coach-why-2026-12-27.html).
+
+**The user on the first twelve reasons:** "Some reasons are still vague." All were rewritten, now fourteen: each names what happens in the car, not "strain" or "wear". Two were checked on the eleven judged drives. With the pedal past 40%, the engine reaches 52% effort at 1,000 to 1,250 revs and about 77% from 1,750. Rolling in gear with the foot off, its effort is 0; with the clutch down it is 11%, to idle. The turbo is not measured, so it is not mentioned.
+
+**Status:** small corrections and merging built; "Tell me why" not.

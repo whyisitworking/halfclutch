@@ -10,7 +10,7 @@ class ReaderTest {
         val said = mutableListOf<String>()
         val pending = mutableListOf<(Boolean) -> Unit>()
         var stops = 0
-        override fun say(text: String, done: (Boolean) -> Unit) {
+        override fun say(text: String, chime: Chime?, done: (Boolean) -> Unit) {
             said += text
             pending += done
         }

@@ -85,7 +85,7 @@ class CardiagApp : Application() {
     /** Where the user is; a drive let go of stops being read, and speaking. */
     val navigation = Navigation<Replay> { it.close() }
     /** What the live screen remembers for a while. */
-    val live = LiveModel(SystemClock::elapsedRealtime)
+    val live by lazy { LiveModel(SystemClock::elapsedRealtime) { coach.dots } }
     /** A press of New scan session, play or Start long sweep waiting for the car; kept here so no screen asks twice (D49, D54). */
     val scanPress by lazy { ScanPress({ recorder.scan.value }, SystemClock::elapsedRealtime, recorder::startScan) }
     private val usb by lazy { UsbBoards(this) }
@@ -96,8 +96,7 @@ class CardiagApp : Application() {
         super.onCreate()
         usb.watch(boards::check)
         recorder.coach = coach
-        // a lesson the coach listens for nothing in, or one this version does not have, is everything
-        coach.settings(coachMode(), settings.getString(LESSON, null)?.takeIf { !lessons.lesson(it)?.reasons.isNullOrEmpty() })
+        coach.settings(coachMode(), coachLessons())
         recorder.autoRecord(settings.getBoolean(AUTO, true))
         live.untold = !settings.getBoolean(TOLD, false)
         scope.launch { combine(recorder.state, coach.state, check.check, live::follow).collect() }
@@ -129,7 +128,7 @@ class CardiagApp : Application() {
         // a scan keeps the board open in the background, as a drive does
         scope.launch { boards.watch(recorder.scan) }
         scope.launch {
-            combine(recorder.state, coach.state, Wanted::motion).distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
+            recorder.state.map(Wanted::motion).distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
         scope.launch {
             combine(recorder.state, recorder.scan, boards.waiting, Wanted::service).distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
@@ -158,15 +157,22 @@ class CardiagApp : Application() {
     /** Opens a past drive's page, ready to be played. A live car is still listened to, and recorded, meanwhile. */
     fun openDrive(drive: DriveInfo) = navigation.open(Replay(DrivePlayer(drive, store, profile), Retelling(voice)))
 
-    /** The coach's switch and the lesson worked on, or null for everything: kept for the next time, and one for every screen (D66). */
-    fun coach(mode: CoachMode = coach.state.value.mode, focus: String? = coach.state.value.focus) {
-        settings.edit { putBoolean(ON, mode != CoachMode.OFF); putBoolean(SILENT, mode == CoachMode.SILENT); putString(LESSON, focus) }
+    /** The coach's mode and the lessons it talks about: kept for the next time, and one for every screen (D66, D76). */
+    fun coach(mode: CoachMode = coach.state.value.mode, focus: Set<String> = coach.state.value.focus) {
+        settings.edit { putString(MODE, mode.name); putStringSet(LESSONS, focus) }
         if (mode != coach.state.value.mode) live.coachSet()
         coach.settings(mode, focus)
     }
 
     /** What the coach did when the app last ran. */
-    private fun coachMode() = CoachMode.of(settings.getBoolean(ON, false), settings.getBoolean(SILENT, false))
+    private fun coachMode() = CoachMode.of(settings.getString(MODE, null), if (settings.contains(ON)) settings.getBoolean(ON, false) else null, settings.getBoolean(SILENT, false))
+
+    /** What it talked about: before there could be several, one lesson or everything. */
+    private fun coachLessons(): Set<String> {
+        val all = lessons.lessons.map { it.id }.toSet()
+        settings.getStringSet(LESSONS, null)?.let { return it intersect all }
+        return settings.getString(LESSON, null)?.takeIf { it in all }?.let(::setOf) ?: all
+    }
 
     /** Saves [drive] in the phone's Downloads folder, whatever becomes of the screen meanwhile. */
     fun download(drive: DriveInfo) { scope.launch { shares.download(drive) } }
@@ -200,6 +206,9 @@ class CardiagApp : Application() {
         const val VOICE = "0zLApsZfVLLNaEGl.safetensors"
         const val LET_GO_AFTER_MS = 5_000L
         const val TICK_MS = 250L
+        const val MODE = "mode"
+        const val LESSONS = "lessons"
+        // as they were kept before the three modes
         const val ON = "on"
         const val SILENT = "silent"
         const val LESSON = "lesson"

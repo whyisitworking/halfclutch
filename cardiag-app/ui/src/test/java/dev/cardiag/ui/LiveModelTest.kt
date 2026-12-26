@@ -12,7 +12,7 @@ import org.junit.Test
 
 class LiveModelTest {
     private var now = 0L
-    private val model = LiveModel { now }
+    private val model = LiveModel({ now })
     private val plugged = RecorderState(Link.LISTENING)
     private val recording = plugged.copy(recording = true, driveId = "7")
     private val saved = plugged.copy(savedMs = 5_000)

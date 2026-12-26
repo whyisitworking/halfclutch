@@ -8,7 +8,7 @@ class RetellingTest {
     private var stops = 0
     private var done: ((Boolean) -> Unit)? = null
     private val told = Retelling(object : CoachVoice {
-        override fun say(text: String, done: (ok: Boolean) -> Unit) { said += text; this@RetellingTest.done = done }
+        override fun say(text: String, chime: Chime?, done: (ok: Boolean) -> Unit) { said += text; this@RetellingTest.done = done }
         override fun stop() { stops++ }
     })
     private val remarks = listOf(1_000L to "one", 6_000L to "two", 7_000L to "three").map { (t, w) -> Remark(t, t - 500, Reason.ROLL, w) }

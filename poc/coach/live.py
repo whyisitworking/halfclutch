@@ -1,8 +1,9 @@
 """The coach as a phone can run it: nothing looks ahead. Teaches the trees on signals read that way and writes them for the app,
-with what the coach says on the sample drives, for the app's tests to match.  python3 live.py [without, e.g. I]"""
+with every moment of the sample drives and its verdict, for the app's tests to match.  python3 live.py [without, e.g. I]"""
 import struct, sys
 from coach import *
-import moments as MO, data, tune
+import moments as MO, data, tune, acts
+KINDS = KINDS[:8] + ['gas', 'lift', 'away']   # the last three: actions that were not looked for at first (D76)
 AFTER = 15; PEDAL = .3906; HERE = drives.HERE
 import csv, os, gzip, time
 PRESS, PULL = int(os.environ.get('PRESS', -2)), int(os.environ.get('PULL', 0))   # where these two moments stand after the foot goes down, in ticks: the sooner, the sooner it speaks
@@ -28,7 +29,8 @@ def hold(name):
     G = np.linalg.norm(g, axis=1); u = g / G[:, None]; k = np.searchsorted(m[:, 0], t, side='right') - 1; ok = k >= 0; k = np.clip(k, 0, None)
     d['bump'] = np.where(ok, np.abs((A * u).sum(1) - G)[k], 0); d['turn'] = np.where(ok, np.abs((m[:, 4:7] * u).sum(1))[k], 0) * v / 3.6
     np.savez(c, **d); return d
-def find(d):
+def find(d): a = first(d); return sorted(a + acts.more(d, a), key=lambda m: m[:2])
+def first(d):
     """moments.py without looking ahead: a moment at t is known by t + 14."""
     v, r, p, c, b = (d[k] for k in ('speed', 'rpm', 'pedal', 'clutch', 'brake')); n = len(v); out = []; runs = MO.runs
     for s, e in runs(c):
@@ -56,6 +58,9 @@ def find(d):
         else: i += 5
     out += [(s + 50, 'roll') for s, e in runs((p < 4) & (c == 0) & (b == 0) & (v > 20)) if e - s >= 50]
     return [(t, k, '') for t, k in sorted(out) if t + AFTER < n]
+def marks():
+    """Every moment Claude judged: [drive, tick, kind, verdict]."""
+    return sorted([[x, t + {'press': PRESS - 8, 'pull': PULL - 5}.get(k, 0), k, l] for x, t, k, l in json.load(open('marks.json'))] + json.load(open('marks-more.json')) + json.load(open('marks-dec26.json')), key=lambda r: r[0])
 def cut(d, j): return {k: v[:j + 1] for k, v in d.items()}
 def candidate(d, m, ms, p, j):
     """What to say about m at tick j, from what is known at j: (reason, gears, words may be said now), or None."""
@@ -93,18 +98,18 @@ def comments(d, ms, P, start=0):
     return out
 def cuts(d, ms):
     s = np.stack([d[k] / v for k, v in SCALE.items()]); f = np.pad(np.vstack([s, np.clip(d['rpm'] / np.maximum(d['speed'], 4) / 60, 0, 3)]), ((0, 0), (120, 120)), 'edge')
-    W = np.array([f[:, t + 20:t + 135] for t, _, _ in ms]); K = np.eye(8)[[KINDS.index(k) for _, k, _ in ms]]
+    W = np.array([f[:, t + 20:t + 135] for t, _, _ in ms]); K = np.eye(len(KINDS))[[KINDS.index(k) for _, k, _ in ms]]
     return W, np.array([np.r_[np.concatenate([np.r_[p.mean(1), p.min(1), p.max(1), p[:, -1]] for p in (w[:, a:b] for a, b in ((0, 50), (50, 80), (80, 95), (95, 100), (100, 115)))]), k] for w, k in zip(W, K)])
 
 def teach(tr):
     """The five best settings, three times each, as trees that ask about real values: (feature, limit, yes, no) or a leaf's number."""
     tune.W, tune.X = cuts_all(); global F; F = tune.rich().astype(np.float32); S = pickle.load(open('cache/tune.pkl', 'rb'))[1]
-    best = [tune.configs(48)[i] for i in np.argsort(-(S[:, NAMES.index(LEFT)] if LEFT else S.mean(1)))[:5]]
-    with ProcessPoolExecutor(8, initializer=_give, initargs=(F, tr)) as ex: return list(ex.map(_grow, [(c, s) for c in best for s in range(3)]))
-def _give(f, t): global F, TR; F, TR = f, t
+    best = [tune.configs(48)[i] for i in np.argsort(-(S[:, 'ABCDEFGHI'.index(LEFT)] if LEFT and LEFT in 'ABCDEFGHI' else S.mean(1)))[:5]]
+    with ProcessPoolExecutor(8, initializer=_give, initargs=(F, tr, Y)) as ex: return list(ex.map(_grow, [(c, s) for c in best for s in range(3)]))
+def _give(f, t, y): global F, TR, Y; F, TR, Y = f, t, y
 def _grow(a):
     c, seed = a; q = np.quantile(F[TR].astype(float), np.linspace(0, 1, c['bins'] + 1)[1:-1], axis=0).astype(np.float32); B = np.stack([np.searchsorted(q[:, j], F[TR][:, j]) for j in range(F.shape[1])], 1)
-    y = tune.Y[TR]; n = np.bincount(y, minlength=3); w = (len(y) / 3 / n)[y]**c['rare']; w /= w.mean(); rng = np.random.default_rng(seed); z = np.zeros((len(y), 3)); E = np.eye(3)[y]; out = []
+    y = Y[TR]; n = np.bincount(y, minlength=3); w = (len(y) / 3 / n)[y]**c['rare']; w /= w.mean(); rng = np.random.default_rng(seed); z = np.zeros((len(y), 3)); E = np.eye(3)[y]; out = []
     real = lambda t: (int(t[0]), float(q[t[1], t[0]]), real(t[2]), real(t[3])) if isinstance(t, tuple) else float(np.float32(t * c['rate']))
     for _ in range(c['rounds']):
         p = np.exp(z - z.max(1, keepdims=True)); p /= p.sum(1, keepdims=True); r = rng.random(len(y)) < c['rows']
@@ -123,7 +128,7 @@ def judge(M, X):
     return P / len(M)
 def features(d, ms): tune.W, tune.X = cuts(d, ms); return tune.rich().astype(np.float32)
 def cuts_all():
-    z = [cuts(hold(x), [(t, k, '') for y, t, k, _ in ROWS if y == x]) for x in NAMES]; return np.concatenate([a for a, _ in z]), np.concatenate([b for _, b in z])
+    z = [cuts(hold(x), [(t, k, '') for y, t, k, *_ in ROWS if y == x]) for x in NAMES]; return np.concatenate([a for a, _ in z]), np.concatenate([b for _, b in z])
 def write(M, path):
     """b'CTR1', features, models; each model: its trees' count; each tree in order, yes side first: a feature (or -1) and a limit (or a leaf's number)."""
     o = [b'CTR1', struct.pack('>HH', F.shape[1], len(M))]
@@ -134,7 +139,7 @@ def write(M, path):
     with open(path, 'wb') as f: f.write(gzip.compress(b''.join(o), 9, mtime=0))
 if __name__ == '__main__':
     from collections import Counter
-    t0 = time.time(); NAMES = list(DRIVES); ROWS = [[x, t + {'press': PRESS - 8, 'pull': PULL - 5}.get(k, 0), k, l] for x, t, k, l in json.load(open('marks.json'))]; Y = tune.Y; D = np.array([r[0] for r in ROWS]); LEFT = sys.argv[1] if len(sys.argv) > 1 else ''
+    t0 = time.time(); NAMES = list(DRIVES); ROWS = marks(); Y = np.array([data.LAB[r[3]] for r in ROWS]); D = np.array([r[0] for r in ROWS]); LEFT = sys.argv[1] if len(sys.argv) > 1 else ''
     M = teach(np.where((D != LEFT) & (Y < 3))[0]); print('taught in', round(time.time() - t0), 's')
     if LEFT:
         d = hold(LEFT); ms = find(d); P = judge(M, features(d, ms)); out = comments(d, ms, P); lab = {(t, k): l for x, t, k, l in ROWS if x == LEFT}; T = Counter()
@@ -144,8 +149,8 @@ if __name__ == '__main__':
         print(len(ms), 'moments;', len(out), 'comments:', dict(T)); json.dump([[int(j) * 100, int(ms[i][0]) * 100, why, w] for i, j, why, w in out], open(f'cache/said-{LEFT}.json', 'w'))
     if 'TRY' in os.environ: sys.exit()   # only a look: the app keeps what it has
     app = '../../cardiag-app/core/src/'; write(M, app + 'main/resources/coach-trees.bin.gz'); print('bytes', os.path.getsize(app + 'main/resources/coach-trees.bin.gz'))
-    lines = []   # what the coach says on the sample drives, for the app's test
+    lines = []   # what the coach finds and how it judges it on the sample drives, for the app's test; the words are the app's own (D76)
     for x in 'ABC':
         d = hold(x); ms = find(d); P = judge(M, features(d, ms))
-        lines += [f'drive {DRIVES[x]}'] + [f'm {t * 100} {k} {p[0]:.4f} {p[1]:.4f}' for (t, k, _), p in zip(ms, P)] + [f's {j * 100} {ms[i][0] * 100} {why} {w}' for i, j, why, w in comments(d, ms, P, 152)]   # from 15 s on: the app must first know the car
+        lines += [f'drive {DRIVES[x]}'] + [f'm {t * 100} {k} {p[0]:.4f} {p[1]:.4f}' for (t, k, _), p in zip(ms, P)]
     open(app + 'test/resources/coach-says.txt', 'w').write('\n'.join(lines) + '\n'); print(len(lines), 'lines;', round(time.time() - t0), 's')

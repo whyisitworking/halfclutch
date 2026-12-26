@@ -42,30 +42,32 @@ internal fun headline(drive: PastDrive, short: Boolean = false): String {
     // another car, or one whose engine never ran
     if (said.isEmpty() && drive.shape?.rpm?.all { it == 0f } == true) return "There’s no engine speed here to learn from."
     if (said.isEmpty()) return "The coach had nothing to say."
-    val good = said.count { it.reason.good }
-    val next = groups(said, good = false).firstOrNull()?.reason?.next
+    val good = said.count { it.good }
+    val next = said.filter { !it.good && it.reason.next != null }.groupingBy { it.reason }.eachCount().maxByOrNull { it.value }?.key?.next
     return listOfNotNull(
         if (good > 0 && !(short && next != null)) "$good good moment${if (good == 1) "" else "s"}." else null,
         if (next == null) "Nothing to work on." else "Next: $next.",
     ).joinToString(" ")
 }
 
-/** All the coach says of one kind about a drive, in the drive's order. */
-internal data class Group(val reason: Reason, val remarks: List<Remark>) {
+/** All the coach says of one kind about a drive, in the drive's order; [lesson] practises it, if it is a mistake. */
+internal data class Group(val title: String, val tip: String?, val lesson: String?, val remarks: List<Remark>) {
     val count get() = times(remarks.size)
 }
 
-/** The kinds that are [good] or that are not, the most frequent first. */
+/** The kinds that went well, or that did not, the most frequent first. Mistakes put right went well, and are one kind (D76); an emergency stop is neither, nor is what the coach told beforehand. */
 internal fun groups(said: List<Remark>, good: Boolean): List<Group> =
-    said.filter { it.reason.good == good }.groupBy { it.reason }.map { Group(it.key, it.value) }.sortedByDescending { it.remarks.size }
+    said.filter { if (good) it.good else !it.good && it.reason.mistake }.groupBy { if (it.fixed) null else it.reason }
+        .map { (reason, of) -> if (reason == null) Group("Mistakes you put right", null, null, of) else Group(reason.title, reason.tip, reason.lesson.takeIf { !good }, of) }
+        .sortedByDescending { it.remarks.size }
 
 internal fun times(n: Int) = if (n == 1) "1 time" else "$n times"
 
 /** How the newest drive the coach has read went in what [lesson] is about, for its page; null with no such drive. */
 internal fun lastTime(lesson: Lesson, drives: List<PastDrive>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String? {
     val drive = drives.firstOrNull { !it.info.demo && !it.said.isNullOrEmpty() } ?: return null
-    val about = drive.said.orEmpty().filter { it.reason.lesson == lesson.id }
-    val good = about.count { it.reason.good }
+    val about = drive.said.orEmpty().filter { it.reason.lesson == lesson.id && (it.good || it.reason.mistake) }
+    val good = about.count { it.good }
     val bad = about.size - good
     val went = listOfNotNull(if (bad > 0) "$bad to work on" else null, if (good > 0) "$good went well" else null).joinToString(", ").ifEmpty { "nothing heard" }
     return "${driveTitle(drive.info, today, zone, locale)}: $went."

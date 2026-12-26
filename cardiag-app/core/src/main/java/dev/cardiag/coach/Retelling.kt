@@ -26,7 +26,7 @@ class Retelling(private val voice: CoachVoice?) {
         val v = voice ?: return
         val mine = ++phrase
         speaking = true
-        v.say(r.text) { if (mine == phrase) speaking = false }
+        v.say(r.text, r.chime) { if (mine == phrase) speaking = false }
     }
 
     fun stop() {

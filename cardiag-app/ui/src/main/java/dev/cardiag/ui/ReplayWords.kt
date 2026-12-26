@@ -1,8 +1,10 @@
 package dev.cardiag.ui
 
 import dev.cardiag.coach.CoachMode
+import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Remark
 import dev.cardiag.live.LiveSnapshot
+import dev.cardiag.recording.PastDrive
 import kotlin.math.abs
 
 /** Messages come, but from a car that is not the one the app can read. */
@@ -10,7 +12,7 @@ private val LiveSnapshot.unreadable get() = known == false && framesPerSecond > 
 
 /**
  * What a past drive says at [atMs] (D66), as it would have been while driving: the coach's last remark since [fromMs],
- * where playing began or was moved to, while the coach is [on]; otherwise what the engine does. It goes away as it does
+ * where playing began or was moved to. While it is passive it reads its notes to nobody, but they are there to read (D76). It goes away as it does
  * while driving (D71), and then only what it is [working] on stands there. [said] is what it may speak about, null while
  * it is being worked out; the one whose moment is [coming], gone to by hand, is named before it comes. While the line is [held] under
  * a finger, a remark whose moment is within [nearMs] is shown. What the coach's button did, [pressed], is told until the
@@ -20,22 +22,31 @@ internal fun replayWords(
     working: String, mode: CoachMode, said: List<Remark>?, coming: Long?, atMs: Long, fromMs: Long, held: Boolean, nearMs: Long, car: LiveSnapshot, heat: Float, waiting: Boolean, pressed: Pressed? = null,
 ): LiveWords {
     val own = LiveWords(doing(car, heat) ?: when { car.unreadable -> "New to Halfclutch."; waiting -> "One moment."; else -> "Nothing recorded here." }, DRIVE, announced = false)
-    val last = if (mode == CoachMode.OFF) null else said?.lastOrNull { it.tMs in maxOf(fromMs, pressed?.atMs ?: 0) + 1..atMs }
+    val last = said?.lastOrNull { it.tMs in maxOf(fromMs, pressed?.atMs ?: 0) + 1..atMs }
     if (pressed != null && !pressed.over && !held && last == null) return pressed.words
-    if (mode == CoachMode.OFF || car.unreadable) return own
+    if (car.unreadable) return own
     if (held) return nearest(said.orEmpty(), atMs, nearMs)?.let { remarked(it) } ?: own.copy(under = working)
     if (said == null) return LiveWords("Reading the drive.", working)
-    val next = said.firstOrNull { it.momentMs == coming && atMs < it.tMs && atMs >= it.momentMs - LEAD_MS - 500 }
+    val next = said.firstOrNull { it.momentMs == coming && !it.reason.aside && atMs < it.tMs && atMs >= it.momentMs - LEAD_MS - 500 }
     return when {
         last != null && atMs - last.tMs < shownMs(last) -> remarked(last, mode).copy(arrives = true)
-        next != null -> LiveWords("Coming up.", next.reason.title, arrives = true, key = -next.tMs)
+        next != null -> LiveWords("Coming up.", if (next.fixed) "A mistake you put right" else next.reason.title, arrives = true, key = -next.tMs)
         last == null && pressed == null && atMs - fromMs < SHOWN_MS -> LiveWords("No comments yet.", working, arrives = true, key = fromMs)
-        else -> LiveWords("", working, announced = false)
+        else -> LiveWords("No comment here.", working, announced = false, rests = true)
     }
 }
 
+/** What the coach says of the [past] drive as it is set now, and of the moment [asked] for by hand in any case. Null while that is worked out. */
+internal fun told(past: PastDrive, coach: CoachState, asked: Long?): List<Remark>? {
+    val told = past.told(coach.mode)?.filter(coach::writes) ?: return null
+    if (asked == null || told.any { it.momentMs == asked && !it.reason.aside }) return told
+    val it = past.said?.firstOrNull { it.momentMs == asked && !it.reason.aside } ?: return told
+    // it has its time to itself
+    return (told.filter { o -> o.tMs + o.saysMs < it.tMs || o.tMs > it.tMs + it.saysMs } + it).sortedBy(Remark::tMs)
+}
+
 /** What the coach says at a moment, as it is written. A screen reader reads it only when nobody else says it. */
-internal fun remarked(r: Remark, mode: CoachMode? = null) = LiveWords(r.act, r.why, key = r.tMs, announced = mode == CoachMode.SILENT)
+internal fun remarked(r: Remark, mode: CoachMode? = null) = LiveWords(r.act, r.why, key = r.tMs, announced = mode == CoachMode.PASSIVE)
 
 /** What a press of the coach's button did, in [words], at the moment [atMs] of a past drive; [over] once it has been told long enough. */
 internal data class Pressed(val words: LiveWords, val atMs: Long, val over: Boolean = false)
@@ -43,8 +54,8 @@ internal data class Pressed(val words: LiveWords, val atMs: Long, val over: Bool
 /** How long [r] stands there: about as long as it takes to say, and as while driving after that. */
 internal fun shownMs(r: Remark) = r.saysMs + STAYS_MS
 
-/** The remark whose moment is nearest to [atMs], if it is within [nearMs]. */
-internal fun nearest(said: List<Remark>, atMs: Long, nearMs: Long): Remark? = said.minByOrNull { abs(it.momentMs - atMs) }?.takeIf { abs(it.momentMs - atMs) <= nearMs }
+/** The remark whose moment is nearest to [atMs], if it is within [nearMs]. What was told beforehand is nobody's moment. */
+internal fun nearest(said: List<Remark>, atMs: Long, nearMs: Long): Remark? = said.filter { !it.reason.aside }.minByOrNull { abs(it.momentMs - atMs) }?.takeIf { abs(it.momentMs - atMs) <= nearMs }
 
 /** A little before [r]'s moment, to hear it: where the drive goes on when it is gone to. */
 internal fun before(r: Remark) = (r.momentMs - LANDS_BEFORE_MS).coerceAtLeast(0)

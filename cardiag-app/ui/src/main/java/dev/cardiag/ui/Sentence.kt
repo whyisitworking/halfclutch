@@ -3,15 +3,12 @@ package dev.cardiag.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -41,20 +38,18 @@ import androidx.compose.ui.unit.em
  * What a screen says (D71): the title, on one line, over the line under it. Its letters begin [ROOM] below its top edge,
  * so that a finger finds it. A title too long for the line comes smaller, and nothing below it moves. One that can be
  * tapped ends in a small chevron. Words that arrive while the screen is shown come one after the other, unless
- * animations are off ([still]); a title that leaves fades.
+ * animations are off ([still]); one that rests there while nothing is said fades in.
  */
 @Composable
 internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val last = remember { arrayOf(words) }
-    val leaves = words.title.isEmpty()
-    if (!leaves) last[0] = words
-    val shown = last[0]
-    val here by animateFloatAsState(if (leaves) 0f else 1f, if (leaves) tween(TITLE_LEAVES_MS) else snap(), label = "title")
-    val count = remember(shown.title) { shown.title.split(' ').size }
+    val opened = remember { booleanArrayOf(false) }
+    val here = remember(words.title) { Animatable(if (words.rests && !still && opened[0]) 0f else 1f).also { opened[0] = true } }
+    LaunchedEffect(here) { here.animateTo(1f, tween(RESTS_MS)) }
+    val count = remember(words.title) { words.title.split(' ').size }
     val whole = WORD_MS + (count - 1) * NEXT_WORD_MS
     val moves = arrivesNow(words, still)
-    val passed = remember(shown.title, shown.key) { Animatable(if (moves) 0f else 1f) }
+    val passed = remember(words.title, words.key) { Animatable(if (moves) 0f else 1f) }
     LaunchedEffect(passed) { passed.animateTo(1f, tween(whole, easing = LinearEasing)) }
     Spacer(
         modifier.fillMaxWidth().height((sizes.words + 2 * ROOM).dp).semantics {
@@ -65,8 +60,8 @@ internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, s
             // the last size tried is the one that fits, or the smallest
             lateinit var set: TextLayoutResult
             // the chevron's room is a letter of the last word, so it never stands on a line alone
-            val said = AnnotatedString(if (shown.tap == null) shown.title else shown.title + "\u00A0\uFFFC")
-            val chevron = if (shown.tap == null) emptyList()
+            val said = AnnotatedString(if (words.tap == null) words.title else words.title + "\u00A0\uFFFC")
+            val chevron = if (words.tap == null) emptyList()
             else listOf(AnnotatedString.Range(Placeholder(.45f.em, 1.em, PlaceholderVerticalAlign.TextCenter), said.length - 1, said.length))
             fitted(sizes.title) {
                 set = measurer.measure(said, Type.live.sized(it.dp, this), softWrap = false, placeholders = chevron)
@@ -79,10 +74,10 @@ internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, s
             onDrawBehind {
                 val ms = passed.value * whole
                 translate(top = foot - set.firstBaseline) {
-                    if (passed.value == 1f) { drawText(set, colors.ink, alpha = here); chevron(set, colors.soft, here) }
+                    if (passed.value == 1f) { drawText(set, colors.ink, alpha = here.value); chevron(set, colors.soft, here.value) }
                     else arriving(set, colors.ink, colors.soft, ms)
                 }
-                drawText(under, colors.soft, underAt, alpha = if (passed.value == 1f) 1f else COMES.transform((ms / WORD_MS).coerceIn(0f, 1f)))
+                drawText(under, colors.soft, underAt, alpha = if (passed.value == 1f) here.value else COMES.transform((ms / WORD_MS).coerceIn(0f, 1f)))
             }
         },
     )
@@ -130,7 +125,7 @@ private fun DrawScope.chevron(set: TextLayoutResult, color: Color, alpha: Float 
 internal val COMES = CubicBezierEasing(.05f, .7f, .1f, 1f)
 private const val WORD_MS = 340
 private const val NEXT_WORD_MS = 70
-private const val TITLE_LEAVES_MS = 600
+private const val RESTS_MS = 600
 /** Above and below the letters, for the finger. */
 internal const val ROOM = 12f
 private val RISE = 9.dp

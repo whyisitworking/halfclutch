@@ -55,10 +55,10 @@ internal fun markWords(paused: Boolean, listening: Boolean, told: String?) = whe
 }
 
 /** What the row can do now; the rest is dimmed. */
-internal data class Can(val scan: Boolean, val practice: Boolean, val record: Boolean)
+internal data class Can(val scan: Boolean, val coach: Boolean, val record: Boolean)
 
 /** Scan opens for a car to scan, or for past scans to look at. */
-internal fun can(r: RecorderState, middle: Middle, anyScans: Boolean) = Can(scan = r.connected || anyScans, practice = middle != Middle.NEW_CAR, record = r.connected)
+internal fun can(r: RecorderState, middle: Middle, anyScans: Boolean) = Can(scan = r.connected || anyScans, coach = middle != Middle.NEW_CAR, record = r.connected)
 
 /** How long the recording is: it stands still while the cable is out, since [pausedAtMs], and once it is saved. */
 internal fun recordedMs(r: RecorderState, pausedAtMs: Long?, nowMs: Long): Long = when {

@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun play(moment: Long?) {
         val drive = app.navigation.shown ?: return
-        if (app.coach.state.value.mode == CoachMode.SPEAKS) app.voice.ready()
+        if (app.coach.state.value.talks) app.voice.ready()
         if (app.navigation.play()) drive.playFrom(moment)
     }
 
@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         if (!app.navigation.back() && app.recorder.state.value.demo) app.stopExample()
     }
 
-    override fun openPractice() = app.navigation.showPractice()
+    override fun openCoach() = app.navigation.showCoach()
 
     override fun openLesson(id: String) = app.navigation.openLesson(id)
 
@@ -225,11 +225,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun stopListening() = app.reader.stop()
 
-    override fun workOn(lesson: String?) {
-        app.reader.stop()
-        app.coach(focus = lesson)
-        app.navigation.showPractice()
-    }
+    override fun talkAbout(lesson: String, on: Boolean) = app.coach(focus = app.coach.state.value.focus.let { if (on) it + lesson else it - lesson })
 
     /** Back, which ends the example, returns to the lesson's page. */
     override fun playExample(asset: String) {

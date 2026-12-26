@@ -7,12 +7,12 @@ import org.junit.Test
 class ThinLineTest {
     /** As the page draws it, 84 dp high: idling low, and nothing leaves the line's room. */
     @Test fun theHeightOfAnEngineSpeed() {
-        assertEquals(74f, thinLineY(600f, 84f), 0f)
-        assertEquals(20f, thinLineY(3_000f, 84f), 0f)
-        assertEquals("a stopped engine", 74f, thinLineY(0f, 84f), 0f)
-        assertEquals("past the top", 20f, thinLineY(6_000f, 84f), 0f)
-        assertTrue(thinLineY(780f, 84f) in 68f..72f)
-        assertEquals("a small phone's", 50f to 20f, thinLineY(600f, 60f) to thinLineY(3_000f, 60f))
+        assertEquals(64f, thinLineY(600f, 84f), .01f)
+        assertEquals("room for the dots over it", 18f, thinLineY(3_000f, 84f), .01f)
+        assertEquals("a stopped engine", 64f, thinLineY(0f, 84f), .01f)
+        assertEquals("past the top", 18f, thinLineY(6_000f, 84f), .01f)
+        assertTrue(thinLineY(780f, 84f) in 58f..62f)
+        assertEquals("a small phone's", 40f, thinLineY(600f, 60f), .01f)
         assertTrue("squeezed, it still rises and stays inside", thinLineY(600f, 24f) in 14f..24f && thinLineY(3_000f, 24f) in 4f..10f)
     }
 

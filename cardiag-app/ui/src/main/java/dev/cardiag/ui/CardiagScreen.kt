@@ -76,16 +76,16 @@ interface ScreenActions {
     fun answerScan(parked: Boolean, engineRunning: Boolean)
     fun pauseScan()
     fun shareScan(scan: ScanInfo)
-    /** What the coach does (D73), on this drive, the next and every past one played (D66). */
+    /** How the coach goes along (D76), on this drive, the next and every past one played (D66). */
     fun coach(mode: CoachMode)
     /** Whether a drive records itself once the car moves off (D71). */
     fun autoRecord(on: Boolean)
-    /** What to work on, one step deeper than the car (D66). */
-    fun openPractice()
-    /** A lesson, from Practice or from a drive's page. */
+    /** How it coaches and what it talks about, one step deeper than the car (D76). */
+    fun openCoach()
+    /** A lesson, from the coach's page or from a drive's. */
     fun openLesson(id: String)
-    /** What the coach speaks about from now on: one lesson's things, or everything. Shows Practice. */
-    fun workOn(lesson: String?)
+    /** Whether the coach talks about [lesson]'s things from now on. */
+    fun talkAbout(lesson: String, on: Boolean)
     /** Reads [text] aloud, while parked. */
     fun listen(text: String)
     fun stopListening()
@@ -94,7 +94,7 @@ interface ScreenActions {
 }
 
 /**
- * The whole app: the live car; one step deeper History, the scans or Practice; and deeper still, a past drive's page,
+ * The whole app: the live car; one step deeper History, the scans or the coach; and deeper still, a past drive's page,
  * that drive played, or a lesson. [reading] is true while a lesson is read aloud. The live screen tells the engine
  * [check].
  */
@@ -135,9 +135,9 @@ fun CardiagScreen(
             Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, state.auto, actions) }
             Place.Scan -> kept.SaveableStateProvider("scans") { ScansScreen(scanning, state, scans, actions) }
             is Place.Session -> ScanScreen(shown, scanning, asked, state, scans, sharing, actions)
-            Place.Practice -> kept.SaveableStateProvider("practice") { PracticeScreen(lessons, coach.collectAsStateWithLifecycle().value, actions) }
+            Place.Coach -> kept.SaveableStateProvider("coach") { CoachScreen(lessons, coach.collectAsStateWithLifecycle().value, actions) }
             is Place.Lesson -> lessons.lesson(shown.id)?.let {
-                LessonScreen(it, coach.collectAsStateWithLifecycle().value.focus == it.id, shown.from?.drive?.player?.drive, drives, state, reading, actions)
+                LessonScreen(it, coach.collectAsStateWithLifecycle().value.focus.contains(it.id), shown.from?.drive?.player?.drive, drives, state, reading, actions)
             }
             is Place.Drive -> kept.SaveableStateProvider(shown.drive.player.drive.id) { DriveScreen(past(shown.drive, drives), shown.fromCar, lessons, sharing, actions) }
             is Place.Playing -> ReplayScreen(shown.drive, past(shown.drive, drives), coach.collectAsStateWithLifecycle().value, lessons, car, nowMs, actions)

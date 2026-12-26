@@ -71,10 +71,10 @@ class LiveTextTest {
 
     @Test fun whatTheRowCanDo() {
         val connected = RecorderState(Link.LISTENING)
-        assertEquals(Can(scan = true, practice = true, record = true), can(connected, Middle.ENGINE, anyScans = false))
-        assertEquals("nothing to scan and nothing to look at", Can(scan = false, practice = true, record = false), can(RecorderState(), Middle.HOME, anyScans = false))
-        assertEquals("past scans open without the adapter", Can(scan = true, practice = true, record = false), can(RecorderState(), Middle.HOME, anyScans = true))
-        assertEquals(Can(scan = true, practice = false, record = true), can(connected, Middle.NEW_CAR, anyScans = false))
+        assertEquals(Can(scan = true, coach = true, record = true), can(connected, Middle.ENGINE, anyScans = false))
+        assertEquals("nothing to scan and nothing to look at", Can(scan = false, coach = true, record = false), can(RecorderState(), Middle.HOME, anyScans = false))
+        assertEquals("past scans open without the adapter", Can(scan = true, coach = true, record = false), can(RecorderState(), Middle.HOME, anyScans = true))
+        assertEquals(Can(scan = true, coach = false, record = true), can(connected, Middle.NEW_CAR, anyScans = false))
     }
 
     /** The time stands still with the cable out, and once the drive is saved while the bar closes. */

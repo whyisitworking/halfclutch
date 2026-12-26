@@ -30,7 +30,7 @@ class DriveTextTest {
     private val zone = ZoneId.of("Asia/Kolkata")
     private val info = DriveInfo("1", 1_797_705_265_871, lengthMs = 900_000)
     private val good = Reason.entries.first { it.good }
-    private val bad = Reason.entries.filter { !it.good }
+    private val bad = Reason.entries.filter { it.mistake }
 
     /** The coach's remarks of these reasons, a second apart. */
     private fun said(vararg reasons: Reason) = reasons.mapIndexed { i, r -> Remark(i * 1_000L + 500, i * 1_000L, r, "words") }
@@ -55,9 +55,18 @@ class DriveTextTest {
     @Test fun whatTheCoachSaidIsGatheredByKind() {
         val said = said(bad[0], good, bad[1], bad[1])
         val groups = groups(said, good = false)
-        assertEquals("the most frequent first", listOf(bad[1] to "2 times", bad[0] to "1 time"), groups.map { it.reason to it.count })
+        assertEquals("the most frequent first", listOf(bad[1].title to "2 times", bad[0].title to "1 time"), groups.map { it.title to it.count })
         assertEquals("in the drive's order", listOf(2_000L, 3_000L), groups[0].remarks.map { it.momentMs })
-        assertEquals(listOf(good), groups(said, good = true).map { it.reason })
+        assertEquals(listOf(good.title), groups(said, good = true).map { it.title })
+    }
+
+    /** A mistake put right went well, whichever it was; an emergency stop is nothing to work on (D76). */
+    @Test fun whatWasPutRightWentWell() {
+        val said = said(bad[0], bad[0], bad[1], Reason.HARDSTOP).mapIndexed { i, r -> if (i == 1 || i == 2) r.copy(fixed = true) else r }
+        assertEquals(listOf(bad[0].title to 1), groups(said, good = false).map { it.title to it.remarks.size })
+        groups(said, good = true).single().run { assertEquals(Triple("Mistakes you put right", null, 2), Triple(title, lesson, remarks.size)) }
+        assertEquals("2 good moments. Next: ${bad[0].next}.", headline(drive(said)))
+        assertEquals("1 good moment. Nothing to work on.", headline(drive(said(good, Reason.HARDSTOP))))
     }
 
     /** A lesson's page tells of the newest drive the coach has read, its own examples aside. */

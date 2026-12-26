@@ -27,7 +27,9 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.cardiag.coach.Dot
 import dev.cardiag.coach.Remark
+import dev.cardiag.coach.Verdict
 import dev.cardiag.live.Flag
 import dev.cardiag.recording.DriveShape
 import dev.cardiag.ui.PaperColors
@@ -40,15 +42,17 @@ import dev.cardiag.ui.rememberThing
 import dev.cardiag.ui.lineKey
 import dev.cardiag.ui.DriveLine
 import dev.cardiag.ui.FAR
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * A past drive's line, where the live car has its last seconds (D66): the whole drive, played in ink and the rest grey,
- * a tick under it at each moment the coach spoke of ([said]), a flag where the user marked one, and a dot at the moment
- * shown. To press or drag along; let go within [nearMs] of a tick, it goes on just before that moment.
+ * over it what went well and under it what did not (D76), and on it, only around the moment shown, what was fine: there are
+ * so many of those that they would hide the line. A flag where the user marked a moment, and a dot in ink at the one shown.
+ * To press or drag along; let go within [nearMs] of one the coach spoke of ([said]), it goes on just before that moment.
  */
 @Composable
-internal fun WholeLine(replay: Replay, playing: Boolean, shape: DriveShape?, said: List<Remark>, marks: List<Flag>, nearMs: Long, margin: Dp, colors: PaperColors) {
+internal fun WholeLine(replay: Replay, playing: Boolean, shape: DriveShape?, said: List<Remark>, dots: List<Dot>, marks: List<Flag>, nearMs: Long, margin: Dp, colors: PaperColors) {
     val length = replay.player.lengthMs
     val ticks by rememberUpdatedState(said)
     // about four steps for each dp, so it is not drawn again for every frame
@@ -86,15 +90,19 @@ internal fun WholeLine(replay: Replay, playing: Boolean, shape: DriveShape?, sai
             val stroke = Stroke(2.dp.toPx(), join = StrokeJoin.Round)
             val flags = marks.map { it.tMs / length.toFloat() }
             val cloths = Path().apply { for (f in flags) pennant(x(f), 3.dp.toPx(), 12.dp.toPx(), 10.dp.toPx()) }
+            val marked = dots.sortedBy { it.verdict != Verdict.FINE }
             onDrawBehind {
                 val pen = x(at)
                 if (thing?.away != true) {
                     clipRect(left = pen) { drawPath(line, colors.rule, style = stroke) }
                     clipRect(right = pen) { drawPath(line, colors.ink, style = stroke) }
                 }
-                for (r in said) {
-                    val part = r.momentMs / length.toFloat()
-                    drawLine(if (part <= at) colors.ink else colors.soft, Offset(x(part), high - 10.dp.toPx()), Offset(x(part), high - 2.dp.toPx()), 1.5.dp.toPx())
+                for (d in marked) {
+                    val part = d.tMs / length.toFloat()
+                    val near = if (d.verdict == Verdict.FINE) ((NEAR_S - abs(part - at) * length / 1000) / FADES_S).coerceIn(0f, 1f) else 1f
+                    if (near == 0f) continue
+                    val off = when (d.verdict) { Verdict.BAD -> 12.dp; Verdict.FINE -> 0.dp; else -> (-12).dp }
+                    drawCircle(colors.of(d.verdict), (if (d.verdict == Verdict.FINE) 2.6f else 4.2f).dp.toPx(), Offset(x(part), lineAt(part) + off.toPx()), near * if (part <= at) 1f else TO_COME)
                 }
                 for (f in flags) drawLine(colors.ink, Offset(x(f), lineAt(f)), Offset(x(f), 3.dp.toPx()), 2.dp.toPx())
                 drawPath(cloths, colors.ink)
@@ -105,3 +113,7 @@ internal fun WholeLine(replay: Replay, playing: Boolean, shape: DriveShape?, sai
 }
 
 private const val STEPS = 1_500
+/** How near the moment shown the fine ones are seen, in s, and over how much of it they fade; and how much of what is yet to come. */
+private const val NEAR_S = 45f
+private const val FADES_S = 20f
+private const val TO_COME = .38f

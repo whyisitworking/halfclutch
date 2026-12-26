@@ -12,8 +12,8 @@ class DriveLineTest {
 
     @Test fun countsWhatIsEmptyAboveTheLine() {
         assertEquals("as high as it goes", 10f, blank(3_000f), .01f)
-        assertEquals("a quiet drive", 42 - 32 * .375f, blank(1_500f), .01f)
-        assertEquals("no engine speed", 42f, blank(0f), .01f)
+        assertEquals("a quiet drive", 34 - 24 * .375f, blank(1_500f), .01f)
+        assertEquals("no engine speed", 34f, blank(0f), .01f)
         assertEquals("a flag reaches the top", 1f, blank(1_500f, 4_000L), 0f)
         assertEquals("not worked out yet", 0f, blank(null), 0f)
     }

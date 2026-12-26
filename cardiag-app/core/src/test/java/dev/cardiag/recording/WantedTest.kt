@@ -1,6 +1,5 @@
 package dev.cardiag.recording
 
-import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -15,21 +14,20 @@ class WantedTest {
         assertEquals(true, Wanted.coachClock(silent, CoachState()))
         assertEquals("a cable pulled out is only silence to it", true, Wanted.coachClock(none, CoachState(driving = true)))
         assertEquals(false, Wanted.coachClock(none, CoachState()))
-        assertEquals(false, Wanted.coachClock(RecorderState(link = Link.CONNECTING), CoachState(CoachMode.SPEAKS)))
+        assertEquals(false, Wanted.coachClock(RecorderState(link = Link.CONNECTING), CoachState()))
     }
 
     @Test fun motionIsWatchedWhileRecording() {
-        assertEquals(true, Wanted.motion(none.copy(recording = true), CoachState()))
-        assertEquals(true, Wanted.motion(listening.copy(recording = true, demo = true), CoachState()))
+        assertEquals(true, Wanted.motion(none.copy(recording = true)))
+        assertEquals(true, Wanted.motion(listening.copy(recording = true, demo = true)))
     }
 
+    /** In every mode: passive, it takes notes. */
     @Test fun motionIsWatchedForTheCoachWithTheCarThere() {
-        assertEquals(true, Wanted.motion(listening, CoachState(CoachMode.SPEAKS)))
-        assertEquals(true, Wanted.motion(silent, CoachState(CoachMode.SPEAKS, focus = "throttle")))
-        assertEquals("silent too", true, Wanted.motion(listening, CoachState(CoachMode.SILENT)))
-        assertEquals("not the sample", false, Wanted.motion(listening.copy(demo = true), CoachState(CoachMode.SPEAKS)))
-        assertEquals("not without the car", false, Wanted.motion(none, CoachState(CoachMode.SPEAKS)))
-        assertEquals("not for nothing", false, Wanted.motion(listening, CoachState(focus = "throttle")))
+        assertEquals(true, Wanted.motion(listening))
+        assertEquals(true, Wanted.motion(silent))
+        assertEquals("not the sample", false, Wanted.motion(listening.copy(demo = true)))
+        assertEquals("not without the car", false, Wanted.motion(none))
     }
 
     @Test fun theServiceRunsForARealRecordingOrAScanOfTheCar() {

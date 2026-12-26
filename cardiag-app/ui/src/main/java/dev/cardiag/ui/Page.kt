@@ -104,21 +104,24 @@ internal fun TopBar(sizes: LiveSizes, colors: PaperColors, actions: ScreenAction
         }
         // where both do not fit whole, the longer name is cut short, as drawn
         if (auto != null) TopButton(
-            "Auto-record", if (sizes.narrow) "Auto-rec" else "Auto-record", if (auto) "on" else "off", auto, sizes, colors,
+            "Auto-record", "${if (sizes.narrow) "Auto-rec" else "Auto-record"} ${if (auto) "on" else "off"}", if (auto) "on" else "off", auto, sizes, colors,
             Modifier.toggleable(auto, remember { MutableInteractionSource() }, indication = null, role = Role.Switch, onValueChange = actions::autoRecord),
         ) { recordMark(auto, colors) }
         if (back == null) Spacer(Modifier.weight(1f))
         if (coach != null) {
-            val mark = painterResource(when (coach) { CoachMode.SPEAKS -> R.drawable.ic_coach; CoachMode.SILENT -> R.drawable.ic_coach_silent; CoachMode.OFF -> R.drawable.ic_coach_off })
-            val on = coach != CoachMode.OFF
+            val mark = painterResource(coach.icon)
+            val on = coach != CoachMode.PASSIVE
             TopButton(
-                "Coach", "Coach", when (coach) { CoachMode.SPEAKS -> "on"; CoachMode.SILENT -> "silent"; CoachMode.OFF -> "off" }, on, sizes, colors,
-                Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = when (coach) { CoachMode.SPEAKS -> "silence it"; CoachMode.SILENT -> "turn it off"; CoachMode.OFF -> "turn it on" }, role = Role.Button) { actions.coach(coach.next()) },
+                "Coach", coach.title, coach.title, on, sizes, colors,
+                Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "change to ${coach.next().title.lowercase()}", role = Role.Button) { actions.coach(coach.next()) },
             ) { with(mark) { draw(size, colorFilter = ColorFilter.tint(if (on) colors.ink else colors.soft)) } }
         }
         end()
     }
 }
+
+/** The mode's picture, on the button and on the coach's page. */
+internal val CoachMode.icon @DrawableRes get() = when (this) { CoachMode.FEEDBACK -> R.drawable.ic_coach; CoachMode.POLISH -> R.drawable.ic_polish; CoachMode.PASSIVE -> R.drawable.ic_notes }
 
 /** A button of the top bar that says how things stand, in its word and its face: softly filled while [on], a faint outline while off (D73). */
 @Composable
@@ -126,17 +129,20 @@ private fun TopButton(name: String, written: String, stands: String, on: Boolean
     Modifier.fillMaxHeight().then(press).semantics(mergeDescendants = true) { contentDescription = name; stateDescription = stands }, contentAlignment = Alignment.Center,
 ) {
     Row(
-        Modifier.height(36.dp).drawBehind {
-            val corner = CornerRadius(4.dp.toPx())
-            val line = 1.5.dp.toPx()
-            if (on) drawRoundRect(mix(colors.paper, colors.ink, .09f), cornerRadius = corner)
-            else drawRoundRect(mix(colors.paper, colors.ink, .24f), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
-        }.padding(horizontal = 12.dp),
+        Modifier.height(36.dp).topButton(on, colors).padding(horizontal = 12.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Spacer(Modifier.size(20.dp).drawBehind(mark))
-        Words("$written $stands", Type.live.sized(sizes.button.dp), Modifier.clearAndSetSemantics {}, maxLines = 1) { if (on) colors.ink else colors.soft }
+        Words(written, Type.live.sized(sizes.button.dp), Modifier.clearAndSetSemantics {}, maxLines = 1) { if (on) colors.ink else colors.soft }
     }
+}
+
+/** Softly filled while [on], a faint outline while not. */
+internal fun Modifier.topButton(on: Boolean, colors: PaperColors) = drawBehind {
+    val corner = CornerRadius(4.dp.toPx())
+    val line = 1.5.dp.toPx()
+    if (on) drawRoundRect(mix(colors.paper, colors.ink, .09f), cornerRadius = corner)
+    else drawRoundRect(mix(colors.paper, colors.ink, .24f), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
 }
 
 /** Record's own ring, with its red dot when drives record themselves. */
@@ -232,7 +238,7 @@ internal fun above(style: TextStyle) = LocalDensity.current.fontScale * above(st
 internal fun above(size: Float, height: Float) = (height - LiveSizes.CAP) / 2 * size
 
 /** A title in a list is this much larger than other words. */
-private const val LEAD = 1.06f
+internal const val LEAD = 1.06f
 
 /** One button of a page's bar, the main one. One with an [icon] shows only that, small, before it; while [busy] it comes and goes. */
 internal class BarButton(val label: String, @param:DrawableRes val icon: Int? = null, val enabled: Boolean = true, val busy: Boolean = false, val onClick: () -> Unit)

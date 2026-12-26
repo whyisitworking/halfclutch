@@ -5,9 +5,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Where the user is: the live car; one step deeper History (D41), the list of scans (D54) or Practice (D66); one deeper
+ * Where the user is: the live car; one step deeper History (D41), the list of scans (D54) or the coach's page (D76); one deeper
  * than History, a past drive's page, the last of them also straight from the car; deeper still, that drive being
- * played; one deeper than the scans, one scan session; and one deeper than Practice, or than the drive whose page
+ * played; one deeper than the scans, one scan session; and one deeper than the coach's page, or than the drive whose page
  * leads to it, a lesson.
  */
 sealed interface Place<out T> {
@@ -20,7 +20,7 @@ sealed interface Place<out T> {
     /** The list of scans (D54). */
     data object Scan : Place<Nothing> { override val depth = 1 }
 
-    data object Practice : Place<Nothing> { override val depth = 1 }
+    data object Coach : Place<Nothing> { override val depth = 1 }
 
     data class Lesson<T>(val id: String, val from: Drive<T>? = null) : Place<T> { override val depth get() = if (from == null) 2 else 3 }
 
@@ -43,8 +43,8 @@ sealed interface Place<out T> {
 /** Where Back leads from here; null at the live car. */
 fun <T> Place<T>.behind(): Place<T>? = when (this) {
     Place.Live -> null
-    Place.Drives, Place.Scan, Place.Practice -> Place.Live
-    is Place.Lesson -> from ?: Place.Practice
+    Place.Drives, Place.Scan, Place.Coach -> Place.Live
+    is Place.Lesson -> from ?: Place.Coach
     is Place.Session -> Place.Scan
     is Place.Playing -> from
     is Place.Drive -> if (fromCar) Place.Live else Place.Drives
@@ -88,19 +88,14 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         if (place.value == Place.Session(null)) go(Place.Session(scan))
     }
 
-    /** From the car, or once a lesson was chosen to work on, from its page. */
-    fun showPractice() {
-        when (val now = place.value) {
-            Place.Live -> go(Place.Practice)
-            is Place.Lesson -> { now.from?.let { leave(it.drive) }; go(Place.Practice) }
-            else -> Unit
-        }
+    fun showCoach() {
+        if (place.value == Place.Live) go(Place.Coach)
     }
 
-    /** A lesson, from Practice or from the page of a drive that needs it. */
+    /** A lesson, from the coach's page or from the page of a drive that needs it. */
     fun openLesson(id: String) {
         when (val now = place.value) {
-            Place.Practice -> go(Place.Lesson(id))
+            Place.Coach -> go(Place.Lesson(id))
             is Place.Drive -> go(Place.Lesson(id, now))
             else -> Unit
         }

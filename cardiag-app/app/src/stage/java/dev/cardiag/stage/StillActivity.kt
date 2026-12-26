@@ -16,9 +16,11 @@ import dev.cardiag.check.Problem
 import dev.cardiag.check.Sureness
 import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.Dot
 import dev.cardiag.coach.Reason
 import dev.cardiag.coach.Remark
 import dev.cardiag.coach.Said
+import dev.cardiag.coach.Verdict
 import dev.cardiag.live.Flag
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.Link
@@ -65,7 +67,10 @@ class StillActivity : ComponentActivity() {
             }
         }
         val coach = MutableStateFlow(still.coach)
-        val live = LiveModel(SystemClock::elapsedRealtime).apply {
+        // one of each now and then, the last a mistake put right
+        val dots = listOf(1 to Verdict.FINE, 5 to Verdict.BAD, 9 to Verdict.FINE, 14 to Verdict.GOOD, 17 to Verdict.FINE, 22 to Verdict.BEST, 26 to Verdict.GOOD)
+            .map { (s, v) -> Dot(began + s * 1_000, v, news = s == 26) }
+        val live = LiveModel(SystemClock::elapsedRealtime) { if (still.recorder.recording && still.coach.talks) dots.filter { SystemClock.elapsedRealtime() - it.tMs > 1_500 } else emptyList() }.apply {
             if (still.justSaved) follow(still.recorder.copy(recording = true, driveId = "1"), still.coach.copy(driving = true), still.check)
             follow(still.recorder, still.coach, still.check)
         }
@@ -96,7 +101,7 @@ class StillActivity : ComponentActivity() {
         val wall = System.currentTimeMillis()
         val parked = RecorderState(Link.LISTENING)
         val drive = parked.copy(recording = true, sinceMs = now - 754_000, driveId = "1")
-        val on = CoachState(CoachMode.SPEAKS, known = true)
+        val on = CoachState(CoachMode.FEEDBACK, setOf("throttle", "brakes", "fuel", "clutch", "gears", "warm-up"), known = true)
         fun said(act: String, why: String, agoMs: Long = 0, over: Boolean = false) = on.copy(
             driving = true, lastSaid = Said(Remark(0, 0, Reason.EARLY, "", act, why), now - agoMs, (now - agoMs).takeIf { over }),
         )
@@ -114,16 +119,17 @@ class StillActivity : ComponentActivity() {
             "possible" -> Still(parked, on, done(egr.copy(sureness = Sureness.PENDING)))
             "noanswer" -> Still(parked, on, CheckState.NoAnswer)
             "promise" -> Still(drive, on, done())
-            "coach" -> Still(drive, said("Hold 2nd a bit longer.", "Bit early for 3rd"))
-            "silentcoach" -> Still(drive, said("Hold 2nd a bit longer.", "Bit early for 3rd").copy(mode = CoachMode.SILENT))
-            "long" -> Still(drive, said("Take neutral.", "Still waiting? Let the clutch up").copy(focus = "gears"))
-            "gone" -> Still(drive, said("Hold 2nd a bit longer.", "Bit early for 3rd", 10_000, over = true))
+            "coach" -> Still(drive, said("Stay in 2nd longer.", "Too early for 3rd"))
+            "polish" -> Still(drive, said("Stay in 2nd longer.", "Too early for 3rd").copy(mode = CoachMode.POLISH))
+            "long" -> Still(drive, said("Take neutral.", "The clutch is still down").copy(focus = setOf("gears")))
+            "gone" -> Still(drive, said("Stay in 2nd longer.", "Too early for 3rd", 10_000, over = true))
             "itself" -> Still(drive.copy(sinceMs = now, byItself = true), on, done())
             "await" -> Still(parked.copy(auto = true), on)
             "autohome" -> Still(parked.copy(auto = true), on, done())
             "unkept" -> Still(parked.copy(unrecordedSinceMs = now), on, done())
-            "off" -> Still(drive.copy(sinceMs = now), on.copy(mode = CoachMode.OFF))
-            "offlater" -> Still(drive, on.copy(mode = CoachMode.OFF))
+            "passive" -> Still(drive.copy(sinceMs = now), on.copy(mode = CoachMode.PASSIVE))
+            "passivelater" -> Still(drive, on.copy(mode = CoachMode.PASSIVE))
+            "notes" -> Still(parked.copy(savedMs = 1_380_000), on.copy(mode = CoachMode.PASSIVE), done(), justSaved = true, engineOff = true)
             "saved" -> Still(parked.copy(savedMs = 1_380_000), on, done(), justSaved = true, engineOff = true)
             "silent" -> Still(parked.copy(link = Link.SILENT), engineOff = true)
             "cable" -> Still(drive.copy(link = Link.NONE, paused = true), on)

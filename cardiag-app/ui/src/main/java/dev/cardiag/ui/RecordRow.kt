@@ -62,7 +62,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.cos
 
 /**
- * The foot of the live screen (D64, D66): Scan, History, Practice and Record, which opens into the bar with Stop at the left,
+ * The foot of the live screen (D64, D66, D76): Scan, History, Coach and Record, which opens into the bar with Stop at the left,
  * Mark moment in all the rest, and the time and the light at the right. The recorder alone says which it is, so a
  * recording that begins or ends for any reason moves the same way, and one already going is open at once. [Pen] says
  * how it looks at each point of the way; its progress is read only while drawing. [pulse] is the time of the light, in s.
@@ -103,7 +103,7 @@ internal fun RecordRow(
     }
     Icon(0, "Scan", can.scan, R.drawable.ic_scan, actions::openScan)
     Icon(1, "History", true, R.drawable.ic_history, actions::openDrives)
-    Icon(2, "Practice", can.practice, R.drawable.ic_practice, actions::openPractice)
+    Icon(2, "Coach", can.coach, R.drawable.ic_whistle, actions::openCoach)
     Icon(Pen.RECORD, "Record", can.record, null, actions::record)
 
     Spacer(Modifier.fillMaxSize().drawBehind { bar(pen, progress.value, width, colors) })

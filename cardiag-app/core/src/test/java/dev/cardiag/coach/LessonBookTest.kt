@@ -27,7 +27,7 @@ class LessonBookTest {
 
     @Test fun everyReasonIsPractisedByALesson() {
         assertEquals(Reason.entries.toSet(), book.lessons.flatMap { it.reasons }.toSet())
-        assertEquals("nothing was taught about a cold engine", listOf("warm-up"), book.lessons.filter { it.reasons.isEmpty() }.map { it.id })
+        assertTrue("every one can be turned on for something", book.lessons.all { it.reasons.isNotEmpty() })
     }
 
     @Test fun learnRunsOneToTwoMinutes() {

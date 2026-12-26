@@ -38,7 +38,7 @@ import kotlinx.coroutines.delay
 class Replay(val player: DrivePlayer, private val retelling: Retelling? = null) {
     internal val engine = EngineState(player, momentAt = ::moment, isWaiting = player::waiting)
 
-    /** What may be said aloud as the drive plays; none while the coach is silent or off. */
+    /** What may be said aloud as the drive plays; none while the coach is passive. */
     internal var aloud: List<Remark> = emptyList()
 
     /** Where playing began, or was moved to last: what the coach said before it is not shown. */
@@ -134,16 +134,18 @@ internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, le
     val marks by player.marks.collectAsStateWithLifecycle()
     val today = today()
 
-    val said = remember(past.said, coach.focus, replay.asked) { past.said?.filter { coach.speaksOf(it.reason) || it.momentMs == replay.asked } }
-    val shown = if (coach.on) said.orEmpty() else emptyList()
+    val said = remember(past.said, coach.mode, coach.focus, replay.asked) { told(past, coach, replay.asked) }
+    val shown = said.orEmpty()
+    // what the finger and the arrows find: what was told beforehand is nobody's moment
+    val found = remember(said) { shown.filter { !it.reason.aside } }
     val moving by ticking(500, live) { live.connected && (car.snapshot().speed ?: 0f) >= MOVING_KMH }
-    SideEffect { replay.aloud = if (moving || coach.mode != CoachMode.SPEAKS) emptyList() else shown }
+    SideEffect { replay.aloud = if (moving || !coach.talks) emptyList() else shown }
     // what a press of the coach's button did is told for a while, where it was pressed
     val was = remember(replay) { arrayOf(coach.mode) }
     LaunchedEffect(coach.mode) {
         if (was[0] == coach.mode) return@LaunchedEffect
         was[0] = coach.mode
-        val told = Pressed(coachIs(coach.mode, nowMs()), player.positionMs)
+        val told = Pressed(coachIs(coach, nowMs()), player.positionMs)
         replay.pressed = told
         delay(SHOWN_MS)
         if (replay.pressed == told) replay.pressed = told.copy(over = true)
@@ -153,13 +155,13 @@ internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, le
     val dpMs = player.lengthMs / wide
     val title = remember(player, today) { shortTitle(player.drive, today) }
     val nearMs = (NEAR_DP * dpMs).toLong()
-    val works = working(coach.focus, lessons)
+    val works = working(coach, lessons, past = true)
     val now = ticking(200, listOf(coach, said, replay.held, replay.coming, replay.pressed)) {
         replayWords(works, coach.mode, said, replay.coming, player.positionMs, replay.fromMs, replay.held, nearMs, player.snapshot(), replay.engine.hot, player.waiting, replay.pressed)
     }
-    val dragged by remember(replay, said, coach.on, nearMs) {
+    val dragged by remember(replay, said, nearMs) {
         // under the finger the words follow it, not the clock
-        derivedStateOf { if (replay.held && coach.on) nearest(said.orEmpty(), replay.engine.momentMs, nearMs) else null }
+        derivedStateOf { if (replay.held) nearest(said.orEmpty(), replay.engine.momentMs, nearMs) else null }
     }
     val words = dragged?.let { remarked(it) } ?: now.value
     val elsewhere by ticking(500, live) { recordingElsewhere(live, nowMs()) }
@@ -169,16 +171,16 @@ internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, le
         TopBar(sizes, colors, actions, Back(listOfNotNull(elsewhere, title).joinToString(" · "), "Back to the drive’s page", nameKey(player.drive)), coach = coach.mode)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             EngineOver(replay.engine, paused = false, words, sizes, colors, still, Modifier.fillMaxSize().drift()) {
-                WholeLine(replay, playing, past.shape, shown, marks, (LANDS_DP * dpMs).toLong(), LiveSizes.MARGIN.dp, colors)
+                WholeLine(replay, playing, past.shape, found, past.dots, marks, (LANDS_DP * dpMs).toLong(), LiveSizes.MARGIN.dp, colors)
             }
             Sentence(words, sizes, colors, still, Modifier.padding(horizontal = LiveSizes.MARGIN.dp).offset(y = sizes.wordsAt.dp).drift(8f))
         }
-        val stops = remember(shown) { shown.map(::before).sorted() }
+        val stops = remember(found) { found.map(::before).sorted() }
         val time = ticking(200, replay) { player.positionMs / 1000 * 1000 }
         val steps = ticking(200, listOf(stops, replay.coming)) { Steps(stepWords(stops, player.positionMs), step(stops, player.positionMs, false, player.lengthMs) != null, step(stops, player.positionMs, true, player.lengthMs) != null) }
         PastBar(
             playing, stops.size, player.lengthMs, steps, time, { if (playing) replay.rest() else replay.play() },
-            { forward -> step(stops, player.positionMs, forward, player.lengthMs)?.let { to -> replay.goTo(to, shown.firstOrNull { before(it) == to }?.momentMs) } },
+            { forward -> step(stops, player.positionMs, forward, player.lengthMs)?.let { to -> replay.goTo(to, found.firstOrNull { before(it) == to }?.momentMs) } },
             colors, Modifier.padding(horizontal = LiveSizes.MARGIN.dp),
         )
     }

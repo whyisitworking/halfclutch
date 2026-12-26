@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -36,12 +38,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import dev.cardiag.coach.Dot
 import dev.cardiag.coach.LessonBook
+import dev.cardiag.coach.Verdict
 import dev.cardiag.recording.PastDrive
 
 /**
  * What a past drive was like (D66): the moments the user marked, then what the coach says of it, gathered by kind. Every
- * time plays the drive from just before that moment. It says the same whether the coach was on or off on the drive.
+ * time plays the drive from just before that moment. It says the same whatever the coach's mode was on the drive.
  */
 @Composable
 internal fun DriveScreen(drive: PastDrive, fromCar: Boolean, lessons: LessonBook, sharing: Sharing, actions: ScreenActions) {
@@ -67,7 +71,12 @@ internal fun DriveScreen(drive: PastDrive, fromCar: Boolean, lessons: LessonBook
         end = { sizes, colors -> Words(lengthText(drive.info.lengthMs), Type.live.sized(sizes.button.dp), maxLines = 1) { colors.soft } },
         key = nameKey(drive.info), blank = { remember(drive) { lineBlank(drive) } },
     ) { sizes, colors ->
-        item("line") { DriveShape(drive, colors, Modifier.padding(bottom = BETWEEN)) }
+        item("line") {
+            Column(Modifier.padding(bottom = BETWEEN)) {
+                DriveShape(drive, colors)
+                if (drive.dots.isNotEmpty()) Tally(drive.dots, sizes, colors)
+            }
+        }
         if (drive.marks.isNotEmpty()) item("marks") {
             Column {
                 Heading("Moments you marked", sizes, colors)
@@ -79,18 +88,32 @@ internal fun DriveScreen(drive: PastDrive, fromCar: Boolean, lessons: LessonBook
     }
 }
 
+/** How many of each: "22 good, 106 fine, 22 bad", and the exceptional if there were any. */
+@Composable
+private fun Tally(dots: List<Dot>, sizes: LiveSizes, colors: PaperColors) = FlowRow(Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(18.dp), Arrangement.spacedBy(4.dp)) {
+    for ((verdict, name) in TALLY) {
+        val n = dots.count { it.verdict == verdict }
+        if (n > 0 || verdict != Verdict.BEST) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(10.dp).drawBehind { drawCircle(colors.of(verdict)) })
+            Words("$n $name", Type.liveCaption.sized((sizes.body * SMALL).dp), maxLines = 1) { colors.soft }
+        }
+    }
+}
+
+private val TALLY = listOf(Verdict.BEST to "exceptional", Verdict.GOOD to "good", Verdict.FINE to "fine", Verdict.BAD to "bad")
+
 private fun LazyListScope.part(name: String, groups: List<Group>, lessons: LessonBook, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) {
     if (groups.isEmpty()) return
     item(name) { Heading(name, sizes, colors) }
-    items(groups, key = { it.reason.name }) { GroupItem(it, lessons, sizes, colors, actions) }
+    items(groups, key = { it.title }) { GroupItem(it, lessons, sizes, colors, actions) }
 }
 
 @Composable
 private fun GroupItem(group: Group, lessons: LessonBook, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) =
-    Unfolds(group.reason.title, group.reason.tip, group.count, sizes, colors) {
+    Unfolds(group.title, group.tip, group.count, sizes, colors) {
         Times(group.remarks.map { it.momentMs }, sizes, colors, actions, Modifier.padding(bottom = BETWEEN)) {
-            if (!group.reason.good) Box(Modifier.heightIn(min = 48.dp).pressable { actions.openLesson(group.reason.lesson) }, contentAlignment = Alignment.Center) {
-                Words("Practise ${lessons.lesson(group.reason.lesson)?.title?.lowercase() ?: "this"}", Type.live.copy(textDecoration = TextDecoration.Underline).sized(sizes.body.dp)) { colors.ink }
+            if (group.lesson != null) Box(Modifier.heightIn(min = 48.dp).pressable { actions.openLesson(group.lesson) }, contentAlignment = Alignment.Center) {
+                Words("Practise ${lessons.lesson(group.lesson)?.title?.lowercase() ?: "this"}", Type.live.copy(textDecoration = TextDecoration.Underline).sized(sizes.body.dp)) { colors.ink }
             }
         }
     }
