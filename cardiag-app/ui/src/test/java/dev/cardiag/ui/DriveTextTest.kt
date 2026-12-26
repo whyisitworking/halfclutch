@@ -44,6 +44,8 @@ class DriveTextTest {
     @Test fun howTheDriveWent() {
         assertEquals("2 good moments. Next: ${bad[1].next}.", headline(drive(said(bad[0], good, bad[1], good, bad[1]))))
         assertEquals("1 good moment. Nothing to work on.", headline(drive(said(good))))
+        assertEquals("its page lists what went well", "Next: ${bad[0].next}.", headline(drive(said(bad[0], good)), short = true))
+        assertEquals("1 good moment. Nothing to work on.", headline(drive(said(good)), short = true))
         assertEquals("Next: ${bad[0].next}.", headline(drive(said(bad[0]))))
         assertEquals("The coach had nothing to say.", headline(drive(emptyList())))
         assertEquals("There’s no engine speed here to learn from.", headline(drive(emptyList(), DriveShape(FloatArray(4), FloatArray(4)))))

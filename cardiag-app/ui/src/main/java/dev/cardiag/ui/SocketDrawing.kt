@@ -51,6 +51,8 @@ internal fun SocketDrawing(colors: PaperColors, modifier: Modifier = Modifier) {
 
 private const val WIDTH = 346f
 private const val HEIGHT = 262f
+/** What is empty above the wheel, of the drawing's width. */
+internal const val SOCKET_BLANK = (92 - 67 - 7) / WIDTH
 
 private class Shapes {
     private fun path(data: String): Path = PathParser().parsePathString(data).toPath()

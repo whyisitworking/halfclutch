@@ -7,7 +7,7 @@ import dev.cardiag.words.Hearing
 import java.util.Locale
 
 internal const val HEARING = "Hearing your car."
-internal const val ENGINE_OFF = "The ignition is on and the engine is off."
+internal const val ENGINE_OFF = "The engine is off."
 
 /** What the engine is doing, or null if its speed is not known. */
 internal fun doing(s: LiveSnapshot, heat: Float): String? {
@@ -29,7 +29,7 @@ internal fun recordingElsewhere(state: RecorderState, nowMs: Long) = when {
 }
 
 /** What has been kept of this drive's moments, and whether the driver is being listened to. */
-internal data class Kept(val marks: Int, val words: Int, val wordsLost: Int, val hearing: Hearing, val marksLost: Int = 0)
+internal data class Kept(val marks: Int, val words: Int, val wordsLost: Int, val hearing: Hearing)
 
 /** What the bar says for a moment, once what was asked is really done; null if nothing new was. */
 internal fun notice(before: Kept, after: Kept): String? = when {
@@ -37,7 +37,6 @@ internal fun notice(before: Kept, after: Kept): String? = when {
     after.wordsLost > before.wordsLost -> "Words not saved"
     after.hearing.endedWith(Hearing.Problem.NOTHING_HEARD, before.hearing) -> "Nothing heard"
     after.hearing.endedWith(Hearing.Problem.NO_MICROPHONE, before.hearing) -> "Microphone is off"
-    after.marksLost > before.marksLost -> "Moment not saved"
     after.marks > before.marks -> "Moment saved"
     else -> null
 }

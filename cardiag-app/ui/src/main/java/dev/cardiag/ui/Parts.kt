@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
@@ -22,7 +21,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -55,7 +53,7 @@ internal object Type {
 
     /** Grey words under a bar: the lessons' lead, a scan's hint, the long sweep's words. */
     val lead = body.copy(lineHeight = 21.75.sp)
-    /** Words on a small button: Share in a scan's bar, Yes and No. */
+    /** Words on a small button: Yes and No. */
     val smallButton = strong.copy(fontSize = 16.sp)
     /** A scan's status, a step's name and what is under it, a module's id. */
     val status = row.copy(lineHeight = 24.6.sp)

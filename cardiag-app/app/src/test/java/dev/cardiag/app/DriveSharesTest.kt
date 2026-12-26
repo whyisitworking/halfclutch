@@ -76,4 +76,12 @@ class DriveSharesTest {
         assertNull(pack { error("not packed") })
         assertEquals(Sharing(packing = "2"), state.value)
     }
+
+    /** While a drive is being saved the page can say which of its two buttons is busy. */
+    @Test fun savingSaysThatItSaves() {
+        var during: Sharing? = null
+        runBlocking { packing("1", state, { false }, { logged += it }, saving = true) { during = state.value } }
+        assertEquals(Sharing(packing = "1", saving = true), during)
+        assertEquals(Sharing(), state.value)
+    }
 }

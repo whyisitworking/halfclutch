@@ -5,7 +5,7 @@ package dev.cardiag.live
  * Written by one thread, read by the drawing.
  */
 class LineHistory internal constructor(capacity: Int = POINTS) {
-    /** A reusable copy of part of the history, oldest first. Unknown load is NaN. Room for about 32 seconds: more than the small window's 30 shows. */
+    /** A reusable copy of part of the history, oldest first. Unknown load is NaN. Room for a little more than the minute the live line shows. */
     class Window(capacity: Int = POINTS) {
         val tMs = LongArray(capacity)
         val rpm = FloatArray(capacity)
@@ -48,8 +48,8 @@ class LineHistory internal constructor(capacity: Int = POINTS) {
         private const val LOAD = 1
         private const val EVERY_MS = 20
         private const val STALE_MS = 300
-        /** At most one point every [EVERY_MS], so about 32 seconds. */
-        const val POINTS = 1600
+        /** At most one point every [EVERY_MS], so about 64 seconds. */
+        const val POINTS = 3200
 
         /** One that forgets nothing for [lengthMs]. */
         fun whole(lengthMs: Long) = LineHistory((lengthMs / EVERY_MS).toInt() + 2)

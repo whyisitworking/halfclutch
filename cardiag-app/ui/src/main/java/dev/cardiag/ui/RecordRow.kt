@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.absolutePadding
@@ -108,7 +109,7 @@ internal fun RecordRow(
     Spacer(Modifier.fillMaxSize().drawBehind { bar(pen, progress.value, width, colors) })
     // before the rest of the bar, as it is read
     if (barTaps) Box(Modifier.size(Pen.ROW.dp).pressable(onClick = actions::stopRecording).semantics { contentDescription = "Stop recording" })
-    val text = rememberBarText(width)
+    val text = rememberBarText(width - MARK_LEFT - TIME_RIGHT - APART, MARKS)
     Mark(mark, text, time, Modifier.absolutePadding(left = MARK_LEFT.dp).fillMaxSize(), barTaps, { pen.markAlpha(progress.value) }, colors, actions)
     Time(time, { spokenTime(state.paused, it) }, barTaps, text, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = TIME_RIGHT.dp).graphicsLayer { alpha = pen.timeAlpha(progress.value) })
     Spacer(Modifier.fillMaxSize().drawBehind {
@@ -131,18 +132,22 @@ private class BarText(val scale: Float, private val short: Float, private val lo
     fun timeWidth(ms: Long) = (if (ms < 3_600_000) short else long) * scale
 }
 
+/** So that the widest of [words] and the time, with its [hours] or without, fit in [room]. */
 @Composable
-private fun rememberBarText(width: Float): BarText {
+private fun rememberBarText(room: Float, words: List<MarkWords>, hours: Boolean = true): BarText {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(measurer, density, width) {
+    return remember(measurer, density, room, words, hours) {
         fun wide(text: String, style: TextStyle, size: Float) = measurer.measure(text, style.sized(size.dp, density)).size.width / density.density
-        val words = listOf(markWords(paused = false, listening = false, told = null), markWords(paused = true, listening = false, told = null), markWords(paused = false, listening = true, told = null))
-            .maxOf { maxOf(wide(it.label, Type.live, LABEL), wide(it.hint.orEmpty(), Type.liveCaption, HINT)) }
+        val widest = words.maxOf { maxOf(wide(it.label, Type.live, LABEL), wide(it.hint.orEmpty(), Type.liveCaption, HINT)) }
+        val short = wide("00:00", Type.liveTime, TIME)
         val long = wide("0:00:00", Type.liveTime, TIME)
-        BarText(barScale(density.fontScale, width - MARK_LEFT - TIME_RIGHT - APART, words, long), wide("00:00", Type.liveTime, TIME), long)
+        BarText(barScale(density.fontScale, room, widest, if (hours) long else short), short, long)
     }
 }
+
+/** All that the bar of a recording can say, but for what is told a moment. */
+private val MARKS = listOf(markWords(paused = false, listening = false, told = null), markWords(paused = true, listening = false, told = null), markWords(paused = false, listening = true, told = null))
 
 @Composable
 private fun Mark(words: State<MarkWords>, text: BarText, time: State<Long>, modifier: Modifier, taps: Boolean, shown: () -> Float, colors: PaperColors, actions: ScreenActions) {
@@ -176,18 +181,47 @@ private fun Time(ms: State<Long>, said: (Long) -> String, read: Boolean, text: B
     Words(shown, Type.liveTime.sized((TIME * text.scale).dp), modifier.clearAndSetSemantics { if (read) contentDescription = spoken }, maxLines = 1) { colors.paper }
 }
 
-/** The bar of a past drive (D66), where the open bar of a recording stands: Pause or Play in Stop's place, Mark moment, and the time of the moment shown. */
+/** What stands between the arrows of a past drive's bar, and whether each leads anywhere. */
+internal data class Steps(val words: MarkWords, val back: Boolean, val forward: Boolean)
+
+/**
+ * The bar of a past drive (D66, D73), where the open bar of a recording stands: Pause or Play in Stop's place, then an
+ * arrow to the comment before and one to the next, of [comments] in all, and the time of the moment shown. Where the
+ * coach says nothing, they go half a minute.
+ */
 @Composable
-internal fun PastBar(playing: Boolean, mark: State<MarkWords>, time: State<Long>, toggle: () -> Unit, colors: PaperColors, actions: ScreenActions, modifier: Modifier = Modifier) =
-    BoxWithConstraints(modifier.fillMaxWidth().height(Pen.ROW.dp).drawBehind {
-        drawRoundRect(colors.ink, cornerRadius = CornerRadius(4.dp.toPx()))
-        drawRect(colors.paper, Offset(72.dp.toPx(), 16.dp.toPx()), Size(1.dp.toPx(), 40.dp.toPx()), .35f)
-    }) {
-        val text = rememberBarText(maxWidth.value)
-        Box(Modifier.size(Pen.ROW.dp).pressable(onClick = toggle).semantics { contentDescription = if (playing) "Pause" else "Play" }.drawBehind { playOrPause(playing, colors) })
-        Mark(mark, text, time, Modifier.absolutePadding(left = MARK_LEFT.dp).fillMaxSize(), true, { 1f }, colors, actions)
-        Time(time, ::spokenPlace, true, text, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = PAST_TIME_RIGHT.dp))
+internal fun PastBar(
+    playing: Boolean, comments: Int, lengthMs: Long, steps: State<Steps>, time: State<Long>, toggle: () -> Unit, go: (forward: Boolean) -> Unit, colors: PaperColors, modifier: Modifier = Modifier,
+) = BoxWithConstraints(modifier.fillMaxWidth().height(Pen.ROW.dp).drawBehind {
+    drawRoundRect(colors.ink, cornerRadius = CornerRadius(4.dp.toPx()))
+    drawRect(colors.paper, Offset(72.dp.toPx(), 16.dp.toPx()), Size(1.dp.toPx(), 40.dp.toPx()), .35f)
+}) {
+    val widest = remember(comments) { listOf(if (comments == 0) stepWords(emptyList(), 0) else MarkWords("$comments of $comments", "comments")) }
+    val text = rememberBarText(maxWidth.value - MARK_LEFT - 2 * ARROW - PAST_TIME_RIGHT - APART, widest, lengthMs >= 3_600_000)
+    val now = steps.value
+    Box(Modifier.size(Pen.ROW.dp).pressable(onClick = toggle).semantics { contentDescription = if (playing) "Pause" else "Play" }.drawBehind { playOrPause(playing, colors) })
+    Row(Modifier.fillMaxSize().absolutePadding(left = MARK_LEFT.dp, right = (PAST_TIME_RIGHT + text.timeWidth(lengthMs) + APART).dp), verticalAlignment = Alignment.CenterVertically) {
+        Arrow(if (comments == 0) "Back 30 seconds" else "The comment before", now.back, forward = false, colors) { go(false) }
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+            Notice(now.words.label, LABEL * text.scale, colors)
+            now.words.hint?.let { Words(it, Type.liveCaption.sized((HINT * text.scale).dp).copy(textAlign = TextAlign.Center), maxLines = 1) { colors.paper } }
+        }
+        Arrow(if (comments == 0) "Forward 30 seconds" else "The next comment", now.forward, forward = true, colors) { go(true) }
     }
+    Time(time, ::spokenPlace, true, text, colors, Modifier.align(AbsoluteAlignment.CenterRight).absolutePadding(right = PAST_TIME_RIGHT.dp))
+}
+
+@Composable
+private fun Arrow(label: String, leads: Boolean, forward: Boolean, colors: PaperColors, onClick: () -> Unit) = Box(
+    Modifier.size(ARROW.dp, Pen.ROW.dp).pressable(leads, onClick = onClick).semantics { contentDescription = label }.drawBehind {
+        val far = 3.75.dp.toPx() * if (forward) 1 else -1
+        val high = 7.5.dp.toPx()
+        drawPath(
+            Path().apply { moveTo(center.x - far, center.y - high); lineTo(center.x + far, center.y); lineTo(center.x - far, center.y + high) },
+            colors.paper, if (leads) 1f else OFF, Stroke(2.2.dp.toPx()),
+        )
+    },
+)
 
 private fun DrawScope.playOrPause(playing: Boolean, colors: PaperColors) = translate((size.width - 24.dp.toPx()) / 2, (size.height - 24.dp.toPx()) / 2) {
     scale(density, Offset.Zero) {
@@ -237,6 +271,8 @@ private const val MARK_LEFT = 73f
 private const val TIME_RIGHT = 42f
 /** Without the light, the time stands where it would. */
 private const val PAST_TIME_RIGHT = 20f
+/** How wide each arrow of a past drive can be pressed. */
+private const val ARROW = 48f
 /** The least between the words and the time. */
 private const val APART = 10f
 private const val LABEL = 19f

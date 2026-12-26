@@ -5,10 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,11 +14,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -64,19 +60,12 @@ internal fun ScansScreen(source: ScanSource, car: RecorderState, scans: List<Pas
             scans.forEach { p -> add(if (p.info.id == scan.id && scan.running) ScanView.live(scan, p.info.engineId?.toIntOrNull(16)) else ScanView.past(p)) }
         }.distinctBy { it.id }
     }
-    Screen(inks) {
-        BackBar("Scans", "Back to the car", inks, actions::back)
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = MARGIN, end = MARGIN, top = 0.dp, bottom = 72.dp + MARGIN * 2)) {
-                listLead(car.connected, rows.isEmpty())?.let { lead -> item { Words(lead, Type.body, Modifier.padding(bottom = 4.dp)) { inks.soft } } }
-                if (rows.isNotEmpty()) item { Spacer(Modifier.height(8.dp)); Line(inks.colors.ink) }
-                items(rows, key = { it.id ?: "new" }) { v -> ScanRowView(v, today, inks) { actions.openScanSession(v.id) } }
-            }
-            BigButton(
-                "New scan session", Face.FILLED, inks, Modifier.align(Alignment.BottomCenter).padding(horizontal = MARGIN).padding(bottom = MARGIN).fillMaxWidth().height(72.dp),
-                enabled = car.connected, icon = R.drawable.ic_plus,
-            ) { actions.newScanSession() }
-        }
+    val (lead, hint) = listLead(car.connected, rows.isEmpty())
+    Page("Scan", Back(HOME), actions, lead, foot = {
+        BigButton("New scan session", Face.FILLED, it, Modifier.fillMaxWidth().height(LiveSizes.ROW.dp), enabled = car.connected, icon = R.drawable.ic_plus) { actions.newScanSession() }
+    }, blank = { if (rows.isEmpty()) above(it.body, 1.4f) else above(Type.row) }) { sizes, colors ->
+        if (hint != null) item("hint") { Plain(hint, sizes, colors.soft) }
+        items(rows, key = { it.id ?: "new" }) { v -> ScanRowView(v, today, inks) { actions.openScanSession(v.id) } }
     }
 }
 
@@ -84,13 +73,13 @@ internal fun ScansScreen(source: ScanSource, car: RecorderState, scans: List<Pas
 private fun ScanRowView(v: ScanView, today: LocalDate, inks: Inks, onOpen: () -> Unit) {
     val row = scanRow(v)
     val title = remember(v.startedAtMs, today) { scanTitle(v.startedAtMs, today) }
-    Column(Modifier.fillMaxWidth().pressable(clickLabel = "open this scan", onClick = onOpen).padding(top = 14.dp)) {
+    Column(Modifier.fillMaxWidth().pressable(clickLabel = "open this scan", onClick = onOpen)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Words(title, Type.row, Modifier.weight(1f), maxLines = 1) { inks.ink }
             Words(row.word, Type.row) { if (row.running) inks.red else inks.ink }
         }
         Words(row.line, Type.body) { inks.soft }
-        Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 13.dp).height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = LiveSizes.NEXT.dp - 5.dp).height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             row.bars.forEachIndexed { i, k ->
                 val now = row.running && k > 0f && k < 1f
                 Spacer(Modifier.weight(1f).height(4.dp).drawBehind {
@@ -99,7 +88,6 @@ private fun ScanRowView(v: ScanView, today: LocalDate, inks: Inks, onOpen: () ->
                 })
             }
         }
-        Line(inks.colors.rule)
     }
 }
 
@@ -131,17 +119,22 @@ internal fun ScanScreen(place: Place.Session, source: ScanSource, asked: StateFl
     val questions = wanted && !scan.running && scan.needsAnswers
     val text = sessionText(view, scan, wanted, parked)
     val packing = sharing.packing != null
-    Screen(inks) {
-        BackBar(if (view?.startedAtMs != null) scanTitle(view.startedAtMs, today) else "New scan", "Back to scans", inks, actions::back) {
+    Page(
+        if (view?.startedAtMs != null) scanTitle(view.startedAtMs, today) else "New scan", Back("Scan", "Back to the scans"), actions,
+        end = { sizes, _ ->
             if (view?.id != null && !view.running) {
-                val vid = view.id
-                Box(Modifier.heightIn(min = 48.dp).offset(x = 8.dp).pressable(!packing, clickLabel = "share this scan") { past?.let { actions.shareScan(it.info) } }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    Words(shareWord(vid, sharing), Type.smallButton) { if (!packing && past != null) inks.ink else inks.soft }
+                val word = shareWord(view.id, sharing)
+                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).pressable(!packing, clickLabel = "share this scan") { past?.let { actions.shareScan(it.info) } }, contentAlignment = Alignment.Center) {
+                    val ink = if (!packing && past != null) inks.ink else inks.soft
+                    if (word == "Share") Image(painterResource(R.drawable.ic_share), word, colorFilter = ColorFilter.tint(ink))
+                    else Words(word, Type.live.sized(sizes.button.dp), maxLines = 1) { ink }
                 }
             }
-        }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = MARGIN)) {
-            Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, bottom = 8.dp).heightIn(min = 50.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        },
+        blank = { above(Type.status) },
+    ) { _, _ -> item {
+        Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 50.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                 Words(text.status, Type.status) { inks.ink }
                 if (text.hint.isNotEmpty()) Words(text.hint, Type.lead) { inks.soft }
             }
@@ -156,15 +149,14 @@ internal fun ScanScreen(place: Place.Session, source: ScanSource, asked: StateFl
             Steps(steps(view), view, canPlay, inks, onPlayPause)
             LongSweep(longText(view, scan), view, canPlay, inks, onPlayPause) { actions.askScan(view?.id, longSweep = true) }
         }
-    }
+    } }
 }
 
 @Composable
 private fun Steps(lines: List<StepLine>, view: ScanView?, canPlay: Boolean, inks: Inks, onPlayPause: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 6.dp)) {
-        Line(inks.colors.ink)
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         lines.forEachIndexed { i, s ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = BETWEEN)) {
                 Mark(s, inks)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -175,7 +167,6 @@ private fun Steps(lines: List<StepLine>, view: ScanView?, canPlay: Boolean, inks
                     s.fraction?.let { Bar(it, s.state == StepState.RUNNING, inks, Modifier.padding(top = 9.dp)) }
                     if (s.modules.isNotEmpty()) Column(Modifier.padding(top = 8.dp)) {
                         for (m in s.modules) {
-                            Line(inks.colors.rule)
                             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Words(m.id, Type.moduleId, Modifier.padding(end = 6.dp)) { if (m.waiting) inks.soft else inks.ink }
                                 Words(m.name, Type.body, Modifier.weight(1f), maxLines = 1) { inks.soft }
@@ -185,7 +176,6 @@ private fun Steps(lines: List<StepLine>, view: ScanView?, canPlay: Boolean, inks
                     }
                 }
             }
-            if (i < lines.lastIndex) Line(inks.colors.rule)
         }
     }
 }
@@ -235,8 +225,7 @@ private fun Bar(k: Float, red: Boolean, inks: Inks, modifier: Modifier = Modifie
 @Composable
 private fun LongSweep(t: LongText, view: ScanView?, canPlay: Boolean, inks: Inks, onPlayPause: () -> Unit, onStart: () -> Unit) {
     if (view == null) return
-    Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 22.dp)) {
-        Line(inks.colors.ink)
+    Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Words("Long sweep", Type.row) { inks.ink }
             Words(" · ${t.word}", Type.row.copy(fontWeight = Type.medium.fontWeight), Modifier.weight(1f)) { inks.soft }
@@ -251,8 +240,7 @@ private fun LongSweep(t: LongText, view: ScanView?, canPlay: Boolean, inks: Inks
 /** A car the app does not know: nothing is sent until the user says it is parked and whether its engine runs. */
 @Composable
 private fun Questions(parked: Boolean?, engine: Boolean?, startable: Boolean, inks: Inks, onParked: (Boolean) -> Unit, onEngine: (Boolean) -> Unit, onStart: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = MARGIN, end = MARGIN, top = 6.dp)) {
-        Line(inks.colors.ink)
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Question("Is the car parked?", parked, inks, onParked)
         Question("Is the engine running?", engine, inks, onEngine)
         Words("Nothing is sent to the car until you start.", Type.body, Modifier.padding(top = 12.dp)) { inks.soft }
@@ -262,7 +250,7 @@ private fun Questions(parked: Boolean?, engine: Boolean?, startable: Boolean, in
 
 @Composable
 private fun Question(words: String, answer: Boolean?, inks: Inks, onAnswer: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = BETWEEN), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Words(words, Type.row.copy(fontWeight = Type.medium.fontWeight), Modifier.weight(1f)) { inks.ink }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (yes in listOf(true, false)) {
             val chosen = answer == yes
@@ -274,5 +262,4 @@ private fun Question(words: String, answer: Boolean?, inks: Inks, onAnswer: (Boo
             }
         } }
     }
-    Line(inks.colors.rule)
 }

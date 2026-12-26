@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Rational
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +28,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.cardiag.R
+import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.recording.RecorderState
@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         app.boards.check()
     }
 
-    /** The first drive asks for everything it can use, while the car is most likely still parked. */
+    /** The first drive recorded by hand asks for everything it can use, while the car is most likely still parked. */
     override fun record() {
         val wanted = buildList {
             add(Manifest.permission.RECORD_AUDIO)
@@ -140,41 +140,26 @@ class MainActivity : ComponentActivity(), ScreenActions {
         val sharing by app.shares.state.collectAsStateWithLifecycle()
         val scans by app.scans.scans.collectAsStateWithLifecycle()
         val place by app.navigation.place.collectAsStateWithLifecycle()
-        // one step back at a time; a lesson's example plays at the car, and Back ends it and returns to the lesson
-        BackHandler(enabled = place != Place.Live || state.demo) { back() }
         CardiagScreen(app.recorder, app.recorder, app.scanPress.wish, hearing, app.engine, SystemClock::elapsedRealtime, app.live, app.check, drives, scans, sharing, place, app.coach.state,
             app.lessons, app.reader.reading, actions = this)
     }
 
     override fun allowAdapter() = app.boards.ask()
 
-    /** The past drive being played, if one is: then a mark is about it, and not about the car. */
-    private val past get() = app.navigation.playing
-
     override fun mark() {
         // while the driver is being listened to, a press says they are done
-        if (app.words.finish()) return
-        val drive = past
-        if (drive != null) { if (drive.player.mark()) app.library.refresh() } else if (!app.recorder.state.value.paused) app.recorder.mark()
+        if (!app.words.finish() && !app.recorder.state.value.paused) app.recorder.mark()
     }
 
     override fun markAndListen(heldMs: Long) {
-        if (app.words.finish()) return
-        val drive = past
-        if (drive != null) {
-            spokenMark = if (drive.player.playing.value) (drive.player.positionMs - heldMs).coerceAtLeast(0) else drive.player.positionMs
-            drive.standStill()
-            if (drive.player.mark(spokenMark)) app.library.refresh()
-        } else {
-            if (app.recorder.state.value.paused) return
-            spokenMark = SystemClock.elapsedRealtime() - heldMs
-            app.recorder.mark(spokenMark)
-        }
+        if (app.words.finish() || app.recorder.state.value.paused) return
+        spokenMark = SystemClock.elapsedRealtime() - heldMs
+        app.recorder.mark(spokenMark)
         if (may(Manifest.permission.RECORD_AUDIO)) listen() else askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    /** To what is said about [spokenMark], for the drive it was made in. */
-    private fun listen() = app.words.listen(spokenMark, past?.player)
+    /** To what is said about [spokenMark]. */
+    private fun listen() = app.words.listen(spokenMark)
 
     override fun stopRecording() = app.stopRecording()
 
@@ -189,7 +174,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun play(moment: Long?) {
         val drive = app.navigation.shown ?: return
-        if (app.coach.state.value.on) app.voice.ready()
+        if (app.coach.state.value.mode == CoachMode.SPEAKS) app.voice.ready()
         if (app.navigation.play()) drive.playFrom(moment)
     }
 
@@ -224,11 +209,12 @@ class MainActivity : ComponentActivity(), ScreenActions {
         lifecycleScope.launch { app.shares.prepareScan(scan)?.let { startActivity(it) } }
     }
 
-    /** Leaving a lesson stops its reading, and leaving a drive being played, the drive and what is said about it. */
+    /** Leaving a lesson stops its reading, and leaving a drive being played, the drive. */
     override fun back() {
         app.reader.stop()
-        past?.let { app.words.stop(); it.rest() }
-        if (!app.navigation.back()) app.stopExample()
+        app.navigation.playing?.rest()
+        // at the car there is only an example to end; without one, stopping it would let go of the adapter
+        if (!app.navigation.back() && app.recorder.state.value.demo) app.stopExample()
     }
 
     override fun openPractice() = app.navigation.showPractice()
@@ -252,10 +238,31 @@ class MainActivity : ComponentActivity(), ScreenActions {
         app.startExample(asset)
     }
 
-    override fun coach(on: Boolean) = app.coach(on = on)
+    override fun coach(mode: CoachMode) = app.coach(mode = mode)
 
     override fun share(drive: DriveInfo) {
         lifecycleScope.launch { app.shares.prepare(drive)?.let { startActivity(it) } }
+    }
+
+    /** Before Android 10 the Downloads folder is asked for. */
+    private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.navigation.shown?.let { save(it.player.drive) } }
+
+    override fun download(drive: DriveInfo) {
+        if (Build.VERSION.SDK_INT < 29 && !may(Manifest.permission.WRITE_EXTERNAL_STORAGE)) askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) else save(drive)
+    }
+
+    private fun save(drive: DriveInfo) = app.download(drive)
+
+    private val askNotices = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    /** Turned on by hand is the time to ask to show that it records; a drive that begins by itself asks nothing. */
+    override fun autoRecord(on: Boolean) {
+        app.autoRecord(on)
+        if (!on || Build.VERSION.SDK_INT < 33) return
+        val notices = Manifest.permission.POST_NOTIFICATIONS
+        if (may(notices) || asked.getBoolean(notices, false)) return
+        asked.edit { putBoolean(notices, true) }
+        askNotices.launch(notices)
     }
 
     private companion object {

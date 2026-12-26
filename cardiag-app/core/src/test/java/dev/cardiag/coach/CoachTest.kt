@@ -53,17 +53,45 @@ class CoachTest {
     }
 
     @Test fun onItSpeaksAndShowsItsWords() {
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         assertTrue("made ready before it is needed", voice.readied > 0)
         drive()
         assertTrue("${voice.said}", voice.said.size > 5)
-        assertEquals(voice.said.last(), state.lastSaid!!.first)
+        assertEquals(voice.said.last(), state.lastSaid!!.remark.text)
     }
 
-    @Test fun workingOnOneThingItSpeaksOnlyOfThat() {
-        coach.settings(on = true, focus = "gears")
+    /** Its words are shown for as long as they would have been said, one after the other, and nothing is said (D73). */
+    @Test fun silentItShowsItsWordsAndSaysNothing() {
+        coach.settings(CoachMode.SILENT, focus = null)
+        val shown = mutableListOf<Said>()
+        drive { state.lastSaid?.let { if (it != shown.lastOrNull()) shown += it } }
+        assertEquals(emptyList<String>(), voice.said)
+        assertEquals("nor is the voice made ready", 0, voice.readied)
+        assertTrue("$shown", shown.size > 5)
+        for (s in shown) assertTrue("from when they came", s.overMs!! - s.atMs - s.remark.saysMs in 0..20)
+        for ((a, b) in shown.zipWithNext()) assertTrue("never over one still being read", b.atMs >= a.overMs!!)
+    }
+
+    @Test fun silencedItIsCutAndItsWordsStay() {
+        voice.atOnce = false
+        coach.settings(CoachMode.SPEAKS, focus = null)
         drive()
-        val words = Reason.entries.filter { it.lesson == "gears" }.flatMap { r -> (0..2).flatMap { turn -> (2..4).map { r.say(turn, it) } } }
+        coach.settings(CoachMode.SILENT, focus = null)
+        assertEquals(1, voice.stops)
+        assertEquals("the screen lets go of them soon", clock, state.lastSaid!!.overMs)
+    }
+
+    @Test fun aCoachThatWasOnStillSpeaks() {
+        assertEquals("stored before it could be silent", CoachMode.SPEAKS, CoachMode.of(on = true, silent = false))
+        assertEquals(listOf(CoachMode.SILENT, CoachMode.OFF), listOf(CoachMode.of(on = true, silent = true), CoachMode.of(on = false, silent = false)))
+    }
+
+    @Test fun aPressGoesRound() = assertEquals(listOf(CoachMode.SILENT, CoachMode.OFF, CoachMode.SPEAKS), CoachMode.entries.map { it.next() })
+
+    @Test fun workingOnOneThingItSpeaksOnlyOfThat() {
+        coach.settings(CoachMode.SPEAKS, focus = "gears")
+        drive()
+        val words = Reason.entries.filter { it.lesson == "gears" }.flatMap { r -> (0..2).flatMap { turn -> (2..4).map { r.say(turn, it).said } } }
         assertTrue(voice.said.isNotEmpty())
         assertEquals(emptyList<String>(), voice.said.filter { it !in words })
     }
@@ -71,7 +99,7 @@ class CoachTest {
     /** It speaks of a moment that was already under way when it was turned on. */
     @Test fun turnedOnPartWayItHasBeenWatchingAllAlong() {
         val first = remarks().first { it.tMs - it.momentMs > 300 }
-        drive { if (clock > first.momentMs + 100 && !state.on) coach.settings(on = true, focus = null) }
+        drive { if (clock > first.momentMs + 100 && !state.on) coach.settings(CoachMode.SPEAKS, focus = null) }
         assertEquals(first.text, voice.said.first())
     }
 
@@ -89,41 +117,45 @@ class CoachTest {
     }
 
     @Test fun workingOnSomethingElseItStartsWithoutOldWords() {
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         drive()
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         assertTrue("the same settings change nothing", state.lastSaid != null)
-        coach.settings(on = true, focus = "gears")
+        coach.settings(CoachMode.SPEAKS, focus = "gears")
         assertNull(state.lastSaid)
     }
 
     @Test fun oneRemarkAtATime() {
         voice.atOnce = false
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         drive()
         assertEquals(1, voice.said.size)
+        assertNull("still being said", state.lastSaid!!.overMs)
+        clock += 700
         voice.finish!!(true)
+        assertEquals("the screen counts from here", clock, state.lastSaid!!.overMs)
     }
 
     @Test fun turningItOffOrListeningCutsThePhrase() {
         voice.atOnce = false
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         drive()
         coach.listening(true)
         assertEquals(1, voice.stops)
-        coach.settings(on = false, focus = null)
+        assertEquals(clock, state.lastSaid!!.overMs)
+        coach.settings(CoachMode.OFF, focus = null)
         assertEquals("nothing left to cut", 1, voice.stops)
     }
 
     @Test fun itHoldsItsTongueWhileTheDriverSpeaks() {
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         coach.listening(true)
         drive()
         assertEquals(emptyList<String>(), voice.said)
     }
 
     @Test fun silenceEndsTheDriveAndTheNextStartsAnew() {
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         drive()
         clock += 1_000; coach.tick(); assertTrue(state.driving)
         clock += 1_500; coach.tick(); assertFalse(state.driving)
@@ -134,7 +166,7 @@ class CoachTest {
     }
 
     @Test fun outOfSightItNeitherWatchesNorSpeaks() {
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         coach.inFront(false)
         drive()
         assertEquals(emptyList<String>(), voice.said)
@@ -144,10 +176,20 @@ class CoachTest {
 
     /** Old words must not come back as if they had just been said. */
     @Test fun turnedOnAgainItStartsWithoutOldWords() {
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         drive()
-        coach.settings(on = false, focus = null)
-        coach.settings(on = true, focus = null)
+        coach.settings(CoachMode.OFF, focus = null)
+        coach.settings(CoachMode.SPEAKS, focus = null)
         assertNull(state.lastSaid)
+    }
+
+    /** The screen's two lines are short, and carry the gears the voice says. */
+    @Test fun everyRemarkHasWhatToDoAndWhy() {
+        for (r in Reason.entries) for (turn in 0..2) for (g in 2..4) r.say(turn, g).run {
+            assertTrue(act, act.endsWith(".") && act.length <= 23)
+            assertTrue(why, why.isNotEmpty() && !why.endsWith(".") && why.length <= 33)
+            assertFalse("$act $why $said", '{' in act + why + said)
+            for (n in Regex("[1-4](st|nd|rd|th)").findAll(act + why)) assertTrue("$act $why / $said", n.value in said || r == Reason.GEAR)
+        }
     }
 }

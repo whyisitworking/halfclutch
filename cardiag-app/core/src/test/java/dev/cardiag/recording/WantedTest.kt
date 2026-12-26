@@ -1,5 +1,6 @@
 package dev.cardiag.recording
 
+import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,7 +15,7 @@ class WantedTest {
         assertEquals(true, Wanted.coachClock(silent, CoachState()))
         assertEquals("a cable pulled out is only silence to it", true, Wanted.coachClock(none, CoachState(driving = true)))
         assertEquals(false, Wanted.coachClock(none, CoachState()))
-        assertEquals(false, Wanted.coachClock(RecorderState(link = Link.CONNECTING), CoachState(on = true)))
+        assertEquals(false, Wanted.coachClock(RecorderState(link = Link.CONNECTING), CoachState(CoachMode.SPEAKS)))
     }
 
     @Test fun motionIsWatchedWhileRecording() {
@@ -23,18 +24,20 @@ class WantedTest {
     }
 
     @Test fun motionIsWatchedForTheCoachWithTheCarThere() {
-        assertEquals(true, Wanted.motion(listening, CoachState(on = true)))
-        assertEquals(true, Wanted.motion(silent, CoachState(on = true, focus = "throttle")))
-        assertEquals("not the sample", false, Wanted.motion(listening.copy(demo = true), CoachState(on = true)))
-        assertEquals("not without the car", false, Wanted.motion(none, CoachState(on = true)))
+        assertEquals(true, Wanted.motion(listening, CoachState(CoachMode.SPEAKS)))
+        assertEquals(true, Wanted.motion(silent, CoachState(CoachMode.SPEAKS, focus = "throttle")))
+        assertEquals("silent too", true, Wanted.motion(listening, CoachState(CoachMode.SILENT)))
+        assertEquals("not the sample", false, Wanted.motion(listening.copy(demo = true), CoachState(CoachMode.SPEAKS)))
+        assertEquals("not without the car", false, Wanted.motion(none, CoachState(CoachMode.SPEAKS)))
         assertEquals("not for nothing", false, Wanted.motion(listening, CoachState(focus = "throttle")))
     }
 
     @Test fun theServiceRunsForARealRecordingOrAScanOfTheCar() {
-        assertEquals(true, Wanted.service(none.copy(recording = true), ScanState()))
-        assertEquals("a sample records only while the app is open", false, Wanted.service(none.copy(recording = true, demoDrive = true), ScanState()))
-        assertEquals(true, Wanted.service(listening, ScanState(running = true)))
-        assertEquals(false, Wanted.service(listening.copy(demo = true), ScanState(running = true)))
-        assertEquals(false, Wanted.service(listening, ScanState()))
+        assertEquals(true, Wanted.service(none.copy(recording = true), ScanState(), waiting = false))
+        assertEquals("a sample records only while the app is open", false, Wanted.service(none.copy(recording = true, demoDrive = true), ScanState(), waiting = false))
+        assertEquals(true, Wanted.service(listening, ScanState(running = true), waiting = false))
+        assertEquals(false, Wanted.service(listening.copy(demo = true), ScanState(running = true), waiting = false))
+        assertEquals(false, Wanted.service(listening, ScanState(), waiting = false))
+        assertEquals("a drive is waited for", true, Wanted.service(silent.copy(auto = true), ScanState(), waiting = true))
     }
 }

@@ -34,10 +34,10 @@ internal fun lengthText(ms: Long): String {
 }
 
 /**
- * How a drive went, in one sentence, the same in History and on its own page (D66): how much went well, and the one
- * thing to work on next, the most frequent.
+ * How a drive went, in one sentence, in History and on its own page (D66): how much went well, and the one thing to work
+ * on next, the most frequent. Its page, which lists what went well, leaves that out for it to stay on one line ([short], D74).
  */
-internal fun headline(drive: PastDrive): String {
+internal fun headline(drive: PastDrive, short: Boolean = false): String {
     val said = drive.said ?: return "Reading the drive."
     // another car, or one whose engine never ran
     if (said.isEmpty() && drive.shape?.rpm?.all { it == 0f } == true) return "There’s no engine speed here to learn from."
@@ -45,7 +45,7 @@ internal fun headline(drive: PastDrive): String {
     val good = said.count { it.reason.good }
     val next = groups(said, good = false).firstOrNull()?.reason?.next
     return listOfNotNull(
-        if (good > 0) "$good good moment${if (good == 1) "" else "s"}." else null,
+        if (good > 0 && !(short && next != null)) "$good good moment${if (good == 1) "" else "s"}." else null,
         if (next == null) "Nothing to work on." else "Next: $next.",
     ).joinToString(" ")
 }

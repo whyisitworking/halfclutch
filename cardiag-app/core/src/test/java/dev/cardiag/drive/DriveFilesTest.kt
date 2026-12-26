@@ -153,13 +153,6 @@ class DriveFilesTest {
         assertEquals(1, after.marks(info.id).size)
     }
 
-    @Test fun aPastDriveCanBeMarked() {
-        val store = store()
-        val writer = store.create(1_000, 1011, demo = false).apply { mark(Mark(9_000, "you", "button")); close() }
-        store.mark(writer.id, Mark(4_000, "you", "button"))
-        assertEquals(listOf(9_000L, 4_000L), store().marks(writer.id).map { it.tMs })
-    }
-
     @Test fun motionThatLacksAReadingIsLeftOut() {
         val store = store()
         val writer = store.create(1_000, 1011, demo = false).apply { motion("0,,,,.1,.2,.3,"); motion("100,1,2,3,.1,.2,.3,"); motion("200,1,2"); close() }

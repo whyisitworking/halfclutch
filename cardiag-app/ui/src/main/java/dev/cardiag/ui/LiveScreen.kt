@@ -11,44 +11,31 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.check.CheckSource
@@ -67,9 +54,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The live car (D64): the words, the engine with its thin line, and the row that opens into the bar, each in one place
- * whatever happens. Away from the car, and in one the app cannot read, other things stand in the engine's place.
- * Laid out as docs/design/app-lab-2026-12-22.html.
+ * The live car (D64): its two switches, the words, the engine with its thin line, and the row that opens into the bar,
+ * each in one place whatever happens. Away from the car, and in one the app cannot read, other things stand in the
+ * engine's place. Laid out as docs/design/balance-and-context-2026-12-26.html (D71).
  */
 @Composable
 internal fun LiveScreen(
@@ -84,30 +71,26 @@ internal fun LiveScreen(
     val coaching by coach.collectAsStateWithLifecycle()
     val checked by check.check.collectAsStateWithLifecycle()
     val facts = {
-        LiveFacts(state, car.snapshot(), coaching, working(coaching.focus, lessons), live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, nowMs(), engine.hot) { Formats.checkTime(it.atMs, System.currentTimeMillis()) }
+        LiveFacts(
+            state, car.snapshot(), coaching, working(coaching.focus, lessons), live.check(), live.ended, live.quietSinceMs, live.troubleSinceMs, nowMs(), engine.hot,
+            live.coachSetMs, live.autoSetMs, live.untold,
+        ) { Formats.checkTime(it.atMs, System.currentTimeMillis()) }
     }
     val now = ticking(200, listOf(state, coaching, checked)) { facts().let { liveWords(it) to middle(it.recorder, it.car) } }
     val words by now.part { it.first }
     val middle by now.part { it.second }
 
     val rise = with(LocalDensity.current) { 12.dp.roundToPx() }
-    val overEngine = remember { OverEngine() }
     RunEngine(engine)
     Paper(sizes, colors) {
-        Column {
-            Column(Modifier.padding(horizontal = sizes.margin.dp)) {
-                CaptionRow(words.caption, coaching.on.takeIf { middle == Middle.ENGINE && !state.demo }, sizes, colors, actions, if (state.demo) "End the example" else null)
-                val tap = words.tap
-                Sentence(words, sizes, colors, still, (if (middle == Middle.ENGINE) overEngine.sentence else Modifier).then(if (tap == null) Modifier else Modifier.pressable(clickLabel = tap.label) {
-                    when (tap) {
-                        Tap.ALLOW -> actions.allowAdapter()
-                        Tap.DRIVE_DONE -> live.ended?.drive?.let(actions::openSaved)
-                        Tap.SCAN -> actions.openScan()
-                    }
-                }), low = middle == Middle.ENGINE)
-            }
+        // an example is only watched; a drive being recorded has nothing left to record by itself
+        TopBar(
+            sizes, colors, actions, if (state.demo) Back("Lesson", "End the example") else null,
+            auto = state.auto.takeIf { !state.demo && !state.recording && middle != Middle.NEW_CAR }, coach = coaching.mode.takeIf { !state.demo && middle != Middle.NEW_CAR },
+        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
             AnimatedContent(
-                middle, Modifier.fillMaxWidth().weight(1f).then(overEngine.room(sizes)),
+                middle, Modifier.fillMaxSize().drift(),
                 transitionSpec = {
                     // the engine fades in by itself, in its place
                     val comes = if (targetState == Middle.ENGINE) EnterTransition.None else fadeIn(tween(BODY_MS, easing = COMES)) + slideInVertically(tween(BODY_MS, easing = COMES)) { rise }
@@ -117,16 +100,24 @@ internal fun LiveScreen(
             ) { shown ->
                 when (shown) {
                     Middle.ENGINE -> EngineOver(engine, state.paused, words, sizes, colors, still) {
-                        ThinLine(engine, colors, sizes.margin.dp, Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last few seconds" })
+                        ThinLine(engine, colors, LiveSizes.MARGIN.dp, Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last minute" })
                     }
                     Middle.HOME -> HomeBody(state.link, sizes, colors, Modifier.fillMaxSize())
                     Middle.NEW_CAR -> NewCarBody(sizes, colors, Modifier.fillMaxSize())
                 }
             }
-            val row = Modifier.padding(horizontal = sizes.margin.dp)
-            // an example is only watched: its row keeps its room, empty
-            if (state.demo && !state.recording) Spacer(row.height(Pen.ROW.dp)) else Foot(state, hearing, engine, nowMs, live, can(state, middle, anyScans), sizes, colors, still, actions, row)
+            val tap = words.tap
+            Sentence(words, sizes, colors, still, Modifier.padding(horizontal = LiveSizes.MARGIN.dp).offset(y = sizes.wordsAt.dp).drift(8f).then(if (tap == null) Modifier else Modifier.pressable(clickLabel = tap.label) {
+                when (tap) {
+                    Tap.ALLOW -> actions.allowAdapter()
+                    Tap.DRIVE_DONE -> live.ended?.drive?.let(actions::openSaved)
+                    Tap.SCAN -> actions.openScan()
+                }
+            }))
         }
+        val row = Modifier.padding(horizontal = LiveSizes.MARGIN.dp)
+        // an example's row keeps its room, empty
+        if (state.demo && !state.recording) Spacer(row.height(LiveSizes.ROW.dp)) else Foot(state, hearing, engine, nowMs, live, can(state, middle, anyScans), sizes, colors, still, actions, row)
     }
 }
 
@@ -134,27 +125,21 @@ internal fun LiveScreen(
 internal fun rememberLiveSizes(): LiveSizes {
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
-    return remember(density, window) { LiveSizes(window.height / density.density, density.fontScale) }
-}
-
-/** Brings the sentence down to just above the engine, whose [room] is laid out in the same pass; the engine stays where [LiveSizes.place] puts it. */
-internal class OverEngine {
-    private var lower by mutableIntStateOf(0)
-    val sentence = Modifier.offset { IntOffset(0, lower) }
-
-    @Composable
-    fun room(sizes: LiveSizes): Modifier {
-        val density = LocalDensity.current
-        return Modifier.onSizeChanged { with(density) { lower = sizes.lower(it.width.toDp().value, it.height.toDp().value).dp.roundToPx() } }
+    val insets = WindowInsets.safeDrawing
+    val top = insets.getTop(density)
+    val bottom = insets.getBottom(density)
+    return remember(density, window, top, bottom) {
+        fun dp(px: Int) = px / density.density
+        LiveSizes(dp(window.height), density.fontScale, dp(window.width), dp(top), dp(bottom))
     }
 }
 
-/** The engine over its [line], live or past, where [LiveSizes.place] puts them. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */
+/** The engine over its [line], live or past, where [LiveSizes] puts them below the top bar. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */
 @Composable
 internal fun EngineOver(engine: EngineState, paused: Boolean, words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, line: @Composable () -> Unit) {
     val dim = remember { Animatable(0f) }
     val arrives = arrivesNow(words, still)
-    LaunchedEffect(words.sentence, words.key) {
+    LaunchedEffect(words.title, words.key) {
         if (arrives) {
             dim.animateTo(1f, tween(DIM_MS, easing = EASE))
             delay(DIMMED_MS)
@@ -172,12 +157,12 @@ internal fun EngineOver(engine: EngineState, paused: Boolean, words: LiveWords, 
         )
         line()
     }, modifier) { (drawing, below), room ->
-        val at = sizes.place(room.maxWidth.toDp().value, room.maxHeight.toDp().value)
-        val drawn = drawing.measure(Constraints.fixed(room.maxWidth, at.engine.dp.roundToPx()))
-        val under = below.measure(Constraints.fixed(room.maxWidth, at.line.dp.roundToPx()))
+        fun Measurable.at(high: Float) = measure(Constraints.fixed(room.maxWidth, high.dp.roundToPx()))
+        val drawn = drawing.at(sizes.engine)
+        val under = below.at(sizes.line)
         layout(room.maxWidth, room.maxHeight) {
-            drawn.place(0, at.above.dp.roundToPx())
-            under.place(0, (at.above + at.engine + at.gap).dp.roundToPx())
+            drawn.place(0, (sizes.engineTop - LiveSizes.BAR_ROOM).dp.roundToPx())
+            under.place(0, (sizes.lineAt - LiveSizes.BAR_ROOM).dp.roundToPx())
         }
     }
 }

@@ -4,18 +4,14 @@ import dev.cardiag.car.CarCheck
 import dev.cardiag.car.CarProfile
 import dev.cardiag.drive.DriveInfo
 import dev.cardiag.drive.DriveStore
-import dev.cardiag.drive.Mark
 import dev.cardiag.live.Flag
 import dev.cardiag.live.Instruments
 import dev.cardiag.live.LineHistory
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
-import dev.cardiag.words.WordKeeper
-import dev.cardiag.words.wav
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import java.io.Closeable
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -28,7 +24,7 @@ import kotlin.concurrent.thread
  */
 class DrivePlayer internal constructor(
     val drive: DriveInfo, private val store: DriveStore, private val profile: CarProfile, inBackground: (read: () -> Unit) -> Unit,
-) : Instruments, WordKeeper, Closeable {
+) : Instruments, Closeable {
     constructor(drive: DriveInfo, store: DriveStore, profile: CarProfile) : this(drive, store, profile, { read -> thread(name = "drive reader") { read() } })
 
     val lengthMs = drive.lengthMs.coerceAtLeast(1)
@@ -43,12 +39,6 @@ class DrivePlayer internal constructor(
 
     /** The moments the user marked in this drive. */
     val marks: StateFlow<List<Flag>> = mutableMarks.asStateFlow()
-
-    /** How many marks and words were kept with this drive since it was opened, and how many storage refused. */
-    data class Notes(val marks: Int = 0, val words: Int = 0, val wordsLost: Int = 0, val marksLost: Int = 0)
-
-    private val mutableNotes = MutableStateFlow(Notes())
-    val notes: StateFlow<Notes> = mutableNotes.asStateFlow()
 
     /** The moment being shown, counted from the start of the drive. */
     var positionMs = 0L
@@ -69,8 +59,7 @@ class DrivePlayer internal constructor(
 
     private fun read() {
         try {
-            val kept = store.marks(drive.id).filter { it.by == "you" }.map { Flag(it.tMs) }
-            mutableMarks.update { now -> (now + kept).sortedBy { it.tMs } }
+            mutableMarks.value = store.marks(drive.id).filter { it.by == "you" }.map { Flag(it.tMs) }.sortedBy { it.tMs }
         } catch (_: IOException) {
             // the drive can be played without them
         }
@@ -117,26 +106,6 @@ class DrivePlayer internal constructor(
 
     /** It moves by itself: playing, and not held at a moment. */
     val moves get() = playing.value && !held
-
-    /** Marks the moment [atMs] of the drive, for good. False when storage refuses. */
-    fun mark(atMs: Long = positionMs): Boolean = try {
-        store.mark(drive.id, Mark(atMs, by = "you", kind = "button"))
-        mutableMarks.value = (marks.value + Flag(atMs)).sortedBy { it.tMs }
-        mutableNotes.update { it.copy(marks = it.marks + 1) }
-        true
-    } catch (_: IOException) {
-        mutableNotes.update { it.copy(marksLost = it.marksLost + 1) }
-        false
-    }
-
-    override val open get() = !closed
-
-    override fun keep(atMs: Long, samples: ShortArray) = try {
-        store.saveWords(drive.id, atMs, wav(samples))
-        mutableNotes.update { it.copy(words = it.words + 1) }
-    } catch (_: IOException) {
-        mutableNotes.update { it.copy(wordsLost = it.wordsLost + 1) }
-    }
 
     override fun close() {
         closed = true

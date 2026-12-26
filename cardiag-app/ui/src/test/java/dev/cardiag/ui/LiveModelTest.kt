@@ -30,6 +30,15 @@ class LiveModelTest {
         notice(kept)
     }
 
+    @Test fun autoRecordIsToldUntilADriveBeginsByItself() {
+        model.untold = true
+        now = 500; model.autoSet(); at(600, plugged)
+        assertEquals(500L, model.autoSetMs)
+        at(700, recording); assertNull(model.autoSetMs)
+        assertEquals("this one was started by hand", true, model.untold)
+        at(800, recording.copy(byItself = true)); assertEquals(false, model.untold)
+    }
+
     @Test fun aRecordingThatEndsIsRememberedOnce() {
         at(0, plugged); assertNull(model.ended)
         at(1_000, recording); assertNull(model.ended)
@@ -134,11 +143,6 @@ class LiveModelTest {
         assertEquals("Moment saved", notice(kept(marks = 1)))
         now = 1_800
         assertNull(notice(kept(marks = 1)))
-    }
-
-    @Test fun aMarkStorageRefusedIsSaid() {
-        shown(kept())
-        assertEquals("Moment not saved", notice(kept().copy(marksLost = 1)))
     }
 
     @Test fun aNewNoticeTakesThePlaceOfTheLast() {

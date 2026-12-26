@@ -40,6 +40,16 @@ sealed interface Place<out T> {
     }
 }
 
+/** Where Back leads from here; null at the live car. */
+fun <T> Place<T>.behind(): Place<T>? = when (this) {
+    Place.Live -> null
+    Place.Drives, Place.Scan, Place.Practice -> Place.Live
+    is Place.Lesson -> from ?: Place.Practice
+    is Place.Session -> Place.Scan
+    is Place.Playing -> from
+    is Place.Drive -> if (fromCar) Place.Live else Place.Drives
+}
+
 /**
  * Moves between the [Place]s, one step at a time, so no other way between them can be written.
  * [leave] lets go of a drive that is no longer looked at. It outlives the screen, so turning the phone
@@ -127,16 +137,12 @@ class Navigation<T>(private val leave: (T) -> Unit) {
         return true
     }
 
-    /** One step back. False at the live car, where Back is not the app's to take. */
+    /** One step back, to what is [behind]. False at the live car, where Back is not the app's to take. */
     fun back(): Boolean {
-        when (val now = place.value) {
-            Place.Live -> return false
-            Place.Drives, Place.Scan, Place.Practice -> go(Place.Live)
-            is Place.Lesson -> go(now.from ?: Place.Practice)
-            is Place.Session -> go(Place.Scan)
-            is Place.Playing -> go(now.from)
-            is Place.Drive -> { leave(now.drive); go(if (now.fromCar) Place.Live else Place.Drives) }
-        }
+        val now = place.value
+        val to = now.behind() ?: return false
+        if (now is Place.Drive) leave(now.drive)
+        go(to)
         return true
     }
 

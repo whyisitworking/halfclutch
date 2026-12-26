@@ -54,7 +54,7 @@ class DriveRemarks(private val store: DriveStore, private val profile: CarProfil
     private fun kept(drive: DriveInfo): List<Remark>? = try {
         DataInputStream(store.cacheFile(drive.id, FILE).inputStream().buffered()).use { file ->
             if (file.readInt() != VERSION || file.readLong() != drive.frames || file.readLong() != drive.lengthMs) null
-            else List(file.readInt()) { Remark(file.readLong(), file.readLong(), Reason.valueOf(file.readUTF()), file.readUTF()) }
+            else List(file.readInt()) { Remark(file.readLong(), file.readLong(), Reason.valueOf(file.readUTF()), file.readUTF(), file.readUTF(), file.readUTF()) }
         }
     } catch (_: IOException) {
         null
@@ -68,7 +68,7 @@ class DriveRemarks(private val store: DriveStore, private val profile: CarProfil
             file.writeLong(drive.frames)
             file.writeLong(drive.lengthMs)
             file.writeInt(said.size)
-            for (r in said) { file.writeLong(r.tMs); file.writeLong(r.momentMs); file.writeUTF(r.reason.name); file.writeUTF(r.text) }
+            for (r in said) { file.writeLong(r.tMs); file.writeLong(r.momentMs); file.writeUTF(r.reason.name); file.writeUTF(r.text); file.writeUTF(r.act); file.writeUTF(r.why) }
         }
     } catch (_: IOException) {
         // only a shortcut for next time
@@ -78,6 +78,6 @@ class DriveRemarks(private val store: DriveStore, private val profile: CarProfil
         const val FILE = "said.bin"
 
         /** Raise it whenever the coach would say something else: new trees, other words, another [Watcher]. */
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }

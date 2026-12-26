@@ -12,11 +12,14 @@ import dev.cardiag.check.CheckStore
 import dev.cardiag.check.CodeNames
 import dev.cardiag.check.EngineCheck
 import dev.cardiag.drive.DriveStore
+import dev.cardiag.drive.MovesOff
 import dev.cardiag.live.CarListener
+import dev.cardiag.live.CarMoment
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.live.LiveStats
 import dev.cardiag.live.Flag
 import dev.cardiag.live.LineHistory
+import dev.cardiag.live.RUNNING_RPM
 import dev.cardiag.scan.ScanStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +75,7 @@ class Recorder internal constructor(
         @Volatile var replaced = false
     }
 
+    private val movesOff = MovesOff()
     private var reader: Reader? = null
     /** The newest reading thread, kept even after its board was let go: the next one waits for it to end. */
     private var lastThread: Thread? = null
@@ -96,6 +100,36 @@ class Recorder internal constructor(
 
     /** The moments marked on this drive. */
     override fun flags(): List<Flag> = clerk.flags
+
+    /** Whether a drive is recorded by itself once the car moves off (D71). Turned on in the middle of one, it begins at once. */
+    fun autoRecord(on: Boolean) {
+        mutableState.update { it.copy(auto = on, unrecordedSinceMs = null, settled = it.settled && !on) }
+        if (on) movesOff.again()
+    }
+
+    /** Hears the car for itself before the [coach] does: a real one that moves off begins its drive. */
+    private val ears = CarListener { tMs, known, moment ->
+        if ((known == false) != state.value.strange) mutableState.update { it.copy(strange = known == false) }
+        if (moment != null) hear(moment)
+        coach?.heard(tMs, known, moment)
+    }
+
+    private fun hear(m: CarMoment) {
+        decide(m)
+        if (movesOff.settled != state.value.settled) mutableState.update { it.copy(settled = movesOff.settled) }
+    }
+
+    private fun decide(m: CarMoment) {
+        val moves = movesOff.moves(m.tMs, m.rpm, m.kmh)
+        val now = state.value
+        if (now.unrecordedSinceMs != null && (m.rpm ?: 0f) <= RUNNING_RPM) mutableState.update { it.copy(unrecordedSinceMs = null) }
+        if (now.recording) return movesOff.settle()
+        // whatever became of the drive before a scan, the one after it is new
+        if (scanState.value.running) return movesOff.again()
+        if (!moves) return
+        movesOff.settle()
+        if (now.auto) clerk.record(byItself = true) else mutableState.update { if (it.recording) it else it.copy(unrecordedSinceMs = m.tMs) }
+    }
 
     /** Starts recording a drive; not while a scan runs, which is a session of its own. */
     fun record() { if (!scanState.value.running) clerk.record() }
@@ -131,7 +165,7 @@ class Recorder internal constructor(
         reader?.letGo()
         val me = Reader()
         reader = me
-        mutableState.update { it.copy(link = Link.CONNECTING, demo = demo) }
+        mutableState.update { it.copy(link = Link.CONNECTING, demo = demo, strange = false) }
         lastThread = thread(name = "board reader", priority = Thread.MAX_PRIORITY) {
             before?.join()
             if (me.replaced) return@thread
@@ -204,7 +238,7 @@ class Recorder internal constructor(
         private var silent = true
 
         override fun onFrame(id: Int, data: ByteArray, length: Int, line: ByteArray, lineLength: Int) {
-            stats.onFrame(id, data, length, line, lineLength, if (isDemo) null else coach)
+            stats.onFrame(id, data, length, line, lineLength, if (isDemo) null else ears)
             boardAsking.onFrame(id, data, length, line, lineLength)
             if (silent) { silent = false; show(me, Link.LISTENING, isDemo) }
             if (!clerk.wantsFrames) return

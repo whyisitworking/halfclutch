@@ -19,11 +19,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -37,7 +35,11 @@ import dev.cardiag.ui.Replay
 import dev.cardiag.ui.clock
 import dev.cardiag.ui.landing
 import dev.cardiag.ui.pennant
-import dev.cardiag.ui.step
+import dev.cardiag.ui.placeOf
+import dev.cardiag.ui.rememberThing
+import dev.cardiag.ui.lineKey
+import dev.cardiag.ui.DriveLine
+import dev.cardiag.ui.FAR
 import kotlin.math.roundToInt
 
 /**
@@ -52,8 +54,9 @@ internal fun WholeLine(replay: Replay, playing: Boolean, shape: DriveShape?, sai
     // about four steps for each dp, so it is not drawn again for every frame
     val at by remember(replay) { derivedStateOf { (replay.engine.momentMs * STEPS / length) / STEPS.toFloat() } }
     fun go(toMs: Long): Boolean { replay.show(toMs); replay.letGo(); return true }
+    val thing = rememberThing(lineKey(replay.player.drive), shape?.let { DriveLine(it.rpm, margin.value, foot = 20f, less = 34f, thick = 2f, colors.ink, colors.rule) { at } }, far = FAR)
     Spacer(
-        Modifier.fillMaxSize().systemGestureExclusion().pointerInput(replay, nearMs) {
+        Modifier.fillMaxSize().placeOf(thing).systemGestureExclusion().pointerInput(replay, nearMs) {
             awaitEachGesture {
                 val edge = margin.toPx()
                 fun time(x: Float) = ((x - edge) / (size.width - 2 * edge) * length).toLong().coerceIn(0, length)
@@ -72,17 +75,12 @@ internal fun WholeLine(replay: Replay, playing: Boolean, shape: DriveShape?, sai
             stateDescription = if (playing) "Playing" else "${clock(replay.player.positionMs)} of ${clock(length)}"
             progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f)
             setProgress { go((it * length).toLong()) }
-            val what = if (said.isEmpty()) "half a minute" else "comment"
-            customActions = listOf(
-                CustomAccessibilityAction(if (said.isEmpty()) "Forward $what" else "Next $what") { go(step(said, replay.player.positionMs, true, length)) },
-                CustomAccessibilityAction(if (said.isEmpty()) "Back $what" else "Previous $what") { go(step(said, replay.player.positionMs, false, length)) },
-            )
         }.drawWithCache {
             val edge = margin.toPx()
             val high = size.height
-            val rpm = shape?.rpm ?: FloatArray(2)
+            val rpm = shape?.rpm?.let(::evened) ?: FloatArray(2)
             fun x(part: Float) = edge + part.coerceIn(0f, 1f) * (size.width - 2 * edge)
-            fun y(v: Float) = high - 20.dp.toPx() - ((v - 500) / 3200).coerceIn(0f, 1f) * (high - 34.dp.toPx()).coerceAtLeast(0f)
+            fun y(v: Float) = high - 20.dp.toPx() - risen(v) * (high - 34.dp.toPx()).coerceAtLeast(0f)
             fun lineAt(part: Float) = y(rpm[(part.coerceIn(0f, 1f) * rpm.lastIndex).roundToInt()])
             val line = Path().apply { rpm.forEachIndexed { i, v -> val to = x(i / rpm.lastIndex.toFloat()); if (i == 0) moveTo(to, y(v)) else lineTo(to, y(v)) } }
             val stroke = Stroke(2.dp.toPx(), join = StrokeJoin.Round)
@@ -90,8 +88,10 @@ internal fun WholeLine(replay: Replay, playing: Boolean, shape: DriveShape?, sai
             val cloths = Path().apply { for (f in flags) pennant(x(f), 3.dp.toPx(), 12.dp.toPx(), 10.dp.toPx()) }
             onDrawBehind {
                 val pen = x(at)
-                clipRect(left = pen) { drawPath(line, colors.rule, style = stroke) }
-                clipRect(right = pen) { drawPath(line, colors.ink, style = stroke) }
+                if (thing?.away != true) {
+                    clipRect(left = pen) { drawPath(line, colors.rule, style = stroke) }
+                    clipRect(right = pen) { drawPath(line, colors.ink, style = stroke) }
+                }
                 for (r in said) {
                     val part = r.momentMs / length.toFloat()
                     drawLine(if (part <= at) colors.ink else colors.soft, Offset(x(part), high - 10.dp.toPx()), Offset(x(part), high - 2.dp.toPx()), 1.5.dp.toPx())

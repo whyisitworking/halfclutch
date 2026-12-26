@@ -4,48 +4,43 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The sizes of docs/design/app-lab-2026-12-22.html, on its two phones (390 x 844 and 360 x 640) at its three text sizes. */
+/** The sizes of docs/design/tighter-top-2026-12-26.html, on its two phones at its three text sizes. */
 class LiveSizesTest {
-    private fun of(height: Int, font: Float) = LiveSizes(height.toFloat(), font)
+    private fun big(font: Float) = LiveSizes(844f, font, 390f)
+    private fun small(font: Float) = LiveSizes(640f, font, 360f)
+    private val fonts = listOf(1f, 1.3f, 2f)
 
-    @Test fun theRoomForTheSentence() {
-        assertEquals(listOf(74f, 86f, 115f), listOf(1f, 1.3f, 2f).map { of(844, it).words })
-        assertEquals(listOf(64f, 75f, 99f), listOf(1f, 1.3f, 2f).map { of(640, it).words })
-        assertEquals(listOf(30f, 39f, 42f), listOf(1f, 1.3f, 2f).map { of(844, it).largestWords })
-        assertEquals(36f, of(640, 2f).largestWords, 0f)
-        assertTrue("two lines at the first size", 2 * 1.2f * of(844, 1f).largestWords <= of(844, 1f).words)
-    }
-
-    private fun place(height: Int, font: Float, width: Float) = of(height, font).run { place(width, height - top - caption - words - Pen.ROW - foot) }
-
-    /** The engine and its line are one group: of what is left round it 40 % is above and 60 % below (the user, 2026-12-22). */
-    @Test fun theEngineSitsAboveTheMiddle() {
-        val room = 844 - 34 - 48 - 74 - 72 - 22f
-        val p = place(844, 1f, 390f)
-        assertEquals("the whole width", 332f, p.engine, .01f)
-        assertEquals("the page's distance and line", 10f to 84f, p.gap to p.line)
-        val spare = room - 332 - 10 - 84
-        assertEquals(spare * .4f, p.above, .01f)
-        assertEquals("the sentence ends 16 dp above it (the user, 2026-12-25)", p.above - 16, of(844, 1f).lower(390f, room), .01f)
-        assertEquals(spare * .6f, room - p.above - p.engine - p.gap - p.line, .01f)
-    }
-
-    /** Where room runs out the line comes nearer and lower first; the engine keeps its size and its 16 dp. */
-    @Test fun theLineGivesWayBeforeTheEngine() {
-        for (font in listOf(1f, 1.3f, 2f)) place(640, font, 360f).let {
-            assertEquals("engine at $font", 332f * 360 / 390, it.engine, .01f)
-            assertTrue("above at $font", it.above >= 16f)
-            assertTrue("never up at $font", of(640, font).run { lower(360f, 640 - top - caption - words - Pen.ROW - foot) } >= 0f)
-            assertTrue("line at $font", it.line >= 24f)
+    /** The title close under the top bar and what follows close under the title, whatever the phone and its text size (D72). */
+    @Test fun theTitleStandsCloseToBoth() {
+        for (f in fonts) for (s in listOf(big(f), small(f))) {
+            assertEquals("to the title, from the bar's buttons", 26f, s.titleTop - 42, 0f)
+            assertEquals("to a page's content", 36f, s.content - s.titleTop - s.words, .01f)
+            assertEquals("the engine begins just there", s.content, s.engineTop + s.engine * LiveSizes.ENGINE_BLANK / 332, .01f)
+            assertTrue("its touch room is clear of the bar", s.wordsAt >= 0)
+            assertTrue("the rest stands round the line at $f: ${s.round}", s.round >= 48 - .01f)
         }
-        val tight = of(844, 1f).place(390f, 332 + 16 + 5 + 84f)
-        assertEquals("the distance first", Triple(16f, 5f, 84f), Triple(tight.above, tight.gap, tight.line))
-        val tighter = of(844, 1f).place(390f, 332 + 16 + 50f)
-        assertEquals("then the line's height", Triple(332f, 0f, 50f), Triple(tighter.engine, tighter.gap, tighter.line))
-        val split = of(844, 1f).place(390f, 200f)
-        assertEquals("a window too short for it all", 200f, split.above + split.engine + split.gap + split.line, .01f)
-        assertTrue(of(300, 1f).place(390f, 10f).engine >= 0)
     }
+
+    /** From the words down: the engine, its line and the row, never one over the other. */
+    @Test fun everythingHasItsPlace() {
+        for (f in fonts) for ((s, high) in listOf(big(f) to 844f, small(f) to 640f)) {
+            assertTrue(s.content >= s.titleTop + s.words)
+            assertTrue(s.lineAt + s.line * .4f >= s.engineTop + s.engine * 311 / 332)
+            assertTrue("$f", s.lineAt + s.line <= high - s.top - s.foot - LiveSizes.ROW)
+        }
+        assertEquals("the whole width at the usual size", 332f, big(1f).engine, 1f)
+        assertEquals("larger text takes from the room round the line first", big(1f).engine, big(2f).engine, 0f)
+        assertTrue("and on a small phone from the engine", small(2f).engine < small(1f).engine && small(2f).engine > 230)
+    }
+
+    @Test fun thePhonesOwnBarsAreKeptClear() {
+        LiveSizes(844f, 1f, 390f, insetTop = 50f, insetBottom = 48f).let {
+            assertEquals(50f to 48f, it.top to it.foot)
+            assertTrue(it.lineAt + it.line <= 844 - 50 - 48 - LiveSizes.ROW)
+        }
+    }
+
+    @Test fun aWindowTooShortForItAll() = LiveSizes(300f, 1f, 390f).let { assertTrue(it.engine >= 0 && it.round >= 0) }
 
     /** The bar's words grow with the text size until the words and a time with hours would meet. */
     @Test fun theBarsWordsGrowWhileTheyFit() {
@@ -57,9 +52,10 @@ class LiveSizesTest {
     }
 
     @Test fun smallWordsStopGrowing() {
-        assertEquals(15f to 14f, of(844, 1f).run { captionText to rowText })
-        assertEquals(21f to 17f, of(844, 2f).run { captionText to rowText })
-        assertEquals(16f to 24f, of(844, 1f).body to of(844, 2f).body)
+        assertEquals(Triple(15f, 15f, 14f), big(1f).run { Triple(under, button, rowText) })
+        assertEquals(Triple(21f, 16f, 17f), big(2f).run { Triple(under, button, rowText) })
+        assertEquals("and so does the title", listOf(36f, 33f), listOf(big(2f), small(2f)).map { it.title })
+        assertEquals(16f to 24f, big(1f).body to big(2f).body)
     }
 
     @Test fun theSentenceShrinksUntilItFits() {

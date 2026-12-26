@@ -94,7 +94,7 @@ internal class Watcher(
         if (brake && (i == 0 || !d.brake[i - 1]) && d.speed[i] >= 20 && i - brakeEnd >= 30) add(i, Happening.BRAKE)
         if (!brake && i > 0 && d.brake[i - 1]) brakeEnd = i
 
-        if (pressed + 9 == i && d.gear(pressed - 5, pressed + 10) != 1) add(pressed + 8, Happening.PRESS)
+        if (pressed + 9 == i && d.gear(pressed - 5, pressed + 10) != 1) add(pressed + PRESSED, Happening.PRESS)
         if (i >= 20 && d.pedal[i] >= 25 && d.pedal[i - 1] < 25 && !clutch && d.speed[i] > 8 && d.rpm[i] < 1350 && i - pressed > 40) pressed = i
 
         if (d.pedal[i] < 4 && !clutch && !brake && d.speed[i] > 20) {
@@ -109,7 +109,7 @@ internal class Watcher(
         val from = d.gear(s - 10, s)
         val to = d.gear(e + 3, e + 13)
         if (from != 0 && to != 0 && from != to && e - s <= 60) add(e, if (to > from) Happening.UP else Happening.DOWN)
-        else if (d.speed[e] in 5.0..32.0 && (e until e + 15).any { d.pedal[it] >= 15 }) add(e + 5, Happening.PULL)
+        else if (d.speed[e] in 5.0..32.0 && (e until e + 15).any { d.pedal[it] >= 15 }) add(e, Happening.PULL)
     }
 
     /** Twenty seconds within 6 km/h and no pedal but the accelerator; then as long as it lasts it is the same stretch. */
@@ -153,7 +153,7 @@ internal class Watcher(
             }
             Happening.PULL, Happening.PRESS -> {
                 if (!fix) return null
-                val s = t - if (m.kind == Happening.PULL) 5 else 8
+                val s = if (m.kind == Happening.PULL) t else t - PRESSED
                 val g = if (m.kind == Happening.PULL) d.gear(s + 3, s + 15) else d.gear(s - 5, s + 10)
                 if (lowRpm(s - 3, s + 15) >= 1300) return null
                 // "You're in 3rd" must still be so
@@ -181,6 +181,8 @@ internal class Watcher(
 
     private companion object {
         const val NEVER = -1_000
+        /** Where a press of the accelerator stands beside the row its foot went down at: early, so that it is spoken of soon (D71). */
+        const val PRESSED = -2
         /** How sure the trees must be. */
         const val SURE = .5
         /** The coach cannot talk over itself. */

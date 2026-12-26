@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,13 +15,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,45 +32,57 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 
 /**
- * The live screen's one sentence, in a room [sizes] fixes: it starts large and shrinks until it fits, so nothing below
- * it moves. Over the engine it stands [low], at the foot of its room. One that can be tapped ends in a small chevron. Words that arrive while the screen is shown come one after the other, unless animations are off ([still]).
+ * What a screen says (D71): the title, on one line, over the line under it. Its letters begin [ROOM] below its top edge,
+ * so that a finger finds it. A title too long for the line comes smaller, and nothing below it moves. One that can be
+ * tapped ends in a small chevron. Words that arrive while the screen is shown come one after the other, unless
+ * animations are off ([still]); a title that leaves fades.
  */
 @Composable
-internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, low: Boolean = false) {
+internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val count = remember(words.sentence) { words.sentence.split(' ').size }
+    val last = remember { arrayOf(words) }
+    val leaves = words.title.isEmpty()
+    if (!leaves) last[0] = words
+    val shown = last[0]
+    val here by animateFloatAsState(if (leaves) 0f else 1f, if (leaves) tween(TITLE_LEAVES_MS) else snap(), label = "title")
+    val count = remember(shown.title) { shown.title.split(' ').size }
     val whole = WORD_MS + (count - 1) * NEXT_WORD_MS
     val moves = arrivesNow(words, still)
-    val passed = remember(words.sentence, words.key) { Animatable(if (moves) 0f else 1f) }
+    val passed = remember(shown.title, shown.key) { Animatable(if (moves) 0f else 1f) }
     LaunchedEffect(passed) { passed.animateTo(1f, tween(whole, easing = LinearEasing)) }
-    val softness by animateFloatAsState(if (words.soft) 1f else 0f, tween(SOFTEN_MS), label = "softness")
     Spacer(
-        modifier.fillMaxWidth().height(sizes.words.dp).semantics {
-            text = AnnotatedString(words.sentence)
+        modifier.fillMaxWidth().height((sizes.words + 2 * ROOM).dp).semantics {
+            text = AnnotatedString("${words.title} ${words.under}".trim())
             if (words.announced) liveRegion = LiveRegionMode.Polite
         }.drawWithCache {
             val across = Constraints(maxWidth = size.width.toInt())
             // the last size tried is the one that fits, or the smallest
             lateinit var set: TextLayoutResult
             // the chevron's room is a letter of the last word, so it never stands on a line alone
-            val said = AnnotatedString(if (words.tap == null) words.sentence else words.sentence + "\u00A0\uFFFC")
-            val chevron = if (words.tap == null) emptyList()
+            val said = AnnotatedString(if (shown.tap == null) shown.title else shown.title + "\u00A0\uFFFC")
+            val chevron = if (shown.tap == null) emptyList()
             else listOf(AnnotatedString.Range(Placeholder(.45f.em, 1.em, PlaceholderVerticalAlign.TextCenter), said.length - 1, said.length))
-            fitted(sizes.largestWords) {
-                set = measurer.measure(said, Type.live.sized(it.dp, this), constraints = across, placeholders = chevron)
-                set.size.height <= size.height + 1 && !set.didOverflowWidth
+            fitted(sizes.title) {
+                set = measurer.measure(said, Type.live.sized(it.dp, this), softWrap = false, placeholders = chevron)
+                set.size.width <= size.width
             }
+            val under = measurer.measure(words.under, Type.live.sized(sizes.under.dp, this), TextOverflow.Ellipsis, maxLines = 1, constraints = across)
+            // both stand on their own line of letters, whatever size the title came to
+            val foot = (ROOM + LiveSizes.CAP * sizes.title).dp.toPx()
+            val underAt = Offset(0f, (ROOM + sizes.words).dp.toPx() - under.firstBaseline)
             onDrawBehind {
-                val color = lerp(colors.ink, colors.soft, softness)
-                translate(top = if (low) (size.height - set.size.height).coerceAtLeast(0f) else 0f) {
-                    if (passed.value == 1f) { drawText(set, color); chevron(set, colors.soft) }
-                    else arriving(set, color, colors.soft, passed.value * whole)
+                val ms = passed.value * whole
+                translate(top = foot - set.firstBaseline) {
+                    if (passed.value == 1f) { drawText(set, colors.ink, alpha = here); chevron(set, colors.soft, here) }
+                    else arriving(set, colors.ink, colors.soft, ms)
                 }
+                drawText(under, colors.soft, underAt, alpha = if (passed.value == 1f) 1f else COMES.transform((ms / WORD_MS).coerceIn(0f, 1f)))
             }
         },
     )
@@ -78,8 +91,8 @@ internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, s
 /** Whether [words] are news to someone already looking: what the screen opens with stands there at once. */
 @Composable
 internal fun arrivesNow(words: LiveWords, still: Boolean): Boolean {
-    val first = remember { words.sentence to words.key }
-    return words.arrives && !still && first != words.sentence to words.key
+    val first = remember { words.title to words.key }
+    return words.arrives && !still && first != words.title to words.key
 }
 
 /** The words of [set] [ms] after the first began to come: each fades in as it rises a little into its place. */
@@ -117,5 +130,7 @@ private fun DrawScope.chevron(set: TextLayoutResult, color: Color, alpha: Float 
 internal val COMES = CubicBezierEasing(.05f, .7f, .1f, 1f)
 private const val WORD_MS = 340
 private const val NEXT_WORD_MS = 70
-private const val SOFTEN_MS = 600
+private const val TITLE_LEAVES_MS = 600
+/** Above and below the letters, for the finger. */
+internal const val ROOM = 12f
 private val RISE = 9.dp

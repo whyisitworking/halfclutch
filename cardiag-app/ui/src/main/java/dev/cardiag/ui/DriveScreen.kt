@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import dev.cardiag.coach.LessonBook
 import dev.cardiag.recording.PastDrive
 
 /**
@@ -42,42 +44,53 @@ import dev.cardiag.recording.PastDrive
  * time plays the drive from just before that moment. It says the same whether the coach was on or off on the drive.
  */
 @Composable
-internal fun DriveScreen(drive: PastDrive, fromCar: Boolean, sharing: Sharing, actions: ScreenActions) {
+internal fun DriveScreen(drive: PastDrive, fromCar: Boolean, lessons: LessonBook, sharing: Sharing, actions: ScreenActions) {
     val today = today()
-    val caption = remember(drive.info, today) { "${driveTitle(drive.info, today)} · ${lengthText(drive.info.lengthMs)}" }
-    val sentence = remember(drive) { headline(drive) }
+    val title = remember(drive.info, today) { driveTitle(drive.info, today) }
+    val went = remember(drive) { headline(drive, short = true) }
+    val id = drive.info.id
+    val saved = sharing.saved == id
+    val under = when {
+        saved -> "It’s in your phone’s Downloads folder."
+        sharing.failed == id || sharing.inUse == id -> "${shareWord(id, sharing)}."
+        else -> went
+    }
     val bad = remember(drive) { groups(drive.said.orEmpty(), good = false) }
     val good = remember(drive) { groups(drive.said.orEmpty(), good = true) }
     Page(
-        caption, sentence, if (fromCar) "Back to the car" else "Back to History", actions,
+        title, Back(if (fromCar) HOME else "History"), actions, under, news = under !== went,
         bar = listOf(
-            BarButton(shareWord(drive.info.id, sharing), aside = true, enabled = sharing.packing == null) { actions.share(drive.info) },
+            BarButton("Share", R.drawable.ic_share, enabled = sharing.packing == null, busy = sharing.packing == id && !sharing.saving) { actions.share(drive.info) },
+            BarButton(if (saved) "Saved to Downloads" else "Download", if (saved) R.drawable.ic_check else R.drawable.ic_download, enabled = sharing.packing == null, busy = sharing.packing == id && sharing.saving) { actions.download(drive.info) },
             BarButton("Play the drive") { actions.play() },
         ),
+        end = { sizes, colors -> Words(lengthText(drive.info.lengthMs), Type.live.sized(sizes.button.dp), maxLines = 1) { colors.soft } },
+        key = nameKey(drive.info), blank = { remember(drive) { lineBlank(drive) } },
     ) { sizes, colors ->
+        item("line") { DriveShape(drive, colors, Modifier.padding(bottom = BETWEEN)) }
         if (drive.marks.isNotEmpty()) item("marks") {
             Column {
-                Heading("Moments you marked", sizes, colors, first = true)
+                Heading("Moments you marked", sizes, colors)
                 Times(drive.marks, sizes, colors, actions)
             }
         }
-        part("To work on", bad, first = drive.marks.isEmpty(), sizes, colors, actions)
-        part("Went well", good, first = drive.marks.isEmpty() && bad.isEmpty(), sizes, colors, actions)
+        part("To work on", bad, lessons, sizes, colors, actions)
+        part("Went well", good, lessons, sizes, colors, actions)
     }
 }
 
-private fun LazyListScope.part(name: String, groups: List<Group>, first: Boolean, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) {
+private fun LazyListScope.part(name: String, groups: List<Group>, lessons: LessonBook, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) {
     if (groups.isEmpty()) return
-    item(name) { Heading(name, sizes, colors, first) }
-    items(groups, key = { it.reason.name }) { GroupItem(it, sizes, colors, actions) }
+    item(name) { Heading(name, sizes, colors) }
+    items(groups, key = { it.reason.name }) { GroupItem(it, lessons, sizes, colors, actions) }
 }
 
 @Composable
-private fun GroupItem(group: Group, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) =
+private fun GroupItem(group: Group, lessons: LessonBook, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) =
     Unfolds(group.reason.title, group.reason.tip, group.count, sizes, colors) {
-        Times(group.remarks.map { it.momentMs }, sizes, colors, actions, Modifier.padding(bottom = 16.dp)) {
+        Times(group.remarks.map { it.momentMs }, sizes, colors, actions, Modifier.padding(bottom = BETWEEN)) {
             if (!group.reason.good) Box(Modifier.heightIn(min = 48.dp).pressable { actions.openLesson(group.reason.lesson) }, contentAlignment = Alignment.Center) {
-                Words("Practise this", Type.live.copy(textDecoration = TextDecoration.Underline).sized(sizes.body.dp)) { colors.ink }
+                Words("Practise ${lessons.lesson(group.reason.lesson)?.title?.lowercase() ?: "this"}", Type.live.copy(textDecoration = TextDecoration.Underline).sized(sizes.body.dp)) { colors.ink }
             }
         }
     }
@@ -87,14 +100,14 @@ private fun GroupItem(group: Group, sizes: LiveSizes, colors: PaperColors, actio
 internal fun Unfolds(title: String, line: String?, right: String?, sizes: LiveSizes, colors: PaperColors, inside: @Composable () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) -90f else 90f, settle(), label = "chevron")
-    Column(Modifier.fillMaxWidth().ruled(colors)) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().pressable(clickLabel = if (open) "close" else "open") { open = !open }.semantics(mergeDescendants = true) { stateDescription = if (open) "Open" else "Closed" }.padding(vertical = 13.dp),
+            Modifier.fillMaxWidth().pressable(clickLabel = if (open) "close" else "open") { open = !open }.semantics(mergeDescendants = true) { stateDescription = if (open) "Open" else "Closed" }.padding(vertical = BETWEEN),
             Arrangement.spacedBy(10.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Words(title, Type.live.sized((sizes.body * 1.06f).dp)) { colors.ink }
-                line?.let { Words(it, Type.liveBody.sized((sizes.body * SMALL).dp)) { colors.soft } }
+                line?.let { Words(it, Type.liveBody.sized((sizes.body * SMALL).dp), Modifier.padding(top = TO_LINE)) { colors.soft } }
             }
             right?.let { Words(it, Type.live.sized(sizes.body.dp), maxLines = 1) { colors.ink } }
             Image(painterResource(R.drawable.ic_chevron), null, Modifier.graphicsLayer { rotationZ = turn }, colorFilter = ColorFilter.tint(colors.ink))

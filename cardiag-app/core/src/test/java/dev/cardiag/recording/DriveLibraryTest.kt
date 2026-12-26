@@ -28,8 +28,9 @@ class DriveLibraryTest {
 
     @After fun end() = scope.cancel()
 
-    private fun record(startedAtMs: Long): String = store.create(startedAtMs, 1011, demo = false).run {
+    private fun record(startedAtMs: Long, mark: Mark? = null): String = store.create(startedAtMs, 1011, demo = false).run {
         for (l in DriveLibraryTest::class.java.getResourceAsStream("/pull.log")!!.use { Canlog.read(it) }) frame(l.tMs, l.text.toByteArray(), l.text.length)
+        mark?.let(::mark)
         close()
         id
     }
@@ -43,14 +44,13 @@ class DriveLibraryTest {
         assertTrue(drives.all { it.shape!!.rpm.max() > 3_000 })
     }
 
-    @Test fun aDriveCarriesItsMarksAlsoThoseMadeLater() {
-        val id = record(1_000)
-        until { it.size == 1 && it.single().said != null }
-        store.mark(id, Mark(4_000, "you", "button"))
-        library.refresh()
-        val drive = until { it.single().marks.isNotEmpty() }.single()
-        assertEquals(listOf(4_000L), drive.marks)
-        assertTrue("what was worked out stays", drive.said != null && drive.shape != null)
+    @Test fun aDriveCarriesItsMarksAndKeepsWhatWasWorkedOut() {
+        record(1_000, Mark(4_000, "you", "button"))
+        assertEquals(listOf(4_000L), until { it.size == 1 && it.single().said != null }.single().marks)
+        record(2_000)
+        state.value = state.value.copy(drives = 1)
+        val old = until { it.size == 2 }.last()
+        assertTrue("what was worked out stays", old.said != null && old.shape != null)
     }
 
     @Test fun theDriveBeingRecordedIsNotAPastOne() {

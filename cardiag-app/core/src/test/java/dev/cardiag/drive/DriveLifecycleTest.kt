@@ -71,6 +71,12 @@ class DriveLifecycleTest {
         assertEquals(END, life.stop(6_000))
     }
 
+    /** Stopped by hand, the engine off and on again: the drive that begins by itself is another. */
+    @Test fun oneThatBeginsByItselfIsAlwaysNew() {
+        life.record(BOARD, 0); life.stop(10_000)
+        assertEquals(START, life.record(BOARD, 30_000, anew = true))
+    }
+
     @Test fun accidentalStopContinues() {
         life.record(BOARD, 0); life.stop(10_000)
         assertEquals(CONTINUE, life.record(BOARD, 70_000))

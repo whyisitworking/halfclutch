@@ -184,19 +184,4 @@ class WordTakerTest {
         closing.countDown()
         eventually("over") { !taker.state.value.listening }
     }
-
-
-    /** Words about a past drive go to it, even while another is being recorded. */
-    @Test fun wordsGoToWhoeverIsNamed() {
-        val kept = java.util.concurrent.CopyOnWriteArrayList<Long>()
-        val past = object : WordKeeper {
-            override val open = true
-            override fun keep(atMs: Long, samples: ShortArray) { kept += atMs }
-        }
-        val taker = WordTaker(recorder) { Voice(speaksMs = 2_000) }
-        taker.listen(1_234, past)
-        eventually("done") { taker.state.value.endings == 1 }
-        assertEquals(listOf(1_234L), kept.toList())
-        assertEquals(0, recorder.state.value.words)
-    }
 }

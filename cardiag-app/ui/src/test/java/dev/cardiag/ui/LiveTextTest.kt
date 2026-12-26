@@ -37,7 +37,7 @@ class LiveTextTest {
     private val paused = recording.copy(link = Link.NONE, paused = true)
 
     @Test fun whatTheEngineIsDoing() {
-        assertEquals("The ignition is on and the engine is off.", does(car(rpm = 0f, speed = 0f)))
+        assertEquals("The engine is off.", does(car(rpm = 0f, speed = 0f)))
         assertEquals("Idling, steady.", does(car(rpm = 780f, speed = 0f)))
         assertEquals("Cruising.", does(car()))
         assertEquals("Pulling.", does(car(effort = .3f)))

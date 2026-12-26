@@ -5,6 +5,7 @@ from coach import *
 import moments as MO, data, tune
 AFTER = 15; PEDAL = .3906; HERE = drives.HERE
 import csv, os, gzip, time
+PRESS, PULL = int(os.environ.get('PRESS', -2)), int(os.environ.get('PULL', 0))   # where these two moments stand after the foot goes down, in ticks: the sooner, the sooner it speaks
 def hold(name):
     """The signals as the app hears them: ten times a second, each the newest there was (the pedals as they stood at the newest
     engine message, the phone's motion its newest row), and the speed the mean of the last half second. Tick 0 is the drive's start."""
@@ -35,7 +36,7 @@ def find(d):
         if e + 14 < n:
             g0, g1 = gear(d, s - 10, s), gear(d, e + 3, e + 13)
             if g0 and g1 and g0 != g1 and e - s <= 60: out.append((e, 'up' if g1 > g0 else 'down'))
-            elif 5 <= v[e] <= 32 and p[e:e + 15].max() >= 15: out.append((e + 5, 'pull'))
+            elif 5 <= v[e] <= 32 and p[e:e + 15].max() >= 15: out.append((e + PULL, 'pull'))
         if e - s >= 80: out.append((s + 80, 'held'))
     last = -99
     for s, e in runs(b):
@@ -45,7 +46,7 @@ def find(d):
     for s in range(20, n - 10):
         if p[s] >= 25 and p[s-1] < 25 and not c[s] and v[s] > 8 and r[s] < 1350 and s - hot > 40:
             hot = s
-            if gear(d, s - 5, s + 10) != 1: out.append((s + 8, 'press'))
+            if gear(d, s - 5, s + 10) != 1: out.append((s + PRESS, 'press'))
     i = 0
     while i + 200 <= n:
         if v[i] > 18 and np.ptp(v[i:i+200]) <= 6 and not b[i:i+200].any() and not c[i:i+200].any():
@@ -68,7 +69,7 @@ def candidate(d, m, ms, p, j):
         if good and k == 'up' and low(t + 3, t + 15) >= 1250: return 'goodup', (g, g - 1), soon
         if good and k == 'down' and abs(r[t - 1] / max(v[t], 5) / RATIO.get(g, 1e-9) - 1) < .15: return 'match', (g, g), soon
     if fix and k in ('pull', 'press'):
-        s = t - (5 if k == 'pull' else 8); g = gear(d, s + 3, s + 15) if k == 'pull' else gear(d, s - 5, s + 10)
+        s = t - (PULL if k == 'pull' else PRESS); g = gear(d, s + 3, s + 15) if k == 'pull' else gear(d, s - 5, s + 10)
         if low(s - 3, s + 15) < 1300: return ('gear', (g, g - 1), soon and gear(d, j - 8, j + 1) == g) if g >= 3 else ('struggle', (g, g), soon)
     if k == 'brake':
         off = next((i for i in range(t, min(t + 60, j + 1)) if not b[i]), None)
@@ -133,7 +134,7 @@ def write(M, path):
     with open(path, 'wb') as f: f.write(gzip.compress(b''.join(o), 9, mtime=0))
 if __name__ == '__main__':
     from collections import Counter
-    t0 = time.time(); NAMES = list(DRIVES); ROWS = json.load(open('marks.json')); Y = tune.Y; D = np.array([r[0] for r in ROWS]); LEFT = sys.argv[1] if len(sys.argv) > 1 else ''
+    t0 = time.time(); NAMES = list(DRIVES); ROWS = [[x, t + {'press': PRESS - 8, 'pull': PULL - 5}.get(k, 0), k, l] for x, t, k, l in json.load(open('marks.json'))]; Y = tune.Y; D = np.array([r[0] for r in ROWS]); LEFT = sys.argv[1] if len(sys.argv) > 1 else ''
     M = teach(np.where((D != LEFT) & (Y < 3))[0]); print('taught in', round(time.time() - t0), 's')
     if LEFT:
         d = hold(LEFT); ms = find(d); P = judge(M, features(d, ms)); out = comments(d, ms, P); lab = {(t, k): l for x, t, k, l in ROWS if x == LEFT}; T = Counter()
@@ -141,6 +142,7 @@ if __name__ == '__main__':
             t, k, _ = ms[i]; l = next((lab[(t + o, k)] for o in (0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5) if (t + o, k) in lab), 'not marked'); want = 'good' if why in ('goodup', 'match', 'steady', 'roll', 'goodbrake') else 'fix'
             T['right' if l == want else l] += 1; print(f'{j//600:02d}:{j/10%60:04.1f} +{(j-t)/10:.1f}s {l:10s} {why:9s} {w}')
         print(len(ms), 'moments;', len(out), 'comments:', dict(T)); json.dump([[int(j) * 100, int(ms[i][0]) * 100, why, w] for i, j, why, w in out], open(f'cache/said-{LEFT}.json', 'w'))
+    if 'TRY' in os.environ: sys.exit()   # only a look: the app keeps what it has
     app = '../../cardiag-app/core/src/'; write(M, app + 'main/resources/coach-trees.bin.gz'); print('bytes', os.path.getsize(app + 'main/resources/coach-trees.bin.gz'))
     lines = []   # what the coach says on the sample drives, for the app's test
     for x in 'ABC':

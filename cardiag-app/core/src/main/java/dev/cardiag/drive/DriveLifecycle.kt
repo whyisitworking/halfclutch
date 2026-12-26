@@ -23,14 +23,14 @@ class DriveLifecycle {
     private var stoppedAt: Long? = null
     private var source = Source.BOARD
 
-    /** The user pressed Record. Soon after an accidental stop, the same drive carries on. */
-    fun record(from: Source, tMs: Long): Effect? {
+    /** A drive begins. When the user pressed Record soon after an accidental stop, the same drive carries on; one that begins by itself is [anew]. */
+    fun record(from: Source, tMs: Long, anew: Boolean = false): Effect? {
         if (state != State.Idle) return null
         val stopped = stoppedAt
         val same = from == source
         source = from
         begin(tMs)
-        return if (same && stopped != null && tMs - stopped <= PATIENCE_MS) Effect.CONTINUE else Effect.START
+        return if (!anew && same && stopped != null && tMs - stopped <= PATIENCE_MS) Effect.CONTINUE else Effect.START
     }
 
     fun stop(tMs: Long): Effect? {

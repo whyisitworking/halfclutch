@@ -23,7 +23,8 @@ python3 run1.py
 | `run8.py`, `run9.py` | TabPFN against the trees, and small trees taught by it (after `run5.py`) |
 | `tune.py`, `tune2.py`, `tune3.py` | Tune the trees' settings, score them on unseen drives, check it isn't only averaging (`python3 tune.py go` first; `tune2.py` also needs `run8.py`) |
 | **`coach.py`** | The coach end to end: `python3 coach.py I`, `python3 coach.py drive.zip`, or `all` to compare with Claude's judgements (after `tune2.py`) |
-| **`live.py`** | The coach as the app runs it, never looking ahead: teaches the trees and writes `coach-trees.bin.gz` and the test file `coach-says.txt` into the app. `python3 live.py I` leaves the 23 December drive out and shows what it says there (after `tune.py go`) |
+| **`live.py`** | The coach as the app runs it, never looking ahead: teaches the trees and writes `coach-trees.bin.gz` and the test file `coach-says.txt` into the app. `python3 live.py I` leaves the 23 December drive out and shows what it says there (after `tune.py go`); the app ships that one. `PRESS` and `PULL` set how long after a press or a pull it judges (tenths of a second, −2 and 0 since D71); `TRY=1` only looks and writes nothing into the app |
+| `tonight.py` | What the app's own trees say on newly shared drives, and with `all` also what they noticed but kept quiet about |
 | `page.py`, `page.html` | A page of what it would say, for the user to judge |
 | `bars.py`, `missed.py` | How sure before speaking? Why did it stay quiet? |
 | `check.py` | Is it cheating? (after `run1.py`) |

@@ -1,20 +1,31 @@
 package dev.cardiag.ui
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import dev.cardiag.check.CheckSource
+import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.drive.DriveInfo
@@ -25,6 +36,7 @@ import dev.cardiag.recording.ScanPress
 import dev.cardiag.recording.ScanSource
 import dev.cardiag.scan.ScanInfo
 import dev.cardiag.ui.engine.EngineState
+import dev.cardiag.ui.engine.animationsOff
 import dev.cardiag.words.Hearing
 import kotlinx.coroutines.flow.StateFlow
 
@@ -40,6 +52,8 @@ interface ScreenActions {
     /** Also ends a drive whose cable came out. */
     fun stopRecording()
     fun share(drive: DriveInfo)
+    /** The same file as [share], into the phone's Downloads folder. */
+    fun download(drive: DriveInfo)
     /** History, one step deeper than the car. */
     fun openDrives()
     /** The page of a past drive, from History. */
@@ -62,8 +76,10 @@ interface ScreenActions {
     fun answerScan(parked: Boolean, engineRunning: Boolean)
     fun pauseScan()
     fun shareScan(scan: ScanInfo)
-    /** The coach's one switch, for this drive, the next and every past one played (D66). */
-    fun coach(on: Boolean)
+    /** What the coach does (D73), on this drive, the next and every past one played (D66). */
+    fun coach(mode: CoachMode)
+    /** Whether a drive records itself once the car moves off (D71). */
+    fun autoRecord(on: Boolean)
     /** What to work on, one step deeper than the car (D66). */
     fun openPractice()
     /** A lesson, from Practice or from a drive's page. */
@@ -92,30 +108,46 @@ fun CardiagScreen(
     val playing = (place as? Place.Playing)?.drive?.player?.playing?.collectAsStateWithLifecycle()?.value ?: false
     // so that Back leads to the same place in the list
     val kept = rememberSaveableStateHolder()
-    AnimatedContent(
-        place,
-        if (state.keepsAwake || playing) Modifier.keepScreenOn() else Modifier,
+    val colors = paperColors()
+    // forward, or on the way back
+    val side = remember { intArrayOf(1) }
+    val context = LocalContext.current
+    val crossing = rememberCrossing(remember(context) { animationsOff(context) })
+    val scope = rememberCoroutineScope()
+    val pages = remember { SeekablePages(place) }
+    val turn = remember { Turn(pages, scope) }
+    SideEffect { turn.crossing = crossing; turn.still = crossing.still }
+    LaunchedEffect(place) { turn.to(place) }
+    // one step back at a time; a lesson's example plays at the car, and Back ends it and returns to the lesson
+    PredictiveBackHandler(enabled = place != Place.Live || state.demo) { turn.follow(it, place.behind(), actions::back) }
+    CompositionLocalProvider(LocalCrossing provides crossing) { rememberTransition(pages.state, "screen").AnimatedContent(
+        // the paper between two screens
+        Modifier.drawBehind { drawRect(colors.paper) }.then(crossing.modifier).then(if (state.keepsAwake || playing) Modifier.keepScreenOn() else Modifier),
         transitionSpec = {
-            val side = if (targetState.depth < initialState.depth) -1 else 1
-            (slideInHorizontally(settle()) { it / 6 * side } + fadeIn(settle())) togetherWith (slideOutHorizontally(settle()) { -it / 6 * side } + fadeOut(settle()))
+            side[0] = if (targetState.depth < initialState.depth) -1 else 1
+            fadeIn(tween(ENTERS_MS, LEAVES_MS, ENTERS)) togetherWith fadeOut(tween(LEAVES_MS, easing = LinearEasing)) using null
         },
         // another scan or another drive is the same screen; every other place is one of its own
         contentKey = { it::class },
-        label = "screen",
-    ) { shown ->
+    ) { shown -> Drifting({ side[0] }) { Box(if (shown::class == place::class) Modifier else Modifier.deaf(), propagateMinConstraints = true) {
         when (shown) {
             Place.Live -> LiveScreen(car, hearing, engine, nowMs, live, check, scans.isNotEmpty(), coach, lessons, actions)
-            Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, actions) }
+            Place.Drives -> kept.SaveableStateProvider("drives") { DrivesScreen(drives, state.auto, actions) }
             Place.Scan -> kept.SaveableStateProvider("scans") { ScansScreen(scanning, state, scans, actions) }
             is Place.Session -> ScanScreen(shown, scanning, asked, state, scans, sharing, actions)
             Place.Practice -> kept.SaveableStateProvider("practice") { PracticeScreen(lessons, coach.collectAsStateWithLifecycle().value, actions) }
             is Place.Lesson -> lessons.lesson(shown.id)?.let {
-                LessonScreen(it, coach.collectAsStateWithLifecycle().value.focus == it.id, shown.from != null, drives, state, reading, actions)
+                LessonScreen(it, coach.collectAsStateWithLifecycle().value.focus == it.id, shown.from?.drive?.player?.drive, drives, state, reading, actions)
             }
-            is Place.Drive -> kept.SaveableStateProvider(shown.drive.player.drive.id) { DriveScreen(past(shown.drive, drives), shown.fromCar, sharing, actions) }
-            is Place.Playing -> ReplayScreen(shown.drive, past(shown.drive, drives), coach.collectAsStateWithLifecycle().value, car, hearing, nowMs, actions)
+            is Place.Drive -> kept.SaveableStateProvider(shown.drive.player.drive.id) { DriveScreen(past(shown.drive, drives), shown.fromCar, lessons, sharing, actions) }
+            is Place.Playing -> ReplayScreen(shown.drive, past(shown.drive, drives), coach.collectAsStateWithLifecycle().value, lessons, car, nowMs, actions)
         }
-    }
+    } } } }
+}
+
+/** Takes no presses: a screen that is leaving, or one that is only seen behind the one a finger is swiping away. */
+private fun Modifier.deaf() = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
 /** What is known of the drive looked at; the list may not have it yet, just after it was saved. */
@@ -123,4 +155,4 @@ private fun past(replay: Replay, drives: List<PastDrive>): PastDrive =
     replay.player.drive.let { d -> drives.firstOrNull { it.info.id == d.id } ?: PastDrive(d, null, null, emptyList()) }
 
 /** How things move into place: quickly, then gently, as on the reference page. */
-internal fun <T> settle() = tween<T>(280, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))
+internal fun <T> settle() = tween<T>(280, easing = ENTERS)

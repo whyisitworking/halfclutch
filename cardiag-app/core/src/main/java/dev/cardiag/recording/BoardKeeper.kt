@@ -2,7 +2,9 @@ package dev.cardiag.recording
 
 import dev.cardiag.board.BoardPort
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -30,9 +32,9 @@ interface BoardUser {
 }
 
 /**
- * Decides when the board is opened and let go. The rule: it is open while someone is looking, a
- * drive is being recorded or a scan [watch]ed runs, and never twice. A board plugged in during a sample takes its place. If it stops answering but is still
- * plugged in, it is opened again. Main thread only; call [check] whenever anything changes.
+ * Decides when the board is opened and let go. The rule: it is open while someone is looking, a drive is being recorded
+ * or waited for ([waiting]) or a scan [watch]ed runs, and never twice. A board plugged in during a sample takes its place. If
+ * it stops answering but is still plugged in, it is opened again. Main thread only; call [check] whenever anything changes.
  */
 class BoardKeeper(
     private val usb: UsbDoor,
@@ -44,6 +46,18 @@ class BoardKeeper(
     private var scanning = false
     /** The device that was handed to the user. */
     private var current: String? = null
+    private val waits = MutableStateFlow(false)
+    /** Goes up each time the car falls quiet or is heard again, so that only the newest quiet can become too long. */
+    private var quiets = 0
+    private var quiet = false
+
+    /**
+     * A drive to come records itself (D71), so the car is listened to with the phone in a pocket too. It begins once the
+     * car has been heard, and lasts through a link that drops and an ignition that is off for a while, until the board is
+     * unplugged or the car has been quiet for [LONGEST_QUIET_MS]: a phone left in a parked car is not kept awake all night.
+     */
+    val waiting: StateFlow<Boolean> = waits.asStateFlow()
+
     private var tries = 0
     private var retrying = false
 
@@ -67,7 +81,8 @@ class BoardKeeper(
 
     fun check() {
         val state = user.state.value
-        val device = if (looking || state.recording || scanning) usb.device() else null
+        waitForDrives(state)
+        val device = if (looking || state.recording || waits.value || scanning) usb.device() else null
         if (state.demo) {
             // the car wins over a sample, unless the sample is being recorded or this very board led to it
             if (!state.recording && device != null && device != current && usb.allowed(device)) open(device)
@@ -84,6 +99,20 @@ class BoardKeeper(
             !usb.allowed(device) -> if (user.state.value.link != Link.NEEDS_PERMISSION) user.explain(Link.NEEDS_PERMISSION)
             current == null -> open(device)
             user.state.value.link == Link.NONE -> retry(device)
+        }
+    }
+
+    private fun waitForDrives(state: RecorderState) {
+        val heard = state.link == Link.LISTENING && !state.demo
+        if (!state.auto || state.demo || state.strange || usb.device() == null) waits.value = false else if (heard) waits.value = true
+        if (quiet == (waits.value && !heard)) return
+        quiet = !quiet
+        val newest = ++quiets
+        if (quiet) later(LONGEST_QUIET_MS) {
+            if (newest == quiets) {
+                waits.value = false
+                check()
+            }
         }
     }
 
@@ -108,5 +137,6 @@ class BoardKeeper(
     private companion object {
         const val FIRST_WAIT_MS = 500L
         const val LONGEST_WAIT_MS = 5_000L
+        const val LONGEST_QUIET_MS = 3_600_000L
     }
 }

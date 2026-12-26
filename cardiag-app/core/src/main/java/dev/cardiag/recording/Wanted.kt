@@ -10,9 +10,13 @@ object Wanted {
      */
     fun coachClock(r: RecorderState, c: CoachState) = r.connected || c.driving
 
-    /** The coach watches the phone while it is on and the car is there; rows are saved only while recording. */
+    /** The coach watches the phone while it is on, aloud or silent, and the car is there; rows are saved only while recording. */
     fun motion(r: RecorderState, c: CoachState) = r.recording || (c.on && r.connected && !r.demo)
 
-    /** The recording service. Android allows it only with a real device, so a sample records only while the app is open. */
-    fun service(r: RecorderState, s: ScanState) = (r.recording && !r.demoDrive) || (s.running && !r.demo)
+    /**
+     * The recording service, also while a drive is waited for ([BoardKeeper.waiting]): it can only be started while the app is seen, and the car
+     * may move off with the phone already in a pocket (D71). Once it has ended, with the ignition off for a moment, it could not be started again from a pocket. Android allows it only with a real device, so a sample
+     * records only while the app is open.
+     */
+    fun service(r: RecorderState, s: ScanState, waiting: Boolean) = (r.recording && !r.demoDrive) || (s.running && !r.demo) || waiting
 }

@@ -124,9 +124,9 @@ class ScanTextTest {
     }
 
     @Test fun theListLead() {
-        assertEquals("Plug in the adapter to start a scan.", listLead(connected = false, empty = false))
-        assertTrue(listLead(connected = true, empty = true)!!.startsWith("No scans yet. Tap New scan session"))
-        assertNull(listLead(connected = true, empty = false))
+        assertEquals("Plug in the adapter to start a scan." to null, listLead(connected = false, empty = false))
+        assertTrue(listLead(connected = true, empty = true).let { (lead, hint) -> lead == "No scans yet." && hint!!.startsWith("Tap New scan session") })
+        assertEquals(null to null, listLead(connected = true, empty = false))
     }
 
     @Test fun numbersAreGroupedAsOnThePage() {

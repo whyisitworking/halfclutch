@@ -1297,3 +1297,97 @@ An answered probe always keeps the offer. So does a probe refused in a different
 **Pictures:** [design/comments-above-engine-2026-12-25.png](design/comments-above-engine-2026-12-25.png), from the app on an emulator.
 
 **Status:** Built 2026-12-25, and on the user's phone since that evening; not yet judged by the user.
+
+## D71. Recording by itself, action on top, one gap (2026-12-26)
+
+**The user's,** after the first real drives with the new coach ([research/drive-feedback-2026-12-25.md](research/drive-feedback-2026-12-25.md)):
+- A drive is recorded by itself, with a switch for it. Most of the first drive was lost because Record was not pressed.
+- The coach's words leave the screen once they have been said, and "take 2nd" comes sooner.
+- The line under the engine is something between the flat one live and the jagged one in History, the same in both.
+- No divider under the top bar or between the lines of a list.
+- Coach and Auto-record are buttons, both at the top. Coach is nowhere but on the main screen and where an old drive plays.
+- One gap everywhere (**replaced by D72 the same day**): top bar, gap, title and subtitle, gap, engine or content, gap, graph, gap, bottom bar. It is the same at every text size, and the title stands at the same height on every screen.
+- A deeper page says where it came from and carries the name of what was pressed.
+- Share and Download are icons on a drive's page. Download saves the same zip as Share.
+- Pages change with a smooth fade and a slight drift. The back arrow only fades.
+- **Action on top:** the title says what to do and the subtitle why. The voice says the whole sentence, as before.
+
+**Drawn, and approved by the user the same day ("Build it"):** [design/balance-and-context-2026-12-26.html](design/balance-and-context-2026-12-26.html); the words are in [design/coach-lines-2026-12-26.md](design/coach-lines-2026-12-26.md).
+
+**Claude's calls, open to the user:**
+- Recording starts when the car moves off, not when the engine starts. After Stop it stays stopped until the engine has been off. The microphone stays off unless Mark moment is held. Auto-record is on until it is turned off.
+- Words leave 4 s after they were spoken.
+- The main screen is called Home over the pages it leads to.
+- The title grows less than other text at large text sizes, so that every comment fits on one line.
+
+**It changes** D64 (recording never starts by itself, no subtitle, where the engine stands), D66 (the switch in Practice, how Coach looks) and D70 (the first words, the words just above the engine).
+
+**While building (Claude's):**
+- "Take 2nd" and the other comments on pressing at low revs come 1 s sooner. Tested on each of the nine drives with trees that had not learned from it: 134 comments right as before, 41 debatable instead of 39, 17 not needed as before.
+- The background service keeps listening while a drive is waited for, because Android would not let it start again from a pocket. It lasts through a link that drops and an ignition that is off, for up to an hour; then the adapter is let go, so a phone left in a parked car is not kept awake all night. After that the app must be opened again. The hour is Claude's choice, open to the user.
+- A drive that begins by itself is always a new one, also right after Stop. A scan is not a Stop: driving off after one records itself.
+- In a car the app cannot read, nothing records itself, because it cannot tell when the car moves off. The button is not shown there and nothing is promised (left for D69).
+- After Stop the app says "Ready when you are.", not that it starts by itself: it won't until the engine has been off.
+- On Android 8 and 9 Download asks for permission to write to the Downloads folder. From Android 10 on it needs none.
+
+**Status:** Built 2026-12-26 ([pictures](design/built-2026-12-26.png)). On the user's phone since 2026-12-26, 11:48. Not tried in the car yet.
+
+## D72. The title stands close to the top bar and to its content (2026-12-26)
+
+**The user's,** on seeing D71's one gap on the phone: equal space above and below the title looks "hideous, like a bald man", most of all away from the home screen.
+
+**Drawn, and chosen by the user the same day ("Everything moves up", of three ways for home):** [design/tighter-top-2026-12-26.html](design/tighter-top-2026-12-26.html), [the pages](design/tighter-pages-2026-12-26.png), [the three ways](design/tighter-home-2026-12-26.png).
+- 26 from the buttons of the top bar to the title, and 36 from the words to what follows: the engine or a page's content. Both were 74 (48 on a small phone).
+- The same on every screen and at every text size. The title still stands at one height everywhere, and the coach's words close to the engine.
+- On the screens with the engine, all the room left over stands above and below the line. Larger text takes from there first, and from the engine only on a small phone.
+
+**It changes** D71's one gap; the rest of D71 stands.
+
+**Status:** Built 2026-12-26 ([pictures](design/built-tighter-2026-12-26.png)). On the user's phone since 2026-12-26, 12:01.
+
+## D73. The coach can be silent, old drives are only looked at, and what was pressed goes along (2026-12-26)
+
+**The user's,** four points after D72: the buttons at the top look heavy; what is the point of Mark moment in History; the coach may be on without announcing anything, so its button has three states; and shared element transitions.
+
+**Drawn, and approved by the user the same day ("Build them"):** [design/buttons-and-movement-2026-12-26.html](design/buttons-and-movement-2026-12-26.html), [the buttons](design/lighter-buttons-2026-12-26.png), [the movement](design/shared-movement-2026-12-26.png).
+- **Lighter buttons:** a pale fill with dark words when on, a faint outline with grey words when off.
+- **The coach is on, silent or off,** in that order, by pressing its button. Silent, its comments come on the screen, one after the other, and nothing is said. It is one setting for driving and for old drives, as before.
+- **An old drive can no longer be marked.** Its bar goes to the comment before or the next one instead, with "2 of 7" between the arrows; with the coach off, or without comments, half a minute at a time. The moments marked while driving are still shown.
+- **What was pressed goes along:** a drive's name and its line, and a skill's name, move to their place on the next page and back. Everything else fades as before, and between Home and the other screens there is only the fade. With animations turned off nothing moves.
+
+**Claude's calls, open to the user:** "not announce anything" was read as no voice, with the words still shown. The arrow back first repeats the comment just played, and goes to the one before it when pressed again.
+
+**It changes** D66 (Mark moment in both, one switch with two states) and D71 (solid buttons, a plain fade everywhere).
+
+**While building (Claude's):** a separate review found that words from before a press of the coach's button came back after it, in an old drive and in the small window. They don't now. Silent, a screen reader reads the comments aloud, because nobody else does.
+
+**Status:** Built 2026-12-26, with D74 ([pictures](design/built-content-and-coach-2026-12-26.png)). On the user's phone since 2026-12-26, 14:11. Not tried in the car yet.
+
+## D74. Content begins where the engine does, and the title scrolls away (2026-12-26)
+
+**The user's,** while D73 was being built: on the other screens the content begins exactly at the height where the engine's top is; scrolling moves the title away, so that the content goes under the top bar; and the top bar has a darker backdrop that fades out.
+
+- Measured on two phones' sizes, the content and the engine begin within about 1 dp of each other. The engine's drawing had 7 units of empty room at its top that nobody had counted, so on Home the engine came up by as much.
+- To keep every page's line under the title to one line, a drive's page no longer counts the good moments there (it lists them below), and the drive's length stands at the top right, as in History. Only very large text can still take a second line, and then the content moves down.
+- **The backdrop does not stand out (the user's, on seeing it darker, then lighter than the page):** it is the page's own paper, by day and at night. All that is seen is the content fading out as it goes under the top bar.
+
+**Claude's calls, open to the user:** on Home, where the title is what the coach says, the title stays.
+
+**It changes** D72 (what follows the words began higher on a page without a line under its title).
+
+**Status:** Built 2026-12-26, with D73 ([pictures](design/built-content-and-coach-2026-12-26.png)). On the user's phone since 2026-12-26, 14:11. Not tried in the car yet.
+
+## D75. Back follows the finger (2026-12-26)
+
+**The user's:** Android's predictive back gesture, with the app's own page change instead of a plain fade.
+
+- While Back is swiped, the page it leads to comes as it does after a press (D71, D73): the names and a drive's line go along, the rest fades and drifts, as far as the finger has it. Let go, it goes on from there. Swiped back, all of it returns. [Pictures](design/back-swipe-2026-12-26.png).
+- From Home, Android shows its own preview of what is behind the app.
+- Until it is let go nothing has happened: a drive plays on, and the page behind takes no presses.
+- With animations off nothing is shown beforehand, and Back counts when it is let go.
+
+**Claude's calls, open to the user:** most of the change shows early in the swipe, as Android's guidance asks, and about a third is left for letting go. When Android takes a swipe as given up is Android's to say.
+
+**While building (Claude's):** a separate review found that a swipe given up and the arrow pressed at the same moment could leave the app showing one page while being on another; fixed, with tests that fail without the fix. An older fault went too: Back pressed twice quickly while the car is shown could let go of the adapter for a moment, also during a recording.
+
+**Status:** Built 2026-12-26, on the user's phone since 14:42 that day; how smooth it is there is for the user to say. Before Android 14 the pages change when the swipe is let go, as before.

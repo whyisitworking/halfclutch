@@ -109,11 +109,11 @@ private fun stepName(step: Int) = when (step) {
     else -> "reading the modules"
 }
 
-/** The words over the list when it is empty, or when nothing can be started. */
-internal fun listLead(connected: Boolean, empty: Boolean): String? = when {
-    !connected -> "Plug in the adapter to start a scan."
-    empty -> "No scans yet. Tap New scan session to scan the car. Nothing is sent to the car until you do."
-    else -> null
+/** What stands under the list's title, and in place of the list while it is empty. */
+internal fun listLead(connected: Boolean, empty: Boolean): Pair<String?, String?> = when {
+    !connected -> "Plug in the adapter to start a scan." to null
+    empty -> "No scans yet." to "Tap New scan session to scan the car. Nothing is sent to the car until you do."
+    else -> null to null
 }
 
 // ---- a session
@@ -365,10 +365,10 @@ internal fun number(n: Int): String {
     return (if (n < 0) "-" else "") + pairs + "," + digits.takeLast(3)
 }
 
-/** The word in place of a scan's Share, or of a drive's length ([idle]) while it is being packed. */
-internal fun shareWord(id: String, sharing: Sharing, idle: String = "Share"): String = when (id) {
+/** The word in place of Share while it is being packed, or could not be. */
+internal fun shareWord(id: String, sharing: Sharing): String = when (id) {
     sharing.packing -> "Packing…"
     sharing.inUse -> "Scan in use"
     sharing.failed -> if (sharing.noRoom) "No room to pack it" else "Could not pack it"
-    else -> idle
+    else -> "Share"
 }

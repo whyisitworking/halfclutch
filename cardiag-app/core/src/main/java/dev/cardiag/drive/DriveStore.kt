@@ -8,7 +8,6 @@ import dev.cardiag.files.writeAtomic
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.io.OutputStream
 
 /** All drives on storage, one folder each. A crash loses at most what came after the last flush. */
@@ -36,15 +35,6 @@ class DriveStore(private val root: File, private val appVersion: String, private
 
     /** The sound kept for the mark at [tMs], which may not exist. */
     fun wordsFile(id: String, tMs: Long) = folder(id).wordsFile(tMs)
-
-    /** Marks a moment of a past drive, after those it has. Throws IOException if storage refuses. */
-    fun mark(id: String, mark: Mark) = folder(id).run { RandomAccessFile(marksFile, "rw").use { file ->
-        val end = file.length()
-        // a row a crash cut short is closed first, so that it does not take this one with it
-        val cut = end > 0 && file.run { seek(end - 1); read() } != '\n'.code
-        file.seek(end)
-        file.write(if (cut) byteArrayOf('\n'.code.toByte()) + rowOf(mark) else rowOf(mark))
-    } }
 
     /** The phone's motion during the drive, oldest first. */
     internal fun motion(id: String): List<MotionRow> = folder(id).readMotion()

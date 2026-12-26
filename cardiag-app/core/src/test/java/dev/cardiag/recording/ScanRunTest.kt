@@ -567,6 +567,30 @@ class ScanRunTest {
         assertFalse("no drive during a scan", recorder.state.value.recording)
     }
 
+    /** A scan ends the drive, but nobody stopped it by hand: driving off afterwards, with the engine never off, is a new one. */
+    @Test fun theDriveAfterAScanRecordsItself() {
+        recorder.autoRecord(true)
+        broadcast.rpm = 800; broadcast.speed = 20
+        attach(board())
+        eventually("recording itself") { recorder.state.value.recording }
+        broadcast.speed = 0; pass(5_000)
+        recorder.startScan()
+        assertTrue("${recorder.scan.value}", recorder.scan.value.running)
+        eventually("stopped") { !recorder.state.value.recording }
+        pass(2_000)
+        broadcast.speed = 20
+        until("the scan pauses") { !recorder.scan.value.running }
+        until("the next drive", 10_000) { recorder.state.value.recording }
+        assertTrue(recorder.state.value.byItself)
+    }
+
+    /** Nobody can tell when a car that can't be read moves off, so nothing is promised. */
+    @Test fun aCarThatCannotBeReadIsNotWaitedFor() {
+        recorder.autoRecord(true)
+        attach(board(lines = Broadcast(listOf(0x111, 0x222, 0x333))))
+        recorder.state.value.let { assertTrue("$it", it.strange && !it.awaitsDrive && !it.recording) }
+    }
+
     @Test fun anUnknownCarIsAskedFirst() {
         val other = Broadcast(verna.ids, extra = 0x17C)
         val b = board(lines = other)

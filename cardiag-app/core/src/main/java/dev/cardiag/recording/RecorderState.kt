@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 /** What the app has to do with a board right now. */
 enum class Link { NONE, NEEDS_PERMISSION, CONNECTING, NOT_OUR_BOARD, TOO_OLD, SILENT, LISTENING }
 
-/** Everything about the adapter and the recording that others need to know. [link] and [demo] are set by the [Recorder], the rest by the [DriveClerk]. */
+/** Everything about the adapter and the recording that others need to know. [link], [demo], [auto], [strange], [settled]
+ * and [unrecordedSinceMs] are set by the [Recorder], the rest by the [DriveClerk]. */
 data class RecorderState(
     val link: Link = Link.NONE,
     /** What is being shown is the sample drive, not the car. */
@@ -34,11 +35,24 @@ data class RecorderState(
     val storageFailed: Boolean = false,
     /** The last drive was stopped by a fault in the app, not by storage. */
     val appFault: Boolean = false,
+    /** A drive is recorded by itself once the car moves off (D71). */
+    val auto: Boolean = false,
+    /** The drive being recorded began by itself. */
+    val byItself: Boolean = false,
+    /** Since when the car drives without being recorded, because [auto] is off; null once a drive is recorded or the engine was off. */
+    val unrecordedSinceMs: Long? = null,
+    /** This drive was recorded or stopped by hand: nothing records itself until the engine has been off. */
+    val settled: Boolean = false,
+    /** A car this app cannot read: nobody can tell when it moves off, so nothing records itself in it. */
+    val strange: Boolean = false,
     /** Goes up whenever the drives on storage have changed. */
     val drives: Int = 0,
 ) {
     /** An adapter, or a sample, is being read: the screen is awake. */
     val connected get() = link == Link.LISTENING || link == Link.SILENT
+
+    /** The car is awake, and a drive records itself as soon as it moves off. */
+    val awaitsDrive get() = auto && !settled && !strange && !recording && !demo && link == Link.LISTENING
 
     /** The phone must not dim: the adapter is there, or a drive is being recorded. */
     val keepsAwake get() = (connected && !demo) || recording

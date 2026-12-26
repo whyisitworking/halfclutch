@@ -4,6 +4,7 @@ import dev.cardiag.R
 import dev.cardiag.recording.Link
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.recording.ScanState
+import dev.cardiag.recording.Wanted
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,7 +27,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
- * Keeps the app alive while a drive is being recorded or the car is being scanned, and shows that it is. A scan of
+ * Keeps the app alive while a drive is being recorded or waited for (D71) or the car is being scanned, and shows that it is. A scan of
  * every Mode 22 id takes about an hour, so it must go on with the phone in a pocket. The recorder does the work.
  */
 class RecordingService : Service() {
@@ -58,9 +59,9 @@ class RecordingService : Service() {
         if (awake != null) return
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cardiag:recording").apply { acquire() }
         scope.launch {
-            combine(recorder.state, recorder.scan) { r, s -> listOf(r.recording, s.running, r.paused, r.storageLow, r.link == Link.NEEDS_PERMISSION) }
-                .distinctUntilChanged().collect { (recording, scanning) ->
-                    if (recording || scanning) getSystemService(NotificationManager::class.java).notify(ID, notification(recorder.state.value, recorder.scan.value))
+            combine(recorder.state, recorder.scan, (application as CardiagApp).boards.waiting) { r, s, waiting -> listOf(r.recording, Wanted.service(r, s, waiting), r.settled, s.running, r.paused, r.storageLow, r.link == Link.NEEDS_PERMISSION) }
+                .distinctUntilChanged().collect { (recording, wanted) ->
+                    if (recording || wanted) getSystemService(NotificationManager::class.java).notify(ID, notification(recorder.state.value, recorder.scan.value))
                     else stopSelf()
                 }
         }
@@ -68,6 +69,7 @@ class RecordingService : Service() {
 
     private fun notification(state: RecorderState, scan: ScanState): Notification {
         if (!state.recording && scan.running) return scanning()
+        if (!state.recording && (application as CardiagApp).boards.waiting.value) return ready(state.settled)
         channel()
         val open = open()
         return NotificationCompat.Builder(this, CHANNEL)
@@ -88,6 +90,18 @@ class RecordingService : Service() {
             .setContentIntent(open)
             .addAction(0, getString(R.string.mark), press(MARK))
             .addAction(0, getString(R.string.stop), press(STOP))
+            .build()
+    }
+
+    /** Nothing is recorded yet, or [stopped] by hand, and nothing can be pressed. */
+    private fun ready(stopped: Boolean): Notification {
+        channel()
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(if (stopped) R.string.not_recording else R.string.ready))
+            .setContentText(getString(if (stopped) R.string.not_recording_detail else R.string.ready_detail))
+            .setOngoing(true)
+            .setContentIntent(open())
             .build()
     }
 

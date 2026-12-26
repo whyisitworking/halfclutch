@@ -12,6 +12,7 @@ import dev.cardiag.car.CarProfile
 import dev.cardiag.check.CheckSource
 import dev.cardiag.check.CheckStore
 import dev.cardiag.coach.Coach
+import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.coach.Reader
 import dev.cardiag.coach.Retelling
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
@@ -95,17 +97,20 @@ class CardiagApp : Application() {
         usb.watch(boards::check)
         recorder.coach = coach
         // a lesson the coach listens for nothing in, or one this version does not have, is everything
-        coach.settings(settings.getBoolean(ON, false), settings.getString(LESSON, null)?.takeIf { !lessons.lesson(it)?.reasons.isNullOrEmpty() })
+        coach.settings(coachMode(), settings.getString(LESSON, null)?.takeIf { !lessons.lesson(it)?.reasons.isNullOrEmpty() })
+        recorder.autoRecord(settings.getBoolean(AUTO, true))
+        live.untold = !settings.getBoolean(TOLD, false)
         scope.launch { combine(recorder.state, coach.state, check.check, live::follow).collect() }
+        scope.launch {
+            // once a drive has recorded itself, the driver knows that they do
+            recorder.state.first { it.byItself }
+            settings.edit { putBoolean(TOLD, true) }
+        }
         val motion = MotionLog(this, recorder::motion) { tMs, v ->
             // a phone without a gyroscope tells the coach nothing about turning
             if (!v[0].isNaN() && !v[3].isNaN()) coach.motion(tMs, v[0], v[1], v[2], v[3], v[4], v[5])
         }
         scope.launch { words.state.map { it.listening }.distinctUntilChanged().collect(coach::listening) }
-        scope.launch {
-            // a past drive that stood still to be spoken about goes on when the words are done
-            words.state.collect { if (!it.listening) navigation.playing?.wordsDone() }
-        }
         scope.launch(Dispatchers.IO) {
             combine(recorder.state, coach.state, Wanted::coachClock).distinctUntilChanged().collectLatest {
                 while (it) { coach.tick(); delay(TICK_MS) }
@@ -118,6 +123,7 @@ class CardiagApp : Application() {
                 if (!it.demo) navigation.exampleEnded(board = it.link != Link.NONE && it.link != Link.NEEDS_PERMISSION)
             }
         }
+        scope.launch { shares.forgetting() }
         val scanLink = ScanSessionLink(scanPress, navigation)
         scope.launch { combine(recorder.scan, navigation.place, scanLink::step).collect() }
         // a scan keeps the board open in the background, as a drive does
@@ -126,7 +132,7 @@ class CardiagApp : Application() {
             combine(recorder.state, coach.state, Wanted::motion).distinctUntilChanged().collect { if (it) motion.start() else motion.stop() }
         }
         scope.launch {
-            combine(recorder.state, recorder.scan, Wanted::service).distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
+            combine(recorder.state, recorder.scan, boards.waiting, Wanted::service).distinctUntilChanged().collect { if (it) RecordingService.start(this@CardiagApp) }
         }
     }
 
@@ -153,9 +159,23 @@ class CardiagApp : Application() {
     fun openDrive(drive: DriveInfo) = navigation.open(Replay(DrivePlayer(drive, store, profile), Retelling(voice)))
 
     /** The coach's switch and the lesson worked on, or null for everything: kept for the next time, and one for every screen (D66). */
-    fun coach(on: Boolean = coach.state.value.on, focus: String? = coach.state.value.focus) {
-        settings.edit { putBoolean(ON, on); putString(LESSON, focus) }
-        coach.settings(on, focus)
+    fun coach(mode: CoachMode = coach.state.value.mode, focus: String? = coach.state.value.focus) {
+        settings.edit { putBoolean(ON, mode != CoachMode.OFF); putBoolean(SILENT, mode == CoachMode.SILENT); putString(LESSON, focus) }
+        if (mode != coach.state.value.mode) live.coachSet()
+        coach.settings(mode, focus)
+    }
+
+    /** What the coach did when the app last ran. */
+    private fun coachMode() = CoachMode.of(settings.getBoolean(ON, false), settings.getBoolean(SILENT, false))
+
+    /** Saves [drive] in the phone's Downloads folder, whatever becomes of the screen meanwhile. */
+    fun download(drive: DriveInfo) { scope.launch { shares.download(drive) } }
+
+    /** Whether a drive records itself: kept for the next time (D71). */
+    fun autoRecord(on: Boolean) {
+        settings.edit { putBoolean(AUTO, on) }
+        live.autoSet()
+        recorder.autoRecord(on)
     }
 
     private val settings get() = getSharedPreferences("coach", Context.MODE_PRIVATE)
@@ -181,6 +201,9 @@ class CardiagApp : Application() {
         const val LET_GO_AFTER_MS = 5_000L
         const val TICK_MS = 250L
         const val ON = "on"
+        const val SILENT = "silent"
         const val LESSON = "lesson"
+        const val AUTO = "auto-record"
+        const val TOLD = "told-auto-record"
     }
 }

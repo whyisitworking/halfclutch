@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -32,17 +31,13 @@ class DriveLibrary(
 ) {
     private val mutableDrives = MutableStateFlow<List<PastDrive>>(emptyList())
     val drives: StateFlow<List<PastDrive>> = mutableDrives.asStateFlow()
-    private val asked = MutableStateFlow(0)
 
     init {
         scope.launch(worker) {
             // a change while lines are still being drawn starts over with the new list
-            combine(state.map { it.drives to it.driveId }.distinctUntilChanged(), asked) { (_, recording), _ -> recording }.collectLatest(::load)
+            state.map { it.drives to it.driveId }.distinctUntilChanged().collectLatest { (_, recording) -> load(recording) }
         }
     }
-
-    /** Reads the list again: a moment of a past drive was marked. */
-    fun refresh() { asked.value++ }
 
     private suspend fun load(recording: String?) {
         val known = mutableDrives.value.associateBy { it.info }
@@ -51,7 +46,7 @@ class DriveLibrary(
         // every line first, which is what the list shows; then what the coach says, which takes longer
         for (drive in drives) if (drive.shape == null) { yield(); put(drive.info) { PastDrive(it.info, shapes.of(it.info), it.said, it.marks) } }
         for (drive in drives) if (drive.said == null) {
-            // given up at once when the list changes: a drive just saved, or a moment just marked, does not wait for it
+            // given up at once when the list changes: a drive just saved does not wait for it
             val wanted = currentCoroutineContext()
             val said = remarks.of(drive.info) { wanted.isActive }
             yield()

@@ -19,6 +19,16 @@ class NavigationTest {
         assertEquals(Place.Session(null), navigation.place.value)
     }
 
+    /** What a swipe shows before it is let go is where it then leads. */
+    @Test fun behindIsWhereBackLeads() {
+        val drive = Place.Drive("drive 1")
+        val all = listOf(Place.Drives, Place.Scan, Place.Practice, Place.Session("s"), Place.Lesson<String>("l"), Place.Lesson("l", drive), drive, Place.Drive("drive 1", fromCar = true), Place.Playing(drive))
+        val behind = listOf(Place.Live, Place.Live, Place.Live, Place.Scan, Place.Practice, drive, Place.Drives, Place.Live, drive)
+        assertEquals(behind, all.map { it.behind() })
+        assertEquals("one step up each, to where they came from", emptyList<Any>(), all.filter { it.behind()!!.depth >= it.depth })
+        assertNull("Android's", Place.Live.behind())
+    }
+
     @Test fun backGoesOneStepAtATime() {
         navigation.showDrives(); navigation.open("drive 1")
         assertEquals(Place.Drive("drive 1"), navigation.place.value)

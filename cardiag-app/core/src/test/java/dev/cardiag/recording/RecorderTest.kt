@@ -74,6 +74,59 @@ class RecorderTest {
 
     @After fun end() = recorder.shutdown()
 
+    /** The parked car's messages, moving off [afterMs] into them, as its road speed's byte says. */
+    private fun movingOff(afterMs: Long): List<TimedLine> {
+        val speed = "t%03X8".format(checkNotNull(verna.roadSpeed).id)
+        // the capture is 3 s long; ten of them are longer than any test here
+        val long = (0 until 10).flatMap { n -> capture.map { TimedLine(it.tMs + n * 3_000, it.text) } }
+        return long.map { l -> if (l.tMs < afterMs || !l.text.startsWith(speed)) l else TimedLine(l.tMs, l.text.replaceRange(5 + 2 * 6, 5 + 2 * 7, "14")) }
+    }
+
+    @Test fun aDriveRecordsItselfOnceTheCarMovesOff() {
+        recorder.autoRecord(true)
+        attach(sim(lines = movingOff(5_000))); pass(2_000)
+        assertFalse("still warming up", recorder.state.value.recording)
+        assertTrue(recorder.state.value.awaitsDrive)
+        pass(6_000)
+        recorder.state.value.let { assertTrue("$it", it.recording && it.byItself && !it.awaitsDrive) }
+        stop(); pass(5_000)
+        assertFalse("stopped by hand, it stays stopped while the engine runs", recorder.state.value.recording)
+        assertFalse("and does not promise to begin again", recorder.state.value.awaitsDrive)
+        assertEquals(1, store.list().size)
+        recorder.autoRecord(true); pass(500)
+        assertTrue("asked for anew", recorder.state.value.recording)
+    }
+
+    @Test fun withoutAutoRecordItOnlySaysThatNothingIsKept() {
+        attach(sim(lines = movingOff(3_000))); pass(1_000)
+        assertNull(recorder.state.value.unrecordedSinceMs)
+        pass(5_000)
+        assertFalse(recorder.state.value.recording)
+        assertTrue(recorder.state.value.unrecordedSinceMs != null)
+        record()
+        recorder.state.value.let { assertFalse(it.byItself); assertNull(it.unrecordedSinceMs) }
+    }
+
+    @Test fun anExampleNeverRecordsItself() {
+        recorder.autoRecord(true)
+        attach(sim(lines = movingOff(0)), demo = true); pass(5_000)
+        assertFalse(recorder.state.value.recording)
+        assertFalse(recorder.state.value.awaitsDrive)
+    }
+
+    /** With the phone full, it is tried once and said, not again at every message. */
+    @Test fun aDriveThatCannotBeSavedIsNotTriedAgain() {
+        recorder.autoRecord(true)
+        folder.root.setWritable(false)
+        try {
+            attach(sim(lines = movingOff(1_000))); pass(5_000)
+            recorder.state.value.let { assertTrue("$it", it.storageFailed && !it.recording) }
+        } finally { folder.root.setWritable(true) }
+        pass(3_000)
+        assertFalse(recorder.state.value.recording)
+        assertEquals(0, store.list().size)
+    }
+
     @Test fun nothingSavedBeforeRecord() {
         attach(sim()); pass(60_000)
         assertTrue(recorder.snapshot().framesPerSecond > 1_000)

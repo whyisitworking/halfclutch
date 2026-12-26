@@ -2,6 +2,10 @@
     <string name="app_name">Halfclutch</string>
     <string name="channel_recording">Recording and scanning</string>
     <string name="recording">Recording</string>
+    <string name="ready">Ready to record</string>
+    <string name="ready_detail">It starts when you drive off.</string>
+    <string name="not_recording">Not recording</string>
+    <string name="not_recording_detail">Your next drive records itself.</string>
     <string name="recording_paused">Recording paused</string>
     <string name="cable_out">The cable came out. Plug it back in within a minute to carry on.</string>
     <string name="needs_permission">Open Halfclutch and allow it to use the adapter.</string>

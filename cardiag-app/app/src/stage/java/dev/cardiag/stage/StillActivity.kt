@@ -14,7 +14,11 @@ import dev.cardiag.check.CheckState
 import dev.cardiag.check.EngineCheck
 import dev.cardiag.check.Problem
 import dev.cardiag.check.Sureness
+import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
+import dev.cardiag.coach.Reason
+import dev.cardiag.coach.Remark
+import dev.cardiag.coach.Said
 import dev.cardiag.live.Flag
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.Link
@@ -49,6 +53,7 @@ class StillActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as CardiagApp
         val lines = app.pieceOfDrive(DRIVE)
+        app.recorder.autoRecord(false)
         app.recorder.attach { SimBoard(lines, SystemClock::elapsedRealtime) }
         val still = still(intent.getStringExtra("show").orEmpty())
         val began = SystemClock.elapsedRealtime()
@@ -91,8 +96,10 @@ class StillActivity : ComponentActivity() {
         val wall = System.currentTimeMillis()
         val parked = RecorderState(Link.LISTENING)
         val drive = parked.copy(recording = true, sinceMs = now - 754_000, driveId = "1")
-        val on = CoachState(on = true, known = true)
-        fun said(words: String, agoMs: Long = 0) = on.copy(driving = true, lastSaid = words to now - agoMs)
+        val on = CoachState(CoachMode.SPEAKS, known = true)
+        fun said(act: String, why: String, agoMs: Long = 0, over: Boolean = false) = on.copy(
+            driving = true, lastSaid = Said(Remark(0, 0, Reason.EARLY, "", act, why), now - agoMs, (now - agoMs).takeIf { over }),
+        )
         fun done(vararg problems: Problem) = CheckState.Done(EngineCheck(wall - 20_000, problems.toList(), light = problems.any { it.sureness == Sureness.STORED }, complete = true))
         val egr = Problem("P0401", "Exhaust recirculation (EGR) is too low", Sureness.STORED)
         return when (show) {
@@ -107,11 +114,16 @@ class StillActivity : ComponentActivity() {
             "possible" -> Still(parked, on, done(egr.copy(sureness = Sureness.PENDING)))
             "noanswer" -> Still(parked, on, CheckState.NoAnswer)
             "promise" -> Still(drive, on, done())
-            "coach" -> Still(drive, said("Bit early for 3rd. Hold 2nd a little longer."))
-            "long" -> Still(drive, said("You changed up, then braked straight away. Look further ahead before you change.").copy(focus = "gears"))
-            "soft" -> Still(drive, said("Bit early for 3rd. Hold 2nd a little longer.", 10_000))
-            "off" -> Still(drive.copy(sinceMs = now), on.copy(on = false))
-            "offlater" -> Still(drive, on.copy(on = false))
+            "coach" -> Still(drive, said("Hold 2nd a bit longer.", "Bit early for 3rd"))
+            "silentcoach" -> Still(drive, said("Hold 2nd a bit longer.", "Bit early for 3rd").copy(mode = CoachMode.SILENT))
+            "long" -> Still(drive, said("Take neutral.", "Still waiting? Let the clutch up").copy(focus = "gears"))
+            "gone" -> Still(drive, said("Hold 2nd a bit longer.", "Bit early for 3rd", 10_000, over = true))
+            "itself" -> Still(drive.copy(sinceMs = now, byItself = true), on, done())
+            "await" -> Still(parked.copy(auto = true), on)
+            "autohome" -> Still(parked.copy(auto = true), on, done())
+            "unkept" -> Still(parked.copy(unrecordedSinceMs = now), on, done())
+            "off" -> Still(drive.copy(sinceMs = now), on.copy(mode = CoachMode.OFF))
+            "offlater" -> Still(drive, on.copy(mode = CoachMode.OFF))
             "saved" -> Still(parked.copy(savedMs = 1_380_000), on, done(), justSaved = true, engineOff = true)
             "silent" -> Still(parked.copy(link = Link.SILENT), engineOff = true)
             "cable" -> Still(drive.copy(link = Link.NONE, paused = true), on)

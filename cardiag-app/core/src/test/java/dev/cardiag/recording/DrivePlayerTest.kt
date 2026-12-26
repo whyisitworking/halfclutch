@@ -108,6 +108,7 @@ class DrivePlayerTest {
         p.advance(1_000)
         p.hold(8_000)
         assertEquals("it waits for the finger", 8_000, p.advance(1_500))
+        assertFalse("and nothing is said meanwhile", p.moves)
         p.hold(3_000); p.letGo()
         assertEquals("time before the finger left does not count", 3_000, p.advance(1_900))
         assertEquals(3_100, p.advance(2_000))
@@ -128,15 +129,6 @@ class DrivePlayerTest {
         assertEquals(listOf(2_000L, 9_000L), p.flags().map { it.tMs })
         p.hold(7_000); assertNull(p.snapshot().engine)
         p.hold(9_000); assertTrue(p.snapshot().engine!! > 0)
-    }
-
-    @Test fun aPastDriveCanBeMarkedAsItPlays() {
-        val p = play(marks = listOf(2_000, 9_000)).read()
-        p.hold(4_000)
-        assertFalse("held", p.moves)
-        assertTrue(p.mark())
-        assertEquals(listOf(2_000L, 4_000L, 9_000L), p.flags().map { it.tMs })
-        assertEquals(listOf(2_000L, 9_000L, 4_000L), store.marks(p.drive.id).map { it.tMs })
     }
 
     @Test fun anEmptyDriveCanBeOpened() {
@@ -180,20 +172,6 @@ class DrivePlayerTest {
     }
 
 
-    /** The same as in the car: a moment and words can be added to a drive long after it, and are there the next time. */
-    @Test fun marksAndWordsAreKeptWithThePastDrive() {
-        val p = play(marks = listOf(4_000)).read()
-        p.hold(2_000)
-        assertTrue(p.mark())
-        p.keep(2_000, ShortArray(1_600))
-        assertEquals(listOf(2_000L, 4_000L), p.marks.value.map { it.tMs })
-        assertEquals(DrivePlayer.Notes(marks = 1, words = 1), p.notes.value)
-        assertEquals(setOf(2_000L, 4_000L), store.marks(p.drive.id).map { it.tMs }.toSet())
-        assertTrue(store.wordsFile(p.drive.id, 2_000).length() > 3_200)
-        p.close()
-        assertFalse("nothing is kept once it is closed", p.open)
-    }
-
     /** What the first coach marked by itself is not the driver's moment. */
     @Test fun onlyTheDriversMarksAreShown() {
         store.create(1, 1011, demo = false).run {
@@ -204,13 +182,4 @@ class DrivePlayerTest {
         assertEquals(listOf(3_000L), p.marks.value.map { it.tMs })
     }
 
-    /** A crash cut the last row short: a mark made afterwards must not be lost with it. */
-    @Test fun aMarkAfterARowCutShortIsKept() {
-        record(marks = listOf(1_000, 2_000))
-        val id = store.list().single().id
-        val file = folder.root.walk().single { it.name == "marks.jsonl" }
-        file.writeBytes(file.readBytes().dropLast(5).toByteArray())
-        store.mark(id, Mark(3_000, "you", "button"))
-        assertEquals(listOf(1_000L, 3_000L), store.marks(id).map { it.tMs })
-    }
 }

@@ -33,7 +33,7 @@ internal class DriveClerk(
         class Frame(val line: ByteArray) : Job
         class Plugged(val version: Int, val source: Source) : Job
         class Unplugged(val heardMs: Long, val why: String) : Job
-        data object Record : Job
+        class Record(val byItself: Boolean) : Job
         data object Stop : Job
         class MarkNow(val atMs: Long) : Job
         class Words(val atMs: Long, val samples: ShortArray) : Job
@@ -80,6 +80,8 @@ internal class DriveClerk(
     private var awayWhy = ""
     private var lastId: String? = null
     private var boardVersion = 0
+    /** The last to ask for a drive was the car moving off. */
+    private var byItself = false
     /** Where messages come from now; null while there is no board. */
     private var source: Source? = null
 
@@ -95,7 +97,7 @@ internal class DriveClerk(
 
     // ---- asked from other threads
 
-    fun record() = clerk.put(Job.Record)
+    fun record(byItself: Boolean = false) = clerk.put(Job.Record(byItself))
     fun stop() = clerk.put(Job.Stop)
     fun mark(atMs: Long = now()) = clerk.put(Job.MarkNow(atMs))
     fun words(atMs: Long, samples: ShortArray) = clerk.put(Job.Words(atMs, samples))
@@ -164,7 +166,10 @@ internal class DriveClerk(
                 act(life.unplugged(from), from)
                 if (life.state is DriveLifecycle.State.Paused) awayWhy = job.why
             }
-            Job.Record -> source?.let { act(life.record(it, t), t) }
+            is Job.Record -> source?.let {
+                byItself = job.byItself
+                act(life.record(it, t, anew = job.byItself), t)
+            }
             Job.Stop -> act(life.stop(t), t)
             is Job.MarkNow -> writer?.let {
                 it.mark(Mark(sinceStart(job.atMs), by = "you", kind = "button"))
@@ -224,7 +229,7 @@ internal class DriveClerk(
 
     private fun showRecording() {
         wantsFrames = true
-        state.update { it.copy(recording = true, demoDrive = source == Source.DEMO, driveId = lastId, paused = false, sinceMs = zero, savedMs = null, storageFailed = false, appFault = false) }
+        state.update { it.copy(recording = true, demoDrive = source == Source.DEMO, driveId = lastId, paused = false, sinceMs = zero, byItself = byItself, unrecordedSinceMs = null, savedMs = null, storageFailed = false, appFault = false) }
     }
 
     /**

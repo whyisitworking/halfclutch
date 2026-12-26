@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,6 +58,51 @@ class BoardKeeperTest {
         // the drive ends from the notification, or by silence
         become { it.copy(recording = false) }
         assertEquals(listOf("open", "close"), user.log)
+    }
+
+    /** With the phone in a pocket, also while the ignition is off for a moment and after a drive that was stopped by hand. */
+    @Test fun staysOpenInTheBackgroundForADriveToCome() {
+        listening(); become { it.copy(auto = true) }
+        keeper.inFront(false)
+        become { it.copy(link = Link.SILENT) }
+        become { it.copy(link = Link.LISTENING, settled = true) }
+        assertEquals(listOf("open"), user.log)
+        become { it.copy(auto = false) }
+        assertEquals(listOf("open", "close"), user.log)
+    }
+
+    /** A board that stops answering in a pocket is opened again, as while recording. */
+    @Test fun reopensForADriveToCome() {
+        listening(); become { it.copy(auto = true) }
+        keeper.inFront(false)
+        become { it.copy(link = Link.NONE) }
+        assertTrue(keeper.waiting.value)
+        waiting.removeAll { it.first > 60_000 }
+        passTime()
+        assertEquals(listOf("open", "open"), user.log)
+        usb.plugged = null; keeper.check()
+        assertFalse("pulled out", keeper.waiting.value)
+    }
+
+    @Test fun aCarQuietForAnHourIsLetGo() {
+        fun hourPasses() { val due = waiting.filter { it.first == 3_600_000L }; waiting.removeAll(due); due.forEach { it.second() } }
+        listening(); become { it.copy(auto = true) }
+        keeper.inFront(false)
+        become { it.copy(link = Link.SILENT) }
+        become { it.copy(link = Link.LISTENING) }
+        hourPasses()
+        assertEquals("it was heard again in between", listOf("open"), user.log)
+        become { it.copy(link = Link.SILENT) }
+        hourPasses()
+        assertFalse(keeper.waiting.value)
+        assertEquals(listOf("open", "close"), user.log)
+    }
+
+    @Test fun waitsForNothingInACarItCannotReadOrAnExample() {
+        listening(); become { it.copy(auto = true, strange = true) }
+        assertFalse(keeper.waiting.value)
+        become { it.copy(strange = false, demo = true) }
+        assertFalse(keeper.waiting.value)
     }
 
     /** A scan of an hour goes on while the phone is in a pocket: its board stays open until it pauses or ends. */

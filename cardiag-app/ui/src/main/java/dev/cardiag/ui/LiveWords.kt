@@ -2,6 +2,7 @@ package dev.cardiag.ui
 
 import dev.cardiag.check.CheckState
 import dev.cardiag.check.EngineCheck
+import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.LessonBook
 import dev.cardiag.live.LiveSnapshot
@@ -13,12 +14,13 @@ import dev.cardiag.recording.RecorderState
 internal enum class Tap(val label: String) { ALLOW("ask Android"), DRIVE_DONE("see how it went"), SCAN("open the scans") }
 
 /**
- * What stands at the top of the live screen: a [caption] and one [sentence]. One that [arrives] comes word by word and
- * dims the engine for a moment; [key] tells the same words said again apart. A [soft] one was said a while ago. TalkBack
- * reads out one that is [announced]: not what the coach says aloud, nor what changes all the time.
+ * What a screen says (D71): a [title], what to do where there is something to do, and [under] it why, or where things
+ * stand. A title that [arrives] comes word by word and dims the engine for a moment; [key] tells the same words said
+ * again apart. An empty title has left. TalkBack reads out what is [announced]: not what the coach says aloud, nor what
+ * changes all the time.
  */
 internal data class LiveWords(
-    val caption: String, val sentence: String, val tap: Tap? = null, val arrives: Boolean = false, val soft: Boolean = false, val key: Long = 0, val announced: Boolean = true,
+    val title: String, val under: String, val tap: Tap? = null, val arrives: Boolean = false, val key: Long = 0, val announced: Boolean = true,
 )
 
 /** What stands between the words and the row. */
@@ -47,19 +49,28 @@ internal class LiveFacts(
     val nowMs: Long,
     /** How red the engine looks, so that the words say what the eye sees. */
     val heat: Float,
+    /** When the driver last pressed the coach's button, and Auto-record. */
+    val coachSetMs: Long? = null,
+    val autoSetMs: Long? = null,
+    /** No drive has recorded itself yet, so it is told beforehand that one will. */
+    val untold: Boolean = false,
     /** When a check was made: "just now", "6:02 pm". */
     val checkedWhen: (EngineCheck) -> String,
 )
 
 /**
- * The one sentence of the live screen, the most pressing first (D64): what failed, an example's own words, the coach,
- * a drive just saved, the engine check, and then a quiet word about where things stand. While a drive is recorded with
- * the coach off, the engine's own words stand where the coach's would (D66).
+ * What the live screen says, the most pressing first (D64): the coach's words or what failed, an example's own words,
+ * what a press of the coach's button did, the coach's promise, what is
+ * being recorded or is not, a drive just saved, the engine check, and then a quiet word about where things stand. What
+ * was said goes away again (D71). While a drive is recorded with the coach off, the engine's own words stand where the
+ * coach's would (D66).
  */
 internal fun liveWords(f: LiveFacts): LiveWords =
-    pressing(f.recorder, f.coach, f.working, f.ended, f.troubleSinceMs, f.nowMs)
+    pressing(f.recorder, f.coach, f.ended, f.troubleSinceMs, f.nowMs, f.coachSetMs)
         ?: example(f)
+        ?: coachSet(f)
         ?: quiet(f)
+        ?: recording(f)
         ?: saved(f)
         ?: own(f)
         ?: (if (middle(f.recorder, f.car) == Middle.HOME) homeWords(f) else beside(f))
@@ -69,9 +80,9 @@ internal fun liveWords(f: LiveFacts): LiveWords =
  * the way: other [trouble] is told first, for a while, and then gives way to what the coach says after it began. It
  * comes back when that is gone.
  */
-private fun pressing(r: RecorderState, coach: CoachState, working: String, ended: LiveModel.Ended?, troubleSinceMs: Long?, nowMs: Long): LiveWords? {
+private fun pressing(r: RecorderState, coach: CoachState, ended: LiveModel.Ended?, troubleSinceMs: Long?, nowMs: Long, coachSetMs: Long?): LiveWords? {
     val failed = failure(r)
-    val line = if (r.demo) null else lastLine(coach, working, ended, nowMs)
+    val line = if (r.demo) null else lastLine(coach, ended, nowMs)?.takeIf { it.key >= (coachSetMs ?: 0) }
     if (failed == null || line == null) return failed ?: line
     val since = troubleSinceMs ?: nowMs
     return if (trouble(r) == failed && nowMs - since >= TROUBLE_FIRST_MS && line.key > since) line else failed
@@ -80,69 +91,105 @@ private fun pressing(r: RecorderState, coach: CoachState, working: String, ended
 /** What stops the app from doing its work, and what to do about it; null when nothing does. */
 internal fun failure(r: RecorderState): LiveWords? = when {
     // before all else: the adapter is there, and only this stands in the way
-    r.link == Link.NEEDS_PERMISSION -> failed(ADAPTER, "Tap to allow the adapter. Tick “always” and Android asks only once.", Tap.ALLOW)
-    r.paused -> failed(ADAPTER, "The cable came out. Push it back in within a minute to carry on.")
+    r.link == Link.NEEDS_PERMISSION -> failed("Allow the adapter.", "Tick “always” and it asks only once", Tap.ALLOW)
+    r.paused -> failed("Plug it back in.", "The cable came out")
     else -> trouble(r) ?: when (r.link) {
-        Link.NOT_OUR_BOARD -> failed(ADAPTER, "This isn’t a Halfclutch adapter. The app has left it alone.")
-        Link.TOO_OLD -> failed(ADAPTER, "This adapter needs newer software. Update it, then plug it in again.")
+        Link.NOT_OUR_BOARD -> failed("Not our adapter.", "The app has left it alone")
+        Link.TOO_OLD -> failed("Update the adapter.", "Its software is too old")
         else -> null
     }
 }
 
 /** What is wrong with storage or the app itself, while the car may be driving on. */
 internal fun trouble(r: RecorderState): LiveWords? = when {
-    r.storageFailed -> failed(DRIVE, "The drive couldn’t be saved. Check the space on this phone, then record again.")
-    r.appFault -> failed(DRIVE, "A fault in the app stopped the drive. What came before is saved. Record again.")
-    r.storageLow -> failed(DRIVE, "Less than 500 MB left. Marks are still saved, but no messages.")
+    r.storageFailed -> failed("Free some space.", "This drive couldn’t be saved")
+    r.appFault -> failed("Press Record again.", "A fault in the app stopped it")
+    r.storageLow -> failed("Free some space.", "Nearly full. Only marks are kept")
     else -> null
 }
 
-private fun failed(caption: String, sentence: String, tap: Tap? = null) = LiveWords(caption, sentence, tap, arrives = true)
+private fun failed(title: String, under: String, tap: Tap? = null) = LiveWords(title, under, tap, arrives = true)
 
-private const val ADAPTER = "Adapter"
 internal const val DRIVE = "This drive"
 private const val CAR = "Your car"
 
 /** A lesson's example is not the car: it says only what its engine does. */
-private fun example(f: LiveFacts) = if (f.recorder.demo) LiveWords("Example", doing(f.car, f.heat) ?: HEARING, announced = false) else null
+private fun example(f: LiveFacts) = if (f.recorder.demo) LiveWords(doing(f.car, f.heat) ?: HEARING, "Example", announced = false) else null
 
 /**
- * The last thing the coach said on the drive under way, softer after a while; what it said before the recording was
- * stopped gives way to that.
+ * The last thing the coach said on the drive under way: while it says it, and [STAYS_MS] more (D71). What it said before
+ * the recording was stopped gives way to that. A screen reader reads it only when nobody else says it.
  */
-internal fun lastLine(coach: CoachState, working: String, ended: LiveModel.Ended?, nowMs: Long): LiveWords? {
-    val (words, atMs) = coach.lastSaid?.takeIf { coach.on && coach.driving } ?: return null
-    if (ended != null && atMs < ended.atMs) return null
-    return LiveWords(working, words, arrives = true, soft = nowMs - atMs >= SOFT_AFTER_MS, key = atMs, announced = false)
+internal fun lastLine(coach: CoachState, ended: LiveModel.Ended?, nowMs: Long): LiveWords? {
+    val said = coach.lastSaid?.takeIf { coach.on && coach.driving } ?: return null
+    if (ended != null && said.atMs < ended.atMs) return null
+    // a voice that never says it is done does not keep its words standing
+    if (nowMs - (said.overMs ?: (said.atMs + LONGEST_MS)) >= STAYS_MS) return null
+    return LiveWords(said.remark.act, said.remark.why, arrives = true, key = said.atMs, announced = coach.mode == CoachMode.SILENT)
 }
 
 /** Until its first words: it speaks by itself, and hears nobody. */
-private const val WILL_SPEAK = "Just drive. I’ll speak up when it helps."
+private const val WILL_SPEAK = "Just drive."
+private const val WHEN = "I’ll speak up when it helps"
+private const val UNSAID = "Comments only on the screen"
 internal const val COACH_OFF = "The coach is off."
+
+/** What a press of the coach's button made of it, live and in a past drive alike. */
+internal fun coachIs(mode: CoachMode, atMs: Long) = when (mode) {
+    CoachMode.SPEAKS -> LiveWords("Coach on.", WHEN, arrives = true, key = atMs)
+    CoachMode.SILENT -> LiveWords("Coach silent.", UNSAID, arrives = true, key = atMs)
+    CoachMode.OFF -> LiveWords("Coach off.", "Nothing said, nothing shown", arrives = true, key = atMs)
+}
+
+/** What the driver has just made of the coach, unless they pressed Auto-record after it. */
+private fun coachSet(f: LiveFacts): LiveWords? {
+    val set = f.coachSetMs?.takeIf { f.nowMs - it < SHOWN_MS && it >= (f.autoSetMs ?: 0) } ?: return null
+    return coachIs(f.coach.mode, set)
+}
 
 /** What the coach works on, as every caption says it: the lesson [focus], or everything. */
 internal fun working(focus: String?, lessons: LessonBook) = "Working on ${focus?.let(lessons::lesson)?.title?.lowercase() ?: "everything"}"
 
-/** While recording a car the coach knows: that it will speak, until it first does, or for a moment that it is off. */
-private fun quiet(f: LiveFacts): LiveWords? = when {
-    !f.recorder.recording || f.coach.known != true -> null
-    f.coach.on -> LiveWords(f.working, WILL_SPEAK, arrives = true)
-    f.nowMs - f.recorder.sinceMs < OFF_FOR_MS -> LiveWords(DRIVE, COACH_OFF, arrives = true)
-    else -> null
+/**
+ * While recording a car the coach knows: that it began by itself, that the coach will speak, or is off, each for a
+ * moment. After that nothing stands there but what the coach works on (D71), or with it off the engine's words.
+ */
+private fun quiet(f: LiveFacts): LiveWords? {
+    val r = f.recorder
+    if (!r.recording || f.coach.known != true) return null
+    if (r.byItself && f.nowMs - r.sinceMs < SHOWN_MS) return LiveWords("Recording this drive.", "It started by itself", arrives = true, key = r.sinceMs)
+    val told = r.sinceMs + if (r.byItself) SHOWN_MS else 0
+    if (!f.coach.on) return if (f.nowMs - told < OFF_FOR_MS) LiveWords(COACH_OFF, DRIVE, arrives = true, key = told) else null
+    return if (f.nowMs - told < SHOWN_MS) LiveWords(WILL_SPEAK, if (f.coach.mode == CoachMode.SILENT) UNSAID else WHEN, arrives = true, key = told) else LiveWords("", f.working, announced = false)
 }
+
+/** What becomes of the drives to come, once Auto-record was pressed, and of this one when nothing keeps it (D71). */
+private fun recording(f: LiveFacts): LiveWords? {
+    val r = f.recorder
+    if (r.recording) return null
+    val set = f.autoSetMs
+    val unkept = r.unrecordedSinceMs
+    return when {
+        set != null && f.nowMs - set < SHOWN_MS -> if (r.awaitsDrive) READY.copy(arrives = true, key = set) else if (r.auto) LiveWords("Auto-record is on.", "Drives record themselves", arrives = true, key = set) else LiveWords("Auto-record is off.", "Press Record to keep a drive", arrives = true, key = set)
+        unkept != null && f.nowMs - unkept < UNKEPT_MS -> LiveWords("Press Record.", "This drive isn’t being recorded", arrives = true, key = unkept)
+        else -> null
+    }
+}
+
+private val READY = LiveWords("Ready to record.", "It starts when you drive off")
 
 /** What the engine does, on a drive recorded with the coach off; a problem found is told first. */
 private fun own(f: LiveFacts): LiveWords? {
     if (!f.recorder.recording || f.coach.known != true || found(f.check) || f.recorder.link == Link.SILENT) return null
-    return doing(f.car, f.heat)?.let { LiveWords(DRIVE, it, announced = false) }
+    return doing(f.car, f.heat)?.let { LiveWords(it, DRIVE, announced = false) }
 }
 
 /** A drive just saved, which can be looked at until the next one; engine problems come before it after a moment. */
 private fun saved(f: LiveFacts): LiveWords? {
     val ended = f.ended?.takeIf { !f.recorder.recording } ?: return null
     if (f.nowMs - ended.atMs >= SAVED_MS && found(f.check)) return null
-    val caption = "$DRIVE · ${clock(ended.lengthMs)}"
-    return if (ended.drive == null) LiveWords(caption, "Saved.") else LiveWords(caption, "Saved. Tap to see how it went.", Tap.DRIVE_DONE)
+    val length = clock(ended.lengthMs)
+    return if (ended.drive == null) LiveWords("Drive saved.", length) else LiveWords("Drive saved.", "$length. Tap to see how it went", Tap.DRIVE_DONE)
 }
 
 /** What the car plugged in is known to be, once nothing more pressing is to be said. */
@@ -153,13 +200,14 @@ private fun beside(f: LiveFacts): LiveWords {
     return when {
         check != null && found(f.check) -> check
         r.link == Link.SILENT && f.quietSinceMs != null && f.nowMs - f.quietSinceMs >= QUIET_AFTER_MS ->
-            LiveWords(CAR, "The car has gone quiet. This is normal when the ignition is off.")
-        f.car.known == false -> LiveWords("New car", "I can record this car, but can’t read it yet.")
+            LiveWords("The car is quiet.", "Normal with the ignition off")
+        f.car.known == false -> LiveWords("New to Halfclutch.", "I can record it, but not read it yet")
+        f.untold && r.awaitsDrive && f.car.known == true -> READY
         check != null -> check
-        f.car.known == null || r.link == Link.SILENT -> LiveWords(CAR, HEARING)
-        rpm != null && rpm <= RUNNING_RPM -> LiveWords(CAR, ENGINE_OFF)
-        r.recording -> LiveWords(CAR, "Recording this drive.")
-        else -> LiveWords(CAR, "Ready when you are.")
+        f.car.known == null || r.link == Link.SILENT -> LiveWords(HEARING, CAR)
+        rpm != null && rpm <= RUNNING_RPM -> LiveWords(ENGINE_OFF, "The ignition is on")
+        r.recording -> LiveWords("Recording this drive.", CAR)
+        else -> if (r.awaitsDrive) READY else LiveWords("Ready when you are.", CAR)
     }
 }
 
@@ -169,9 +217,9 @@ private fun found(check: CheckState) = check is CheckState.Done && (check.check.
 /** The engine check of the car plugged in, never more than was checked (D63, D64); null while nothing was asked. */
 private fun checkWords(f: LiveFacts): LiveWords? = when (val check = f.check) {
     CheckState.Waiting -> null
-    CheckState.Checking -> LiveWords("Engine check", "Checking your engine.")
-    CheckState.NoAnswer -> LiveWords("Engine check", "Couldn’t check the engine.", Tap.SCAN)
-    is CheckState.Done -> LiveWords(if (partly(check.check)) "Engine partly checked" else "Engine checked ${f.checkedWhen(check.check)}", "${checkResult(check.check)}.", Tap.SCAN)
+    CheckState.Checking -> LiveWords("Checking your engine.", "This takes a moment")
+    CheckState.NoAnswer -> LiveWords("Engine not checked.", "It gave no answer", Tap.SCAN)
+    is CheckState.Done -> LiveWords("${checkResult(check.check)}.", if (partly(check.check)) "Engine partly checked" else "Engine checked ${f.checkedWhen(check.check)}", Tap.SCAN)
 }
 
 /** There may be more problems than those found. An empty list is the engine's own word that there are none. */
@@ -190,18 +238,23 @@ internal fun checkResult(check: EngineCheck): String {
 
 /** Away from the car: what the app is for. */
 private fun homeWords(f: LiveFacts): LiveWords = when {
-    f.recorder.link == Link.CONNECTING -> LiveWords("Connecting", "Meeting the adapter. This takes a moment.")
-    else -> LiveWords("Not plugged in", "See what your car says, and drive it better.")
+    f.recorder.link == Link.CONNECTING -> LiveWords("Meeting the adapter.", "This takes a moment")
+    else -> LiveWords("Drive it better.", "See what your car says")
 }
 
-/** The small window's words: what failed, or the coach's last ones; none otherwise. */
-internal fun pipWords(r: RecorderState, coach: CoachState, ended: LiveModel.Ended?, troubleSinceMs: Long?, nowMs: Long): String =
-    pressing(r, coach, "", ended, troubleSinceMs, nowMs)?.sentence.orEmpty()
+/** The small window's words: what failed, or what the coach just said to do; none otherwise. */
+internal fun pipWords(r: RecorderState, coach: CoachState, ended: LiveModel.Ended?, troubleSinceMs: Long?, nowMs: Long, coachSetMs: Long?): String =
+    pressing(r, coach, ended, troubleSinceMs, nowMs, coachSetMs)?.title.orEmpty()
 
 /** Trouble is told this long before the coach may speak over it. */
 private const val TROUBLE_FIRST_MS = 8_000L
-/** The coach's words soften this long after they came, a drive just saved gives way to engine problems, and a silent car is called quiet. */
-internal const val SOFT_AFTER_MS = 4_600L
+/** What was said stays this long once it has been said, and the longest that saying it can take. */
+internal const val STAYS_MS = 4_000L
+private const val LONGEST_MS = 12_000L
+/** How long words stand that nobody says, and those about a drive that nothing keeps. */
+internal const val SHOWN_MS = 5_000L
+private const val UNKEPT_MS = 8_000L
+/** A drive just saved gives way to engine problems after this, and a silent car is called quiet. */
 private const val SAVED_MS = 4_000L
 private const val QUIET_AFTER_MS = 2_000L
 /** How long a drive that begins says that the coach is off. */

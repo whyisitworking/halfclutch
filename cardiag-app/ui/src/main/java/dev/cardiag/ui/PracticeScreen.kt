@@ -14,27 +14,31 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Lesson
 import dev.cardiag.coach.LessonBook
+import dev.cardiag.drive.DriveInfo
 import dev.cardiag.coach.spokenLength
 import dev.cardiag.recording.PastDrive
 import dev.cardiag.recording.RecorderState
 import kotlinx.coroutines.flow.StateFlow
 
-/** What to work on (D66): everything, or one skill, each of which opens its lesson. The coach is on or off by its switch, as everywhere. */
+/** What to work on (D66): everything, or one skill, each of which opens its lesson. The coach's switch is on the main screen alone (D71). */
 @Composable
 internal fun PracticeScreen(lessons: LessonBook, coach: CoachState, actions: ScreenActions) =
-    Page("Practice", if (coach.on) "${working(coach.focus, lessons)}." else COACH_OFF, "Back to the car", actions, coach.on) { sizes, colors ->
+    Page("Practice", Back(HOME), actions, if (coach.on) "${working(coach.focus, lessons)}." else "$COACH_OFF Turn it on from Home.") { sizes, colors ->
         item { Item("Everything", "A bit of each, as it comes up", sizes, colors, Modifier.pressable { actions.workOn(null) }, first = true, chosen = coach.focus == null) }
         items(lessons.lessons, key = { it.id }) {
-            Item(it.title, it.line, sizes, colors, Modifier.pressable(clickLabel = "open the lesson") { actions.openLesson(it.id) }, chosen = coach.focus == it.id)
+            Item(it.title, it.line, sizes, colors, Modifier.pressable(clickLabel = "open the lesson") { actions.openLesson(it.id) }, chosen = coach.focus == it.id, key = skillKey(it))
         }
     }
+
+/** By what the name of [lesson] is found in the list and on its page (Carried.kt). */
+private fun skillKey(lesson: Lesson) = "skill ${lesson.id}"
 
 /**
  * One skill (D48, D66): what to do in a sentence, the lesson to listen to or, folded away, to read, what the coach
  * listens for, and how it went on the last drive. The example plays only while no adapter is connected.
  */
 @Composable
-internal fun LessonScreen(lesson: Lesson, chosen: Boolean, fromDrive: Boolean, drives: List<PastDrive>, car: RecorderState, reading: StateFlow<Boolean>, actions: ScreenActions) {
+internal fun LessonScreen(lesson: Lesson, chosen: Boolean, from: DriveInfo?, drives: List<PastDrive>, car: RecorderState, reading: StateFlow<Boolean>, actions: ScreenActions) {
     val now by reading.collectAsStateWithLifecycle()
     val today = today()
     val text = remember(lesson) { lesson.learn.joinToString(" ") }
@@ -43,9 +47,10 @@ internal fun LessonScreen(lesson: Lesson, chosen: Boolean, fromDrive: Boolean, d
     val bar = when {
         hears.isEmpty() -> emptyList()
         chosen -> listOf(BarButton("Work on everything") { actions.workOn(null) })
-        else -> listOf(BarButton("Work on this") { actions.workOn(lesson.id) })
+        else -> listOf(BarButton("Work on ${lesson.title.lowercase()}") { actions.workOn(lesson.id) })
     }
-    Page(lesson.title, lesson.line, if (fromDrive) "Back to the drive" else "Back to Practice", actions, bar = bar) { sizes, colors ->
+    val back = remember(from, today) { if (from == null) Back("Practice") else Back(driveTitle(from, today), "Back to the drive", nameKey(from)) }
+    Page(lesson.title, back, actions, lesson.line, bar = bar, key = skillKey(lesson)) { sizes, colors ->
         item {
             Item(
                 if (now) "Stop" else "Listen", "Why it matters, and how to do it", sizes, colors,

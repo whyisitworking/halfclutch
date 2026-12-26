@@ -19,7 +19,7 @@ data class CarMoment(
 )
 
 /** Hears the car message by message, through whoever feeds a [CarState]. */
-interface CarListener {
+fun interface CarListener {
     /**
      * One message came at [tMs]. [known] says whether the car is the one in the profile, null until it is clear.
      * [moment] is the car's values, at each engine-speed message once the car is known; null otherwise.

@@ -30,6 +30,15 @@ class LiveModel(private val nowMs: () -> Long) {
     internal var troubleSinceMs: Long? = null
         private set
 
+    /** When the coach's button and Auto-record's were pressed last. */
+    internal var coachSetMs: Long? = null
+        private set
+    internal var autoSetMs: Long? = null
+        private set
+
+    /** No drive of this phone's has recorded itself yet. */
+    var untold = false
+
     private var checked: CheckState = CheckState.Waiting
     /** The check's last answer, while the car it is about may be heard again. */
     private var answer: CheckState? = null
@@ -53,6 +62,8 @@ class LiveModel(private val nowMs: () -> Long) {
         if (check != checked || state.link != before.link) asNowSinceMs = nowMs()
         checked = check
         if (check != CheckState.Waiting) answer = check.takeIf { it != CheckState.Checking } else if (!state.connected) answer = null
+        if (state.recording) autoSetMs = null
+        if (state.byItself) untold = false
         recorder = state
         driving = coach.driving
     }
@@ -69,6 +80,12 @@ class LiveModel(private val nowMs: () -> Long) {
 
     /** The drive saved last was looked at: it is no news any more. */
     fun opened() { ended = null }
+
+    /** Auto-record was turned on or off by the driver, who is told what that means. */
+    fun autoSet() { autoSetMs = nowMs() }
+
+    /** So was what the coach does. */
+    fun coachSet() { coachSetMs = nowMs() }
 
     private companion object {
         /** As long as the check keeps its answer for a silent car, and how soon it gives it back. */
