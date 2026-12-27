@@ -2,7 +2,7 @@
 
 Firmware for the Waveshare RP2350-LCD-1.47 USB CAN adapter. The decision and its reasons are in [D10](../docs/DECISIONS.md); the wiring is in [CIRCUIT.md](../docs/CIRCUIT.md).
 
-**Status (2026-12-22):** the board runs `V1015` (review M0, D60, D61), flashed 2026-12-22. It builds as two images, and its core passes the host tests (`make test`). `V1014` asked the car for the first time on 2026-12-22: a scan that found four modules. `V1015` has not been tried on the car yet.
+**Status (2026-12-27):** the board runs `V1015` (review M0, D60, D61), flashed 2026-12-22. It builds as two images, and its core passes the host tests (`make test`). `V1014` asked the car for the first time on 2026-12-22: a scan that found four modules. `V1015` has been on the road since 23 December and has recorded many drives; a scan with it is not recorded yet.
 
 ## What it does today
 
@@ -127,7 +127,7 @@ Commands end in CR (or LF). From `src/main.c` and `core/slcan.c`:
 
 ## Not done yet
 
-- Running `V1015` on the car. `V1014` has asked the car; `V1015` changes how frames are queued, which only the car can test.
+- A scan of the car with `V1015`. `V1014` has done one; `V1015` changes how frames are queued, which only the car can test. Drives recorded with it are fine.
 - Timestamps on frames.
 - Checking the screen on the real board: colours, the 34-pixel column offset and orientation are unverified.
 - Decoded values (RPM, speed) on the screen.

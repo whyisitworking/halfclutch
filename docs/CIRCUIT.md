@@ -4,19 +4,19 @@ Decided in [D10](DECISIONS.md) and [D12](DECISIONS.md). Drawn 2026-12-11. Built 
 
 The earlier car-powered ESP32-S3 design is shelved in [CIRCUIT-esp32.md](CIRCUIT-esp32.md).
 
-## As wired today (2026-12-22)
+## As wired today (2026-12-27)
 
-From the user's answers on 2026-12-22, and the TIMELINE:
+From the user's answers on 2026-12-22 and 2026-12-27, and the TIMELINE. **The schematic and the dot-board layout (D44) are the ones to build from**; the other layouts are kept for the record.
 - Board: Waveshare RP2350-LCD-1.47, GP0 = CAN RX, GP1 = CAN TX (D10).
 - Transceiver: the Waveshare SN65HVD230 CAN board (D26), used as shipped apart from its headers (four straight pins pointing down; the 2-pin header and screw terminal removed). Its own Rs arrangement is unchanged. The first module, whose driver never drove, is retired (D22).
 - Its 120 Ω end resistor (R2) is **removed**, so the car's own two ends terminate the bus.
-- Not recorded: whether it sits on the D44 dot board below, how the OBD wires reach it (the D50 ribbon or otherwise), and which R3 value is fitted (4.7 kΩ in the parts list, 10 kΩ on the 2026-12-18 perfboard).
+- It sits on the D44 dot board below, with the OBD extender's ribbon soldered in (D50). R3 is 10 kΩ (the user, 2026-12-27).
 
 ## Schematic
 
 ![Schematic](circuit.svg)
 
-## Perfboard layout (the build, D20)
+## Perfboard layout (the first build, D20; replaced by D44)
 
 Drawn 2026-12-18. 8 × 14 holes of separate-pad perfboard, about 20 × 36 mm. Rows count from the USB end, columns from the left with the screen facing up.
 
@@ -46,7 +46,7 @@ The user then checked it with a meter and reported no shorts, including 5V to GN
 
 ## Rebuild on double-sided dot board, module underneath (D44)
 
-Drawn 2026-12-21, chosen by the user the same day. Not built. This replaces the upright-module plan below (D26). The 2026-12-18 board stays as it is.
+Drawn 2026-12-21, chosen by the user the same day. **Built, and the adapter used in the car** (the user, 2026-12-27). This replaces the upright-module plan below (D26). The 2026-12-18 board stays as it is.
 
 ![Dot-board layout, module underneath](dotboard-waveshare.png)
 
@@ -157,8 +157,8 @@ Drawn 2026-12-18 for the clone-tap build: the clone stays plugged into the car a
 | Ref | Part | Notes |
 |---|---|---|
 | U1 | Waveshare RP2350-LCD-1.47 | Already owned. Powered and connected through its USB port |
-| U2 | SN65HVD230 module (CJMCU-230 or Waveshare) | Buy a spare: fake chips are common on CJMCU boards |
-| R3 | 4.7 kΩ resistor (10 kΩ also works) | Pull-up on the transmit line. Required, see below |
+| U2 | Waveshare SN65HVD230 CAN Board | The one in use (D26). CJMCU-230 boards have the same chip, but fakes are common |
+| R3 | 10 kΩ resistor (4.7 kΩ also works) | Pull-up on the transmit line. Required, see below |
 | J1 | OBD-II male plug with wires, or an extension cable to cut | Never cut the car's loom |
 
 ## Connections

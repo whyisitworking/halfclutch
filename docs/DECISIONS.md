@@ -714,6 +714,8 @@ No decision was ever recorded under this number (checked in git history, 2026-12
 
 **Status:** Drawn and chosen. Not built.
 
+**Status (2026-12-27, the user):** built as drawn, with the ribbon of D50 and R3 = 10 kΩ. It is the adapter in use.
+
 **Status (2026-12-22, the user's answers):** the Waveshare CAN board's 120 Ω end resistor (R2) has been removed, and the transceiver board is otherwise used as shipped apart from its headers (with its own Rs arrangement; the Rs bridge of 2026-12-19 was on the old module). Whether this dot board was built, how the two boards are joined, and which R3 value is fitted (D12 says 4.7 kΩ, D20 used 10 kΩ) are not recorded.
 
 ## D45. Drives on storage: add a decoded file and a summary beside the raw log (proposed, 2026-12-21)
@@ -1500,3 +1502,18 @@ An answered probe always keeps the offer. So does a probe refused in a different
 **After a separate review (2026-12-27):** four reasons got new words, because by the time they are said they were not always true. The driver may already have changed gear or let the clutch up; a sudden press makes the car jump only in a low gear; and that the diesel exceeds the air could not be shown, only that low revs bring little air and more soot. They were put to the user with sound. Left as they are: a reason cut short by a phone call counts as given, and changing the mode while a past drive plays can give one again.
 
 **Status:** built, tested and on the user's phone (2026-12-27), who said "Install it" to the four new wordings. Not yet driven with.
+
+## D81. The repository goes public, under GPL-3.0 (2026-12-27)
+
+**Decided by the user:**
+
+- The repository is made public, with a README that shows the schematic of the circuit in use.
+- Everything is under GPL-3.0. can2040, which the firmware is built with, is GPLv3 (D10), so firmware that is given out has to be GPL too; one licence for the whole repository is simplest. The Barlow fonts keep their own licence (SIL OFL).
+- The working notes are published as they are, with the times of the drives and the user's own words.
+- The web demo goes on GitHub Pages: `website/index.html`, put there by `.github/workflows/pages.yml` on every push to main that changes it.
+
+**Checked before (2026-12-27):** the car's VIN, whole and its last 6 and 8 characters, as text and as hex, against every version of every file in the history: not there. One sample drive has the last six digits as a time stamp, by chance. The VIN-shaped strings in the tests are made up. The sample drives and test logs hold no diagnostic replies. No keys or passwords. `captures/` and `docs/reports/` were never committed.
+
+**Known and accepted:** every commit carries the user's email address, which is already public in another of their repositories.
+
+**Status:** published on 2026-12-27, on the user's word ("Yes, publish it").
