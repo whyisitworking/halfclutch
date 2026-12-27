@@ -6,9 +6,9 @@
 
 It plays a real recorded drive in your browser. No car needed.
 
-<img src="docs/media/demo.gif" width="240" align="right" alt="The Halfclutch app playing a real drive: a see-through car with its pedals, gear, engine and driven wheels moving, then a close view of the pistons">
-
 ## What it does
+
+<img src="docs/media/demo.gif" width="240" align="right" alt="The Halfclutch app playing a real drive: a see-through car with its pedals, gear, engine and driven wheels moving, then a close view of the pistons">
 
 - **Shows the car working.** The pistons, pedals, gear and road move with the car's own messages, more than 1,000 of them a second.
 - **Coaches you out loud.** It notices a labouring engine, a clutch held down or a late gear change, and says so in a few plain words. It runs on the phone, with no internet.
