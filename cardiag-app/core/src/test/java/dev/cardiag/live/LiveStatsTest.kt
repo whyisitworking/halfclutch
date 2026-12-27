@@ -93,6 +93,18 @@ class LiveStatsTest {
         assertEquals(1, stats.snapshot(clock.ms).errors)
     }
 
+    /** The pedals and the gear for the screen: what the car says, the accelerator from 0 to 1, and null once it is silent. */
+    @Test fun theScreenSeesThePedalsAndTheGear() {
+        play("/pull.log")
+        val s = stats.snapshot(clock.ms)
+        assertEquals(Gears.of(s.engine, s.speed, s.clutch), s.gear)
+        assertTrue("${s.gear} at ${s.engine} and ${s.speed}", s.gear in 1..4)
+        assertTrue("${s.pedal}", s.pedal!! in 0f..1f)
+        assertEquals(false to false, s.clutch to s.brake)
+        val silent = stats.snapshot(clock.ms + 1_500)
+        assertEquals(listOf(null, null, null, null), listOf(silent.pedal, silent.clutch, silent.brake, silent.gear))
+    }
+
     /** What the coach hears: every message with whether the car is known, and a moment at each engine speed of the known car. */
     @Test fun aListenerHearsTheCar() {
         val heard = mutableListOf<Pair<Long, Boolean?>>()

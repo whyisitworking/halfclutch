@@ -5,11 +5,11 @@ import kotlin.math.min
 /**
  * Every size of every screen, in dp, as docs/design/tighter-top-2026-12-26.html has them (D71, D72). They come from
  * the window and the phone's text size alone, so that nothing said or measured moves or resizes anything. Distances are
- * from letter to letter, and none of them grows with the text: larger text takes from the room round the line, then from the engine.
+ * from letter to letter, and none of them grows with the text: larger text takes from the room round the line, then from the car.
  * [insetTop] and [insetBottom] are what the phone's own bars take.
  */
 internal data class LiveSizes(
-    private val heightDp: Float, private val fontScale: Float, private val widthDp: Float = ENGINE_WIDE, private val insetTop: Float = 0f, private val insetBottom: Float = 0f,
+    private val heightDp: Float, private val fontScale: Float, private val widthDp: Float = CAR_WIDE, private val insetTop: Float = 0f, private val insetBottom: Float = 0f,
 ) {
     private val small = heightDp < SMALL_BELOW
 
@@ -29,14 +29,8 @@ internal data class LiveSizes(
     /** The words of a page. */
     val body = 16 * (1 + (fontScale - 1) * .5f)
 
-    /** The line under the engine. */
+    /** The line under the car. */
     val line = if (small) 60f else 84f
-    /** Where the engine's usual speeds are drawn in it: that, and not its empty edges, is what stands in the room round it. */
-    private val lineTop = line - 14 - .29f * (line - 30)
-    private val lineSeen = line - 6 - lineTop
-
-    /** What the top bar, the words, the engine, the line and the row share. */
-    private val free = heightDp - top - foot - ROW - BAR - lineSeen
 
     /** The top of the title's letters, from the top bar's upper edge, on every screen (D72); and of what follows the words. */
     val titleTop = BAR + ABOVE_TITLE
@@ -51,13 +45,16 @@ internal data class LiveSizes(
     /** The upper edge of the words, which reach [ROOM] past their letters, below the top bar. */
     val wordsAt = titleTop - ROOM - BAR_ROOM
 
-    private val scale = min(widthDp / ENGINE_WIDE, (free - words - ABOVE_TITLE - NEXT - 2 * LEAST_ROUND) / ENGINE_SEEN).coerceAtLeast(0f)
-    /** Above and below the line: all the room that is left. */
-    val round = ((free - words - ABOVE_TITLE - NEXT - ENGINE_SEEN * scale) / 2).coerceAtLeast(0f)
+    /** The name of the car's view, and the room it takes. */
+    val name = min(15 * fontScale, 17f)
+    val nameHigh = name * 4 / 3
 
-    val engineTop = content - ENGINE_BLANK * scale
-    val engine = ENGINE_HIGH * scale
-    val lineAt = content + ENGINE_SEEN * scale + round - lineTop
+    /** What the car and the room round the line share. In a window with too little of it the car and its name are left out ([car] is 0). */
+    private val free = heightDp - top - foot - ROW - content - ABOVE_CAR - nameHigh + OVERLAP - line
+    val carTop = content + ABOVE_CAR
+    val car = min(widthDp / CAR_WIDE * CAR_HIGH, free - LEAST_OVER_NAME - LEAST_UNDER_LINE).let { if (it < LEAST_CAR) 0f else it }
+    val nameAt = carTop + car + (free - car - LEAST_UNDER_LINE).coerceIn(LEAST_OVER_NAME, OVER_NAME)
+    val lineAt = if (car > 0) nameAt + nameHigh - OVERLAP else min(content, heightDp - top - foot - ROW - line)
 
     companion object {
         /** The height of a capital, of the letters' size. */
@@ -75,12 +72,17 @@ internal data class LiveSizes(
         const val ROW = Pen.ROW
 
         private const val SMALL_BELOW = 700f
-        private const val LEAST_ROUND = 48f
-        /** The engine's drawing, how far down in it the engine begins, and how much of its height that takes. */
-        private const val ENGINE_WIDE = 390f
-        private const val ENGINE_HIGH = 332f
-        internal const val ENGINE_BLANK = 7.45f
-        private const val ENGINE_SEEN = 311 - ENGINE_BLANK
+        /** The car's drawing, and from what comes before it to its upper edge, which runs out into the paper. */
+        private const val CAR_WIDE = 390f
+        private const val CAR_HIGH = 346f
+        /** Smaller, its pedals and gear can't be made out. */
+        private const val LEAST_CAR = 80f
+        private const val ABOVE_CAR = 14f
+        /** From the car to its view's name. The line's own upper edge is empty, so it begins a little inside the name. */
+        private const val OVER_NAME = 24f
+        private const val LEAST_OVER_NAME = 12f
+        private const val OVERLAP = 2f
+        private const val LEAST_UNDER_LINE = 24f
     }
 }
 

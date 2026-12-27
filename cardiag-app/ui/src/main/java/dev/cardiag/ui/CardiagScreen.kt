@@ -142,7 +142,7 @@ fun CardiagScreen(
                 LessonScreen(it, coach.collectAsStateWithLifecycle().value.focus.contains(it.id), shown.from?.drive?.player?.drive, drives, state, reading, actions)
             }
             is Place.Drive -> kept.SaveableStateProvider(shown.drive.player.drive.id) { DriveScreen(past(shown.drive, drives), shown.fromCar, lessons, sharing, actions) }
-            is Place.Playing -> ReplayScreen(shown.drive, past(shown.drive, drives), coach.collectAsStateWithLifecycle().value, lessons, car, nowMs, actions)
+            is Place.Playing -> ReplayScreen(shown.drive, engine.view, past(shown.drive, drives), coach.collectAsStateWithLifecycle().value, lessons, car, nowMs, actions)
         }
     } } } }
 }

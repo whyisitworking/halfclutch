@@ -44,17 +44,18 @@ import dev.cardiag.coach.LessonBook
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.RecorderState
 import dev.cardiag.ui.engine.EngineState
-import dev.cardiag.ui.engine.LiveEngine
+import dev.cardiag.ui.engine.CarViewChoice
 import dev.cardiag.ui.engine.RunEngine
+import dev.cardiag.ui.engine.SeeThroughCar
 import dev.cardiag.ui.engine.ThinLine
+import dev.cardiag.ui.engine.ViewName
 import dev.cardiag.ui.engine.animationsOff
-import dev.cardiag.ui.engine.rememberEnginePainter
 import dev.cardiag.words.Hearing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The live car (D64): its two switches, the words, the engine with its thin line, and the row that opens into the bar,
+ * The live car (D64): its two switches, the words, the see-through car with its thin line, and the row that opens into the bar,
  * each in one place whatever happens. Away from the car, and in one the app cannot read, other things stand in the
  * engine's place. Laid out as docs/design/balance-and-context-2026-12-26.html (D71).
  */
@@ -99,7 +100,7 @@ internal fun LiveScreen(
                 label = "middle",
             ) { shown ->
                 when (shown) {
-                    Middle.ENGINE -> EngineOver(engine, state.paused, words, sizes, colors, still) {
+                    Middle.ENGINE -> CarOver(engine, engine.view, state.paused, words, sizes, colors, still) {
                         ThinLine(engine, { if (state.demo) emptyList() else live.dots() }, still, colors, LiveSizes.MARGIN.dp, Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last minute" })
                     }
                     Middle.HOME -> HomeBody(state.link, sizes, colors, Modifier.fillMaxSize())
@@ -134,9 +135,9 @@ internal fun rememberLiveSizes(): LiveSizes {
     }
 }
 
-/** The engine over its [line], live or past, where [LiveSizes] puts them below the top bar. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */
+/** The see-through car over its view's name and its [line], live or past, where [LiveSizes] puts them below the top bar. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */
 @Composable
-internal fun EngineOver(engine: EngineState, paused: Boolean, words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, line: @Composable () -> Unit) {
+internal fun CarOver(engine: EngineState, view: CarViewChoice, paused: Boolean, words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, line: @Composable () -> Unit) {
     val dim = remember { Animatable(0f) }
     val arrives = arrivesNow(words, still)
     LaunchedEffect(words.title, words.key) {
@@ -146,23 +147,23 @@ internal fun EngineOver(engine: EngineState, paused: Boolean, words: LiveWords, 
         }
         dim.animateTo(0f, tween(DIM_MS, easing = EASE))
     }
+    fun there() = if (paused) DIMMED + (1 - DIMMED) * engine.alive else engine.alive
     Layout({
-        LiveEngine(
-            engine, rememberEnginePainter(colors),
-            Modifier.graphicsLayer {
-                clip = true
-                val faded = if (paused) DIMMED + (1 - DIMMED) * engine.alive else engine.alive
-                alpha = minOf(faded, 1 - (1 - DIMMED) * dim.value)
-            }.semantics { role = Role.Image; contentDescription = "The engine, moving with the real one" },
-        )
+        SeeThroughCar(engine, view, colors, still, Modifier.graphicsLayer { clip = true; alpha = minOf(there(), 1 - (1 - DIMMED) * dim.value) })
+        ViewName(view, sizes, colors, Modifier.graphicsLayer { alpha = there() }.padding(horizontal = LiveSizes.MARGIN.dp))
         line()
-    }, modifier) { (drawing, below), room ->
+    }, modifier) { (drawing, name, below), room ->
         fun Measurable.at(high: Float) = measure(Constraints.fixed(room.maxWidth, high.dp.roundToPx()))
-        val drawn = drawing.at(sizes.engine)
+        val drawn = drawing.at(sizes.car)
+        val named = name.at(sizes.nameHigh)
         val under = below.at(sizes.line)
+        fun Float.fromBar() = (this - LiveSizes.BAR_ROOM).dp.roundToPx()
         layout(room.maxWidth, room.maxHeight) {
-            drawn.place(0, (sizes.engineTop - LiveSizes.BAR_ROOM).dp.roundToPx())
-            under.place(0, (sizes.lineAt - LiveSizes.BAR_ROOM).dp.roundToPx())
+            if (sizes.car > 0) {
+                drawn.place(0, sizes.carTop.fromBar())
+                named.place(0, sizes.nameAt.fromBar())
+            }
+            under.place(0, sizes.lineAt.fromBar())
         }
     }
 }

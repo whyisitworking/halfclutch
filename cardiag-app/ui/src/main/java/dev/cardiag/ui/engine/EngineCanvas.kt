@@ -3,7 +3,6 @@ package dev.cardiag.ui.engine
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -13,12 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.preferredFrameRate
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -29,7 +23,6 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -44,6 +37,8 @@ class EngineState(
     private val isConnected: () -> Boolean = { true },
     private val momentAt: (frameMs: Long) -> Long = { it },
     private val isWaiting: () -> Boolean = { false },
+    /** The view of the car, one for live and past. */
+    internal val view: CarViewChoice = CarViewChoice(),
 ) {
     internal var latest = LiveSnapshot.Empty
         private set
@@ -64,6 +59,9 @@ class EngineState(
         require(it.count == GasDots.CYLINDER_X.size) { "the engine is drawn with ${GasDots.CYLINDER_X.size} cylinders, not ${it.count}" }
     }
     internal val dots = GasDots(1, cylinders)
+    private val motion = CarMotion()
+    /** How the see-through car stands, driven by the same engine (D78). */
+    internal val pose get() = motion.pose
     private val glow = Glow()
     private var seconds = 0f
     private var waking = 0f
@@ -88,8 +86,11 @@ class EngineState(
     internal var resting = false
         private set
 
-    /** [still] shows each moment without movement, for people who turned animations off. */
-    internal fun advance(dtSeconds: Float, frameMs: Long, still: Boolean = false) {
+    /**
+     * [still] shows each moment without movement, for people who turned animations off. [placed]: this moment was gone to
+     * by hand, however near the last one, so everything is at once as it was then.
+     */
+    internal fun advance(dtSeconds: Float, frameMs: Long, still: Boolean = false, placed: Boolean = false) {
         val moment = momentAt(frameMs)
         val before = latest
         val waitedBefore = waited // what came last must still be drawn once
@@ -97,10 +98,11 @@ class EngineState(
         connected = isConnected()
         latest = if (connected) car.snapshot() else LiveSnapshot.Empty
         val moves = connected && moment != timeMs
+        val jumped = placed || abs(moment - timeMs) > JUMP_MS
         if (connected || timeMs == 0L) timeMs = moment // without a connection the paper stops where it was
         val goal = if (connected) 1f else 0f
         val heat = EngineMotion.heat(latest.effort ?: 0f)
-        resting = !moves && turned == 0.0 && waking == goal && glow.heat == heat && latest == before && !waitedBefore && !waited
+        resting = !moves && turned == 0.0 && waking == goal && glow.heat == heat && motion.settled && latest == before && !waitedBefore && !waited
         if (resting) return
         seconds += dtSeconds
         waking = if (still) goal else waking + (goal - waking) * (1 - exp(-dtSeconds * if (connected) WAKES else FALLS_ASLEEP))
@@ -116,12 +118,18 @@ class EngineState(
         shakeX = sin(seconds * 97) * shake
         shakeY = cos(seconds * 83) * shake
         if (!still && (runs || !connected)) dots.step(dtSeconds, rpm, latest.egr ?: 0f, crank)
+        motion.step(dtSeconds, latest, still, jumped, moves)
+        pose.crank = crank
+        pose.swept = turned.toFloat()
+        pose.hot = hot * LIVE_HEAT
         frame++
     }
 
     private companion object {
         const val WAKES = 2.6f
         const val FALLS_ASLEEP = 4f
+        /** Two moments further apart than this do not follow each other: a past drive was moved, or the app was away. */
+        const val JUMP_MS = 500L
     }
 }
 
@@ -153,38 +161,7 @@ internal fun animationsOff(context: Context) = Settings.Global.getFloat(context.
 @Composable
 internal fun rememberEnginePainter(colors: PaperColors): EnginePainter = remember(colors) { EnginePainter(colors) }
 
-/** The engine alone, live or of a past drive, standing on the foot of the space there is. All its heat stays inside it (D64). */
-@Composable
-internal fun LiveEngine(state: EngineState, painter: EnginePainter, modifier: Modifier = Modifier) {
-    Canvas(modifier.preferredFrameRate(FRAMES_PER_SECOND)) {
-        val high = EnginePainter.ENGINE_BOTTOM - EnginePainter.ENGINE_TOP
-        val scale = min(size.width / EnginePainter.WIDTH, size.height / high)
-        inDrawingUnits(state, painter, scale, top = size.height - EnginePainter.ENGINE_BOTTOM * scale) { canvas ->
-            painter.engine(canvas, state.latest, state.crank, state.turned, state.shakeX, state.shakeY, state.cylinders, state.dots, state.hot * LIVE_HEAT, gasHot = state.hot)
-        }
-    }
-}
-
-/**
- * Draws in the drawing's own units, [scale] pixels each, 390 wide in the middle of the space there is and from [top]
- * down, and tells the painter where the screen's edge falls.
- */
-private inline fun DrawScope.inDrawingUnits(state: EngineState, painter: EnginePainter, scale: Float, top: Float, draw: (android.graphics.Canvas) -> Unit) {
-    state.frame // read here, so that a new frame draws again
-    if (scale <= 0) return
-    val shift = (size.width - EnginePainter.WIDTH * scale) / 2
-    drawIntoCanvas {
-        val canvas = it.nativeCanvas
-        canvas.save()
-        canvas.translate(shift, top)
-        canvas.scale(scale, scale)
-        painter.prepare(scale, edgeAt = -shift / scale)
-        draw(canvas)
-        canvas.restore()
-    }
-}
-
 internal const val FRAMES_PER_SECOND = 120f
 private const val RESTING_MS = 100L
 /** The metal glows a little less than the gas in it, as drawn in docs/design/app-lab-2026-12-22.html. */
-private const val LIVE_HEAT = .75f
+internal const val LIVE_HEAT = .75f

@@ -1,6 +1,7 @@
 package dev.cardiag.coach
 
 import dev.cardiag.live.CarMoment
+import dev.cardiag.live.Gears
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -118,11 +119,11 @@ internal class Ticks(private val row: (Int) -> Unit) {
 
     /** The gear from engine speed for each km/h over the rows from [from] until [to], or 0 if it cannot be told. */
     fun gear(from: Int, to: Int): Int {
-        val ratios = (from.coerceAtLeast(0) until to.coerceAtMost(size)).filter { speed[it] > 7 && !clutch[it] }.map { rpm[it] / speed[it] }.sorted()
+        val ratios = (from.coerceAtLeast(0) until to.coerceAtMost(size)).filter { speed[it] > Gears.TOLD_FROM_KMH && !clutch[it] }.map { rpm[it] / speed[it] }.sorted()
         if (ratios.size < 2) return 0
         val half = ratios.size / 2
         val r = if (ratios.size % 2 == 1) ratios[half] else (ratios[half - 1] + ratios[half]) / 2
-        return 1 + GEARS.indexOfFirst { r > it.first && r < it.second }
+        return Gears.told(r)
     }
 
     companion object {
@@ -131,7 +132,6 @@ internal class Ticks(private val row: (Int) -> Unit) {
         private const val SILENCE_MS = 2_000L
         private const val GRAVITY = .03
         private const val MOST_FELT = 100
-        private val GEARS = listOf(95.0 to 160.0, 57.0 to 84.0, 34.0 to 45.0, 24.0 to 31.0)
         /** Engine speed for each km/h in the gears from the first. */
         private val PER_KMH = doubleArrayOf(126.0, 68.0, 39.0, 27.5)
         fun perKmh(gear: Int): Double? = PER_KMH.getOrNull(gear - 1)

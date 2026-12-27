@@ -32,6 +32,7 @@ import dev.cardiag.ui.PipScreen
 import dev.cardiag.ui.Place
 import dev.cardiag.ui.ScreenActions
 import dev.cardiag.ui.Sharing
+import dev.cardiag.ui.engine.CarViewChoice
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.words.Hearing
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +41,7 @@ import java.lang.reflect.Proxy
 /**
  * Holds the live screen, or with `--ez window true` the small window, in one state, for pictures: the engine runs from a
  * real drive, and the recorder, the coach and the check say what [still] makes up for the name in
- * `show`. Nothing is recorded, and no press does anything.
+ * `show`. `--es view EYES` opens the car in that view. Nothing is recorded, and no press does anything.
  */
 class StillActivity : ComponentActivity() {
     private class Still(
@@ -78,7 +79,7 @@ class StillActivity : ComponentActivity() {
             override val check = MutableStateFlow(still.check)
             override val lastCheck = MutableStateFlow<EngineCheck?>(null)
         }
-        val engine = EngineState(car, isConnected = { still.recorder.connected || SystemClock.elapsedRealtime() - began < RUNS_FIRST_MS })
+        val engine = EngineState(car, isConnected = { still.recorder.connected || SystemClock.elapsedRealtime() - began < RUNS_FIRST_MS }, view = CarViewChoice(intent.getStringExtra("view")))
         val actions = Proxy.newProxyInstance(classLoader, arrayOf(ScreenActions::class.java)) { self, method, args ->
             when (method.name) { "equals" -> self === args[0]; "hashCode" -> 0; else -> null }
         } as ScreenActions

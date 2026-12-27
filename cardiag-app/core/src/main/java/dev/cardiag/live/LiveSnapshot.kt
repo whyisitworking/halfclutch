@@ -23,6 +23,13 @@ data class LiveSnapshot(
     val coolant: Float?,
     /** How far the EGR valve is open, 0 to 1. Unknown until the app may ask the engine computer. */
     val egr: Float? = null,
+    /** How far the accelerator is down, 0 to 1. */
+    val pedal: Float? = null,
+    /** Whether they are pressed; the car does not say how far. */
+    val clutch: Boolean? = null,
+    val brake: Boolean? = null,
+    /** 0 is neutral. See [Gears]. */
+    val gear: Int? = null,
 ) {
     /** Whether a car whose messages can be read stands still; null when that is not known. */
     internal val standsStill: Boolean? get() = if (known == true) speed?.let { it <= 0f } else null

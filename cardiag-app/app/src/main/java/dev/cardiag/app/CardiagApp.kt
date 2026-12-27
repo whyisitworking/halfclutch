@@ -35,6 +35,7 @@ import dev.cardiag.ui.LiveModel
 import dev.cardiag.ui.Navigation
 import dev.cardiag.ui.Replay
 import dev.cardiag.ui.ScanSessionLink
+import dev.cardiag.ui.engine.CarViewChoice
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.voice.PhononVoice
 import dev.cardiag.words.PhoneMicrophone
@@ -76,7 +77,7 @@ class CardiagApp : Application() {
     val library by lazy { DriveLibrary(store, DriveShapes(store, profile), DriveRemarks(store, profile), recorder.state, scope, Dispatchers.IO) }
     val scans by lazy { ScanLibrary(scanStore, recorder.scan, recorder.state, recorder::broadcastIds, scope, Dispatchers.IO) }
     val shares by lazy { DriveShares(this, store, profile, scanStore) }
-    val engine by lazy { EngineState(recorder, isConnected = { recorder.state.value.connected }) }
+    val engine by lazy { EngineState(recorder, isConnected = { recorder.state.value.connected }, view = CarViewChoice(settings.getString(CAR_VIEW, null)) { settings.edit { putString(CAR_VIEW, it) } }) }
     val voice by lazy { PhononVoice(this, VOICE) }
     val lessons by lazy { LessonBook.load() }
     /** Reads a lesson aloud while parked. */
@@ -214,6 +215,7 @@ class CardiagApp : Application() {
         const val SILENT = "silent"
         const val LESSON = "lesson"
         const val AUTO = "auto-record"
+        const val CAR_VIEW = "carView"
         const val TOLD = "told-auto-record"
     }
 }

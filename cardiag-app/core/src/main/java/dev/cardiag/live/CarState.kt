@@ -29,8 +29,8 @@ fun interface CarListener {
 
 /**
  * The car as its messages tell it: whether it is the one in the profile, and the newest value of each signal the
- * screens and the coach read. For a past drive it also keeps the values of the last [keepMs] of the four a past moment
- * is asked for (engine, speed, torque, coolant); pedal, clutch and brake keep only their newest. Nothing is read out of a message until the car is known. Its values are forgotten when the car stops
+ * screens and the coach read. For a past drive it also keeps their values of the last [keepMs], so that any moment can
+ * be asked for. Nothing is read out of a message until the car is known. Its values are forgotten when the car stops
  * being the right one; after a long silence they are simply too old to be given. Not thread-safe: its owner feeds it
  * from one thread and guards any reading from others.
  */
@@ -40,9 +40,9 @@ internal class CarState(profile: CarProfile, keepMs: Long = 0, check: CarCheck =
     val speed = Signal(profile.roadSpeed, keepMs)
     val torque = Signal(profile.torque, keepMs)
     val coolant = Signal(profile.coolant, keepMs)
-    val pedal = Signal(profile.pedal)
-    val clutch = Signal(profile.clutch)
-    val brake = Signal(profile.brake)
+    val pedal = Signal(profile.pedal, keepMs)
+    val clutch = Signal(profile.clutch, keepMs)
+    val brake = Signal(profile.brake, keepMs)
     private val values = arrayOf(engine, speed, torque, coolant, pedal, clutch, brake)
 
     /** Whether the car is the one in the profile; null until it is clear. */

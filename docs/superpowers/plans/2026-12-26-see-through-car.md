@@ -1,6 +1,6 @@
 # See-Through Car, Implementation Plan
 
-**Status (2026-12-27):** started, at the user's word, in the shared folder, as the coach's work is finished but not committed; so nothing here is committed either. Task 1 is done. Task 2 is drawn and matches the demo on the emulator; it was timed on the user's phone on 2026-12-27 (`CarTrial.kt` is only for that, and goes in Task 5).
+**Status (2026-12-27):** Done: built, reviewed, on the user's phone and merged into main. Pictures: `docs/design/see-through-app-views-2026-12-27.png` and `see-through-app-cases-2026-12-27.png`. Left: 6 to 10 % of the frames are late for 120 while the view moves.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -60,7 +60,7 @@ The demo guesses 1st below 11 km/h and keeps 4th above 4th. The app must not: it
 | `ui/.../engine/CarScene.kt` | new: shapes, three views, projection, order. No Android in it |
 | `ui/.../engine/CarPainter.kt` | new: a scene on a canvas; the stored body |
 | `ui/.../engine/CarMotion.kt` | new: eased pedals, lever, wheels, road; the gear held through a change |
-| `ui/.../engine/SeeThroughCar.kt` | new: the composable, swipe, tap, name and dots |
+| `ui/.../engine/SeeThroughCar.kt`, `CarViewChoice.kt` | new: the composable, name and dots; the view chosen, the swipe and the tap |
 | `ui/.../engine/EngineCanvas.kt`, `EngineMotion.kt` | `EngineState` also carries the car's pose |
 | `ui/.../LiveScreen.kt`, `LiveSizes.kt`, `ReplayScreen.kt` | the car's place |
 | `website/car-shapes.mjs` | new: writes the test's reference from `car.js` |
@@ -80,7 +80,7 @@ The demo guesses 1st below 11 km/h and keeps 4th above 4th. The app must not: it
 - [x] `car-shapes.mjs` runs `car.js` under Node with a canvas that only writes down what is drawn. It stores every point, colour name, width and opacity for `at` = 0, 0.5, 1, 2, 2.4 and 2.74, in two poses: 2nd gear pulling; clutch and brake down.
 - [x] Test `everyShapeIsTheDemos`: same count and order, points within .5 unit, widths and opacities within .01. Run it: fails.
 - [x] Port the shapes from `car.js`. Run `./gradlew :ui:testDebugUnitTest`: passes.
-- [x] Test `noGearKnownLeavesAllGearsPale` (`gear = null`): no gear in ink. (Passes; not committed.)
+- [x] Test `noGearKnownLeavesAllGearsPale` (`gear = null`): no gear in ink. (Passes.)
 
 ### Task 2: On the canvas, and measured on the phone. **The gate**
 
@@ -102,7 +102,8 @@ The demo guesses 1st below 11 km/h and keeps 4th above 4th. The app must not: it
   | Zooming | 5.0 / 7.4 | 3.7 / 6.3 | 2.2 % |
 
   The app's work and the drawing run side by side, so each must fit into a frame. The phone gave 90 frames a second after a touch and 60 when idle, to today's engine too, at 16 % battery; **120 was not reached, so it is not proven.** The still views have room for it; the swipe and the zoom are close.
-- [ ] Make the moving body cheaper (its picture smaller on a sharp screen, less sorting), and time it again, at 120 if the phone allows it, with the next install.
+- [x] Make the moving body cheaper. Measured first, on an emulator: working out the shapes takes .14 ms, so sorting less would gain nothing; painting the picture takes the time, and the fine picture at the end of each swipe held a frame up for 12 ms and more. So the moving picture has at most 1.2 pixels a unit (on the user's phone some 40 % of the pixels it had), and the fine one is painted beside the screen's thread. The worst frame of the app's work fell from 94 to 23 ms in a swipe and from 81 to 35 in the zoom.
+- [x] Time it again on the phone, at 120: 6 to 10 % of the frames are late while the view moves (TIMELINE, 2026-12-27).
 - [ ] Commit, with the numbers in TIMELINE.md.
 
 ### Task 3: Pedals and gear for the screen
@@ -113,10 +114,10 @@ The demo guesses 1st below 11 km/h and keeps 4th above 4th. The app must not: it
 - `object Gears { fun of(rpm: Float?, kmh: Float?, clutch: Boolean?): Int? }`; 0 is neutral.
 - `LiveSnapshot` gains `pedal: Float? = null` (0 to 1), `clutch: Boolean? = null`, `brake: Boolean? = null`, `gear: Int? = null`.
 
-- [ ] Tests for `Gears.of`: `(2000, 16, false)` is 1; `(2000, 30, false)` is 2; `(2000, 51, false)` is 3; `(2000, 73, false)` is 4; `(2000, 100, false)` is null; `(2000, 30, true)` is null; `(800, 0, false)` is 0; `(0, 0, false)` is null; `(1000, 5, false)` is null; any null in gives null.
-- [ ] Limits: 95 to 160, 57 to 84, 34 to 45 and 24 to 31 rpm for each km/h, above 7 km/h. They move here from `Ticks`, whose results must not change: the coach's tests stay as they are and pass.
-- [ ] Test `aPastMomentHasItsOwnPedals`: press the clutch at 10 s and release it at 12 s; asked for 11 s after the whole drive was read, it is down. `CarState` then keeps pedal, clutch and brake for a past drive too.
-- [ ] `./gradlew test` passes. Commit.
+- [x] Tests for `Gears.of`: `(2000, 16, false)` is 1; `(2000, 30, false)` is 2; `(2000, 51, false)` is 3; `(2000, 73, false)` is 4; `(2000, 100, false)` is null; `(2000, 30, true)` is null; `(800, 0, false)` is 0; `(0, 0, false)` is null; `(1000, 5, false)` is null; any null in gives null.
+- [x] Limits: 95 to 160, 57 to 84, 34 to 45 and 24 to 31 rpm for each km/h, above 7 km/h. They move here from `Ticks`, whose results must not change: the coach's tests stay as they are and pass.
+- [x] Test `aPastMomentHasItsOwnPedals`: press the clutch at 10 s and release it at 12 s; asked for 11 s after the whole drive was read, it is down. `CarState` then keeps pedal, clutch and brake for a past drive too.
+- [x] `./gradlew test` passes.
 
 ### Task 4: Moving with the car
 
@@ -124,13 +125,13 @@ The demo guesses 1st below 11 km/h and keeps 4th above 4th. The app must not: it
 
 **Consumes:** `LiveSnapshot` (Task 3), `CarPose` (Task 1). **Produces:** `EngineState.pose: CarPose`; `CarMotion.step(dt: Float, s: LiveSnapshot, still: Boolean, jumped: Boolean)`
 
-- [ ] Easing as in `car.js`: pedals 14 a second, lever 8. The crank turns at a third of the real speed in every view, as the engine does today; both drawings read the one crank, the car's one turn ahead. Load on the red line is `(effort - .10) / .70`, from 0 to 1.
-- [ ] Test `thePistonsMeetInTheZoom`: at 2.74 each piston's crown, crank pin and web end is within 6 units of the engine drawing's, and the same cylinder fires, for eight positions of the crank.
-- [ ] Test `aGearIsHeldThroughAFlicker`: 3rd, then null with the clutch up, stays 3 for 1 s and is then null. With the clutch down it is null at once.
-- [ ] Test `theRoadGoesAsFastAsTheCar`: at 36 km/h the road moves 10 m in a second, at 72 km/h 20 m; standing, nothing. The wheels turn with it.
-- [ ] Test `aJumpCarriesNothingOver`: more than 500 ms between two moments sets pedals, lever and gear at once.
-- [ ] Test `withAnimationsOffNothingTurns`: with `still`, crank, wheels and road stand; pedals show at once.
-- [ ] The existing `EngineStateTest` cases on resting, waiting and fading pass unchanged. Commit.
+- [x] Easing as in `car.js`: pedals 14 a second, lever 8. The crank turns at a third of the real speed in every view, as the engine does today; both drawings read the one crank, the car's one turn ahead. Load on the red line is `(effort - .10) / .70`, from 0 to 1.
+- [x] Test `thePistonsMeetInTheZoom`: at 2.74 each piston's crown and crank pin is within 6 units of the engine drawing's, each web's end within 13 (that drawing has the webs simpler), and the same cylinder fires, for eight positions of the crank.
+- [x] Test `aGearIsHeldThroughAFlicker`: 3rd, then null with the clutch up, stays 3 for 1 s and is then null. With the clutch down it is null at once.
+- [x] Test `theRoadGoesAsFastAsTheCar`: at 36 km/h the road moves 10 m in a second, at 72 km/h 20 m; standing, nothing. The wheels turn with it.
+- [x] Test `aJumpCarriesNothingOver`: more than 500 ms between two moments sets pedals, lever and gear at once.
+- [x] Test `withAnimationsOffNothingTurns`: with `still`, crank, wheels and road stand; pedals show at once.
+- [x] The existing `EngineStateTest` cases on resting, waiting and fading pass unchanged.
 
 ### Task 5: In its place on the screen
 
@@ -138,22 +139,22 @@ The demo guesses 1st below 11 km/h and keeps 4th above 4th. The app must not: it
 
 **Produces:** `@Composable internal fun SeeThroughCar(state: EngineState, view: CarViewChoice, colors: PaperColors, still: Boolean, modifier: Modifier)`; `class CarViewChoice(first: CarView, private val keep: (CarView) -> Unit)`, one for live and past, kept in the app's settings under `carView`.
 
-- [ ] Sizes at the usual text size, 390 wide: the car begins 14 below `content` and is 346 high; the view's name begins 24 below it, 20 high; the line begins 2 above the name's foot. When room is short, the room round the line goes first, then the car shrinks.
-- [ ] `LiveSizesTest`: on both phones at all three text sizes, car, name, line and row stand one under the other without overlap; the car stays at least 230 high.
-- [ ] Swipe as in the demo: 230 units of finger for one view, more than 40 settles on the next, a quarter of the way past the ends. A touch that moves less than 8 is a tap; after Engine it goes back to Low at the door. `CarSwipeTest` pins these numbers.
-- [ ] The zoom as in `car.js`: the stroke eases to the engine drawing's, the round shapes go flat, the pipes get their outlines, the walls' hatching and the injectors come, the red line through the crankshaft fades, the camera arrives at 2.74, the car's panels are gone by 2.7, and the engine drawing fades in from 2.72 to 2.98. Only one of the two is drawn outside that stretch.
-- [ ] The view moves by its own animation, not `EngineState.advance`, so it works while the drawing rests. With animations off it changes at once.
-- [ ] No `systemGestureExclusion`: a swipe from the edge stays Android's back.
-- [ ] For a screen reader: "The car, seen through, Driver’s door", and a "Next view" action.
-- [ ] The car fades in with the connection, dims as words arrive and stands faded while the cable is out, as the engine does.
-- [ ] Emulator pictures: live, recording, a coach comment, a past drive, a small phone at the largest text, night. **Show the user before going on.** Commit.
+- [x] Sizes at the usual text size, 390 wide: the car begins 14 below `content` and is 346 high; the view's name begins 24 below it, 20 high; the line begins 2 above the name's foot. When room is short, the room round the line goes first, then the car shrinks.
+- [x] `LiveSizesTest`: on both phones at all three text sizes, car, name, line and row stand one under the other without overlap; the car stays at least 230 high, and 210 under a phone's own bars. In a window too short for a car of 80, as in half a split screen, the car and its name are left out.
+- [x] Swipe as in the demo: 230 units of finger for one view, more than 40 settles on the next, a quarter of the way past the ends. A touch that moves less than 8 in any direction is a tap; one during a glide counts from the view chosen; after Engine it goes back to Low at the door. `CarSwipeTest` pins these numbers.
+- [x] The zoom as in `car.js`: the stroke eases to the engine drawing's, the round shapes go flat, the pipes get their outlines, the walls' hatching and the injectors come, the red line through the crankshaft fades, the camera arrives at 2.74, the car's panels are gone by 2.7, and the engine drawing fades in from 2.72 to 2.98. Only one of the two is drawn outside that stretch.
+- [x] The view moves by its own animation, not `EngineState.advance`, so it works while the drawing rests. With animations off it changes at once.
+- [x] No `systemGestureExclusion`: a swipe from the edge stays Android's back.
+- [x] For a screen reader: "The car, seen through, Driver’s door", and a "Next view" action.
+- [x] The car fades in with the connection, dims as words arrive and stands faded while the cable is out, as the engine does.
+- [x] Emulator pictures: live, recording, a coach comment, a past drive, a small phone at the largest text, night. **Show the user before going on.**
 
 ### Task 6: Finish
 
-- [ ] `./gradlew test :app:assembleDebug` passes.
-- [ ] README, DECISIONS (D78's status) and TIMELINE say what is true now.
-- [ ] An independent review of the whole branch; its findings fixed. Commit.
-- [ ] **Ask the user** before installing it on their phone.
+- [x] `./gradlew test :app:assembleDebug` passes.
+- [x] README, DECISIONS (D78's status) and TIMELINE say what is true now.
+- [x] An independent review of the whole branch; its findings fixed.
+- [x] **Ask the user** before installing it on their phone.
 
 ## Not in this plan
 

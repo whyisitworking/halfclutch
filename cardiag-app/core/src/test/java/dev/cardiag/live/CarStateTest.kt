@@ -152,21 +152,24 @@ class CarStateTest {
         assertEquals(791f, past.moment(before).rpm!!, 0f)
     }
 
-    /** A past drive is asked only for the screen's four values at a past moment: pedal, clutch and brake keep only their newest. */
-    @Test fun aReplayKeepsNoHistoryOfPedalClutchOrBrake() {
+    /** The see-through car shows a past moment's pedals as they were then, not as they were last (D78). */
+    @Test fun aPastMomentHasItsOwnPedals() {
         val past = CarState(profile, keepMs = 60_000)
         val parser = SlcanParser(Feeder(past, { clock }) { moments += it })
-        fun send(id: Int, hex: String) { val text = "t%03X8%s\r".format(id, hex); parser.feed(text.toByteArray(), text.length) }
-        for (id in profile.ids) { send(id, "0000000000000000"); clock += 1 }
-        repeat(20) { send(engineId, "211B5C0C1B100000"); send(pedalId, "0000008000400000"); clock += 50 }
-        val before = clock - 500
-        send(engineId, "211B5C0C1B100000"); send(pedalId, "0000008000400000")
-        val m = past.moment(before)
-        assertNotNull(m.rpm)
-        assertNull(m.pedal); assertNull(m.clutch); assertNull(m.brake)
-        // the newest values are still given
-        assertNotNull(past.moment(clock).pedal)
-        assertEquals(true, past.moment(clock).clutch)
+        fun send(id: Int, hex: String = "0000000000000000") { val text = "t%03X8%s\r".format(id, hex); parser.feed(text.toByteArray(), text.length) }
+        for (id in profile.ids) { send(id); clock += 1 }
+        val from = clock
+        while (clock < from + 20_000) {
+            // the clutch goes down at 10 s and comes up at 12 s, and the accelerator does the opposite
+            send(pedalId, if (clock - from in 10_000 until 12_000) "0000008000000000" else "0000000000004000")
+            send(engineId, "211B5C0C1B100000")
+            clock += 10
+        }
+        fun at(ms: Long) = past.moment(from + ms)
+        assertEquals(listOf(false, true, false), listOf(9_000L, 11_000L, 13_000L).map { at(it).clutch })
+        assertEquals(0f, at(11_000).pedal!!, 0f)
+        assertEquals(25f, at(9_000).pedal!!, .1f)
+        assertEquals(false, at(11_000).brake)
     }
 
     @Test fun aCarNoLongerRightForgetsItsValues() {
@@ -198,5 +201,6 @@ class CarStateTest {
         assertNull(past.moment(before).rpm)
         assertNull(past.moment(before).kmh)
         assertNull(past.moment(before).coolant)
+        assertNull(past.moment(before).clutch)
     }
 }

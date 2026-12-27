@@ -28,6 +28,7 @@ import dev.cardiag.coach.Retelling
 import dev.cardiag.recording.DrivePlayer
 import dev.cardiag.recording.LiveSource
 import dev.cardiag.recording.PastDrive
+import dev.cardiag.ui.engine.CarViewChoice
 import dev.cardiag.ui.engine.EngineState
 import dev.cardiag.ui.engine.RunEngine
 import dev.cardiag.ui.engine.WholeLine
@@ -74,7 +75,7 @@ class Replay(val player: DrivePlayer, private val retelling: Retelling? = null) 
         player.hold(atMs)
         fromMs = player.positionMs
         pressed = null
-        engine.advance(0f, SystemClock.elapsedRealtime())
+        engine.advance(0f, SystemClock.elapsedRealtime(), placed = true)
     }
 
     /** Goes on from the moment shown, playing if it did. */
@@ -117,13 +118,13 @@ class Replay(val player: DrivePlayer, private val retelling: Retelling? = null) 
 }
 
 /**
- * A past drive, played (D66): the live screen with the same words, engine, line and bar in the same places. Only two
+ * A past drive, played (D66): the live screen with the same words, car, line and bar in the same places. Only two
  * things differ, because the drive is over: the bar pauses it and goes from comment to comment instead of marking
  * moments (D73), and the line shows the whole drive and can be dragged. The
  * coach's words are told again where it would have said them, unless the car plugged in now [car] is itself moving.
  */
 @Composable
-internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, lessons: LessonBook, car: LiveSource, nowMs: () -> Long, actions: ScreenActions) {
+internal fun ReplayScreen(replay: Replay, view: CarViewChoice, past: PastDrive, coach: CoachState, lessons: LessonBook, car: LiveSource, nowMs: () -> Long, actions: ScreenActions) {
     val colors = paperColors()
     val sizes = rememberLiveSizes()
     val context = LocalContext.current
@@ -170,7 +171,7 @@ internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, le
     Paper(sizes, colors) {
         TopBar(sizes, colors, actions, Back(listOfNotNull(elsewhere, title).joinToString(" · "), "Back to the drive’s page", nameKey(player.drive)), coach = coach.mode)
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            EngineOver(replay.engine, paused = false, words, sizes, colors, still, Modifier.fillMaxSize().drift()) {
+            CarOver(replay.engine, view, paused = false, words, sizes, colors, still, Modifier.fillMaxSize().drift()) {
                 WholeLine(replay, playing, past.shape, found, past.dots, marks, (LANDS_DP * dpMs).toLong(), LiveSizes.MARGIN.dp, colors)
             }
             Sentence(words, sizes, colors, still, Modifier.padding(horizontal = LiveSizes.MARGIN.dp).offset(y = sizes.wordsAt.dp).drift(8f))

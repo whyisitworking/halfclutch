@@ -20,9 +20,7 @@ internal class LiveStats(
 ) : BoardListener {
     private val car = CarState(profile, keepMs, check)
     private val engine = car.engine
-    private val speed = car.speed
     private val torque = car.torque
-    private val coolant = car.coolant
     /** How many messages came in each whole second of a past drive, kept where the next one begins. */
     private val seconds = if (keepMs > 0) TimedRing((keepMs / SECOND_MS).toInt() + 2, columns = 1) else null
     private var second = -1L
@@ -110,10 +108,11 @@ internal class LiveStats(
         var rate = 0
         // the ten whole tenths before this one, so the number does not sag while a tenth fills up
         for (i in 0 until BUCKETS) if (bucketOf[i] in current - 10 until current) rate += buckets[i]
-        val rpm = engine.fresh(tMs)
+        val m = car.moment(tMs)
         return LiveSnapshot(
             car.known, seconds?.run { around(tMs, 2 * SECOND_MS)?.toInt() ?: 0 } ?: rate, types, errors,
-            engine = rpm, speed = speed.fresh(tMs), effort = rpm?.let { torque.fresh(tMs)?.let { effort(it, rpm) } }, coolant = coolant.fresh(tMs),
+            engine = m.rpm, speed = m.kmh, effort = m.effort, coolant = m.coolant,
+            pedal = m.pedal?.let { it / 100 }, clutch = m.clutch, brake = m.brake, gear = Gears.of(m.rpm, m.kmh, m.clutch),
         )
     }
 

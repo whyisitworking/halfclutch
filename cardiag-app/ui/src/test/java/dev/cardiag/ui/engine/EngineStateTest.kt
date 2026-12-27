@@ -72,6 +72,74 @@ class EngineStateTest {
         run(6_016, 12_000); assertEquals(0f, engine.alive, 0f)
     }
 
+    /** The car moves with the engine that drives it, and rests with it. */
+    @Test fun theCarMovesWithItsEngine() {
+        run(1_000, 2_000)
+        assertEquals("one crankshaft for both drawings", engine.crank, engine.pose.crank, 0.0)
+        assertEquals("63 frames at 50 km/h", 63 * .016 * 50 / 3.6, engine.pose.road, .001)
+        assertTrue(engine.pose.running)
+        val (crank, road) = engine.crank to engine.pose.road
+        engine.advance(.016f, 2_016, still = true)
+        assertEquals("with animations off neither turns", crank to road, engine.crank to engine.pose.road)
+        connected = false
+        run(2_032, 8_000)
+        val stopped = engine.pose.road
+        run(8_016, 9_000)
+        assertEquals("and it rests with it", stopped, engine.pose.road, 0.0)
+        assertTrue(engine.resting)
+    }
+
+    /** Dragged slowly, in steps shorter than a jump, it still shows only what is known where the finger is. */
+    @Test fun aSlowDragCarriesNothingOver() {
+        var at = 0L
+        val drive = EngineState(car { LiveSnapshot(true, 0, 0, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f, clutch = false, brake = at > 2_000, gear = if (at > 2_000) null else 4) }, momentAt = { at })
+        for (t in 0..2_000L step 16) { at = t; drive.advance(.016f, t) }
+        assertEquals(4 to 0f, drive.pose.gear to drive.pose.brake)
+        at = 2_400
+        drive.advance(0f, 2_016, placed = true)
+        assertEquals(null to 1f, drive.pose.gear to drive.pose.brake)
+    }
+
+    /** Up to half a second is the drive going on, more is another moment. */
+    @Test fun halfASecondIsAJump() {
+        fun gearAfter(ms: Long): Int? {
+            var at = 0L
+            val drive = EngineState(car { LiveSnapshot(true, 0, 0, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f, clutch = false, gear = if (at > 1_000) null else 4) }, momentAt = { at })
+            for (t in 0..1_000L step 10) { at = t; drive.advance(.01f, t) }
+            at += ms
+            drive.advance(.01f, at)
+            return drive.pose.gear
+        }
+        assertEquals(4 to null, gearAfter(500) to gearAfter(501))
+    }
+
+    /** Dragged along a past drive, its pedals and gear are at once those of the moment under the finger. */
+    @Test fun anotherMomentOfAPastDriveIsShownAtOnce() {
+        var at = 0L
+        val drive = EngineState(car { LiveSnapshot(true, 0, 0, 0, engine = 2_000f, speed = 50f, effort = .8f, coolant = 90f, clutch = at > 10_000, gear = if (at > 10_000) null else 3) }, momentAt = { at })
+        for (t in 0..2_000L step 16) { at = t; drive.advance(.016f, t) }
+        assertEquals(3 to 0f, drive.pose.gear to drive.pose.clutch)
+        at = 20_000
+        drive.advance(.016f, 2_016)
+        assertEquals(null to 1f, drive.pose.gear to drive.pose.clutch)
+        val road = drive.pose.road
+        for (t in 2_032..6_000L step 16) drive.advance(.016f, t)
+        assertTrue("and then it stands", drive.resting)
+        assertEquals(road, drive.pose.road, 0.0)
+    }
+
+    /** A pedal on its way arrives, though the drive has just been paused. */
+    @Test fun aPausedPedalStillArrives() {
+        var clutch = false
+        var at = 0L
+        val drive = EngineState(car { LiveSnapshot(true, 0, 0, 0, engine = 0f, speed = 0f, effort = 0f, coolant = 90f, clutch = clutch) }, momentAt = { at })
+        for (t in 0..5_000L step 16) { at = t; drive.advance(.016f, t) }
+        clutch = true
+        for (t in 5_016..8_000L step 16) drive.advance(.016f, t)
+        assertEquals(1f, drive.pose.clutch, 0f)
+        assertTrue(drive.resting)
+    }
+
     @Test(expected = IllegalArgumentException::class) fun anEngineTheDrawingHasNoRoomForIsRefused() { EngineState(car(listOf(1, 2, 3)) { LiveSnapshot.Empty }) }
 }
 

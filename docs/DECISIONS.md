@@ -1455,11 +1455,11 @@ An answered probe always keeps the offer. So does a probe refused in a different
 
 - **Six forward gears** (the user, of their own car). At first five were drawn.
 
-**Open:** the gearbox's side, which is assumed; where reverse is on the knob; 5th and 6th gear cannot be told yet, because no recorded drive goes above 4th; how fast it draws on the phone.
+**Open:** the gearbox's side, which is assumed; where reverse is on the knob; 5th and 6th gear cannot be told yet, because no recorded drive goes above 4th; reversing faster than 7 km/h may show a forward gear, because nothing the car sends is known to tell reverse; reaching 120 frames a second on the phone.
 
 **D42 and D43** (the engine drawing) stay as they are, in the fourth view.
 
-**Status:** drawn on the web demo ([the views](design/see-through-four-views-2026-12-26.png), [the zoom](design/see-through-engine-zoom-2026-12-26.png)). The user approved the look (2026-12-26); the plan is [superpowers/plans/2026-12-26-see-through-car.md](superpowers/plans/2026-12-26-see-through-car.md), approved the same day, to start once the coach work of D77 is committed. Nothing built in the app.
+**Status:** drawn on the web demo ([the views](design/see-through-four-views-2026-12-26.png), [the zoom](design/see-through-engine-zoom-2026-12-26.png)). The user approved the look (2026-12-26); the plan is [superpowers/plans/2026-12-26-see-through-car.md](superpowers/plans/2026-12-26-see-through-car.md), approved the same day. Built in the app on 2026-12-27, live and in past drives ([the views](design/see-through-app-views-2026-12-27.png), [other cases](design/see-through-app-cases-2026-12-27.png)), and on the user's phone since that day.
 
 ## D79. Small corrections, and nothing said twice (2026-12-27)
 

@@ -15,22 +15,23 @@ class LiveSizesTest {
         for (f in fonts) for (s in listOf(big(f), small(f))) {
             assertEquals("to the title, from the bar's buttons", 26f, s.titleTop - 42, 0f)
             assertEquals("to a page's content", 36f, s.content - s.titleTop - s.words, .01f)
-            assertEquals("the engine begins just there", s.content, s.engineTop + s.engine * LiveSizes.ENGINE_BLANK / 332, .01f)
+            assertEquals("the car a little below", 14f, s.carTop - s.content, .01f)
             assertTrue("its touch room is clear of the bar", s.wordsAt >= 0)
-            assertTrue("the rest stands round the line at $f: ${s.round}", s.round >= 48 - .01f)
         }
     }
 
-    /** From the words down: the engine, its line and the row, never one over the other. */
+    /** From the words down: the car, its view's name, the line and the row, never one over the other. */
     @Test fun everythingHasItsPlace() {
         for (f in fonts) for ((s, high) in listOf(big(f) to 844f, small(f) to 640f)) {
-            assertTrue(s.content >= s.titleTop + s.words)
-            assertTrue(s.lineAt + s.line * .4f >= s.engineTop + s.engine * 311 / 332)
-            assertTrue("$f", s.lineAt + s.line <= high - s.top - s.foot - LiveSizes.ROW)
+            assertTrue("the name is clear of the car at $f", s.nameAt >= s.carTop + s.car + 12 - .01f)
+            assertTrue("the line only touches the name's foot", s.lineAt >= s.nameAt + s.nameHigh - 2 - .01f)
+            assertTrue("the row is clear at $f", s.lineAt + s.line <= high - s.top - s.foot - LiveSizes.ROW - 24 + .01f)
+            assertTrue("the car stays large at $f: ${s.car}", s.car >= 230)
         }
-        assertEquals("the whole width at the usual size", 332f, big(1f).engine, 1f)
-        assertEquals("larger text takes from the room round the line first", big(1f).engine, big(2f).engine, 0f)
-        assertTrue("and on a small phone from the engine", small(2f).engine < small(1f).engine && small(2f).engine > 230)
+        // as the web demo has them
+        big(1f).let { assertEquals(listOf(346f, 24f, 18f), listOf(it.car, it.nameAt - it.carTop - it.car, it.lineAt - it.nameAt)) }
+        assertEquals("larger text takes from the room round the line first", big(1f).car, big(2f).car, 0f)
+        assertTrue("and on a small phone from the car", small(2f).car < small(1f).car)
     }
 
     @Test fun thePhonesOwnBarsAreKeptClear() {
@@ -40,7 +41,20 @@ class LiveSizesTest {
         }
     }
 
-    @Test fun aWindowTooShortForItAll() = LiveSizes(300f, 1f, 390f).let { assertTrue(it.engine >= 0 && it.round >= 0) }
+    /** A small phone whose own bars take 24 above and 48 below. */
+    @Test fun theCarStaysLargeUnderThePhonesBars() {
+        for (f in fonts) LiveSizes(640f, f, 360f, insetTop = 24f, insetBottom = 48f).let { assertTrue("${it.car} at $f", it.car >= 210) }
+    }
+
+    /** Half a split screen: a car too small to read is left out with its name, and the line never runs under the row. */
+    @Test fun aWindowTooShortForItAll() {
+        for (high in 280..640 step 4) for (f in fonts) for (inset in listOf(0f, 24f, 48f)) LiveSizes(high.toFloat(), f, 390f, insetBottom = inset).let {
+            val where = "$high high at $f over $inset"
+            assertTrue("$where: ${it.car}", it.car == 0f || it.car >= 80)
+            assertTrue(where, it.lineAt + it.line <= high - it.top - it.foot - LiveSizes.ROW + .01f)
+        }
+        assertEquals(0f, LiveSizes(300f, 1f, 390f).car, 0f)
+    }
 
     /** The bar's words grow with the text size until the words and a time with hours would meet. */
     @Test fun theBarsWordsGrowWhileTheyFit() {
