@@ -60,7 +60,7 @@ def first(d):
     return [(t, k, '') for t, k in sorted(out) if t + AFTER < n]
 def marks():
     """Every moment Claude judged: [drive, tick, kind, verdict]."""
-    return sorted([[x, t + {'press': PRESS - 8, 'pull': PULL - 5}.get(k, 0), k, l] for x, t, k, l in json.load(open('marks.json'))] + json.load(open('marks-more.json')) + json.load(open('marks-dec26.json')), key=lambda r: r[0])
+    return sorted([[x, t + {'press': PRESS - 8, 'pull': PULL - 5}.get(k, 0), k, l] for x, t, k, l in json.load(open('marks.json'))] + json.load(open('marks-more.json')) + json.load(open('marks-dec26.json')) + json.load(open('marks-dec27.json')), key=lambda r: r[0])
 def cut(d, j): return {k: v[:j + 1] for k, v in d.items()}
 def candidate(d, m, ms, p, j):
     """What to say about m at tick j, from what is known at j: (reason, gears, words may be said now), or None."""

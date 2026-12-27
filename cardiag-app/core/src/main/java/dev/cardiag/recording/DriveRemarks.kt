@@ -106,6 +106,6 @@ class DriveRemarks(private val store: DriveStore, private val profile: CarProfil
         const val FILE = "said.bin"
 
         /** Raise it whenever the coach would say something else: new trees, other words, another [Watcher]. */
-        const val VERSION = 7
+        const val VERSION = 8
     }
 }

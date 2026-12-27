@@ -27,8 +27,9 @@ python3 run1.py
 | `acts.py` | Finds everything the driver does, close together: every press, lift and moving off as well (D76) |
 | `mark2.py`, `marks-more.json` | Claude's judgement of 540 of those, over the first 950 in `marks.json` |
 | `read.py`, `mark3.py`, `marks-dec26.json` | One line of numbers for each moment of the two drives of 26 December, and Claude's judgement of all 893 |
+| `mark4.py`, `marks-dec27.json` | Claude's judgement of the 770 moments of the five drives of the night to 27 December |
 | `tell.py` | One line of numbers for each of those, from which Claude judged them |
-| `eval.py`, `report.py` | How right the retaught trees are on drives they never saw (`python3 eval.py`, then `report.py`) |
+| `eval.py`, `report.py`, `compare.py` | Each drive judged by trees that never saw it, without the newest marks (`python3 eval.py old`) and with them (`python3 eval.py`); then `report.py` counts them, and `compare.py` says how much of the difference could be luck |
 | `curve.py`, `sooner.py` | What each extra drive adds, whether a neural network catches up with the trees, and what judging sooner costs. Run them again when there are new marks |
 | `tonight.py` | What the app's own trees say on newly shared drives, and with `all` also what they noticed but kept quiet about |
 | `page.py`, `page.html` | A page of what it would say, for the user to judge |

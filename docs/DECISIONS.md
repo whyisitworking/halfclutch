@@ -1434,7 +1434,7 @@ An answered probe always keeps the offer. So does a probe refused in a different
 
 **Open:** should holding the clutch down while rolling above 15 km/h be corrected? Left out until the user says.
 
-**Status:** built, with the trees taught again on eleven drives.
+**Status:** built, with the trees taught again on eleven drives, and on 2026-12-27 on sixteen, because that did better on drives they had not learned from ([numbers](research/drive-feedback-2026-12-27.md)); on the user's phone since that day.
 
 ## D78. The see-through car, with the engine as its last view (2026-12-26)
 

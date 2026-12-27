@@ -7,13 +7,14 @@ HZ = 10
 # name: (folder or zip, minutes)
 DRIVES = {'A': '1797705265871', 'B': '1797707105762', 'C': '1797708944534', 'D': '1797757771006', 'E': '1797766759849',
           'F': 'zip:12.52', 'G': 'zip:13.42', 'H': 'zip:23.30', 'I': 'zip:00.05',
-          'J': 'zip:19.23.33', 'K': 'zip:21.15.12'}   # 26 December 2026
+          'J': 'zip:19.23.33', 'K': 'zip:21.15.12',   # 26 December 2026
+          'L': 'zip:26 23.30.08', 'M': 'zip:26 23.38.35', 'N': 'zip:26 23.51.38', 'O': 'zip:27 01.31.21', 'P': 'zip:27 02.23.18'}   # the night after
 
 def _files(where):
     if not where.startswith('zip:'):
         d = ROOT + where + '/'
         return gzip.open(d + 'raw-0.log.gz', 'rt'), open(d + 'motion.csv')
-    folder = ROOT + ('shared-2026-12-26/' if where.count('.') == 2 else 'shared-2026-12-23/')
+    folder = ROOT + ('shared-2026-12-27/' if ' ' in where else 'shared-2026-12-26/' if where.count('.') == 2 else 'shared-2026-12-23/')
     name = [f for f in os.listdir(folder) if f.endswith('.zip') and where[4:] in f]
     assert len(name) == 1, name
     z = zipfile.ZipFile(folder + name[0])
