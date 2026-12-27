@@ -15,7 +15,7 @@ internal enum class Tap(val label: String) { ALLOW("ask Android"), DRIVE_DONE("s
 
 /**
  * What a screen says (D71): a [title], what to do where there is something to do, and [under] it why, or where things
- * stand. A title that [arrives] comes word by word and dims the engine for a moment; [key] tells the same words said
+ * stand. A title that [arrives] comes word by word; [key] tells the same words said
  * again apart. One that [rests] stands there while there is nothing to say, and comes quietly. TalkBack reads out what is [announced]: not what the coach says aloud, nor what
  * changes all the time.
  */

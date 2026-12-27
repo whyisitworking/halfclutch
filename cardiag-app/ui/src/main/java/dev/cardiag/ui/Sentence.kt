@@ -85,7 +85,7 @@ internal fun Sentence(words: LiveWords, sizes: LiveSizes, colors: PaperColors, s
 
 /** Whether [words] are news to someone already looking: what the screen opens with stands there at once. */
 @Composable
-internal fun arrivesNow(words: LiveWords, still: Boolean): Boolean {
+private fun arrivesNow(words: LiveWords, still: Boolean): Boolean {
     val first = remember { words.title to words.key }
     return words.arrives && !still && first != words.title to words.key
 }

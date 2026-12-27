@@ -8,7 +8,7 @@ const svg=(k,n=24)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="n
 const MODES=[['Feedback','coach','I’ll talk you through the drive','I’ll talk you through it','I talk you through the drive: what could be better, and what went well.'],['Polish','polish','Only when a mistake comes back','I’ll speak up if a habit is back','I stay quiet, and speak only when a mistake keeps coming back.'],['Passive','notes','I’ll take notes and say nothing','I’ll take notes','I say nothing and take notes. The dots show up after the drive.']];
 const LESSONS=[['Throttle control','Squeeze the pedal in, and ease it out.'],['Brake control','Lift off early, then brake softly.'],['Fuel-saving habits','Lift right off when you want to slow.'],['Clutch control','Clutch up as soon as the gear is in.'],['Smooth gear changes','Let the revs drop, then the clutch up.'],['Warm-up','Drive off gently until it’s warm.']];
 const q=s=>$('nw').querySelector(s),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let auto=false,mode=0,focus=LESSONS.map(()=>true),clock=0,told=null,savedAt='',flash='',flashTo=0,p=0,was=false,shown='',dimTo=0,hold=0,holding=0;
+let auto=false,mode=0,focus=LESSONS.map(()=>true),clock=0,told=null,savedAt='',flash='',flashTo=0,p=0,was=false,shown='',hold=0,holding=0;
 // ---- what stands at the top: what was just pressed or begun, for 5 s, then how things stand
 const NOLESSON='No lesson is on, so I’ll be quiet',quietNow=()=>mode<2&&!focus.some(Boolean);
 const tell=(title,under)=>told={title,under,to:clock+5,key:clock};
@@ -19,7 +19,7 @@ function words(){if(told&&clock<told.to)return told;told=null;
 function sentence(){const w=words(),k=w.title+'|'+w.under+'|'+(w.key||0);if(k==shown)return;const first=!shown;shown=k;$('nu').textContent=w.under;const t=$('nt');t.disabled=!w.tap;
  if(!w.title){t.classList.add('gone');return}t.classList.remove('gone');const moves=w.key!=null&&!still&&!first;
  t.innerHTML=w.title.split(' ').map((x,i)=>`<i style="${moves?`animation-delay:${i*70}ms`:'animation:none'}">${x}</i>`).join(' ')+(w.tap?'<svg width="13" height="24" viewBox="0 0 13 24" fill="none" stroke="var(--soft)" stroke-width="2.6" aria-hidden="true"><path d="M2.500 5 9.500 12l-7 7"/></svg>':'');
- let z=30;t.style.fontSize=z+'px';while(z>15&&t.scrollWidth>t.clientWidth)t.style.fontSize=--z+'px';if(moves)dimTo=clock+2.6}
+ let z=30;t.style.fontSize=z+'px';while(z>15&&t.scrollWidth>t.clientWidth)t.style.fontSize=--z+'px'}
 function buttons(){const a=$('na'),m=$('nm');a.hidden=rec;a.className='tb2'+(auto?' in':'');a.setAttribute('aria-checked',auto);a.innerHTML=`<span><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/>${auto?'<circle cx="10" cy="10" r="4.500" fill="var(--red)"/>':''}</svg>Auto-record ${auto?'on':'off'}</span>`;
  m.className='tb2'+(mode<2?' in':'');m.setAttribute('aria-label',`Coach: ${MODES[mode][0]}. Tap to change`);m.innerHTML=`<span>${svg(MODES[mode][1],20)}${MODES[mode][0]}</span>`}
 // ---- the thin line: the last minute, 600 rpm at its foot and 3,000 at its top, a flag at each marked moment
@@ -54,6 +54,6 @@ function start(){$('nw').innerHTML=`<div class="nbar"><button id="na" role="swit
  $('ncb').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=b.dataset.m?`[data-m="${b.dataset.m}"]`:`[data-l="${b.dataset.l}"]`;if(b.dataset.m)mode=+b.dataset.m;else focus[+b.dataset.l]=!focus[+b.dataset.l];page();buttons();$('ncb').querySelector(s).focus({preventScroll:true})};
  buttons()}
 // every frame, also while the drive is paused: only the words and the row move then
-function tick(dt){clock+=dt;if(rec!=was){was=rec;buttons()}const to=rec?1:0,d=(still?.16:to?.68:.51);if(p!=to)p=C(p+(to?1:-1)*dt/d);sentence();row();$('nc').style.opacity=clock<dimTo?.42:1;
+function tick(dt){clock+=dt;if(rec!=was){was=rec;buttons()}const to=rec?1:0,d=(still?.16:to?.68:.51);if(p!=to)p=C(p+(to?1:-1)*dt/d);sentence();row();
  const v=$('nv');v.hidden=!VIEW;if(VIEW){const n=CAR.at;v.firstChild.textContent=CAR.views[n];[...v.querySelectorAll('i')].forEach((e,i)=>e.className=i==n?'at':'')}}
 return{start,tick,line,fresh(){savedAt='';told=null;hold=0}}})();

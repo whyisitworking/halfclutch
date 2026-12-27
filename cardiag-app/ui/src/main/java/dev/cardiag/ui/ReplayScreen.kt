@@ -171,7 +171,7 @@ internal fun ReplayScreen(replay: Replay, view: CarViewChoice, past: PastDrive, 
     Paper(sizes, colors) {
         TopBar(sizes, colors, actions, Back(listOfNotNull(elsewhere, title).joinToString(" · "), "Back to the drive’s page", nameKey(player.drive)), coach = coach.mode)
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            CarOver(replay.engine, view, paused = false, words, sizes, colors, still, Modifier.fillMaxSize().drift()) {
+            CarOver(replay.engine, view, paused = false, sizes, colors, still, Modifier.fillMaxSize().drift()) {
                 WholeLine(replay, playing, past.shape, found, past.dots, marks, (LANDS_DP * dpMs).toLong(), LiveSizes.MARGIN.dp, colors)
             }
             Sentence(words, sizes, colors, still, Modifier.padding(horizontal = LiveSizes.MARGIN.dp).offset(y = sizes.wordsAt.dp).drift(8f))

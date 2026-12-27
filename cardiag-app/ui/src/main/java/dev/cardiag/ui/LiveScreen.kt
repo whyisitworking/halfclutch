@@ -2,8 +2,6 @@ package dev.cardiag.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -51,7 +48,6 @@ import dev.cardiag.ui.engine.ThinLine
 import dev.cardiag.ui.engine.ViewName
 import dev.cardiag.ui.engine.animationsOff
 import dev.cardiag.words.Hearing
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -100,7 +96,7 @@ internal fun LiveScreen(
                 label = "middle",
             ) { shown ->
                 when (shown) {
-                    Middle.ENGINE -> CarOver(engine, engine.view, state.paused, words, sizes, colors, still) {
+                    Middle.ENGINE -> CarOver(engine, engine.view, state.paused, sizes, colors, still) {
                         ThinLine(engine, { if (state.demo) emptyList() else live.dots() }, still, colors, LiveSizes.MARGIN.dp, Modifier.semantics { role = Role.Image; contentDescription = "Engine speed over the last minute" })
                     }
                     Middle.HOME -> HomeBody(state.link, sizes, colors, Modifier.fillMaxSize())
@@ -135,21 +131,12 @@ internal fun rememberLiveSizes(): LiveSizes {
     }
 }
 
-/** The see-through car over its view's name and its [line], live or past, where [LiveSizes] puts them below the top bar. It fades in with the connection, dims for a moment as [words] arrive, and stands still and faded while the cable is out. */
+/** The see-through car over its view's name and its [line], live or past, where [LiveSizes] puts them below the top bar. It fades in with the connection, and stands still and faded while the cable is out. What the coach says leaves it as it is (D82). */
 @Composable
-internal fun CarOver(engine: EngineState, view: CarViewChoice, paused: Boolean, words: LiveWords, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, line: @Composable () -> Unit) {
-    val dim = remember { Animatable(0f) }
-    val arrives = arrivesNow(words, still)
-    LaunchedEffect(words.title, words.key) {
-        if (arrives) {
-            dim.animateTo(1f, tween(DIM_MS, easing = EASE))
-            delay(DIMMED_MS)
-        }
-        dim.animateTo(0f, tween(DIM_MS, easing = EASE))
-    }
-    fun there() = if (paused) DIMMED + (1 - DIMMED) * engine.alive else engine.alive
+internal fun CarOver(engine: EngineState, view: CarViewChoice, paused: Boolean, sizes: LiveSizes, colors: PaperColors, still: Boolean, modifier: Modifier = Modifier, line: @Composable () -> Unit) {
+    fun there() = if (paused) FADED + (1 - FADED) * engine.alive else engine.alive
     Layout({
-        SeeThroughCar(engine, view, colors, still, Modifier.graphicsLayer { clip = true; alpha = minOf(there(), 1 - (1 - DIMMED) * dim.value) })
+        SeeThroughCar(engine, view, colors, still, Modifier.graphicsLayer { clip = true; alpha = there() })
         ViewName(view, sizes, colors, Modifier.graphicsLayer { alpha = there() }.padding(horizontal = LiveSizes.MARGIN.dp))
         line()
     }, modifier) { (drawing, name, below), room ->
@@ -184,8 +171,5 @@ private fun Foot(
 
 private const val BODY_MS = 300
 private const val BODY_GOES_MS = 90
-/** How much of the engine can be seen while words arrive or the cable is out. */
-private const val DIMMED = .42f
-private const val DIM_MS = 400
-private const val DIMMED_MS = 2_200L
-private val EASE = CubicBezierEasing(.25f, .1f, .25f, 1f)
+/** How much of the car can be seen while the cable is out. */
+private const val FADED = .42f

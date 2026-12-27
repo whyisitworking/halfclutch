@@ -76,7 +76,9 @@ The adapter itself speaks SLCAN, so tools such as python-can, SavvyCAN and `slca
 
 ## Build it
 
-**1. Firmware.** You need the [Pico SDK](https://github.com/raspberrypi/pico-sdk), the Arm compiler, CMake and Ninja.
+**1. Firmware.** The easy way: [download it ready-made](https://github.com/whyisitworking/halfclutch/releases/tag/firmware-v1015), hold BOOT while plugging in the board, and copy the `.uf2` file onto the drive that appears.
+
+To build it yourself, you need the [Pico SDK](https://github.com/raspberrypi/pico-sdk), the Arm compiler, CMake and Ninja.
 
 ```bash
 cd firmware

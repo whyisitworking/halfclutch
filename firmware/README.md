@@ -95,6 +95,8 @@ The results are `build-rp2350/cardiag.uf2` (the car's image) and `build-rp2350/c
 
 ## Flash
 
+A ready-made `cardiag.uf2` is on the [releases page](https://github.com/whyisitworking/halfclutch/releases/tag/firmware-v1015), named `halfclutch-adapter-V1015.uf2`.
+
 1. Hold the board's BOOT button while plugging in USB. It appears as a USB drive.
 2. Copy `cardiag.uf2` onto that drive. The board restarts into the firmware. Use `cardiag-bench.uf2` only on the bench, and flash `cardiag.uf2` back before the board goes near the car.
 
