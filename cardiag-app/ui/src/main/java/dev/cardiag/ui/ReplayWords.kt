@@ -3,6 +3,7 @@ package dev.cardiag.ui
 import dev.cardiag.coach.CoachMode
 import dev.cardiag.coach.CoachState
 import dev.cardiag.coach.Remark
+import dev.cardiag.coach.explained
 import dev.cardiag.live.LiveSnapshot
 import dev.cardiag.recording.PastDrive
 import kotlin.math.abs
@@ -38,6 +39,11 @@ internal fun replayWords(
 
 /** What the coach says of the [past] drive as it is set now, and of the moment [asked] for by hand in any case. Null while that is worked out. */
 internal fun told(past: PastDrive, coach: CoachState, asked: Long?): List<Remark>? {
+    val told = chosen(past, coach, asked)
+    return if (coach.whys && coach.talks) told?.explained(asked) else told
+}
+
+private fun chosen(past: PastDrive, coach: CoachState, asked: Long?): List<Remark>? {
     val told = past.told(coach.mode)?.filter(coach::writes) ?: return null
     if (asked == null || told.any { it.momentMs == asked && !it.reason.aside }) return told
     val it = past.said?.firstOrNull { it.momentMs == asked && !it.reason.aside } ?: return told

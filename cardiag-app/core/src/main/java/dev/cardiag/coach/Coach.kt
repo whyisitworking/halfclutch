@@ -38,7 +38,7 @@ enum class CoachMode {
 /**
  * What the screens show of the coach. [mode] is its one switch, for a drive under way and a past one alike (D66), and
  * [focus] the lessons it talks about (D76). [lastSaid] is the last remark of the drive under way,
- * null until the first. [driving] is true while the engine turns.
+ * null until the first. [driving] is true while the engine turns. With [whys] on, it also says why a mistake matters, the first time on each drive (D80).
  */
 data class CoachState(
     val mode: CoachMode = CoachMode.FEEDBACK,
@@ -46,6 +46,7 @@ data class CoachState(
     val known: Boolean? = null,
     val lastSaid: Said? = null,
     val driving: Boolean = false,
+    val whys: Boolean = false,
 ) {
     /** It says something now and then. It takes notes in any case. */
     val talks get() = mode != CoachMode.PASSIVE
@@ -71,7 +72,7 @@ data class CoachState(
  */
 class Coach(private val voice: CoachVoice?, private val now: () -> Long) : CarListener {
     /** The trees are read with the first message or movement, not when the app is built. */
-    private val watcher by lazy { Watcher(Trees.load(), speaks = { !muted() && state.value.speaksOf(it) }, mark = ::mark, say = ::say) }
+    private val watcher by lazy { Watcher(Trees.load(), speaks = { !muted() && state.value.speaksOf(it) }, mark = ::mark, explains = { state.value.whys }, say = ::say) }
     private val run = EngineRun(RUNNING_RPM)
     private var front = true
     private var listen = false
@@ -90,13 +91,13 @@ class Coach(private val voice: CoachVoice?, private val now: () -> Long) : CarLi
     /** What was done in the last minute and a half, as it went, the oldest first (D76). None while it only takes notes: nobody should drive for the dots. */
     val dots: List<Dot> get() = if (state.value.talks) marked else emptyList()
 
-    /** The mode, and the lessons it talks about; both are kept by the owner. */
-    fun settings(mode: CoachMode, focus: Set<String>) = act {
+    /** The mode, the lessons it talks about, and whether it says why; all are kept by the owner. */
+    fun settings(mode: CoachMode, focus: Set<String>, whys: Boolean = false) = act {
         val was = state.value
         val talks = mode != CoachMode.PASSIVE
         if (talks && !(was.talks && ready)) { ready = true; voice?.let { later += it::ready } }
         // talking again, or about something else, it starts afresh, not with what it said before
-        show(was.copy(mode = mode, focus = focus, lastSaid = was.lastSaid.takeIf { was.talks && focus == was.focus }))
+        show(was.copy(mode = mode, focus = focus, whys = whys, lastSaid = was.lastSaid.takeIf { was.talks && focus == was.focus }))
         if (!talks) quiet()
     }
 

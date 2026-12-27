@@ -65,10 +65,11 @@ internal fun CoachScreen(lessons: LessonBook, coach: CoachState, actions: Screen
         }
         item("does") {
             // as high as the longest of the three, so that the lessons stay where they are
-            Box(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
+            Box(Modifier.padding(top = 12.dp)) {
                 for (mode in CoachMode.entries) Plain(does(mode), sizes, colors.soft, if (mode == coach.mode) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier.alpha(0f).clearAndSetSemantics {})
             }
         }
+        item("why") { Tickable("Tell me why", "What a mistake does to the car.", coach.whys, sizes, colors, Modifier.fillMaxWidth().padding(bottom = 10.dp), onChange = actions::tellWhy) }
         item("about") {
             Column {
                 Heading("What I talk about", sizes, colors)
@@ -97,20 +98,23 @@ private fun Mode(mode: CoachMode, chosen: Boolean, sizes: LiveSizes, colors: Pap
 
 @Composable
 private fun LessonRow(lesson: Lesson, on: Boolean, sizes: LiveSizes, colors: PaperColors, actions: ScreenActions) = Row(Modifier.fillMaxWidth()) {
-    Row(
-        Modifier.weight(1f).toggleable(on, remember { MutableInteractionSource() }, indication = null, role = Role.Checkbox) { actions.talkAbout(lesson.id, it) }.padding(vertical = BETWEEN),
-        Arrangement.spacedBy(14.dp),
-    ) {
-        Spacer(Modifier.size(24.dp).drawBehind { tick(on, colors) })
-        Column {
-            val size = sizes.body * LEAD
-            val ink = if (on) colors.ink else colors.soft
-            Words(lesson.title, Type.live.sized(size.dp), Modifier.carried(rememberThing(skillKey(lesson), Letters(lesson.title, size, ink), far = FAR))) { ink }
-            Words(lesson.line, Type.liveBody.sized((sizes.body * SMALL).dp), Modifier.padding(top = TO_LINE)) { colors.soft }
-        }
-    }
+    val name = Letters(lesson.title, sizes.body * LEAD, if (on) colors.ink else colors.soft)
+    Tickable(lesson.title, lesson.line, on, sizes, colors, Modifier.weight(1f), Modifier.carried(rememberThing(skillKey(lesson), name, far = FAR))) { actions.talkAbout(lesson.id, it) }
     Box(Modifier.width(48.dp).heightIn(min = 52.dp).absoluteOffset(x = 12.dp).pressable { actions.openLesson(lesson.id) }, contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.ic_book), "Open the lesson: ${lesson.title}", colorFilter = ColorFilter.tint(colors.ink))
+    }
+}
+
+/** Something to turn on or off: a box to tick, its [title] and a [line] on what it does. */
+@Composable
+private fun Tickable(title: String, line: String, on: Boolean, sizes: LiveSizes, colors: PaperColors, modifier: Modifier, titled: Modifier = Modifier, onChange: (Boolean) -> Unit) = Row(
+    modifier.toggleable(on, remember { MutableInteractionSource() }, indication = null, role = Role.Checkbox, onValueChange = onChange).padding(vertical = BETWEEN),
+    Arrangement.spacedBy(14.dp),
+) {
+    Spacer(Modifier.size(24.dp).drawBehind { tick(on, colors) })
+    Column {
+        Words(title, Type.live.sized((sizes.body * LEAD).dp), titled) { if (on) colors.ink else colors.soft }
+        Words(line, Type.liveBody.sized((sizes.body * SMALL).dp), Modifier.padding(top = TO_LINE)) { colors.soft }
     }
 }
 

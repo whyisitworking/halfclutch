@@ -86,6 +86,8 @@ interface ScreenActions {
     fun openLesson(id: String)
     /** Whether the coach talks about [lesson]'s things from now on. */
     fun talkAbout(lesson: String, on: Boolean)
+    /** Whether the coach also says why a mistake matters (D80). */
+    fun tellWhy(on: Boolean)
     /** Reads [text] aloud, while parked. */
     fun listen(text: String)
     fun stopListening()

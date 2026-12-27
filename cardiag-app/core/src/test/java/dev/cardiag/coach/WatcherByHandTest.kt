@@ -15,7 +15,7 @@ class WatcherByHandTest {
     private var rpm = 780f
 
     /** For [seconds] from where the car is to [to] km/h. In [gear], the wheels turn the engine; without one it goes to [revs]. */
-    private fun drive(seconds: Double, to: Float = kmh, gear: Int = 0, pedal: Float = 0f, brake: Boolean = false, clutch: Boolean = gear == 0, revs: Float = 780f) {
+    private fun drive(seconds: Double, to: Float = kmh, gear: Int = 0, pedal: Float = 0f, brake: Boolean = false, clutch: Boolean = gear == 0, revs: Float = 780f, coolant: Float = 85f, watcher: Watcher = this.watcher) {
         val n = (seconds * 50).toInt()
         val from = kmh
         for (k in 1..n) {
@@ -23,7 +23,7 @@ class WatcherByHandTest {
             kmh = from + (to - from) * k / n
             rpm = if (gear > 0) (Ticks.perKmh(gear)!! * kmh).toFloat() else rpm + (revs - rpm) * .08f
             watcher.motion(ms, 0f, 0f, 9.81f, 0f, 0f, 0f)
-            watcher.heard(ms, true, CarMoment(ms, rpm, kmh, .3f, pedal, 85f, clutch, brake))
+            watcher.heard(ms, true, CarMoment(ms, rpm, kmh, .3f, pedal, coolant, clutch, brake))
         }
     }
 
@@ -147,5 +147,24 @@ class WatcherByHandTest {
             repeat(3) { test() }
             assertTrue("$reason: $said", said.any { it.reason == reason })
         }
+    }
+
+    /** A reason takes long, but the question after an emergency stop waits for its end (D80). */
+    @Test fun `a reason does not swallow the question after an emergency stop`() {
+        val said = ArrayList<Remark>()
+        val watcher = Watcher(trees, speaks = { it == Reason.COLD || it == Reason.HARDSTOP }, explains = { true }) { said.add(it) }
+        fun cold(seconds: Double, to: Float = kmh, gear: Int = 0, pedal: Float = 0f, brake: Boolean = false, clutch: Boolean = gear == 0) =
+            drive(seconds, to, gear, pedal, brake, clutch, coolant = 30f, watcher = watcher)
+        cold(4.0)
+        cold(2.0, 12f, gear = 1, pedal = 18f)
+        cold(.8)
+        while (said.isEmpty() && kmh < 70) cold(.2, kmh + 2, gear = 2, pedal = 20f)
+        val first = said.single()
+        assertTrue("$first", first.reason == Reason.COLD && first.text.endsWith(Reason.COLD.because!!))
+        cold(kmh / 26.0, 0f, brake = true)
+        cold(12.0, 0f, brake = true)
+        val asked = said.first { it.reason == Reason.HARDSTOP }
+        assertTrue("after the reason: $said", asked.tMs >= first.tMs + first.saysMs)
+        assertTrue("later than it otherwise may be, or this shows nothing: $asked", asked.tMs - asked.momentMs > 6_000)
     }
 }

@@ -1482,4 +1482,21 @@ An answered probe always keeps the offer. So does a probe refused in a different
 
 **The user on the first twelve reasons:** "Some reasons are still vague." All were rewritten, now fourteen: each names what happens in the car, not "strain" or "wear". Two were checked on the eleven judged drives. With the pedal past 40%, the engine reaches 52% effort at 1,000 to 1,250 revs and about 77% from 1,750. Rolling in gear with the foot off, its effort is 0; with the clutch down it is 11%, to idle. The turbo is not measured, so it is not mentioned.
 
-**Status:** small corrections and merging built; "Tell me why" not.
+**Status:** small corrections and merging built; "Tell me why" is D80.
+
+## D80. The coach can say why (2026-12-27)
+
+**Decided by the user:** "Build it", after hearing [the fourteen reasons](design/coach-why-2026-12-27.html). A tick box, "Tell me why", stands under the three modes on the Coach page, off at first. It holds for a drive under way and for one played from History.
+
+**How it is built:**
+
+- Each mistake and each small correction has one fixed sentence on what it does to the car (`Reason.because`), said right after the comment. "Neutral, if you're waiting." has none: nothing has gone wrong yet.
+- It comes the first time each is spoken of on a drive, and once more on the next drive. Polish speaks of a mistake only when it comes back, so that is when it gives the reason.
+- The screen keeps the short words. The reason is only spoken, and the dots do not change.
+- Nothing is said over it, so in the car something may go unsaid meanwhile: on ten real drives, 2 mistakes of 130 and 7 other comments.
+- In History no comment gives way to a reason. The first of its kind with enough time before the next comment gets it, and so does one the user goes to.
+- Two things wait for the end of a reason instead of being passed over: "You okay?" after an emergency stop, and the praise for taking neutral.
+
+**After a separate review (2026-12-27):** four reasons got new words, because by the time they are said they were not always true. The driver may already have changed gear or let the clutch up; a sudden press makes the car jump only in a low gear; and that the diesel exceeds the air could not be shown, only that low revs bring little air and more soot. They were put to the user with sound. Left as they are: a reason cut short by a phone call counts as given, and changing the mode while a past drive plays can give one again.
+
+**Status:** built, tested and on the user's phone (2026-12-27), who said "Install it" to the four new wordings. Not yet driven with.

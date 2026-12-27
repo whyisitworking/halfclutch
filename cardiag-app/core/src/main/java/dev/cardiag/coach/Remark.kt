@@ -182,6 +182,25 @@ enum class Reason(val good: Boolean, val title: String, val tip: String?, val ne
     /** Its second line says that the same gear came again. */
     internal val namesGear get() = this == EARLY || this == GEAR
 
+    /** What it does to the car, or why it matters, told to a driver who wants to know (D80): what happens, not that something is bad. The driver may have done as told by the time it is said, so it speaks of any time, not of now. */
+    internal val because get() = when (this) {
+        EARLY -> "The engine is weak at these revs, so the car picks up slowly."
+        GEAR -> "In too high a gear, the car speeds up slowly, even if you press hard."
+        STRUGGLE -> "At low revs the engine gets little air, so more of the diesel turns to soot."
+        PULLBRAKE -> "The diesel you just burned went into heating the brakes."
+        UPBRAKE -> "You used the clutch and the gears for nothing."
+        BEND -> "A tyre that is braking has less grip for turning. In the wet, the car can slide straight on."
+        WAIT -> "With the clutch down, your foot presses on a small bearing. To replace it, the gearbox has to come out."
+        COLD -> "Cold oil is thick, so it doesn't protect the engine as well yet."
+        SOFTBRAKE -> "The car behind may not stop as fast as you."
+        SLOWPEDAL -> "In a low gear, a sudden press makes the car jump, and everyone's head goes back."
+        LITTLEREVS -> "Without it, the clutch can pull the engine down until it stops."
+        MOREREVS -> "A lower gear needs higher revs. Without them, the car jerks back."
+        LETDROP -> "A higher gear needs lower revs. With too many, the car jumps forward."
+        QUICKER -> "The revs fell too far, so the car drags as the clutch comes up."
+        else -> null
+    }
+
     /** Told beforehand, for the driver to act on at once: it judges nothing that was done. */
     val cue get() = this == LOWER || this == HIGHER
 
@@ -234,6 +253,9 @@ data class Remark(
 
     val chime get() = if (fixed) Chime.PUT_RIGHT else if (reason == Reason.PERFECT) Chime.BEST else null
 
+    /** The same, and then why it matters, if there is a reason to give. */
+    fun explained() = reason.because?.takeIf { !fixed }?.let { copy(text = "$text $it") } ?: this
+
     /** About how long it takes to say. */
     val saysMs get() = BEGINS_MS + text.length * LETTER_MS + if (chime == null) 0 else CHIME_MS
 
@@ -245,4 +267,25 @@ data class Remark(
         const val LETTER_MS = 70L
         const val CHIME_MS = 600L
     }
+}
+
+/**
+ * A past drive's remarks as they are told to a driver who wants to know why (D80): the first of each kind that has time for
+ * it before the next is [Remark.explained], and so is the one [asked] for. What was only told in passing meanwhile is left out.
+ */
+fun List<Remark>.explained(asked: Long? = null): List<Remark> {
+    val done = HashSet<Reason>()
+    val all = ArrayList<Remark>()
+    var quietTo = Long.MIN_VALUE
+    forEachIndexed { i, r ->
+        if (r.tMs < quietTo) return@forEachIndexed
+        val long = r.explained()
+        val next = drop(i + 1).firstOrNull { !it.reason.aside }
+        val told = r.reason in done && !(r.momentMs == asked && !r.reason.aside)
+        if (long == r || told || next != null && next.tMs < r.tMs + long.saysMs) { all += r; return@forEachIndexed }
+        done += r.reason
+        all += long
+        quietTo = r.tMs + long.saysMs
+    }
+    return all
 }

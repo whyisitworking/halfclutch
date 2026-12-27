@@ -96,7 +96,7 @@ class CardiagApp : Application() {
         super.onCreate()
         usb.watch(boards::check)
         recorder.coach = coach
-        coach.settings(coachMode(), coachLessons())
+        coach.settings(coachMode(), coachLessons(), settings.getBoolean(WHYS, false))
         recorder.autoRecord(settings.getBoolean(AUTO, true))
         live.untold = !settings.getBoolean(TOLD, false)
         scope.launch { combine(recorder.state, coach.state, check.check, live::follow).collect() }
@@ -157,11 +157,11 @@ class CardiagApp : Application() {
     /** Opens a past drive's page, ready to be played. A live car is still listened to, and recorded, meanwhile. */
     fun openDrive(drive: DriveInfo) = navigation.open(Replay(DrivePlayer(drive, store, profile), Retelling(voice)))
 
-    /** The coach's mode and the lessons it talks about: kept for the next time, and one for every screen (D66, D76). */
-    fun coach(mode: CoachMode = coach.state.value.mode, focus: Set<String> = coach.state.value.focus) {
-        settings.edit { putString(MODE, mode.name); putStringSet(LESSONS, focus) }
+    /** The coach's mode, the lessons it talks about, and whether it says why: kept for the next time, and one for every screen (D66, D76). */
+    fun coach(mode: CoachMode = coach.state.value.mode, focus: Set<String> = coach.state.value.focus, whys: Boolean = coach.state.value.whys) {
+        settings.edit { putString(MODE, mode.name); putStringSet(LESSONS, focus); putBoolean(WHYS, whys) }
         if (mode != coach.state.value.mode) live.coachSet()
-        coach.settings(mode, focus)
+        coach.settings(mode, focus, whys)
     }
 
     /** What the coach did when the app last ran. */
@@ -208,6 +208,7 @@ class CardiagApp : Application() {
         const val TICK_MS = 250L
         const val MODE = "mode"
         const val LESSONS = "lessons"
+        const val WHYS = "whys"
         // as they were kept before the three modes
         const val ON = "on"
         const val SILENT = "silent"

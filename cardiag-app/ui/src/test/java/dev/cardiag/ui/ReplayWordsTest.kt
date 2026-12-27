@@ -47,6 +47,19 @@ class ReplayWordsTest {
         assertEquals("still read", null, told(PastDrive(drive.info, null, null, emptyList()), CoachState(CoachMode.POLISH), null))
     }
 
+    /** The first with time for it says why, and the one gone to in any case; passive it says nothing, so there is nothing to add (D80). */
+    @Test fun aPastDriveSaysWhyToo() {
+        fun whys(all: List<Remark>, mode: CoachMode = CoachMode.FEEDBACK, asked: Long? = null, on: Boolean = true) =
+            told(PastDrive(DriveInfo("1", 0, lengthMs = 90_000), null, all, emptyList(), polish = all), CoachState(mode, setOf(Reason.WAIT.lesson), whys = on), asked)!!.map { it.text.length > 20 }
+        assertEquals(listOf(true, false), whys(said))
+        assertEquals("off", listOf(false, false), whys(said, on = false))
+        assertEquals("passive", listOf(false, false), whys(said, CoachMode.PASSIVE))
+        assertEquals("gone to", listOf(false, true), whys(listOf(remark(10, 8, "one"), remark(12, 11, "two")) , asked = 11_000))
+        assertEquals("gone to, and it takes no other comment's place", listOf(false, true), whys(listOf(remark(10, 8, "one"), remark(12, 11, "two")), asked = 8_000))
+        assertEquals("gone to, told why again", listOf(true, true), whys(said, asked = 27_000))
+        assertEquals("no time for it before the next", listOf(false, true), whys(listOf(remark(10, 8, "one"), remark(12, 11, "two"))))
+    }
+
     @Test fun aMomentGoneToIsNamedBeforeItComes() {
         at(24, from = 22, coming = 27).let { assertEquals("Coming up." to Reason.WAIT.title, it.title to it.under) }
         assertEquals("two", at(30, from = 22, coming = 27).title)

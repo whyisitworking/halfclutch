@@ -225,6 +225,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     override fun stopListening() = app.reader.stop()
 
+    override fun tellWhy(on: Boolean) = app.coach(whys = on)
+
     override fun talkAbout(lesson: String, on: Boolean) = app.coach(focus = app.coach.state.value.focus.let { if (on) it + lesson else it - lesson })
 
     /** Back, which ends the example, returns to the lesson's page. */

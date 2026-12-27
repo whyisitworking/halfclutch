@@ -17,6 +17,7 @@ internal class Watcher(
     private val speaks: (Reason) -> Boolean = { true },
     private val judged: (tMs: Long, Happening, DoubleArray) -> Unit = { _, _, _ -> },
     private val mark: (Dot) -> Unit = {},
+    private val explains: () -> Boolean = { false },
     private val say: (Remark) -> Boolean,
 ) : CarListener {
     private val d = Ticks(::row)
@@ -99,6 +100,14 @@ internal class Watcher(
     /** The gear each was last spoken of about: "third again" only after third. */
     private val gears = IntArray(Reason.entries.size)
 
+    /** Whether it has been said on this drive why each matters. */
+    private val explained = BooleanArray(Reason.entries.size)
+    /** Until when such a reason kept it busy: what cannot be passed over waits for its end. */
+    private var whyTo = NEVER
+
+    /** Whether something of row [t] may still be said at row [j]: within [rows], or once a reason that was being given has ended. */
+    private fun timely(t: Int, j: Int, rows: Int) = j - t in 0..rows || t in 0..whyTo && j in t..whyTo + LATE_ROWS
+
     /** A mistake spoken of and not yet put right: when, about which gear, and whether it had come before. */
     private class Pending(val at: Int, val gear: Int, val again: Boolean)
     private val pending = HashMap<Reason, Pending>()
@@ -124,7 +133,7 @@ internal class Watcher(
         d.clear()
         waiting.clear(); open.clear(); ups.clear(); done.clear(); clutchRuns.clear(); clutchUps.clear(); gasFrom.clear(); pending.clear(); seen.clear(); unsettled.clear()
         clutchFrom = 0; downAt = NEVER; changedAt = NEVER; brakeEnd = NEVER; rollFrom = -1; liftFrom = -1; gasEnd = NEVER; pressed = NEVER; lastPress = NEVER; steadyFrom = 0; steady = false
-        coolant = null; coldRows = 0; coldAt = NEVER; coldTold = true; hardAt = NEVER; hardTold = true; restRows = 0; restAt = NEVER; quietTo = NEVER
+        coolant = null; coldRows = 0; coldAt = NEVER; coldTold = true; hardAt = NEVER; hardTold = true; restRows = 0; restAt = NEVER; quietTo = NEVER; whyTo = NEVER
         lagging = 0; racing = 0; racedAt = NEVER; ready = false; unheeded.fill(0); notedAt.fill(NEVER); askedAt.fill(NEVER)
     }
 
@@ -134,6 +143,7 @@ internal class Watcher(
         turns.fill(0)
         rights.fill(0)
         gears.fill(0)
+        explained.fill(false)
     }
 
     private fun row(i: Int) {
@@ -207,10 +217,11 @@ internal class Watcher(
             val asked = askedAt[Reason.LOWER.ordinal]
             val still = (reason == Reason.GEAR || reason == Reason.LOWER) && i - asked <= STILL_ROWS && !changedSince(asked)
             val line = if (still) Reason.stillIn(if (reason == Reason.GEAR) c.gear else d.gear(i - 4, i + 1), c.to) else reason.say(turn, c.gear, c.to)
-            Remark(time(i), time(c.t), reason, line, again, fixed = false)
+            Remark(time(i), time(c.t), reason, line, again, fixed = false).let { if (explains() && !explained[reason.ordinal]) it.explained() else it }
         }
         if (!say(remark)) return false
         quietTo = i + (remark.saysMs / Ticks.TICK_MS).toInt() + APART_ROWS
+        if (!c.fixed && reason.because != null && explains() && !explained[reason.ordinal]) { explained[reason.ordinal] = true; whyTo = quietTo }
         if (!c.fixed) {
             val asks = reason.asks.ordinal
             unheeded[asks] = if (changedAt > askedAt[asks]) 1 else unheeded[asks] + 1
@@ -411,8 +422,8 @@ internal class Watcher(
     private class Candidate(val t: Int, val reason: Reason, val gear: Int = 0, val fixed: Boolean = false, val to: Int = gear - 1)
 
     private fun fact(j: Int): Candidate? = when {
-        !hardTold && (d.speed[j] < 3 || !d.brake[j]) && j - hardAt <= 60 && speaks(Reason.HARDSTOP) -> { hardTold = true; Candidate(hardAt, Reason.HARDSTOP) }
-        j - restAt in 0..SOON_ROWS && mistake(Reason.WAIT, restAt) != null && restRows > 0 && speaks(Reason.WAIT) -> Candidate(restAt, Reason.WAIT, fixed = true)
+        !hardTold && (d.speed[j] < 3 || !d.brake[j]) && timely(hardAt, j, 60) && speaks(Reason.HARDSTOP) -> { hardTold = true; Candidate(hardAt, Reason.HARDSTOP) }
+        timely(restAt, j, SOON_ROWS) && mistake(Reason.WAIT, restAt) != null && restRows > 0 && speaks(Reason.WAIT) -> Candidate(restAt, Reason.WAIT, fixed = true)
         !coldTold && coldRows > 0 && j - coldAt <= SOON_ROWS && speaks(Reason.COLD) -> { coldTold = true; Candidate(coldAt, Reason.COLD) }
         else -> null
     }
@@ -576,6 +587,8 @@ internal class Watcher(
         /** From the end of one thing said to the next. */
         const val APART_ROWS = 5
         const val SOON_ROWS = 40
+        /** The voice may take a little longer than was reckoned. */
+        const val LATE_ROWS = 20
         /** The car rolls so long after a lift before it is called early. */
         const val ROLLS_ROWS = 28
         const val LONGEST_ROWS = 121

@@ -134,7 +134,7 @@ internal fun ReplayScreen(replay: Replay, past: PastDrive, coach: CoachState, le
     val marks by player.marks.collectAsStateWithLifecycle()
     val today = today()
 
-    val said = remember(past.said, coach.mode, coach.focus, replay.asked) { told(past, coach, replay.asked) }
+    val said = remember(past.said, coach.mode, coach.focus, coach.whys, replay.asked) { told(past, coach, replay.asked) }
     val shown = said.orEmpty()
     // what the finger and the arrows find: what was told beforehand is nobody's moment
     val found = remember(said) { shown.filter { !it.reason.aside } }

@@ -185,6 +185,7 @@ class WatcherOnSamplesTest {
             assertEquals("$id: polishing", feedback, dots({ true }) { it.again })
             assertEquals("$id: passive", feedback, dots({ true }) { false })
             assertEquals("$id: muted", feedback, dots({ false }) { true })
+            assertEquals("$id: saying why", feedback, sortedMapOf<Long, Dot>().also { all -> play(id, Watcher(trees, mark = { all[it.tMs] = it }, explains = { true }) { true }) })
         }
     }
 
@@ -200,6 +201,38 @@ class WatcherOnSamplesTest {
             for (b in said.filter { it.reason == Reason.PULLBRAKE && !it.fixed })
                 assertTrue("$id: $b", dots.subMap(b.momentMs - 6_000, b.momentMs).values.none { it.verdict > Verdict.FINE && kinds[it.tMs] == Happening.LIFT })
         }
+    }
+
+    /** Why a mistake matters is told once on each drive, with the first of its kind; it costs next to nothing else, and nothing is said over it (D80). */
+    @Test fun `why it matters is told the first time`() {
+        var missed = 0
+        for (id in SampleDrive.ids()) {
+            val short = ArrayList<Remark>().also { all -> play(id, Watcher(trees) { all.add(it) }) }
+            val said = ArrayList<Remark>().also { all -> play(id, Watcher(trees, explains = { true }) { all.add(it) }) }
+            val told = HashSet<Reason>()
+            for (r in said) {
+                val because = r.reason.because
+                if (because == null || r.fixed) continue
+                assertEquals("$id ${r.tMs} ${r.text}", told.add(r.reason), r.text.endsWith(because))
+            }
+            assertTrue("$id: nothing explained", told.isNotEmpty())
+            for ((a, b) in said.zipWithNext()) assertTrue("$id: ${b.text} over ${a.text}", b.tMs >= a.tMs + a.saysMs)
+            val mistakes = { all: List<Remark> -> all.count { it.reason.mistake && !it.fixed } }
+            missed += mistakes(short) - mistakes(said)
+            fun rested(all: List<Remark>) = all.filter { it.reason == Reason.WAIT && it.fixed }.map { it.momentMs }
+            assertEquals("$id: no word for doing as told", emptyList<Long>(), rested(short) - rested(said).toSet())
+            // the same drive read again: every comment is still there, and the first with time for it says why
+            val again = short.explained()
+            assertEquals(id, short.filter { !it.reason.aside }.map { it.tMs }, again.filter { !it.reason.aside }.map { it.tMs })
+            for ((a, b) in again.zipWithNext()) assertTrue("$id: ${b.text} over ${a.text}", b.tMs >= a.tMs + a.saysMs)
+            for ((reason, all) in again.groupBy { it.reason }) assertTrue("$id $reason", all.count { it.text.endsWith(reason.because ?: "none") } <= 1)
+        }
+        assertTrue("$missed mistakes of 27 not told", missed <= 1)
+    }
+
+    /** A mistake or a small correction has a reason, and nothing else does; "Neutral, if you're waiting." is no correction of anything yet. */
+    @Test fun `every mistake has its why`() {
+        for (r in Reason.entries) assertEquals(r.name, r.mistake || r.hint && r != Reason.NEUTRAL, r.because != null)
     }
 
     /** A press of the accelerator is part of the change it comes with, not another thing done. */

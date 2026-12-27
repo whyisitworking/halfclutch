@@ -216,6 +216,31 @@ class CoachTest {
         assertTrue("$same after a moment, $another after a minute", same > another)
     }
 
+    /** Turned on half way, it says why from then on; the next drive starts anew (D80). */
+    @Test fun itSaysWhyOnlyWhenAsked() {
+        fun whys() = voice.said.count { s -> Reason.entries.any { r -> r.because?.let(s::endsWith) == true } }
+        fun another() { clock += 3_000; coach.tick(); drive(from = clock + 120_000) }
+        coach.settings(CoachMode.FEEDBACK, all)
+        drive()
+        assertEquals("off at first", 0, whys())
+        coach.settings(CoachMode.FEEDBACK, all, whys = true)
+        assertTrue(state.whys)
+        another()
+        val first = whys()
+        assertTrue("$first", first > 0)
+        another()
+        assertEquals("again on another drive", 2 * first, whys())
+    }
+
+    /** Polish speaks of a mistake only when it comes back, so that is when it says why. */
+    @Test fun polishSaysWhyWithTheFirstItSpeaksOf() {
+        coach.settings(CoachMode.POLISH, all, whys = true)
+        drive()
+        val mistakes = voice.said.filter { s -> Reason.entries.any { r -> r.because?.let(s::endsWith) == true } }
+        assertEquals("each once: ${voice.said}", mistakes.toSet().size, mistakes.size)
+        assertTrue("${voice.said}", mistakes.isNotEmpty())
+    }
+
     /** Polishing or not, after an emergency stop it asks, the first time too. */
     @Test fun anEmergencyStopIsNoHabit() {
         val polish = CoachState(CoachMode.POLISH, all)
