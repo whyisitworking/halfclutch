@@ -1517,3 +1517,11 @@ An answered probe always keeps the offer. So does a probe refused in a different
 **Known and accepted:** every commit carries the user's email address, which is already public in another of their repositories.
 
 **Status:** published on 2026-12-27, on the user's word ("Yes, publish it").
+
+## D82. The car does not dim while the coach speaks (2026-12-27)
+
+**Decided by the user:** "why does the graphic dim when the coach is saying something? Let's not do that."
+
+It faded to 42% for about two seconds whenever new words came, live and in past drives, to draw the eye to them. The words come one by one in large letters and are spoken, so they need no help, and with a comment every half minute the car was often faint. It still fades while the cable is out, because then what it shows is not now. The demo page is the same.
+
+**Status:** built, and on the user's phone since the same day.
